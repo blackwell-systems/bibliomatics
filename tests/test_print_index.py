@@ -21,8 +21,9 @@ class PrintIndexTest(unittest.TestCase):
             result = subprocess.run(
                 ["ruby", "-I", str(root), "-r", "print_index", "-e",
                  "puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)", str(src)],
-                text=True, capture_output=True, check=True,
+                text=True, capture_output=True, check=False,
             )
+            self.assertEqual(result.returncode, 0, result.stderr)
             html = result.stdout
             self.assertIn('class="sect1 tbk-print-index"', html)
             entries = re.findall(r'<div class="tbk-index-entry">(.*?)</div>', html)
@@ -42,7 +43,8 @@ class PrintIndexTest(unittest.TestCase):
         result = subprocess.run(
             ["ruby", "-I", str(root), "-r", "print_index", "-e",
              'Asciidoctor.convert("((First))"); puts Asciidoctor.convert("((Second))")'],
-            text=True, capture_output=True, check=True,
+            text=True, capture_output=True, check=False,
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Second", result.stdout)
         self.assertNotIn("First", result.stdout)

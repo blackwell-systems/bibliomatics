@@ -71,7 +71,7 @@ module TechnicalBookPrintIndex
         # not after the footer. For embedded output append the generated block.
         if output.match?(%r{</div>\s*<div id="footer">})
           output.sub(%r{(</div>\s*<div id="footer">)}) { index + Regexp.last_match(1) }
-        elsif !doc.header_footer
+        elsif !doc.options[:header_footer]
           output + "\n" + index
         else
           raise 'print index: HTML5 content insertion point not found'
