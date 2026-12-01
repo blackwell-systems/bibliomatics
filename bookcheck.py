@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 from policy import Policy, Diagnostic, evaluate, read_baseline, write_baseline
+from adapters import LanguageRegistry
 
 ID = re.compile(r"^\[#([\w.-]+)\]$|^\[\[([\w.-]+)(?:,[^\]]+)?\]\]$")
 INCLUDE = re.compile(r"^include::([^\[]+)\[([^\]]*)\]$")
@@ -19,6 +20,7 @@ class Check:
         self.root = root.resolve()
         self.config = config
         self.policy = Policy(config)
+        self.languages = LanguageRegistry(config.get("languages", {}))
         self.errors = []
         self.diagnostics = []
         self.locations = {}
@@ -324,9 +326,7 @@ class Check:
                 cwd = self.path(row.get("cwd", "."))
                 if not cwd.is_dir():
                     self.error(key, "missing example working directory")
-                cmd = row["command"]
-                if not isinstance(cmd, list) or not cmd or not all(isinstance(x, str) for x in cmd):
-                    raise ValueError("command must be a nonempty argv array")
+                adapter, cmd = self.languages.command(row)
                 timeout = row.get("timeout", 60)
                 if not isinstance(timeout, int) or not 0 < timeout <= 600:
                     raise ValueError("timeout must be 1–600 seconds")
@@ -334,12 +334,13 @@ class Check:
                 if golden and not golden.is_file():
                     self.error(key, "missing golden output")
                 if run:
+                    adapter.verify_runtime(cwd)
                     result = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, check=False)
                     if result.returncode != row.get("exit", 0):
                         self.error(key, f"unexpected exit {result.returncode}: {result.stderr.decode(errors='replace')[:500]}", "example-execution")
                     if golden and result.stdout.replace(b"\r\n", b"\n") != golden.read_bytes().replace(b"\r\n", b"\n"):
                         self.error(key, "stdout differs from golden", "example-execution")
-            except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as e:
+            except (OSError, KeyError, ValueError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as e:
                 self.error(key, str(e))
         for name in sorted(self.example_sources - sources):
             if Path(name).suffix in self.config.get("example_source_suffixes", [".go", ".py", ".rs", ".java", ".js"]):
