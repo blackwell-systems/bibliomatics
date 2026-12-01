@@ -18,6 +18,10 @@ Early development. The toolkit includes a validator with versioned policies, lan
 
 See subsequent implementation and tests for supported commands and limitations.
 
+## Repository and development
+
+Python implementations live in `technical_book_toolkit/`; root Python scripts remain stable compatibility entry points. Ruby and CSS integrations remain at their existing paths. Run `python -m unittest discover -s tests -v` from the repository root. See [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and [development handoff](HANDOFF.md).
+
 ## Documentation
 
 - [Configuration](docs/configuration.md)
