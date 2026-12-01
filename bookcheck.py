@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from policy import Policy, Diagnostic, evaluate, read_baseline, write_baseline
 
 ID = re.compile(r"^\[#([\w.-]+)\]$|^\[\[([\w.-]+)(?:,[^\]]+)?\]\]$")
 INCLUDE = re.compile(r"^include::([^\[]+)\[([^\]]*)\]$")
@@ -17,7 +18,10 @@ class Check:
     def __init__(self, root, config):
         self.root = root.resolve()
         self.config = config
+        self.policy = Policy(config)
         self.errors = []
+        self.diagnostics = []
+        self.locations = {}
         self.ids = {}
         self.refs = []
         self.dependencies = {}
@@ -25,8 +29,15 @@ class Check:
         self.concept_uses = []
         self.example_sources = set()
 
-    def error(self, where, message):
-        self.errors.append(f"{where}: {message}")
+    def error(self, where, message, rule="integrity"):
+        severity = self.policy.severity(rule)
+        if severity == "off":
+            return
+        anchor, source = self.locations.get(str(where), ("", ""))
+        diagnostic = Diagnostic(rule, severity, str(where), message, anchor, source)
+        self.diagnostics.append(diagnostic)
+        if severity == "error":
+            self.errors.append(f"{where}: {message}")
 
     def path(self, value, base=None):
         p = ((base or self.root) / value).resolve()
@@ -63,7 +74,7 @@ class Check:
         text = path.read_text(encoding="utf-8").splitlines()
         wanted = re.search(r"(?:^|,)\s*tag=([\w.-]+)(?:,|$)", attrs)
         if re.search(r"(?:^|,)\s*(?:tags|lines)=", attrs):
-            self.error(where, "only single tag= includes supported by listing checker")
+            self.error(where, "only single tag= includes supported by listing checker", "unsupported-syntax")
             return []
         stack = []
         seen = set()
@@ -107,9 +118,11 @@ class Check:
         body = []
         block_start = ""
         role = ""
+        anchor = ""
         for n, raw in enumerate(lines, 1):
             line = raw.strip()
             where = f"{rel}:{n}"
+            self.locations[where] = (anchor, line)
             if block == "////":
                 if line == block:
                     block = None
@@ -125,9 +138,9 @@ class Check:
                     max_lines = limits.get("lines", 30)
                     max_cols = limits.get("columns", 72)
                     if len(visible) > max_lines:
-                        self.error(block_start, f"listing has {len(visible)} lines (limit {max_lines})")
+                        self.error(block_start, f"listing has {len(visible)} lines (limit {max_lines})", "listing-size")
                     if "role=wrap" not in role and any(len(s.expandtabs(4)) > max_cols for s in visible):
-                        self.error(block_start, f"listing exceeds {max_cols} columns")
+                        self.error(block_start, f"listing exceeds {max_cols} columns", "listing-size")
                     block = None
                     role = ""
                     continue
@@ -156,8 +169,9 @@ class Check:
             ident = ID.fullmatch(line)
             if ident:
                 key = ident[1] or ident[2]
+                anchor = key
                 if key in self.ids:
-                    self.error(where, f"duplicate ID {key}; first at {self.ids[key]}")
+                    self.error(where, f"duplicate ID {key}; first at {self.ids[key]}", "cross-reference")
                 else:
                     self.ids[key] = where
                 self.source_order.append(key)
@@ -178,7 +192,7 @@ class Check:
             if line.startswith("image::"):
                 m = re.fullmatch(r"image::([^\[]+)\[([^\]]*)\]", line)
                 if not m or not m[2].split(",")[0].strip():
-                    self.error(where, "figure needs descriptive alt text")
+                    self.error(where, "figure needs descriptive alt text", "alt-text")
                 if m:
                     try:
                         target = self.resolve(m[1], path.parent)
@@ -194,10 +208,10 @@ class Check:
                 self.refs.append((m[1] or m[2], where))
             prose = re.sub(r"\x60[^\x60]*\x60|https?://\S+", "", line)
             if self.config.get("prose", {}).get("no_em_dash", False) and ("—" in prose or re.search(r"\s--\s", prose)):
-                self.error(where, "em dash in prose")
+                self.error(where, "em dash in prose", "prose")
             for term in self.config.get("prose", {}).get("forbidden", []):
                 if re.search(r"\b" + re.escape(term) + r"\b", prose, re.I):
-                    self.error(where, f"forbidden prose term: {term}")
+                    self.error(where, f"forbidden prose term: {term}", "prose")
         if block:
             self.error(block_start, f"unclosed block {block}")
 
@@ -209,25 +223,27 @@ class Check:
             self.scan(self.path(name), name)
         for key, where in self.refs:
             if key not in self.ids:
-                self.error(where, f"unresolved cross-reference {key}")
+                self.error(where, f"unresolved cross-reference {key}", "cross-reference")
 
     def concepts(self, release):
+        if self.policy.severity("concepts") == "off":
+            return
         concepts = self.read_json("concepts", {})
         seen, visiting = set(), set()
         def visit(key):
             if key in visiting:
-                self.error("concepts", f"prerequisite cycle involving {key}")
+                self.error("concepts", f"prerequisite cycle involving {key}", "concepts")
                 return
             if key in seen:
                 return
             if key not in concepts:
-                self.error("concepts", f"unknown prerequisite {key}")
+                self.error("concepts", f"unknown prerequisite {key}", "concepts")
                 return
             visiting.add(key)
             item = concepts[key]
             anchor = item.get("defined_at")
             if anchor not in self.ids:
-                self.error(key, f"definition anchor does not exist: {anchor}")
+                self.error(key, f"definition anchor does not exist: {anchor}", "concepts")
             for dependency in item.get("requires", []):
                 visit(dependency)
             visiting.remove(key)
@@ -237,30 +253,32 @@ class Check:
         declared = {}
         for kind, key, where, position in self.concept_uses:
             if key not in concepts:
-                self.error(where, f"unknown concept {key}")
+                self.error(where, f"unknown concept {key}", "concepts")
             elif kind == "defines":
                 if key in declared:
-                    self.error(where, f"duplicate concept definition {key}")
+                    self.error(where, f"duplicate concept definition {key}", "concepts")
                 declared[key] = position
                 expected = concepts[key].get("defined_at")
                 if position == 0 or self.source_order[position-1] != expected:
-                    self.error(where, f"definition marker must follow anchor {expected}")
+                    self.error(where, f"definition marker must follow anchor {expected}", "concepts")
         for kind, key, where, position in self.concept_uses:
             if kind == "requires" and key in concepts:
                 if key not in declared:
-                    self.error(where, f"missing explicit definition marker for {key}")
+                    self.error(where, f"missing explicit definition marker for {key}", "concepts")
                 elif declared[key] > position:
-                    self.error(where, f"declared prerequisite appears later: {key}")
+                    self.error(where, f"declared prerequisite appears later: {key}", "concepts")
         for key, position in declared.items():
             for dependency in concepts[key].get("requires", []):
                 if dependency not in declared or declared[dependency] >= position:
-                    self.error(key, f"prerequisite not defined earlier: {dependency}")
+                    self.error(key, f"prerequisite not defined earlier: {dependency}", "concepts")
         if release:
             for key in concepts.keys() - declared.keys():
-                self.error(key, "missing definition marker")
+                self.error(key, "missing definition marker", "concepts")
 
     def registries(self, release):
         for name in ("claims", "findings"):
+            if self.policy.severity(name) == "off":
+                continue
             seen = set()
             for row in self.read_json(name, []):
                 key = row.get("id")
@@ -277,7 +295,7 @@ class Check:
                     if row.get("status") == "verified" and not row.get("verified_against"):
                         self.error(key, "verified claim needs version or evidence revision")
                     if release and row.get("status") != "verified":
-                        self.error(key, "claim awaits verification")
+                        self.error(key, "claim awaits verification", "claims")
                 else:
                     if not all(row.get(k) for k in ("description", "severity", "status")):
                         self.error(key, "description, severity and status required")
@@ -288,7 +306,7 @@ class Check:
                     if row.get("status") in ("resolved", "accepted") and not row.get("resolution"):
                         self.error(key, "closed finding needs resolution")
                     if release and row.get("severity") != "note" and row.get("status") == "open":
-                        self.error(key, "unresolved review finding")
+                        self.error(key, "unresolved review finding", "findings")
 
     def examples(self, run, release):
         ids, sources = set(), set()
@@ -318,16 +336,16 @@ class Check:
                 if run:
                     result = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout, check=False)
                     if result.returncode != row.get("exit", 0):
-                        self.error(key, f"unexpected exit {result.returncode}: {result.stderr.decode(errors='replace')[:500]}")
+                        self.error(key, f"unexpected exit {result.returncode}: {result.stderr.decode(errors='replace')[:500]}", "example-execution")
                     if golden and result.stdout.replace(b"\r\n", b"\n") != golden.read_bytes().replace(b"\r\n", b"\n"):
-                        self.error(key, "stdout differs from golden")
+                        self.error(key, "stdout differs from golden", "example-execution")
             except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as e:
                 self.error(key, str(e))
         for name in sorted(self.example_sources - sources):
             if Path(name).suffix in self.config.get("example_source_suffixes", [".go", ".py", ".rs", ".java", ".js"]):
-                self.error(name, "included source is absent from example manifest")
+                self.error(name, "included source is absent from example manifest", "example-manifest")
         if release and not run:
-            self.error("examples", "release checks require --run-examples")
+            self.error("examples", "release checks require --run-examples", "example-execution")
 
 
 def main():
@@ -337,11 +355,15 @@ def main():
     parser.add_argument("--run-examples", action="store_true", help="execute commands from trusted manifests")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--changed", nargs="*", help="report affected entry points, not a release check")
+    parser.add_argument("--report", type=Path, help="write structured diagnostic report")
+    parser.add_argument("--baseline", help="root-relative approved debt baseline")
+    parser.add_argument("--write-baseline", help="explicitly record current eligible debt; never used in CI")
     args = parser.parse_args()
     try:
         root = args.root.resolve()
         cfg = json.loads((root / args.config).read_text(encoding="utf-8"))
         check = Check(root, cfg)
+        check.policy.validate_required(cfg)
         check.manuscript()
         check.concepts(args.release)
         check.registries(args.release)
@@ -354,10 +376,24 @@ def main():
             else:
                 affected = sorted(k for k, deps in check.dependencies.items() if deps & changed)
             print(json.dumps({"affected_entries": affected}, indent=2))
-        for error in check.errors:
-            print(error, file=sys.stderr)
-        print(f"bookcheck: {len(check.ids)} IDs, {len(check.refs)} references, {len(check.errors)} errors", file=sys.stderr)
-        return 1 if check.errors else 0
+        if args.baseline and args.write_baseline:
+            raise ValueError("choose --baseline or --write-baseline")
+        if args.release and args.write_baseline:
+            raise ValueError("cannot record debt in a release check")
+        baseline_name = args.baseline or cfg.get("baseline")
+        if args.write_baseline:
+            write_baseline(check.path(args.write_baseline), check.policy, check.diagnostics)
+        baseline = read_baseline(check.path(baseline_name), check.policy) if baseline_name and not args.write_baseline else None
+        report = evaluate(check.policy, check.diagnostics, baseline)
+        for item in report["diagnostics"]:
+            print(f'{item["severity"]} [{item["rule"]}] {item["where"]}: {item["message"]} ({item["disposition"]})', file=sys.stderr)
+        for stale in report["stale_baseline"]:
+            print(f"stale baseline entry: {stale}; remove fixed debt", file=sys.stderr)
+        if args.report:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(report, indent=2) + "\n")
+        print(f'bookcheck: {len(check.ids)} IDs, {len(check.refs)} references, {report["blocking"]} blocking findings', file=sys.stderr)
+        return int(bool(report["blocking"]))
     except (OSError, ValueError, TypeError, KeyError) as e:
         print(f"bookcheck: {e}", file=sys.stderr)
         return 1
