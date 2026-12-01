@@ -1,0 +1,11 @@
+[#sample-section]
+== Example section
+
+See <<example-listing>>.
+
+[#example-listing]
+.Example
+[source,python]
+----
+print("hello")
+----

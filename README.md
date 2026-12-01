@@ -6,7 +6,7 @@ The toolkit is language-agnostic; language-specific API inventories and book-spe
 
 ## Status
 
-Early development. The first milestone is a tested command-line validator and a consumer integration. Publishing adapters, visual regression and full AsciiDoc AST validation are separate milestones. No publishing or external service access is performed by the validator.
+Early development. The toolkit includes a validator with versioned policies, language adapters, a render cache, PDF visual comparison and an initial Asciidoctor block model. Full inline AST validation, broader format adapters and release orchestration remain future milestones. No publishing or external service access is performed by the validator.
 
 ## Design principles
 
@@ -17,3 +17,11 @@ Early development. The first milestone is a tested command-line validator and a 
 - Run commands declared by trusted book repositories only; do not run untrusted manifests with secrets.
 
 See subsequent implementation and tests for supported commands and limitations.
+
+## Documentation
+
+- [Configuration](docs/configuration.md)
+- [Versioned policies](docs/policies.md)
+- [Language adapters](docs/adapters.md)
+- [Document model](docs/document-model.md)
+- [Rendering and visual comparison](docs/rendering.md)

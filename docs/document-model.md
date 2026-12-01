@@ -1,0 +1,12 @@
+# Common document model
+
+The version 1 JSON contract has format, entry, nodes and diagnostics. Each node has kind, optional id/title/path/line/parent and attributes. Parent is a preceding node index, not a heading ID. Unknown formats are allowed; unknown schema versions are rejected. Paths and source locations are diagnostic metadata.
+
+Asciidoctor integration:
+
+    ruby asciidoc_ast.rb /path/to/book book/book.adoc > document.json
+    python3 doccheck.py document.json --registry metadata/coverage.json
+
+Requires Ruby with Asciidoctor installed, or the consumer's existing pinned Docker image. Parse trusted sources; the book should use a read-only mount and disable network access while parsing. The extractor uses real Asciidoctor includes, attributes and block parsing, records source locations, performs conversion to collect parser warnings, and exports block structure. It does not yet export an inline AST or fully enumerate references, index terms, footnotes and inline images. The older source scanner remains in use for prose rules, tagged source checks, explicit concept declarations, examples and dependency discovery.
+
+The document checker detects duplicate block IDs, missing image alt text as reported by the parser, parser warnings and registry rows referencing nonexistent anchors. It does not prove all cross-references are valid, detect generated fallback alt text, or replace manuscript rendering. The Python DocumentAdapter protocol is a starting contract for future Markdown/LaTeX adapters. No other manuscript format parser is implemented yet.

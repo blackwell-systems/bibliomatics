@@ -17,3 +17,9 @@ jobs:
           go-version: '1.27.x'
           cache: false
       - run: python -m unittest discover -s tests -v
+      - name: Install Asciidoctor for AST integration test
+        run: gem install asciidoctor -v 2.0.23 --no-document --user-install
+      - name: Test real Asciidoctor extractor
+        env:
+          TEST_ASCIIDOCTOR: '1'
+        run: python -m unittest discover -s tests -p test_document.py -v
