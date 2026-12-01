@@ -16,6 +16,10 @@ jobs:
         with:
           go-version: '1.27.x'
           cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: rustc --version && cargo --version
       - run: python -m unittest discover -s tests -v
       - name: Install Asciidoctor for AST integration test
         run: gem install asciidoctor -v 2.0.23 --no-document --user-install

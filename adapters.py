@@ -114,7 +114,51 @@ class PythonAdapter(Adapter):
         return text
 
 
-BUILTINS = {"command": CommandAdapter, "go": GoAdapter, "python": PythonAdapter}
+class NodeAdapter(Adapter):
+    def command(self, row):
+        if "command" in row:
+            raise ValueError("Node adapter expects action/args, not command")
+        action = row.get("action", "run")
+        args = argv(row.get("args"), "Node args")
+        exe = self.executable or "node"
+        if action == "run":
+            if args[0].startswith("-"):
+                raise ValueError("Node run expects a script path")
+            return [exe, *args]
+        if action == "test":
+            return [exe, "--test", *args]
+        raise ValueError(f"unsupported Node action: {action}")
+
+    def runtime_version(self, cwd):
+        text = self.probe([self.executable or "node", "--version"], cwd)
+        match = re.fullmatch(r"v(\d+\.\d+\.\d+)", text)
+        if not match:
+            raise ValueError(f"unsupported Node version output: {text}")
+        return match[1]
+
+
+class RustAdapter(Adapter):
+    """Cargo-backed Rust examples; version checks the effective rustc."""
+    def command(self, row):
+        if "command" in row:
+            raise ValueError("Rust adapter expects action/args, not command")
+        action = row.get("action", "run")
+        if action not in ("run", "test", "check"):
+            raise ValueError(f"unsupported Cargo action: {action}")
+        return [self.executable or "cargo", action, *argv(row.get("args", []), "Cargo args", allow_empty=True)]
+
+    def runtime_version(self, cwd):
+        # Honor a project-local rustup toolchain and a configured RUSTC.
+        compiler = os.environ.get("RUSTC") or "rustc"
+        text = self.probe([compiler, "--version"], cwd)
+        match = re.match(r"rustc (\d+\.\d+\.\d+)(?:\s|$)", text)
+        if not match:
+            raise ValueError(f"unsupported rustc version output: {text}")
+        return match[1]
+
+
+BUILTINS = {"command": CommandAdapter, "go": GoAdapter, "python": PythonAdapter,
+            "node": NodeAdapter, "rust": RustAdapter}
 
 
 class LanguageRegistry:

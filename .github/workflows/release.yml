@@ -1,0 +1,53 @@
+name: Versioned toolkit release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: rustc --version && cargo --version
+      - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
+      - name: Validate release version and test
+        env:
+          TEST_ASCIIDOCTOR: '1'
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          python -m unittest discover -s tests -v
+      - name: Build source archive and checksum
+        run: |
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="technical-book-toolkit-$GITHUB_REF_NAME/" -o "dist/technical-book-toolkit-$GITHUB_REF_NAME.tar.gz" HEAD
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolkit-release
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: toolkit-release
+          path: dist
+      - name: Publish tested tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

@@ -25,3 +25,7 @@ See subsequent implementation and tests for supported commands and limitations.
 - [Language adapters](docs/adapters.md)
 - [Document model](docs/document-model.md)
 - [Rendering and visual comparison](docs/rendering.md)
+
+- [Quality reporting and indexes](docs/quality.md)
+- [Releases](docs/releases.md)
+- [Roadmap](ROADMAP.md)
