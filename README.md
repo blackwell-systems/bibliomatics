@@ -29,3 +29,5 @@ See subsequent implementation and tests for supported commands and limitations.
 - [Quality reporting and indexes](docs/quality.md)
 - [Releases](docs/releases.md)
 - [Roadmap](ROADMAP.md)
+
+- [Paged-media print index](docs/print-index.md)

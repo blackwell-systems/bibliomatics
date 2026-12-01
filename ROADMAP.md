@@ -8,6 +8,7 @@
 | Quality report, glossary and explicit reference indexes | Implemented |
 | Render cache and PDF visual comparison | Implemented |
 | Versioned release workflow | Implemented; first tag pending approval |
+| Inline print index and CSS page counters | Implemented; consumer PDF verification pending |
 | Full legacy compatibility | Pending real checkout and parser parity tests |
 | AsciiDoc inline references, index terms and conditional/include semantics | Pending |
 | Markdown and other manuscript formats | Pending |

@@ -5,7 +5,7 @@
 - Language-independent source checks, policy profiles and diagnostic baselines.
 - Generic command, Go, Python, Node.js and Cargo/Rust example adapters.
 - Shared document model and Asciidoctor block extractor.
-- Explicit glossary, subject, package and API indexes.
+- Explicit glossary, subject, package and API indexes, plus inline paged-media index anchors and CSS page counters.
 - Quality dashboard, content-addressed render cache and PDF raster comparison.
 - Unit and integration tests for core features.
 
