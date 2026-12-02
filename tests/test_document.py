@@ -46,3 +46,28 @@ class DocumentTest(unittest.TestCase):
         self.assertTrue(any(n.kind == "listing" and n.attributes.get("language") == "python" for n in doc.nodes))
         self.assertTrue(any(n.path and n.path.endswith("chapter.adoc") for n in doc.nodes))
         self.assertEqual(doc.findings(), [])
+
+    @unittest.skipUnless(os.environ.get("TEST_ASCIIDOCTOR"), "Ruby/Asciidoctor integration is opt-in")
+    def test_edition_attributes_and_preprocessed_listings(self):
+        root = Path(__file__).resolve().parents[1]
+        cmd = ["ruby", str(root / "asciidoc_ast.rb"), str(root),
+               "tests/fixtures/asciidoc/editions/book.adoc"]
+        for edition in ("print", "screen"):
+            with self.subTest(edition=edition):
+                result = subprocess.run(cmd + ["--attribute", edition + "-edition"],
+                                        check=True, capture_output=True, text=True)
+                doc = Document.load(json.loads(result.stdout))
+                self.assertIn(edition + "-section", doc.anchors)
+                self.assertNotIn(("screen" if edition == "print" else "print") + "-section", doc.anchors)
+                by_id = {node.id: node for node in doc.nodes if node.id}
+                self.assertEqual(by_id["tag-listing"].attributes["source"].splitlines(),
+                                 ["first()", "third()"])
+                self.assertEqual(by_id["range-listing"].attributes["source"].splitlines(),
+                                 ["second", "third"])
+                image = next(node for node in doc.nodes if node.kind == "image")
+                self.assertEqual(image.attributes["imagesdir"], "artwork")
+                self.assertEqual(image.attributes["target"], edition + ".svg")
+                self.assertEqual(doc.findings(), [])
+        rejected = subprocess.run(cmd + ["--attribute", "allow-uri-read"],
+                                  capture_output=True, text=True)
+        self.assertNotEqual(rejected.returncode, 0)

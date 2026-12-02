@@ -1,0 +1,28 @@
+= Edition fixture
+:imagesdir: artwork
+
+ifdef::print-edition[]
+:diagram: print.svg
+[[print-section]]
+== Print edition
+endif::[]
+
+ifdef::screen-edition[]
+:diagram: screen.svg
+[[screen-section]]
+== Screen edition
+endif::[]
+
+image::{diagram}[An edition-specific diagram]
+
+[[tag-listing]]
+[source,python]
+----
+include::tagged.txt[tags=first;third]
+----
+
+[[range-listing]]
+[source,text]
+----
+include::lines.txt[lines=2..3]
+----

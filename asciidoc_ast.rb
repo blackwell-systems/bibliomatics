@@ -4,8 +4,21 @@ require 'asciidoctor'
 require 'asciidoctor/logging'
 require 'json'
 require 'pathname'
+require 'optparse'
 
-abort 'usage: asciidoc_ast.rb ROOT ENTRY' unless ARGV.length == 2
+attributes = {}
+parser = OptionParser.new do |opts|
+  opts.banner = 'usage: asciidoc_ast.rb ROOT ENTRY [--attribute NAME[=VALUE]]'
+  opts.on('-a', '--attribute ATTRIBUTE', 'Set an edition or document attribute') do |argument|
+    name, value = argument.split('=', 2)
+    abort 'invalid attribute name' unless name.match?(/\A[a-zA-Z0-9_][a-zA-Z0-9_-]*\z/)
+    abort 'URI reads cannot be enabled' if name.downcase == 'allow-uri-read'
+    attributes[name] = value || ''
+  end
+end
+parser.parse!
+abort parser.to_s unless ARGV.length == 2
+attributes['allow-uri-read!'] = ''
 root = Pathname.new(ARGV[0]).realpath
 entry = (root + ARGV[1]).realpath
 abort 'entry escapes root' unless entry.to_s.start_with?(root.to_s + '/')
@@ -15,7 +28,7 @@ Asciidoctor::LoggerManager.logger = logger
 # This is a trusted-source parser. Run in a read-only, network-isolated
 # container when inspecting a book. URI includes are not enabled.
 doc = Asciidoctor.load_file(entry.to_s, safe: :unsafe, sourcemap: true,
-                            attributes: { 'allow-uri-read!' => '' })
+                            attributes: attributes)
 
 def relative_location(root, cursor)
   return [nil, nil] unless cursor
@@ -46,6 +59,12 @@ doc.find_by.each do |node|
   end
   if node.context == :image && node.respond_to?(:target)
     attrs['target'] = node.target
+  end
+  if node.context == :listing
+    attrs['source'] = node.source
+  elsif node.context == :image
+    imagesdir = node.attr('imagesdir')
+    attrs['imagesdir'] = imagesdir.to_s unless imagesdir.nil?
   end
   indices[node.object_id] = nodes.length
   nodes << {

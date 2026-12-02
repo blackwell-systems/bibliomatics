@@ -1,0 +1,9 @@
+// tag::first[]
+first()
+// end::first[]
+// tag::second[]
+second()
+// end::second[]
+// tag::third[]
+third()
+// end::third[]
