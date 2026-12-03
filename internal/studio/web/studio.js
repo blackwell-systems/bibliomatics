@@ -241,8 +241,31 @@
       const known=d.definitions.filter(n=>n.block_index!==null).sort((a,b)=>a.block_index-b.block_index);
       const missing=d.definitions.filter(n=>n.block_index===null);
       const order=[...new Set(known.map(n=>n.block_index))];
-      const W=Math.max(960,order.length*158+96),H=Math.max(560,440+Math.ceil(missing.length/Math.max(1,Math.floor((W-64)/158)))*56);
-      teachingSVG=svgElement("svg",{viewBox:"0 0 "+W+" "+H,class:"atlas-svg atlas-teaching",role:"group","aria-label":"Recorded definition order and prerequisite conflicts"});
+      // Reserve a routing band above the concept cards. Label text lives
+      // below its column, never in the routing band or side gutters.
+      const W=Math.max(960,order.length*224+64);
+      const step=(W-64)/Math.max(1,order.length),pos=new Map();
+      const columns=new Map(order.map((index,i)=>[index,i]));
+      const byKey=new Map(known.map(n=>[n.concept.key,n]));
+      const lanes=[],routes=[];
+      for(const e of d.teaching){
+        if(e.state==="unknown")continue;
+        const a=columns.get(byKey.get(e.source.key).block_index);
+        const b=columns.get(byKey.get(e.target.key).block_index);
+        const lo=Math.min(a,b),hi=Math.max(a,b);
+        let lane=lanes.findIndex(ranges=>ranges.every(r=>hi<r.lo||lo>r.hi));
+        if(lane<0){lane=lanes.length;lanes.push([]);}
+        lanes[lane].push({lo,hi});
+        routes.push({edge:e,lane,a,b});
+      }
+      const routingTop=148,laneGap=18;
+      const cardTop=Math.max(246,routingTop+lanes.length*laneGap+48);
+      const maxGroup=Math.max(1,...order.map(i=>known.filter(n=>n.block_index===i).length));
+      const lastCard=cardTop+(maxGroup-1)*48;
+      const timeline=lastCard+46,unknownY=timeline+90;
+      const perRow=Math.max(1,Math.floor((W-64)/158));
+      const actualH=Math.max(540,(missing.length?unknownY+(Math.ceil(missing.length/perRow)-1)*56:lastCard)+126);
+      teachingSVG=svgElement("svg",{viewBox:"0 0 "+W+" "+actualH,class:"atlas-svg atlas-teaching",role:"group","aria-label":"Recorded definition order and prerequisite conflicts"});
       const add=(tag,attrs,text)=>{const n=svgElement(tag,attrs,text);teachingSVG.append(n);return n;};
       const defs=svgElement("defs");
       for(const [id,cls] of [["teach-arrow","atlas-arrowhead"],["teach-warn","atlas-warn-arrow"]]){
@@ -250,37 +273,32 @@
         m.append(svgElement("path",{d:"M0 0 L6 3 L0 6",class:cls}));defs.append(m);
       }
       teachingSVG.append(defs);
-      add("rect",{width:W,height:H,class:"atlas-bg"});
+      add("rect",{width:W,height:actualH,class:"atlas-bg"});
       add("text",{x:32,y:31,class:"atlas-kicker"},"BIBLIOMATICS  /  PEDAGOGICAL MAP");
       add("text",{x:32,y:71,class:"atlas-title"},"The sequence of understanding.");
       add("text",{x:34,y:96,class:"atlas-subtitle"},"Explicit definition markers · recorded block order, not chapter numbers");
       add("line",{x1:32,y1:112,x2:W-32,y2:112,class:"atlas-rule"});
-      const step=(W-64)/Math.max(1,order.length),pos=new Map();
-      const maxGroup=Math.max(1,...order.map(i=>known.filter(n=>n.block_index===i).length));
-      const timeline=230;
       add("line",{x1:32,y1:timeline,x2:W-32,y2:timeline,class:"atlas-rule"});
       order.forEach((index,i)=>{
         const x=32+step*(i+.5),group=known.filter(n=>n.block_index===index);
-        add("text",{x,y:timeline-15,"text-anchor":"middle",class:"atlas-layer"},"BLOCK "+index);
+        add("text",{x,y:timeline+22,"text-anchor":"middle",class:"atlas-layer"},"BLOCK "+index);
         add("circle",{cx:x,cy:timeline,r:3,class:"atlas-arrowhead"});
-        group.forEach((n,j)=>pos.set(n.concept.key,{x,y:timeline+43+j*44}));
+        group.forEach((n,j)=>pos.set(n.concept.key,{x,y:cardTop+j*48}));
       });
-      const unknownY=timeline+maxGroup*44+76;
-      const perRow=Math.max(1,Math.floor((W-64)/158));
-      const actualH=Math.max(H,unknownY+Math.ceil(missing.length/perRow)*56+100);
-      teachingSVG.setAttribute("viewBox","0 0 "+W+" "+actualH);
-      teachingSVG.querySelector(".atlas-bg").setAttribute("height",actualH);
       if(missing.length)add("text",{x:32,y:unknownY-30,class:"atlas-layer"},"POSITION UNAVAILABLE · NO ORDER INFERRED");
       missing.forEach((n,i)=>pos.set(n.concept.key,{x:111+(i%perRow)*158,y:unknownY+Math.floor(i/perRow)*56}));
       const conflicts=new Set();
-      for(const e of d.teaching){
-        if(e.state==="not_earlier"){conflicts.add(e.source.key);conflicts.add(e.target.key);}
-        if(e.state==="unknown")continue;
+      for(const {edge:e,lane,a:columnA,b:columnB} of routes){
         const a=pos.get(e.source.key),b=pos.get(e.target.key),bad=e.state==="not_earlier";
-        const bend=Math.max(32,Math.min(96,Math.abs(b.x-a.x)/5));
-        const path=a.x===b.x?"M"+(a.x+65)+" "+a.y+" C"+(a.x+94)+" "+(a.y-30)+","+(b.x+94)+" "+(b.y+30)+","+(b.x+67)+" "+b.y:
-          "M"+a.x+" "+(a.y-18)+" C"+a.x+" "+(timeline-bend)+","+b.x+" "+(timeline-bend)+","+b.x+" "+(b.y-20);
-        add("path",{d:path,class:"atlas-edge"+(bad?" atlas-order-conflict":""),"marker-end":bad?"url(#teach-warn)":"url(#teach-arrow)"});
+        if(bad){conflicts.add(e.source.key);conflicts.add(e.target.key);}
+        // Orthogonal routes use side ports, then an allocated lane above
+        // every card. Even stacked same-block concepts retain clear labels.
+        const direction=columnB>=columnA?1:-1;
+        const sourceX=a.x+direction*65,targetX=b.x-direction*68;
+        const sourceGutter=a.x+direction*88,targetGutter=b.x-direction*88;
+        const y=routingTop+lane*laneGap;
+        const path="M"+sourceX+" "+a.y+" H"+sourceGutter+" V"+y+" H"+targetGutter+" V"+b.y+" H"+targetX;
+        add("path",{d:path,class:"atlas-edge atlas-teaching-route"+(bad?" atlas-order-conflict":""),"marker-end":bad?"url(#teach-warn)":"url(#teach-arrow)"});
       }
       for(const n of d.definitions){
         const key=n.concept.key,p=pos.get(key),bad=conflicts.has(key),unknown=n.block_index===null;

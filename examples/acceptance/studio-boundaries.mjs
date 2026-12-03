@@ -115,6 +115,25 @@ try{
     await page.select("#atlas-mode","all");
     await click("Presentation mode");
     await page.screenshot({path:"build/studio-constellation-rich.png"});
+    await click("Exit presentation");
+    await click("Teaching order");
+    await page.waitForSelector(".atlas-teaching .atlas-teaching-route");
+    assert(await page.evaluate(()=>{
+    // Sample the entire drawn path in SVG user coordinates. Neither
+    // relationship lines nor their arrow tips may enter text bounds.
+    const paths=[...document.querySelectorAll(".atlas-teaching .atlas-teaching-route")];
+    const boxes=[...document.querySelectorAll(".atlas-teaching text")].map(n=>n.getBBox());
+    return paths.length>0&&paths.every(path=>{
+      const length=path.getTotalLength();
+      for(let i=0;i<=Math.ceil(length/2);i++){
+        const p=path.getPointAtLength(Math.min(length,i*2));
+        if(boxes.some(b=>p.x>=b.x-2&&p.x<=b.x+b.width+2&&p.y>=b.y-2&&p.y<=b.y+b.height+2))return false;
+      }
+      return true;
+    });
+    }),"Rich teaching-order arrows must not cross labels");
+    await click("Presentation mode");
+    await page.screenshot({path:"build/studio-teaching-rich.png"});
   });
   console.log("Studio browser: literal markup, incomplete and malformed snapshots passed");
 }finally{
