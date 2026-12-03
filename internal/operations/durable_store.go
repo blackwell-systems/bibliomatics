@@ -20,6 +20,7 @@ type durableStore struct {
 	stateIO            stateGenerationIO
 	provider           *providerStateIO
 	postgresDeployment string
+	awsDeployment      string
 	artifactIO         artifactStorageIO
 	scratchIO          scratchStorageIO
 	cfg                Config
@@ -229,8 +230,12 @@ func (s *durableStore) ready() error {
 	if s.lock == nil || s.poisoned {
 		return ErrQuarantined
 	}
-	if s.cfg.PostgresBinding != "" {
-		if err := s.verifyPostgresOwner(); err != nil {
+	if s.cfg.PostgresBinding != "" || s.cfg.AWSBinding != "" {
+		verify := s.verifyPostgresOwner
+		if s.cfg.AWSBinding != "" {
+			verify = s.verifyAWSOwner
+		}
+		if err := verify(); err != nil {
 			s.poisoned = true
 			return errors.Join(ErrQuarantined, err)
 		}

@@ -38,3 +38,33 @@ jobs:
             storage/aws/transport_test.go
       - run: go vet -mod=readonly ./...
       - run: go test -mod=readonly -race -v ./...
+  manager-docker:
+    needs: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Exercise AWS local manager with actual Docker and SDK doubles
+        run: |
+          fixture=$(mktemp -d)
+          mountpoint="$fixture/mount"
+          mkdir "$mountpoint"
+          trap 'if mountpoint -q "$mountpoint"; then sudo umount "$mountpoint" || exit 1; fi; rm -rf "$fixture"' EXIT
+          dd if=/dev/zero of="$fixture/storage.img" bs=1M count=512 status=none conv=fsync
+          mkfs.ext4 -F -b 4096 -m 0 "$fixture/storage.img"
+          sudo mount -o loop,nosuid,nodev "$fixture/storage.img" "$mountpoint"
+          sudo chown "$(id -u):$(id -g)" "$mountpoint"
+          chmod 0700 "$mountpoint"
+          docker build --tag booktool-isolated-parser:aws-ci -f - . <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          export BIBLIOMATICS_AWS_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:aws-ci)"
+          export BIBLIOMATICS_AWS_MANAGER_MOUNT="$mountpoint"
+          cd storage/aws
+          go test -mod=readonly -race -run '^TestAWSLocalManager$' -v ./...

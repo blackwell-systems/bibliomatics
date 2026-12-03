@@ -137,4 +137,5 @@ type Config struct {
 	Supervisor      bool             `json:",omitempty"`
 	SQLiteBounded   bool             `json:",omitempty"`
 	PostgresBinding string           `json:",omitempty"`
+	AWSBinding      string           `json:",omitempty"`
 }

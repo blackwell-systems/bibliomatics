@@ -17,6 +17,7 @@ type LocalStateProviderFactory func(context.Context, string, bool) (persistence.
 
 const localProviderDirectory = "state-provider-sqlite-v1"
 const postgresProviderDirectory = "state-provider-postgres-v1"
+const awsProviderDirectory = "state-provider-aws-v1"
 
 // InitExperimentalLocalProvider and OpenExperimentalLocalProvider are
 // internal-package entry points used only by optional module acceptance.
@@ -46,22 +47,31 @@ var _ stateGenerationIO = (*providerStateIO)(nil)
 func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, factory LocalStateProviderFactory) error {
 	dir := filepath.Join(s.dir, localProviderDirectory)
 	if factory == nil {
-		if s.cfg.SQLiteBounded || s.cfg.PostgresBinding != "" {
+		if s.cfg.SQLiteBounded || s.cfg.PostgresBinding != "" || s.cfg.AWSBinding != "" {
 			return ErrDenied
 		}
 		// A mixed or alternate store is never interpreted as the default.
-		for _, name := range []string{localProviderDirectory, postgresProviderDirectory} {
+		for _, name := range []string{localProviderDirectory, postgresProviderDirectory, awsProviderDirectory} {
 			if _, err := os.Lstat(filepath.Join(s.dir, name)); !os.IsNotExist(err) {
 				return ErrDenied
 			}
 		}
 		return nil
 	}
-	if s.cfg.PostgresBinding != "" {
+	if s.cfg.PostgresBinding != "" && s.cfg.AWSBinding != "" {
+		return ErrDenied
+	}
+	if s.cfg.AWSBinding != "" {
+		var err error
+		dir, err = s.attachAWSOwner(create)
+		if err != nil {
+			return err
+		}
+	} else if s.cfg.PostgresBinding != "" {
 		if s.cfg.Storage != nil || s.cfg.SQLiteBounded || s.cfg.MaxRunning != 1 {
 			return ErrDenied
 		}
-		for _, name := range []string{localProviderDirectory, "state.json", "state.next"} {
+		for _, name := range []string{localProviderDirectory, awsProviderDirectory, "state.json", "state.next"} {
 			if _, err := os.Lstat(filepath.Join(s.dir, name)); !os.IsNotExist(err) {
 				return ErrDenied
 			}
@@ -95,8 +105,12 @@ func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, fac
 		if err := s.verifyPostgresOwner(); err != nil {
 			return err
 		}
-	} else if _, err := os.Lstat(filepath.Join(s.dir, postgresProviderDirectory)); !os.IsNotExist(err) {
-		return ErrDenied
+	} else {
+		for _, name := range []string{postgresProviderDirectory, awsProviderDirectory} {
+			if _, err := os.Lstat(filepath.Join(s.dir, name)); !os.IsNotExist(err) {
+				return ErrDenied
+			}
+		}
 	}
 	// The bounded candidate uses an explicit configuration identity and
 	// a separate conservative headroom policy, never the filesystem formula alone.
