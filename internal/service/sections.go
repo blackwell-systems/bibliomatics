@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -121,7 +120,7 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 		return SectionPage{}, ErrInvalidPage
 	}
 	if len(doc.Entry) > maxSectionField {
-		return SectionPage{}, fmt.Errorf("document entry exceeds field limit")
+		return SectionPage{}, ErrResponseLimit
 	}
 	page.Entry = doc.Entry
 	for i := 0; i < len(doc.Nodes); i++ {
@@ -145,7 +144,7 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 			continue
 		}
 		if len(n.ID) > maxSectionField || len(n.Title) > maxSectionField || len(n.Path) > maxSectionField {
-			return SectionPage{}, fmt.Errorf("section metadata exceeds field limit")
+			return SectionPage{}, ErrResponseLimit
 		}
 		precision := "unknown"
 		if n.Path != "" && n.Line != nil {

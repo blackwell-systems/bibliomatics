@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -108,7 +107,7 @@ func findText(text, needle string) int {
 func projectText(i int, n document.Node, field, value string, match int) (BlockText, error) {
 	for _, v := range []string{n.Kind, n.ID, n.Path} {
 		if len(v) > maxSectionField {
-			return BlockText{}, fmt.Errorf("block metadata exceeds field limit")
+			return BlockText{}, ErrResponseLimit
 		}
 	}
 	text, truncated := excerpt(value, match)
@@ -230,7 +229,7 @@ func textPage(ctx context.Context, d document.Document, limit int, key, cursor s
 			return ContentPage{}, err
 		}
 		if len(encoded) > maxRowBytes {
-			return ContentPage{}, fmt.Errorf("block exceeds response byte limit")
+			return ContentPage{}, ErrResponseLimit
 		}
 		page.Blocks = append(page.Blocks, block)
 	}

@@ -43,7 +43,6 @@ func DecodeQueryRequest(data []byte) (QueryRequest, error) {
 	return req, nil
 }
 
-
 // QueryResult wraps the same typed projections consumed by the CLI.
 // Payload is JSON data, not an instruction or an arbitrary file response.
 type QueryResult struct {

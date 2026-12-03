@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
@@ -102,7 +101,7 @@ func reportPageFor[T any](ctx context.Context, s *Inspection, req ReportRequest,
 			return ReportPage[T]{}, err
 		}
 		if len(b) > maxRowBytes {
-			return ReportPage[T]{}, fmt.Errorf("report row exceeds response byte limit")
+			return ReportPage[T]{}, ErrResponseLimit
 		}
 		page.Rows = append(page.Rows, rows[i])
 	}

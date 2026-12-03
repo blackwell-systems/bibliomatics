@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
@@ -90,7 +89,7 @@ func (s *Inspection) BookOverview(ctx context.Context) (DocumentResult[Overview]
 	return documentQuery(ctx, s, ReadOverview, "", func(ctx context.Context, d document.Document, _ string) (Overview, error) {
 		for _, field := range []string{d.Entry, d.Format, d.Parser.Name, d.Parser.Version} {
 			if len(field) > maxSectionField {
-				return Overview{}, fmt.Errorf("overview metadata exceeds field limit")
+				return Overview{}, ErrResponseLimit
 			}
 		}
 		r := Overview{
