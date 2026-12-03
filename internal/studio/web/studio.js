@@ -264,7 +264,7 @@
       const lastCard=cardTop+(maxGroup-1)*48;
       const timeline=lastCard+46,unknownY=timeline+90;
       const perRow=Math.max(1,Math.floor((W-64)/158));
-      const actualH=Math.max(540,(missing.length?unknownY+(Math.ceil(missing.length/perRow)-1)*56:lastCard)+126);
+      const actualH=Math.max(540,timeline+132,(missing.length?unknownY+(Math.ceil(missing.length/perRow)-1)*56:lastCard)+126);
       teachingSVG=svgElement("svg",{viewBox:"0 0 "+W+" "+actualH,class:"atlas-svg atlas-teaching",role:"group","aria-label":"Recorded definition order and prerequisite conflicts"});
       const add=(tag,attrs,text)=>{const n=svgElement(tag,attrs,text);teachingSVG.append(n);return n;};
       const defs=svgElement("defs");
