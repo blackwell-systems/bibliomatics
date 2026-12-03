@@ -156,3 +156,5 @@ The [P0 persistence contract](persistence-contract.md) inventories the current o
 P1a–P1c and P2 are accepted: private state-generation, immutable artifact and host-local scratch seams preserve the canonical filesystem protocol and add conditional generation commits. None is an externally selectable adapter. P3 evaluates a context-aware storage-only provider in an isolated module.
 
 P3a storage-only SQLite prototype and canonical provider metadata validation are accepted in an isolated optional module. No manager selection or additional runtime authority is exposed. P3b integrates the session under the existing exclusive owner in a separate candidate.
+
+P3b accepted experimental SQLite session integration: the core owns the parent lock and authoritative ledger, the provider holds a distinct nested session lock, and close releases provider first. The fixed provider namespace is disjoint from filesystem state. Both Docker and rootless Podman have passed internal parser/replay/receipt tests; no public selector or combined physical capacity envelope is exposed.

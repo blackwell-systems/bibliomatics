@@ -5,6 +5,9 @@ on:
     paths:
       - 'internal/operations/durable*'
       - 'internal/operations/state_generation*'
+      - 'internal/operations/provider*'
+      - 'internal/persistence/**'
+      - 'storage/sqlite/**'
       - 'internal/operations/generation_transaction*'
       - 'internal/operations/artifact*'
       - 'internal/operations/scratch*'
@@ -158,6 +161,20 @@ jobs:
             --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
             "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|OperatorSession|OperatorForeignInventory|CompiledOperatorCLI|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
+          if test -f storage/sqlite/go.mod && test -f storage/sqlite/manager_linux_test.go; then
+            (cd storage/sqlite && CGO_ENABLED=1 go test -mod=readonly -tags sqlite_omit_load_extension -race -c -o "$base/sqlite-acceptance" .)
+            systemd-run --user --wait --pipe --collect --service-type=exec --unit=bibliomatics-owner.service \
+              --slice=bibliomatics.slice --working-directory="$PWD/storage/sqlite" \
+              --setenv=BOOKTOOL_PODMAN_CLI_ENVELOPE=1 \
+              --setenv=GOMAXPROCS=2 \
+              --setenv=BOOKTOOL_PODMAN_STORAGE_MOUNT="$fixture" \
+              --setenv=BOOKTOOL_PODMAN_PARSER_IMAGE="$BOOKTOOL_PODMAN_PARSER_IMAGE" \
+              --setenv=BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$BOOKTOOL_PODMAN_AGGREGATE_CGROUP" \
+              --setenv=BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture" \
+              --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+              "$base/sqlite-acceptance" -test.run='^TestSQLiteManagerPodmanIntegration$' -test.v
+            test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
+          fi
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"
           systemctl --user daemon-reload

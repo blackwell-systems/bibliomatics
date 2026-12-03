@@ -378,3 +378,13 @@ func (s *Session) Close() error {
 	s.lock = nil
 	return err
 }
+
+// LocalFactory is used only by the internal experimental manager harness.
+// The manager owns the parent lock; this session owns a distinct nested
+// provider lock. The manager closes the provider before releasing itself.
+func LocalFactory(ctx context.Context, dir string, create bool) (persistence.Session, error) {
+	if create {
+		return Create(ctx, dir)
+	}
+	return Open(ctx, dir)
+}

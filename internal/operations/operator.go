@@ -95,6 +95,10 @@ type StoreInfo struct {
 }
 
 func InitOperator(ctx context.Context, c OperatorConfig) (StoreInfo, error) {
+	return initOperatorWithProvider(ctx, c, nil)
+}
+
+func initOperatorWithProvider(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory) (StoreInfo, error) {
 	b, err := bindOperator(c)
 	if err != nil {
 		return StoreInfo{}, err
@@ -112,7 +116,7 @@ func InitOperator(ctx context.Context, c OperatorConfig) (StoreInfo, error) {
 	if err != nil {
 		return StoreInfo{}, err
 	}
-	s, err := createStore(b.dir, b.config)
+	s, err := createStoreWithProvider(ctx, b.dir, b.config, factory)
 	if err != nil {
 		return StoreInfo{}, err
 	}
@@ -130,11 +134,15 @@ type OperatorSession struct {
 }
 
 func OpenOperator(c OperatorConfig) (*OperatorSession, error) {
+	return openOperatorWithProvider(context.Background(), c, nil)
+}
+
+func openOperatorWithProvider(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory) (*OperatorSession, error) {
 	b, err := bindOperator(c)
 	if err != nil {
 		return nil, err
 	}
-	s, err := openStore(b.dir, b.config)
+	s, err := openStoreWithProvider(ctx, b.dir, b.config, factory)
 	if err != nil {
 		return nil, err
 	}

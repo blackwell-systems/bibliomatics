@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Verify experimental SQLite-backed durable manager integration with restricted Docker and rootless Podman parser execution, replay and receipt parity, plus actual database exhaustion recovery. Public backend selection and bounded-manager journal accounting remain gated.
+
 - Add an experimental, optional SQLite storage-only module with native conditional transactions, process-death tests and canonical generation metadata checks. Not a selectable job backend; no dependency added to the root module.
 
 - Extracted private host-local scratch and durable-owner query boundaries; added conditional exact-generation commits, explicit uncertainty classification and persistence conformance checks. Existing filesystem formats and execution authority remain unchanged.
