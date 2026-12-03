@@ -129,9 +129,9 @@ func observePodmanScope(ctx context.Context, s podmanScope, executable string) (
 	}
 	raw, err := json.Marshal(struct {
 		Version, Executable, Boot string
-		UID, GID                   int
-		Directories                []podmanDirectoryID
-		UIDMap, GIDMap              []podmanIDRange
+		UID, GID                  int
+		Directories               []podmanDirectoryID
+		UIDMap, GIDMap            []podmanIDRange
 	}{info.Version.Version, executable, strings.TrimSpace(string(boot)), uid, gid, dirs, uids, gids})
 	if err != nil {
 		return "", err
