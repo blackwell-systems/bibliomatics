@@ -29,3 +29,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,san
 .atlas-teaching-route{stroke-linejoin:round;stroke-linecap:round}
 
 .atlas-export-notice{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+
+/* Keep context labels legible even when a path is selected. */
+.atlas-node.atlas-muted{opacity:.48}.atlas-edge.atlas-muted{opacity:.22}

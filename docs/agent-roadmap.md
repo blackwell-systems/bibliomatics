@@ -1,8 +1,8 @@
 # MCP and agent-native publishing roadmap
 
-**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. Develop typed, bounded, evidence-aware JSON projections before exposing new MCP or Studio tools. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export passed real browser acceptance at 4fd9024; final packaging and cross-platform MCP gates remain pending. Next: evidence coverage, historical snapshots and shared execution authority. Security and release acceptance continue independently.
 
-**Status: A0 accepted; A1 verified 23-tool read-only development preview; A2.0–A2.3 restricted parser and operator CLI verified; A2.5 internal parallel resource envelope accepted.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
+**Status: A0 accepted; A1 verified 27-tool read-only development preview; A2.0–A2.3 restricted parser and operator CLI verified; A2.5 internal parallel resource envelope accepted.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
 
 ## Product boundary
 

@@ -1,6 +1,6 @@
 # Bibliomatics documentation
 
-**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. Develop typed, bounded, evidence-aware JSON projections before exposing new MCP or Studio tools. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export passed real browser acceptance at 4fd9024; final packaging and cross-platform MCP gates remain pending. Next: evidence coverage, historical snapshots and shared execution authority. Security and release acceptance continue independently.
 
 Bibliomatics verifies technical publications as code. Start with a small public example; no rendering pipeline is required for your first check.
 

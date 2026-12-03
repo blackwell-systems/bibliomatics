@@ -9,7 +9,7 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | Core C0–C4 | Public synthetic pipeline and packaging | Maintainer artifact review, release |
 | Native CLI | Registry, shared flags, hierarchical help, generated reference, four shell adapters ([47156816879](https://github.com/blackwell-systems/bibliomatics/actions/runs/47156816879)) | Broader platform/compatibility checks |
 | Documentation | Runnable tutorials, navigation, local Hugo preview, initial self-verification | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage; no deployment |
-| A0/A1, G0/G1 | Shared inspection, 23-tool read-only MCP, read-only Studio | Named clients, accessibility and large-publication acceptance |
+| A0/A1, G0/G1 | Shared inspection, 27-tool read-only MCP, read-only Studio | Named clients, accessibility and large-publication acceptance |
 | A2/E0–E5 | Restricted foreground Docker and explicit rootless Podman; internal parallel combined envelope | Public multi-slot and execution-enabled transports; broader host boundary |
 | P0–P2 | Filesystem state/artifact/scratch boundaries, conditional generations | Maintain regression parity |
 | P3 SQLite | Internal Docker/Podman, dedicated ext4 Docker, separate explicit jobs-only executable | Distribution review, broader accounting; no SQLite CLI Podman |
@@ -30,12 +30,12 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 ## Knowledge graph study
 
 
-**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. Develop typed, bounded, evidence-aware JSON projections before exposing new MCP or Studio tools. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export passed real browser acceptance at 4fd9024; final packaging and cross-platform MCP gates remain pending. Next: evidence coverage, historical snapshots and shared execution authority. Security and release acceptance continue independently.
 
 
 ## Next work in order
 
-1. Begin native knowledge graph K0–K7; keep graph queries read-only and evidence-bound. Continue release-readiness and security/dependency/distribution audit in parallel (#1/#2).
+1. Close visualization acceptance and merge; extend graph evidence coverage and historical comparison; retain the read-only boundary. Continue release-readiness and security/dependency/distribution audit in parallel (#1/#2).
 2. Verify named-client MCP parity and plan execution-enabled transport with explicit shared owner and authority.
 3. Finish documentation visual/anchor/accessibility gates and the installation/operator guides.
 4. Proceed with A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision only at their own acceptance gates.

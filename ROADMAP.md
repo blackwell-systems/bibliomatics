@@ -14,7 +14,7 @@ Prioritize release/security review, named-client MCP acceptance and shared execu
 
 
 
-**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. Develop typed, bounded, evidence-aware JSON projections before exposing new MCP or Studio tools. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export passed real browser acceptance at 4fd9024; final packaging and cross-platform MCP gates remain pending. Next: evidence coverage, historical snapshots and shared execution authority. Security and release acceptance continue independently.
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
@@ -34,7 +34,7 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | --- | --- | --- |
 | C0–C4 | Technical acceptance | Maintainer artifact review and release decision |
 | A0 | Accepted shared inspection | Maintain adapter parity |
-| A1 | 23-tool read-only MCP preview | Named-client runtime and redistribution review |
+| A1 | 27-tool read-only MCP preview | Named-client runtime and redistribution review |
 | G0/G1 | Verified local Studio preview | Wider browser/accessibility and large-publication review |
 | A2.0 | Verified operation contract | Keep execution authority separate from reads |
 | A2.1 | Verified restricted Linux parser | Supported-host limits; same-engine daemon outage/restart verified |
@@ -49,7 +49,7 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
 | KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Optional follow-up evidence; upstream GCF #17 |
-| K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): planned; K0 next | Internal identity/model, projection, provenance, traversal, snapshot comparison, service, MCP, Studio gates |
+| K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): K0–K7 base merged; K7.1–K7.5 browser verified on candidate | Final packaging/MCP, large-publication and supplemental evidence gates |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |
