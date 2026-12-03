@@ -78,6 +78,25 @@ func validatePaths(paths []string) error {
 }
 
 func digest(path string) (string, error) {
+	return digestContext(context.Background(), path)
+}
+
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+func digestContext(ctx context.Context, path string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	i, err := os.Lstat(path)
 	if err != nil {
 		return "", err
@@ -91,7 +110,7 @@ func digest(path string) (string, error) {
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
+	if _, err = io.Copy(h, contextReader{ctx: ctx, r: f}); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -132,12 +151,15 @@ func readPlan(root workspace.Root, name string) (Plan, string, error) {
 	return p, hex.EncodeToString(hash[:]), nil
 }
 
-func walk(root workspace.Root, name string, files map[string]string) error {
+func walk(ctx context.Context, root workspace.Root, name string, files map[string]string) error {
 	path, err := root.Resolve("", name)
 	if err != nil {
 		return err
 	}
 	return filepath.WalkDir(path, func(path string, d fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil {
 			return err
 		}
@@ -155,7 +177,7 @@ func walk(root workspace.Root, name string, files map[string]string) error {
 			files[rel] = "directory"
 			return nil
 		}
-		sha, err := digest(path)
+		sha, err := digestContext(ctx, path)
 		if err != nil {
 			return err
 		}
@@ -165,9 +187,13 @@ func walk(root workspace.Root, name string, files map[string]string) error {
 }
 
 func snapshot(root workspace.Root, p Plan) (map[string]string, error) {
+	return snapshotContext(context.Background(), root, p)
+}
+
+func snapshotContext(ctx context.Context, root workspace.Root, p Plan) (map[string]string, error) {
 	files := map[string]string{}
 	for _, name := range p.Inputs {
-		if err := walk(root, name, files); err != nil {
+		if err := walk(ctx, root, name, files); err != nil {
 			return nil, err
 		}
 	}
@@ -179,7 +205,7 @@ func snapshot(root workspace.Root, p Plan) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		sha, err := digest(path)
+		sha, err := digestContext(ctx, path)
 		if os.IsNotExist(err) {
 			files[name] = "absent"
 			continue
@@ -193,6 +219,10 @@ func snapshot(root workspace.Root, p Plan) (map[string]string, error) {
 }
 
 func artifactSnapshot(run string) (map[string]string, error) {
+	return artifactSnapshotContext(context.Background(), run)
+}
+
+func artifactSnapshotContext(ctx context.Context, run string) (map[string]string, error) {
 	path := filepath.Join(run, "artifacts")
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -211,7 +241,7 @@ func artifactSnapshot(run string) (map[string]string, error) {
 	}
 	files := map[string]string{}
 	for _, entry := range entries {
-		if err = walk(root, entry.Name(), files); err != nil {
+		if err = walk(ctx, root, entry.Name(), files); err != nil {
 			return nil, err
 		}
 	}
@@ -382,7 +412,21 @@ func validateSnapshot(m map[string]string, optional bool) error {
 // Verify checks a receipt against the current plan, declared inputs and all
 // artifacts. It does not execute the recorded command or authenticate authors.
 func Verify(root workspace.Root, planName, name string) (Result, error) {
-	result := Result{SchemaVersion: 1, Status: "incomplete", Findings: []string{}}
+	return VerifyContext(context.Background(), root, planName, name)
+}
+
+// VerifyContext checks declared evidence without executing any command.
+// Cancellation is an operation error, not a finding about evidence freshness.
+func VerifyContext(ctx context.Context, root workspace.Root, planName, name string) (result Result, err error) {
+	defer func() {
+		if canceled := ctx.Err(); canceled != nil {
+			result, err = Result{}, canceled
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	result = Result{SchemaVersion: 1, Status: "incomplete", Findings: []string{}}
 	p, sha, err := readPlan(root, planName)
 	if err != nil {
 		return result, err
@@ -396,7 +440,7 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 		result.Findings = append(result.Findings, "no completed receipt")
 		return result, nil
 	}
-	if _, err = digest(receipt); err != nil {
+	if _, err = digestContext(ctx, receipt); err != nil {
 		return result, err
 	}
 	b, err := os.ReadFile(receipt)
@@ -431,13 +475,13 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 	if sha != r.PlanSHA256 || p.Edition != r.Edition || !reflect.DeepEqual(p.Command, r.Command) {
 		result.Findings = append(result.Findings, "plan, edition or command changed")
 	}
-	current, err := snapshot(root, p)
+	current, err := snapshotContext(ctx, root, p)
 	if err != nil {
 		result.Findings = append(result.Findings, "input inspection failed: "+err.Error())
 	} else {
 		result.Findings = append(result.Findings, changes(r.Inputs, current, "input")...)
 	}
-	artifacts, err := artifactSnapshot(dir)
+	artifacts, err := artifactSnapshotContext(ctx, dir)
 	if err != nil {
 		result.Findings = append(result.Findings, "artifact inspection failed: "+err.Error())
 	} else {
