@@ -44,3 +44,5 @@ For agent integration status and the distinction between stdio tests and officia
 [Execution backends](execution-backends.md): accepted Docker and rootless Podman foreground profiles; [Podman operator setup](podman-operator-setup.md) and [execution benchmarks](execution-benchmarks.md). [Name migration](name-migration.md): merged pre-release transition to Bibliomatics.
 
 [Pluggable durable persistence](persistence-roadmap.md): active state, artifact and scratch extraction roadmap, adapter conformance and ownership guarantees.
+
+[Persistence contract](persistence-contract.md) records the accepted filesystem boundaries; [provider evaluation](persistence-providers.md) documents the proposed SQLite, PostgreSQL, DynamoDB, S3 and offline migration paths.

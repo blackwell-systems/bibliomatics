@@ -57,3 +57,5 @@ The filesystem adapter remains the default for local installations; no database,
 - [Parallel execution](parallel-execution.md)
 - [Operator jobs](operator-jobs.md)
 - [Architecture](architecture.md)
+
+Provider design and ordering: [P3–P5 provider evaluation and migration decisions](persistence-providers.md). SQLite first, PostgreSQL shared-state evaluation, DynamoDB generation-pointer feasibility, S3 immutable artifacts, then offline migration and explicit selection. These are proposals pending conformance and real-provider acceptance.

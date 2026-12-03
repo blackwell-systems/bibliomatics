@@ -1,0 +1,57 @@
+# Persistence providers: P3–P5 implementation decisions
+
+Status: design/evaluation, not a supported adapter or a public API. P0/P1a/P1b are accepted; P1c and P2 candidates require independent acceptance. The core's standard-library-only filesystem default and single-host runtime ownership remain unchanged.
+
+## Selection and delivery order
+
+| Provider | Role | Decision |
+| --- | --- | --- |
+| Filesystem | Default state/artifacts | Preserve existing format and exclusive local ownership |
+| SQLite | Optional local state | First second-provider candidate, because one bounded canonical generation fits one transaction and the local owner can remain unchanged |
+| PostgreSQL | Optional shared state | First relational service evaluation; use the same full-generation contract, not a distributed executor |
+| DynamoDB | Optional AWS state | Separate generation-pointer design required; do not claim drop-in support |
+| S3 | Optional immutable artifacts | First remote artifact candidate, independently of state provider |
+
+Select a driver only after the provider-facing context-aware transaction/session interface and conformance requirements are reviewed. Optional modules pin driver/SDK versions, checksums, redistribution notices and independent packaging. No driver or SDK in the root module. No transport can choose a backend, credentials or an endpoint.
+
+## P3: state persistence
+
+### Common protocol
+
+Each explicitly provisioned scope has immutable store identity, configuration identity, canonical generation bytes, exact generation digest, and monotonic revision. A writer must hold the current owner authority. Compare expected revision, digest and owner identity in the same native transaction that publishes a successor. A stale revision, wrong digest or owner rejects the mutation. Validate canonical bytes and core ledger invariants independently on reads. Initialization requires explicit create-only behavior; never treat missing data in an existing store as a new store.
+
+A database commit error or cancelled context after dispatch is unknown unless definitive nonpublication can be established. Stop dispatch; reacquire or verify owner authority, perform a bounded authoritative read, verify exact old/new identity, and reconcile local runtime effects before permitting any new work. A database lock or token alone cannot stop a container. No automatic ownership transfer after timeout. Use a fixed trusted deployment identity and retain the local runtime scope lock for initial adapters; do not support cross-host failover.
+
+### SQLite
+
+Store the canonical envelope as a BLOB in a single generation row. Retain a private local directory and the independent never-unlinked owner lock; do not use network-mounted SQLite. Candidate durability configuration: rollback journal with synchronous=EXTRA or WAL with synchronous=FULL, selecting and verifying one mode explicitly. The former is a conservative first experiment; measure journal overhead. Verify settings on each relevant connection. Use a native transaction for conditional replacement, reject unexpected row counts, validate exact readback. Represent the full unsigned revision range without silent signed-integer truncation (fixed-width encoding or explicit bounds with refusal and documented migration limits).
+
+Actual acceptance: a real SQLite database under the optional driver, separate process owner contention, process termination before/after transaction commit, journal recovery, read-only/ENOSPC denial, wrong config and same-revision wrong digest, cancellation/lost-response classification, maximum-size envelope, unchanged canonical bytes and receipts, capacity and physical journal accounting. Run the existing runtime acceptance against the real adapter before public selection. Reference: [SQLite atomic commit](https://sqlite.org/atomiccommit.html), [synchronous and journal settings](https://www.sqlite.org/pragma.html#pragma_synchronous).
+
+### PostgreSQL
+
+Use a bounded canonical bytea generation row per store, with explicit create-only initialization and conditional UPDATE over scope, revision, digest, and owner identity. Use a native transaction with durable commit configuration, bound query/connection deadlines, and primary/authoritative reads for outcome resolution. Do not read an asynchronous replica to resolve ambiguity. Verify deployment durability assumptions; do not infer failover durability from a successful statement. Retain local runtime fencing and prevent other hosts from acquiring execution authority. Test real service restart, terminated connection during commit, lock contention, corruption, capacity and explicit refusal on ownership change. Do not share a live operator across hosts in this phase.
+
+### DynamoDB
+
+DynamoDB's 400 KB item limit and 4 MB transaction aggregate limit are smaller than Bibliomatics' existing 8 MiB state envelope ([AWS constraints](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html)). Storing a full generation directly in one item or transaction cannot implement the current contract for all valid inputs.
+
+Evaluate immutable generation payloads (bounded chunks with a verified manifest, or an immutable object) published before an atomic conditional pointer update. The pointer binds configuration, revision, owner and full payload digest. Use strongly consistent pointer reads in the selected single-region scope and verify every byte/chunk before accepting it. Partial uploads may leave unreferenced generations; never promote them, never automatically delete them during ambiguous commits, and account for retained bytes. No global-table/multi-region authority claim. Test real service conditional conflicts, payload limits, missing/corrupt chunks, throttling, lost responses and pointer/payload consistency; local emulators are supplementary, not cloud acceptance.
+
+## P4: immutable S3 artifacts
+
+A result is still canonical job-bound bytes, not a new publication receipt. Use an operator-pinned account/region/bucket/prefix and stable job-to-digest mapping. Prefer a single bounded PutObject with If-None-Match: * and SHA-256 integrity verification; enforce conditional writes by bucket policy and deny deletion/overwriting to the execution role. Object key or ETag alone is not a trusted content digest. Verify actual retrieved bytes and exact expected length before making a terminal success reference durable. On unknown upload outcome, resolve by bounded authoritative read of the exact expected object, never resubmit execution. Equal-byte object existence can resolve physical publication but cannot authorize a new job success. No automatic orphan garbage collection, lifecycle expiration of referenced evidence, or public arbitrary URLs.
+
+State and S3 are not one distributed transaction: write immutable result first; commit its reference only after verified publication; retain/account for unreferenced objects after interruption. Reject absent, malformed, mutated or unexpected inventory. Test real bucket conditional writes, lost acknowledgments, checksum mismatch, missing objects, forbidden overwrite/delete, prefix isolation, quotas/retention, and state commit failure after successful object publication. References: [conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html), [enforcing conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html), [PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html).
+
+## P5: explicit selection and offline migration
+
+Do not switch a populated store's backend by editing a config flag. Each store identity binds state backend, artifact backend, deployment scope and canonical configuration. Separate trusted launcher selection from job requests. Require independently accepted adapter combinations before exposing selection.
+
+First implement an offline, read-only export from an exclusively owned, verified, quiescent source. Refuse active jobs, unresolved runtime intent, uncertain commits, quarantine or unaccounted scratch. Export a versioned manifest of canonical generation and artifact bytes, their lengths/digests, configuration identity and source backend identity. Do not export credentials or runtime locks. Export must not mutate source or implicitly approve a migration. A later import requires a new empty destination, bounded validation, exact byte/digest checks, explicit operator authorization, durable artifact publication before state, and source/destination receipt and replay parity. Keep destination nonexecuting until reviewed cutover. No automatic source deletion or rollback by reenabling two owners. A failed import leaves destination unavailable; original remains authoritative until explicit cutover.
+
+Acceptance: wrong manifest/schema/config, duplicate entries, altered bytes, partial destination, interruption at every publication boundary, insufficient capacity, source lock contention, interrupted job refusal, exact idempotency/history preservation, receipt equality, no dual execution authority and documented recovery. Migration tests must use actual accepted providers.
+
+## Gates
+
+P2 conformance and provider-facing ownership/transaction contract review are prerequisites to P3/P4 integration. P3/P4 real-provider tests and P5 explicit cutover acceptance precede a public selection API. Direct OCI and public multi-host scheduling are separate projects.
