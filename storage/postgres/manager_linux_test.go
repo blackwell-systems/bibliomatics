@@ -289,8 +289,9 @@ observe:
 		list.Jobs[0].ContainerID != container || list.Jobs[0].State != operations.Interrupted {
 		t.Fatal("interrupted history not preserved", list, err)
 	}
-	if _, err := reopened.Result(ctx, job); err == nil {
-		t.Fatal("interrupted attempt published result")
+	inspection, err := reopened.Result(ctx, job)
+	if err != nil || inspection.Status != "unavailable" || inspection.JobID != job || inspection.Receipt != nil || inspection.ReceiptSHA256 != "" || len(inspection.Document) != 0 || list.Jobs[0].EvidenceSHA256 != "" {
+		t.Fatal("interrupted attempt exposed success evidence", inspection, err)
 	}
 	replay, err := reopened.Run(ctx, info.InputSHA256, key)
 	if err != nil || !replay.Replay || replay.Job.ID != job || replay.Job.State != operations.Interrupted {

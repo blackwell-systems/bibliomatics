@@ -1,6 +1,6 @@
 # Execution backends: daemonless execution (E0–E5)
 
-**Priority:** next engineering phase, after the current combined resource-envelope checkpoint and coordinated [Bibliomatics name migration](name-migration.md). Finish this contract and acceptance work before finalizing execution-enabled MCP and Studio, adding new privileged operation profiles, or exposing a public multi-slot manager.
+**Priority:** primary foreground phase accepted; current engineering priority is [persistence](persistence-roadmap.md). Wider host provisioning, conditional OCI feasibility and public multi-slot/transport acceptance remain separate before expanding authority.
 
 **Status:** E0–E2 internal rootless Podman execution through the v7 owner-service profile is merged and runtime-accepted. The explicit single-slot Podman operator selector and compiled CLI passed all four gates and are merged at 1157608; Docker remains the default. The E4 smoke comparison and additional scope/inventory security tests passed and are merged at 9f4fd89. Direct OCI is conditional, not implemented. See the acceptance notes below for exact evidence and exclusions.
 
@@ -148,6 +148,6 @@ E5 security-parity candidate rejects nested runtime roots and overlaps with the 
 
 Final operator checkpoint 1157608 passed all four gates, including actual compiled CLI success/replay and abrupt process death/reconciliation (47130750431). The benchmark is separated from acceptance. Run 47132165053 established that Docker reports the OCI manifest digest and Podman reports the config digest for the same exported image. Verify archive manifest/config linkage and runtime rootfs diff-ID equality without changing backend-specific identity pinning. No benchmark samples yet.
 
-Cross-cutting design decision: [pluggable durable persistence](persistence-roadmap.md) precedes public execution controls and multi-host ownership. Existing filesystem persistence remains the accepted default. State/artifact storage selection is independent of runtime selection; private Podman runtime filesystem limits and local scratch remain separately enforced. No adapter or distributed execution support is claimed by this roadmap.
+Cross-cutting design decision: [pluggable durable persistence](persistence-roadmap.md) precedes public execution controls and multi-host ownership. Existing filesystem persistence remains the accepted default. State/artifact storage selection is independent of runtime selection; private Podman runtime filesystem limits and local scratch remain separately enforced. Experimental SQLite and PostgreSQL persistence acceptance is recorded in its own roadmap; no distributed execution support is claimed.
 
 Closing acceptance: 47133101436 passed nested scope, occupied lock, foreign inventory, compiled CLI, real process death and parallel cases. 47133101539 passed authenticated image-content and six-job document parity; see [accepted measurements](execution-benchmarks.md). Primary foreground Podman phase complete. Additional performance characterization, public parallel control and whole-host containment are separate work; direct OCI remains conditional.

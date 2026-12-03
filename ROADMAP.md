@@ -6,7 +6,7 @@ The publication engineering core and its public synthetic verification suite are
 
 The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted and merged. Docker remains the default; Podman is an explicit Linux single-slot foreground option. Direct OCI feasibility and broader benchmarks are conditional follow-ups, not blockers for persistence extraction.
 
-[Persistence roadmap P0–P5](docs/persistence-roadmap.md) decouples durable job state, immutable artifacts and host-local scratch from the existing durable filesystem manager. P0–P2 filesystem implementation and initial reusable conformance are accepted and merged. P3a/P3b SQLite experimental manager integration is accepted for the restricted foreground profiles; public selection, bounded-store accounting and distribution remain gated. PostgreSQL native-service storage-only, AWS SDK contract transports and offline migration export/inert staging are merged at experimental scope. Finish local SQLite capacity accounting and explicit selection, then shared-service integration and real AWS acceptance. Preserve existing recovery, authority and transaction guarantees and the standard-library-only default. No public selector, multi-host ownership or new transport authority is implied.
+[Persistence roadmap P0–P5](docs/persistence-roadmap.md) separates durable state, immutable artifacts and local scratch from runtime selection. P0–P2 are accepted. SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage and the internal Docker local-owner manager are accepted experimentally; the separate PostgreSQL executable and active-attempt disconnect recovery are not accepted. AWS SDK transports and inert migration staging are merged at tested scope only. Next: resolve active PostgreSQL disconnect recovery and executable acceptance; then actual AWS service validation, retained/orphan accounting, safe migration activation and distribution review. Preserve the standard-library-only default, local runtime ownership and explicit provider selection.
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
@@ -16,11 +16,11 @@ The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed nat
 
 ## Native CLI modernization
 
-[CLI0–CLI4](docs/cli-roadmap.md) introduces a standard-library command registry, structured discovery, generated reference, hierarchical help and completion incrementally. Existing command behavior and authority remain separate from metadata.
+[CLI0–CLI4](docs/cli-roadmap.md) has accepted the standard-library command registry, structured discovery, generated reference, hierarchical help and Bash/Zsh/Fish/PowerShell 7 completion at tested scope. Existing command behavior and authority remain separate from metadata.
 
 ## Current implementation checkpoint
 
-Accepted P1c/P2 implementation: [968b757](https://github.com/blackwell-systems/bibliomatics/commit/968b75775fc98e0476dac9374c8f423a27901477), merged with the main documentation updates. The preceding Podman implementation at 9f4fd89 passed the recorded runtime and native gates; see [handoff](HANDOFF.md) for exact evidence and the active persistence branch. This is not a release tag.
+Current accepted PostgreSQL local-owner source: [e8e39e8](https://github.com/blackwell-systems/bibliomatics/commit/e8e39e81e55b048a9467dff42b71a6af04f4bd95). Earlier filesystem, Docker/Podman and SQLite gates remain recorded in their respective contracts. See [handoff](HANDOFF.md) for exact candidate blockers and evidence. This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -36,7 +36,9 @@ Accepted P1c/P2 implementation: [968b757](https://github.com/blackwell-systems/b
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
 | E0–E5 | [Execution backends](docs/execution-backends.md): primary foreground phase accepted | E3 conditional OCI feasibility; broader E4 characterization; public multi-slot control remains gated |
-| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | P0–P2 and experimental SQLite integration accepted; PostgreSQL/AWS experimental implementations and inert migration staging merged; capacity accounting, provider integration, cutover and public selection outstanding |
+| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | Filesystem, SQLite executable, PostgreSQL local-owner accepted at restricted scope; PostgreSQL executable/active disconnect, AWS service, cutover and distribution gated |
+| CLI0–CLI4 | [Native CLI](docs/cli-roadmap.md): registry, flags, help, four shell adapters, generated reference accepted | Wider platform and compatibility checks |
+| D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |

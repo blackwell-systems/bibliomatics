@@ -1,47 +1,43 @@
 # Development handoff
 
-## Current priorities
+This is a pre-release development checkpoint, not release approval. For earlier checkpoints see [historical handoff](HANDOFF-HISTORY.md), Git history and the linked acceptance records. Current accepted source includes e8e39e8; documentation synchronization is subsequent. 
 
-This is a pre-release development checkpoint, not release approval. [Historical handoff](HANDOFF-HISTORY.md) and the Git history retain earlier evidence. The accepted native CLI and Hugo preview are on main. Consolidation merges previously verified experimental persistence components, preserving exact source blobs and their individual scope; run combined-main gates before promotion beyond that scope.
+## Current state
 
-| Workstream | State |
-| --- | --- |
-| Native core | Accepted public synthetic verification and packaging |
-| CLI | Registry, shared flags, help, four shell adapters and generated reference accepted (47156816879); combined main 47158046069 passed |
-| Documentation | Tutorials and link checks passed; Hugo local preview verified (47153512035, 47153511776); no deployment |
-| MCP / Studio | Verified read-only previews; named-client and accessibility gates remain |
-| Controlled execution | Restricted Linux foreground Docker/rootless Podman; internal parallel envelope accepted, public scheduling not enabled |
-| Persistence | P0–P2, experimental SQLite manager integration, PostgreSQL storage-only, AWS transport contracts and inert migration staging merged; no public selector |
-| Release | No release authorized |
+| Workstream | Accepted scope | Remaining gates |
+| --- | --- | --- |
+| Core C0–C4 | Public synthetic pipeline and packaging | Maintainer artifact review, release |
+| Native CLI | Registry, shared flags, hierarchical help, generated reference, four shell adapters ([47156816879](https://github.com/blackwell-systems/bibliomatics/actions/runs/47156816879)) | Broader platform/compatibility checks |
+| Documentation | Runnable tutorials, navigation, local Hugo preview, initial self-verification | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage; no deployment |
+| A0/A1, G0/G1 | Shared inspection, 23-tool read-only MCP, read-only Studio | Named clients, accessibility and large-publication acceptance |
+| A2/E0–E5 | Restricted foreground Docker and explicit rootless Podman; internal parallel combined envelope | Public multi-slot and execution-enabled transports; broader host boundary |
+| P0–P2 | Filesystem state/artifact/scratch boundaries, conditional generations | Maintain regression parity |
+| P3 SQLite | Internal Docker/Podman, dedicated ext4 Docker, separate explicit jobs-only executable | Distribution review, broader accounting; no SQLite CLI Podman |
+| P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Active-attempt disconnect and separate executable blocked |
+| P4 AWS | Immutable payload/pointer protocol and SDK request contracts | Real AWS service acceptance, IAM, accounting and manager integration |
+| P5 migration | Canonical export and inert staging | Import, retirement, activation, no dual authority |
+| A3–A5/G2–G5 | Planned | Workflow, authoring, evaluation and supervision acceptance |
+| R0 | No release | Explicit approval and distribution review |
 
-## Next engineering steps
+## Current blockers
 
-1. Complete combined-main verification and review pending CLI multi-shell and documentation self-check candidates.
-2. The optional SQLite jobs-only executable has passed its restricted gates; review broader accounting and distribution before release. Do not silently switch existing stores.
-3. Integrate PostgreSQL under the authoritative owner lifecycle; verify connection/server death, role isolation and TLS.
-4. Verify actual AWS conditional storage behavior, IAM and accounting before integrating the remote transports; no automatic cloud provisioning.
-5. Finish offline migration import, source retirement and explicit activation. Preserve exact history, replay and artifacts; no dual execution authority.
-6. Close pinned Studio screenshots, Mermaid/anchor and accessibility checks; extend self-verification. Then named-client MCP acceptance and agent workflows.
+The active-attempt disconnect fixtures on 17ca185 and c098967 passed formatting and reached real Docker execution, but failed the assertion `interrupted attempt published result` ([owner run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47164046547), [CLI run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47164071373)). This does not yet establish that a success artifact was published: review the result projection and authoritative history before deciding whether the assertion or runtime contract is wrong. No promotion until the precise no-success/no-artifact/reconciliation contract passes. The separate binary acceptance step has not run on this checkpoint.
 
-## Evidence and candidates
+## Next work in order
 
-- PostgreSQL c6bdcc0: native database 47146212377 and packaging 47146212285 passed.
-- AWS 2acc70a: pinned SDK contract 47147353469 and packaging 47147353528 passed; actual AWS service acceptance not performed. Source normalization still requires review.
-- Migration b9c86aa: controlled 47147057709, MCP 47147057703 and packaging 47147057575 passed. No active import or cutover.
-- SQLite e47d1ba: Docker/SQLite/pressure 47144690151, rootless 47144689859 and packaging 47144689970 passed at restricted scope.
-- Multi-shell CLI 627b3eb failed compilation in generated PowerShell source; corrected at 5fb2f7c; shell regression failed. Follow-up c9b6ab1 passed complete integrated rehearsal 47156816879, including real shell adapter checks; merge at tested scope. Broader interactive platform acceptance remains.
-- D11 8be85fd site preview 47155136782 and integrated self-verification 47155137009 passed; merged initial top-level CLI coverage projection. Combined-main integrated rehearsal 47156710043 and site 47156710087 passed. Nested/flag coverage remains.
+1. Resolve active PostgreSQL disconnect recovery; verify exact interrupted replay, artifact visibility and recovery without renewed authority. Accept optional PostgreSQL binary only after real executable tests and combined regressions.
+2. Verify actual AWS conditional storage, deployment identity, IAM and retained/orphan accounting; no automatic provisioning or cross-host execution.
+3. Implement safe migration import, source retirement and explicit activation, preserving exact history and artifacts.
+4. Finish documentation visual/anchor/accessibility gates and named-client MCP acceptance; then A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision.
 
-See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md) and [documentation](docs/documentation-roadmap.md). Keep root stdlib-only, optional adapters isolated, authority explicit, historical identifiers stable and private manuscripts out of public fixtures. No release tags or website deployment without authorization.
+## Exact acceptance references
 
-SQLite candidate 8063684: first page-budget workflow 47156533327 passed, observed combined DB/journal allocated peak 16,826,368 bytes across three runs (fixture, not universal bound). Subsequent candidate adds exact-generation sync and dedicated-mount Docker headroom profile with pressure denial/replay; all five exact candidate gates passed; merged at restricted internal scope. No public provider selection. Earlier provider formatting failure corrected. Main PostgreSQL 47156261811, AWS 47156261794, controlled 47156261826, SQLite 47156261797 passed; MCP 47156261791 passed.
+- Filesystem P2: [controlled](https://github.com/blackwell-systems/bibliomatics/actions/runs/47141264194), [rootless](https://github.com/blackwell-systems/bibliomatics/actions/runs/47141263776), [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47141263803), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47141263768).
+- SQLite: [dedicated pressure](https://github.com/blackwell-systems/bibliomatics/actions/runs/47157857604), [separate executable](https://github.com/blackwell-systems/bibliomatics/actions/runs/47158864791), [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47158864863), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47158864754). Controlled/rootless on preceding execution source 47158718430 and 47158718589.
+- PostgreSQL e8e39e8: [native](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192218), [controlled](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192214), [SQLite](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192305), [rootless](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162191913), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192105), [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162191722).
+- AWS SDK contracts: [47147353469](https://github.com/blackwell-systems/bibliomatics/actions/runs/47147353469). Migration staging: [47147057709](https://github.com/blackwell-systems/bibliomatics/actions/runs/47147057709).
+- Documentation: [Hugo](https://github.com/blackwell-systems/bibliomatics/actions/runs/47153512035), [self-verification](https://github.com/blackwell-systems/bibliomatics/actions/runs/47155137009).
 
-SQLite CLI 4829537 merged at experimental scope: actual executable and pressure 47158864791, packaging 47158864863, MCP 47158864754 passed; controlled and rootless on cc89484 passed (47158718430, 47158718589). PostgreSQL next: durable table/role validation and native connection loss tests before manager integration. Do not permit remote ownership transfer solely because an advisory lock becomes available.
+See [master roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md), [documentation](docs/documentation-roadmap.md), [agent roadmap](docs/agent-roadmap.md) and [Studio](docs/studio-roadmap.md). Preserve root stdlib-only, explicit authority, historical identifiers and public synthetic fixtures. No new release, external deployment or distributed takeover is authorized.
 
-PostgreSQL storage-only hardening 1c79446 passed actual PostgreSQL TLS/role/termination acceptance 47159902658 and packaging 47159902657; merged at storage-only scope. New local-owner candidate da7bee1 is on persistence/postgres-local-owner, with distinct namespace, config identity tied to deployment and private lock inode, exact-generation checks before manager actions, and disposable TLS PostgreSQL/Docker execution/connection death/copy-refusal fixture. It is based on the earlier PostgreSQL branch, so preserve the SQLite CLI merge when integrating. Exact tests pending; do not claim distributed fencing, cross-host failover, or production support. No external resources or release.
-
-PostgreSQL local-owner da7bee1 native database and Docker passed (47161345681); controlled 47161345977 failed only gofmt before tests. Reconciled with current main at dfc1c3e, fixed formatting, then added durable owner.binding before database connect and per-operation local identity verification. Exact candidate gates pending. No public launcher, cross-host fencing or failover; active-attempt connection loss still requires dedicated acceptance.
-
-Active PostgreSQL loss fixture added on persistence/postgres-local-owner: actual running slow Docker parser observed before pg_terminate_backend, no success/result, interrupted exact replay and explicit recovery without clearing quarantine. Candidate CI pending. No immediate disconnect watchdog claimed.
-
-The optional PostgreSQL jobs-only CLI candidate uses the shared operator handler, explicit provider selection, trusted launcher environment and verified TLS. It binds deployment, endpoint, database, role, scope and hostname without exposing raw driver errors. Disposable real-binary acceptance builds both launchers, checks default dependency isolation, wrong scope/deployment denial, actual parser execution, exact replay and result-byte parity. No production distribution, external resources or cross-host authority. Active-loss fixture formatting corrected at ff3201f; exact acceptance pending.
+The interrupted-result assertion was traced to the existing inspectResult contract: an interrupted job returns an unavailable projection without a receipt, document or success digest, not an error. The combined PostgreSQL CLI/recovery candidate now checks those exact fields, durable interrupted history and exact reconciliation. No promotion until real native and regression acceptance passes.

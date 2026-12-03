@@ -2,11 +2,16 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Accept shared flag metadata, hierarchical help, generated full reference and Bash/Zsh/Fish/PowerShell 7 completion without adding root dependencies.
+- Add the local Hugo documentation preview, runnable concept/API/multi-language tutorials and top-level documentation self-verification; no website deployment or automatic editorial approval.
+- Accept optional SQLite jobs-only executable with explicit provider selection, dedicated ext4 Docker headroom and exact replay; dependency/distribution review pending.
+- Accept PostgreSQL TLS, restricted roles, native transaction-boundary connection termination and internal persistent local-owner manager. Active-parser disconnect recovery and separate PostgreSQL executable remain blocked candidates.
+
 - Add a native standard-library command registry and deterministic JSON/Markdown command catalog, preserving existing handlers and authority checks.
 
-- Verify experimental SQLite-backed durable manager integration with restricted Docker and rootless Podman parser execution, replay and receipt parity, plus actual database exhaustion recovery. Public backend selection and bounded-manager journal accounting remain gated.
+- Verify experimental SQLite-backed durable manager integration with restricted Docker and rootless Podman parser execution, replay and receipt parity, plus actual database exhaustion recovery. Subsequent dedicated ext4 Docker capacity checks and separate explicit SQLite executable are accepted experimentally; broader accounting/distribution remain gated.
 
-- Add an experimental, optional SQLite storage-only module with native conditional transactions, process-death tests and canonical generation metadata checks. Not a selectable job backend; no dependency added to the root module.
+- Add an experimental, optional SQLite storage-only module with native conditional transactions, process-death tests and canonical generation metadata checks. Initial storage-only milestone; subsequently integrated. No dependency added to the root module.
 
 - Extracted private host-local scratch and durable-owner query boundaries; added conditional exact-generation commits, explicit uncertainty classification and persistence conformance checks. Existing filesystem formats and execution authority remain unchanged.
 
@@ -18,7 +23,7 @@
 - Verified restricted Linux foreground operator jobs with Docker (default) or explicit rootless Podman, durable filesystem-backed state, exact replay, immutable parser results, cancellation and fail-closed recovery.
 - Internal two-slot runtime, bounded job-store filesystem, supervisor and combined resource-envelope acceptance; public multi-slot scheduling and whole-host containment remain outside scope.
 - Accepted same-host Docker/Podman smoke comparison with authenticated image identity and matching input/document digests; no general performance claim.
-- Pluggable persistence roadmap: extract state, artifact and scratch boundaries before optional database/object-store adapters; no external adapter support yet.
+- Pluggable persistence roadmap: extract state, artifact and scratch boundaries before optional database/object-store adapters; external providers are evaluated and accepted only at documented experimental scopes.
 
 - G1 candidate: receipt-bound section-reference resolution shared by CLI, MCP and Studio; interactive directed concept relationship navigation and editorial/API anchor drill-down.
 
@@ -68,4 +73,4 @@ No stable release has been tagged. Complete inline/source provenance, additional
 
 ### Experimental persistence consolidation
 
-- Merge storage-only PostgreSQL, AWS SDK immutable-object/conditional-pointer transport contracts, and offline export/inert staging at their verified scopes. No public backend selector, active migration, cloud acceptance or production distribution.
+- Merge storage-only PostgreSQL, AWS SDK immutable-object/conditional-pointer transport contracts, and offline export/inert staging at their verified scopes. No default backend selector, active migration, live cloud acceptance or production distribution.

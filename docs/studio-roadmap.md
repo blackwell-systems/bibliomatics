@@ -40,7 +40,7 @@ Prefer standard-library Go HTTP, html/template, embedded HTML/CSS and small prog
 
 ## G0 — Read-only local web workbench (verified preview)
 
-Candidate launcher: `bibliomatics serve --root /path/to/book --plan verification.json --run-dir build/run-001 --edition light --allow all-read`. See [Studio guide](studio.md). Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
+Verified read-only launcher: `bibliomatics serve --root /path/to/book --plan verification.json --run-dir build/run-001 --edition light --allow all-read`. See [Studio guide](studio.md). Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
 
 | View | Initial capabilities |
 | --- | --- |
@@ -108,3 +108,5 @@ Only consider source editing after the review and verification workbench proves 
 A0 serves A1 and G0. G0 unlocks G1. A2 unlocks G2; G1 unlocks the G3 desktop evaluation. G4 depends on A4 and G2. A3 and A5 inform workflow UX and testing throughout. G5 is optional. Maintain independent acceptance gates and release artifacts for CLI, MCP and Studio; do not delay a useful core release merely because a desktop shell is unfinished.
 
 Measure time to locate an API gap, diagnose a broken reference, determine stale evidence, inspect an affected PDF page and review an agent proposal, against the existing CLI workflow. Measure launch time, large-book memory/latency, accessibility, unauthorized side effects and user task completion. Establish actual baselines before setting numerical targets. The workbench is successful only if it makes verified publication state easier to understand and act on without weakening the underlying contracts.
+
+Documentation captures now include six real views from the public synthetic publication; see [demonstrations](demonstrations.md). Pinned screenshots, visual review and accessibility remain separate. The optional database state providers do not change Studio authority: G2 requires a shared live owner, explicit transport authorization and security/UX acceptance.

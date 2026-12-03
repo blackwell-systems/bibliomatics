@@ -199,3 +199,7 @@ Additional G1 read-only operations: `inspect --operation dependency-edges --filt
 ## Controlled parser jobs (Linux operator verified preview)
 
 See [operator jobs](operator-jobs.md) for explicit image/root/allowlist binding, initialization, foreground execution, idempotent replay, result inspection and conservative recovery. This is separate from `inspect`, `evidence run`, and the read-only MCP and Studio interfaces.
+
+## Optional database operator builds
+
+This reference describes the default binary and its generated catalog. The separately built [SQLite jobs-only preview](../storage/sqlite/CLI-PREVIEW.md) shares the foreground handler but adds explicit `--state-provider sqlite`; that flag is intentionally absent from the default catalog. PostgreSQL has accepted internal local-owner integration but its separate executable is not accepted. See [provider status](persistence-roadmap.md). Runtime `--backend` does not select persistence. No default driver dependency, implicit fallback or supported migration.
