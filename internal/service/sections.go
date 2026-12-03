@@ -11,15 +11,17 @@ import (
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
 )
 
-const MaxSectionPage = 50
+const MaxSectionPage = 100
 const maxSectionField = 4096
 
 var ErrInvalidPage = errors.New("invalid section page request")
 var ErrStaleCursor = errors.New("section cursor belongs to a different receipt")
 
 type SectionRequest struct {
-	Limit  int    `json:"limit"`
-	Cursor string `json:"cursor,omitempty"`
+	Limit    int    `json:"limit"`
+	Cursor   string `json:"cursor,omitempty"`
+	Snapshot string `json:"snapshot,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
 }
 
 // NodeIndex is stable within the receipt, even for absent or duplicate anchors.
@@ -30,6 +32,7 @@ type Section struct {
 	Title      string `json:"title"`
 	SourcePath string `json:"source_path,omitempty"`
 	SourceLine *int   `json:"source_line,omitempty"`
+	Precision  string `json:"source_precision"`
 }
 
 type SectionPage struct {
@@ -38,6 +41,9 @@ type SectionPage struct {
 	Status        string          `json:"status"`
 	Sections      []Section       `json:"sections"`
 	NextCursor    string          `json:"next_cursor,omitempty"`
+	Entry         string          `json:"entry,omitempty"`
+	Total         int             `json:"total"`
+	NextOffset    *int            `json:"next_offset,omitempty"`
 }
 
 func parseSectionCursor(cursor string) (string, int, error) {
@@ -76,9 +82,9 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 		}
 	}()
 	if req.Limit == 0 {
-		req.Limit = MaxSectionPage
+		req.Limit = 50
 	}
-	if req.Limit < 1 || req.Limit > MaxSectionPage {
+	if req.Limit < 1 || req.Limit > MaxSectionPage || req.Offset < 0 || (req.Offset > 0 && req.Snapshot == "") || (req.Cursor != "" && (req.Offset != 0 || req.Snapshot != "")) {
 		return SectionPage{}, ErrInvalidPage
 	}
 	sha, start, err := parseSectionCursor(req.Cursor)
@@ -93,7 +99,7 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 	if first.Status != "current" {
 		return page, nil
 	}
-	if sha != "" && sha != first.ReceiptSHA256 {
+	if (sha != "" && sha != first.ReceiptSHA256) || (req.Snapshot != "" && req.Snapshot != first.ReceiptSHA256) {
 		return SectionPage{}, ErrStaleCursor
 	}
 	raw, err := evidence.ReadVerifiedArtifact(ctx, s.root, s.run, "document.json", first, document.MaxSnapshotBytes)
@@ -109,12 +115,16 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 		return SectionPage{}, err
 	}
 	if doc.Parser == nil {
-		return SectionPage{}, fmt.Errorf("section inspection requires semantic parser identity")
+		return SectionPage{}, ErrUnavailable
 	}
 	if start > 0 && (start >= len(doc.Nodes) || doc.Nodes[start].Kind != "section") {
 		return SectionPage{}, ErrInvalidPage
 	}
-	for i := start; i < len(doc.Nodes); i++ {
+	if len(doc.Entry) > maxSectionField {
+		return SectionPage{}, fmt.Errorf("document entry exceeds field limit")
+	}
+	page.Entry = doc.Entry
+	for i := 0; i < len(doc.Nodes); i++ {
 		if err := ctx.Err(); err != nil {
 			return SectionPage{}, err
 		}
@@ -122,14 +132,29 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 		if n.Kind != "section" {
 			continue
 		}
+		ordinal := page.Total
+		page.Total++
+		if i < start || ordinal < req.Offset {
+			continue
+		}
 		if len(page.Sections) == req.Limit {
-			page.NextCursor = first.ReceiptSHA256 + ":" + strconv.Itoa(i)
-			break
+			if page.NextCursor == "" {
+				page.NextCursor = first.ReceiptSHA256 + ":" + strconv.Itoa(i)
+				page.NextOffset = &ordinal
+			}
+			continue
 		}
 		if len(n.ID) > maxSectionField || len(n.Title) > maxSectionField || len(n.Path) > maxSectionField {
 			return SectionPage{}, fmt.Errorf("section metadata exceeds field limit")
 		}
-		page.Sections = append(page.Sections, Section{NodeIndex: i, Anchor: n.ID, Title: n.Title, SourcePath: n.Path, SourceLine: n.Line})
+		precision := "unknown"
+		if n.Path != "" && n.Line != nil {
+			precision = "block"
+		}
+		page.Sections = append(page.Sections, Section{NodeIndex: i, Anchor: n.ID, Title: n.Title, SourcePath: n.Path, SourceLine: n.Line, Precision: precision})
+	}
+	if req.Offset > page.Total {
+		return SectionPage{}, ErrInvalidPage
 	}
 	second, err := s.EvidenceStatus(ctx)
 	if err != nil {

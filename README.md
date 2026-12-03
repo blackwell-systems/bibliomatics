@@ -128,6 +128,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | `booktool inventory` | Validate an API inventory or generate one for explicit Go standard packages. |
 | `booktool coverage` | Reconcile inventory declarations with editorial evidence and enforce release completeness. |
 | `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
+| `booktool inspect` | Inspect paginated section metadata from current evidence. |
 | `booktool evidence` | Run trusted verification plans and recheck recorded input/artifact identity. |
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |
 | `booktool render-cache` | Execute a trusted render command with content-addressed caching. |
@@ -168,6 +169,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
 | [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
 | [MCP roadmap (planned)](docs/agent-roadmap.md) | Core-first agent integration design and acceptance gates |
+| [Application services](docs/services.md) | Read-only shared service foundation (A0 in progress) |
 | [Studio roadmap (planned)](docs/studio-roadmap.md) | Local web workbench, optional desktop shell and agent supervision |
 | [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
 

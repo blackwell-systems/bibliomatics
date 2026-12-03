@@ -39,6 +39,13 @@ jobs:
           jq -e '.status == "current" and .findings == [] and (.receipt_sha256|length)==64' build/acceptance-evidence.json
           build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/bound-quality.json --html build/bound-quality.html
           jq -e '.evidence.status == "current" and .stages[10].status == "current" and .release_approved == false' build/bound-quality.json
+          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --limit 1 > build/sections-first.json
+          jq -e '.evidence.status == "current" and .total == 3 and .sections[0].title == "Working with Errors" and .sections[0].anchor == null and .next_offset == 1' build/sections-first.json
+          snapshot=$(jq -er '.evidence.receipt_sha256' build/sections-first.json)
+          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 1 --limit 1 > build/sections-second.json
+          jq -e ' .sections[0].anchor == "error-values" and .next_offset == 2' build/sections-second.json
+          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 2 --limit 1 > build/sections-third.json
+          jq -e '.sections[0].anchor == "wrapping" and .next_offset == null' build/sections-third.json
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -51,6 +58,10 @@ jobs:
             build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/stale-quality.json --html build/stale-quality.html || status=$?
             test "$status" = 1
             jq -e '.evidence.status == "stale" and (.stages|length)==1 and .release_approved == false' build/stale-quality.json
+            status=0
+            build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-sections.json || status=$?
+            test "$status" = 1
+            jq -e '.evidence.status == "stale" and .sections == []' build/stale-sections.json
           }
           source=examples/acceptance/chapters/values.adoc
           cp "$source" "$RUNNER_TEMP/values.adoc"
@@ -76,5 +87,9 @@ jobs:
             build/bound-quality.html
             build/stale-evidence.json
             build/stale-quality.json
+            build/sections-first.json
+            build/sections-second.json
+            build/sections-third.json
+            build/stale-sections.json
             examples/acceptance/package-lock.json
           if-no-files-found: error
