@@ -50,7 +50,7 @@ flowchart LR
 
 Asciidoctor's native Ruby extensions and print-index CSS are embedded in the binary. They are extracted only when needed. External language runtimes and rendering tools are selected by the consumer; a Python environment is not required to run the core toolkit.
 
-[Architecture and trust boundaries →](docs/architecture.md)
+[Architecture and trust boundaries →](docs/architecture.md) · [Parser-backed validation →](docs/parser-validation.md)
 
 ## Quickstart
 
@@ -93,7 +93,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 
 | Area | What is implemented |
 | --- | --- |
-| Manuscript verification | Explicit IDs, internal references, include traversal, single-tag listings, source-size limits, image existence and alt-text presence, configurable prose rules. |
+| Manuscript verification | Source-only checks, plus explicit parser-backed structure, active includes, effective listings, local image inputs and semantic reference checks. |
 | Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
 | Editorial verification | Explicit concept prerequisites, claim/evidence records, review findings and release-mode checks. |
 | Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
@@ -134,6 +134,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Quickstart](docs/quickstart.md) | A complete, reproducible first verification run |
 | [CLI reference](docs/cli.md) | Commands, flags, report files and failure behavior |
 | [Configuration](docs/configuration.md) | Book configuration and editorial registries |
+| [Parser-backed validation](docs/parser-validation.md) | Edition-aware checks, dependencies and editorial metadata |
 | [Enforcement policies](docs/policies.md) | Severity profiles, release checks and debt ratchets |
 | [Language adapters](docs/adapters.md) | Runnable examples and runtime requirements |
 | [Document model](docs/document-model.md) | Parser integration and structural contract |
@@ -146,7 +147,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Migration of source checks to parser authority, complete inline/source provenance, language-neutral API inventory providers and real legacy-book adoption remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Parser-backed checks and dependency discovery are available explicitly with `--parser-image`. Retirement of the source-only scanner, complete inline/source provenance, language-neutral API inventory providers and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

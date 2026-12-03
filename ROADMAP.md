@@ -11,6 +11,7 @@ The native toolkit and its public synthetic verification suite are operational. 
 | Language adapters and trusted execution | Native command tests and executed Go fixture |
 | Semantic document model and edition-aware include extraction | Real Asciidoctor fixtures; parser catalog anchors and inline conversion events |
 | Native isolated parser command | Shared Docker audit boundary and semantic snapshot validation |
+| Explicit parser-backed checks and dependencies | Real Docker fixtures for both editions, assets, failures and strict editorial declarations |
 | Source scanner, editorial registries and dependency tracking | Documented syntax subset and end-to-end checks |
 | Indexes, quality reports, render cache and visual comparison | Native tests and public quickstart |
 | Embedded Asciidoctor extensions and isolated audit | Real Docker smoke test |
@@ -20,7 +21,7 @@ The native toolkit and its public synthetic verification suite are operational. 
 
 | Priority | Work | Completion criteria |
 | --- | --- | --- |
-| 1 | Parser authority | Migrate structural checks and dependency discovery to parsed semantics; resolve local image inputs and preserve raw editorial-marker checks without duplicating AsciiDoc parsing. |
+| 1 | Parser authority | Make parser-backed validation the canonical path; close prose/marker and asset provenance gaps, establish complete negative-case parity, and delete overlapping source-only parsing. |
 | 2 | Complete inline and source provenance | Basic inline conversion events are implemented; establish complete coverage of nested contexts, titles, accurate source positions, duplicate IDs and interdocument references. |
 | 3 | Language-neutral inventory contract | Versioned inventory and reconciliation data; tested standalone inventory fixtures without language-specific policy in the generic core. |
 | 4 | Legacy manuscript audits | Read-only assessment of representative disposable checkouts; no mutation of source. |

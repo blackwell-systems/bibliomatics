@@ -10,6 +10,7 @@
 - Trusted command, Go, Python, Node.js and Cargo/Rust example adapters.
 - Versioned semantic document model, embedded Asciidoctor extractor and native isolated parse command.
 - Edition-specific consumed include paths, parser-registered anchors, inline conversion events and local inline reference validation.
+- Explicit parser-backed check and dependency commands with local image inputs, effective listing checks and parser-native editorial block metadata.
 - Curated glossary, subject, package and API indexes; inline paged-media print-index anchors and CSS page counters.
 - JSON/HTML quality reports, content-addressed render cache and PDF raster comparison.
 - Read-only isolated Docker audit and native binary release workflow.

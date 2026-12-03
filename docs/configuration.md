@@ -132,6 +132,10 @@ Commands execute only with `--run-examples`. Run only trusted manifests in a con
 
 Coverage reconciliation, rendering, security review and editorial approval remain consumer gates.
 
+## Parser-backed validation
+
+Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--attribute NAME[=VALUE]` flags. In this explicitly selected mode, config attributes are passed to Asciidoctor as document attributes; CLI attributes override the corresponding config values. Editorial declarations use `booktool-defines` and `booktool-requires` block attributes instead of comment markers. See [parser-backed validation](parser-validation.md) for the exact contract. The source-only mode described above remains available during the transition.
+
 ## Supported syntax and limits
 
 The source scanner supports explicit [#id] and [[id]] anchors, internal cross-references, block comments, literal/listing blocks and single-tag includes. Conditional includes, multi-tag or line-range listings, dynamic attributes, inline images and full document AST semantics are not fully implemented by the scanner. The real [Asciidoctor integration](document-model.md) covers additional parser behavior and remains a separate mandatory verification layer.

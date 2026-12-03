@@ -56,7 +56,7 @@ This returns the entry and consumed include paths as JSON. It is **not a complet
 
 ## Authority and remaining work
 
-Asciidoctor owns parsed block structure, effective listing text, consumed include paths and registered anchors. The Go scanner still powers the existing `check` and `dependencies` commands. Migration to the parsed model is a subsequent change, not an implicit fallback. Raw source conventions and explicit editorial markers remain separate checks.
+Asciidoctor owns parsed block structure, effective listing text, consumed include paths and registered anchors. The `check` and `dependencies` commands can select the semantic model explicitly using `--parser-image`. No fallback is permitted when that option is selected. The source-only scanner remains the default during the transition. See [parser-backed validation](parser-validation.md) for the distinct editorial declaration contract and current verification limits.
 
 URI reads are disabled. The extractor is for trusted sources and is not a host filesystem sandbox; use the isolated Docker path for inspection. The parser instrumentation rejects successfully consumed include paths outside the selected book root, but this does not constitute a guarantee that no outside data was read before rejection.
 
