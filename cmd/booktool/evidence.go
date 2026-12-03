@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
 
@@ -51,7 +52,11 @@ func evidenceCommand(args []string, out, errOut io.Writer) int {
 			return fail(errOut, "evidence", err)
 		}
 	}
-	result, err := evidence.Verify(root, *plan, *dir)
+	inspection, err := service.NewInspection(root, *plan, *dir)
+	if err != nil {
+		return fail(errOut, "evidence", err)
+	}
+	result, err := inspection.EvidenceStatus(context.Background())
 	if err != nil {
 		return fail(errOut, "evidence", err)
 	}
