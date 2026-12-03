@@ -86,7 +86,7 @@ func RunAWS(args []string, out, errOut io.Writer, load AWSLauncher) int {
 
 func run(args []string, out, errOut io.Writer, providerKind string, init initializer, open opener) (code int) {
 	// Do not expose provider SDK errors (which can include deployment details).
-	report := func(w io.Writer, cmd string, err error) int {
+	reportFailure := func(w io.Writer, cmd string, err error) int {
 		if providerKind == "aws" {
 			return fail(w, cmd, operations.ErrQuarantined)
 		}
@@ -149,7 +149,7 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 		}
 		report, err := readPodmanProfile(*profile)
 		if err != nil {
-			return report(errOut, "jobs profile", err)
+			return reportFailure(errOut, "jobs profile", err)
 		}
 		cfg.PodmanReport = &report
 	} else if (cfg.Backend != "" && cfg.Backend != "docker") || cfg.RuntimeMount != "" || *profile != "" {
@@ -161,24 +161,24 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 	defer stop()
 	emit := func(value any) int {
 		if err := json.NewEncoder(out).Encode(value); err != nil {
-			return report(errOut, "jobs", err)
+			return reportFailure(errOut, "jobs", err)
 		}
 		return 0
 	}
 	if action == "init" {
 		info, err := init(ctx, cfg)
 		if err != nil {
-			return report(errOut, "jobs init", err)
+			return reportFailure(errOut, "jobs init", err)
 		}
 		return emit(info)
 	}
 	s, err := open(ctx, cfg)
 	if err != nil {
-		return report(errOut, "jobs", err)
+		return reportFailure(errOut, "jobs", err)
 	}
 	defer func() {
 		if err := s.Close(); err != nil && code == 0 {
-			code = report(errOut, "jobs close", err)
+			code = reportFailure(errOut, "jobs close", err)
 		}
 	}()
 	var value any
@@ -202,7 +202,7 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 			}
 		}
 		if err != nil {
-			return report(errOut, "jobs run", err)
+			return reportFailure(errOut, "jobs run", err)
 		}
 		if run.Job.State != operations.Succeeded {
 			return 1
@@ -210,7 +210,7 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 		return 0
 	}
 	if err != nil {
-		return report(errOut, "jobs "+action, err)
+		return reportFailure(errOut, "jobs "+action, err)
 	}
 	return emit(value)
 }
