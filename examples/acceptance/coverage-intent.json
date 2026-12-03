@@ -1,0 +1,17 @@
+[
+  {
+    "id": "package:errors",
+    "status": "drafted",
+    "section": "error-values"
+  },
+  {
+    "id": "errors.New",
+    "status": "drafted",
+    "section": "error-values"
+  },
+  {
+    "id": "errors.Is",
+    "status": "drafted",
+    "section": "wrapping"
+  }
+]

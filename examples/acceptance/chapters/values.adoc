@@ -1,0 +1,14 @@
+[#error-values]
+[booktool-defines=error-value]
+== Error values
+
+The `errors` package supplies operations for constructing and inspecting error values.
+
+An ((error)) is a value that describes a failure. The function `errors.New` constructs an error from a message. Each call returns a distinct error value, even when two messages are equal.
+
+[NOTE]
+====
+Inspect an error value instead of assuming that its message uniquely identifies it.
+====
+
+See <<wrapping>> for inspection across a wrapping boundary.

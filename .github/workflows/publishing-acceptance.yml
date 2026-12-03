@@ -1,0 +1,45 @@
+name: Public publishing acceptance
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  publishing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Install publishing tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          npm --prefix examples/acceptance install --no-audit --no-fund
+          docker build --tag booktool-parser:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+      - name: Build toolkit and run actual publication
+        run: |
+          mkdir -p build
+          go build -o build/booktool ./cmd/booktool
+          bash examples/acceptance/run.sh build/booktool build/acceptance examples/acceptance/node_modules/.bin/vivliostyle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-publishing-acceptance
+          path: |
+            build/acceptance/
+            examples/acceptance/package-lock.json
+          if-no-files-found: error

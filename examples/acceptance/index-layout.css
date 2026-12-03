@@ -1,0 +1,2 @@
+/* The acceptance book has a small index; use a known single-column layout. */
+.tbk-print-index .sectionbody { columns: 1; }

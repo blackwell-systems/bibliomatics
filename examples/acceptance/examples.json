@@ -1,0 +1,14 @@
+[
+  {
+    "id": "wrapping",
+    "sources": [
+      "example/main.go"
+    ],
+    "language": "go",
+    "action": "run",
+    "args": [
+      "example/main.go"
+    ],
+    "stdout": "example/stdout.txt"
+  }
+]

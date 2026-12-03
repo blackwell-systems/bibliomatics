@@ -1,0 +1,15 @@
+[#wrapping]
+[booktool-defines=wrapping]
+== Wrapping errors
+
+[booktool-requires=error-value]
+An ((error)) may wrap another error. ((Wrapping)) preserves a connection to the underlying error while adding context.
+
+The function `errors.Is` checks whether an error matches a target, including errors in its unwrap tree. The following example uses `fmt.Errorf` with a wrapping verb.
+
+[source,go]
+----
+include::../example/main.go[tag=main]
+----
+
+The program prints a match result. See <<error-values>> for construction of the target.

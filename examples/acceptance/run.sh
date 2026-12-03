@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Trusted public fixture only. No release approval is generated.
+set -euo pipefail
+export LC_ALL=C TZ=UTC
+export SOURCE_DATE_EPOCH=1767225600
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+tool=$(realpath "${1:?booktool binary required}")
+out=$(realpath -m "${2:?new output directory required}")
+renderer=$(realpath "${3:?Vivliostyle executable required}")
+image=${BOOKTOOL_PARSER_IMAGE:-booktool-parser:local}
+browser=${BOOKTOOL_BROWSER:-chrome@143}
+mkdir "$out"
+# Record effective versions and tool identities. Renderer dependencies are not
+# fully locked until package-lock.json has been captured and reviewed.
+{
+  go version
+  ruby --version
+  asciidoctor --version
+  node --version
+  "$renderer" --version
+  printf 'browser=%s\n' "$browser"
+  docker image inspect --format '{{.Id}}' "$image"
+  pdfinfo -v 2>&1
+  qpdf --version
+  sha256sum "$tool"
+} > "$out/toolchain.txt"
+"$tool" assets --dir "$out/assets"
+"$tool" check --root "$here" --parser-image "$image" --run-examples --release --report "$out/diagnostics.json"
+"$tool" dependencies --root "$here" --parser-image "$image" --entry book.adoc --manifest > "$out/dependencies.json"
+"$tool" parse --root "$here" --entry book.adoc --image "$image" --output "$out/document.json"
+"$tool" document --input "$out/document.json" --registry "$here/claims.json" --registry "$here/findings.json" --report "$out/document-check.json"
+"$tool" concepts --document "$out/document.json" --registry "$here/concepts.json" --report "$out/concepts.json" --dot "$out/concepts.dot" --release
+"$tool" inventory --go-package errors --output "$out/inventory.json"
+jq --slurpfile intent "$here/coverage-intent.json" '{schema_version:1,scope,rows:$intent[0]}' "$out/inventory.json" > "$out/coverage-plan.json"
+"$tool" coverage --inventory "$out/inventory.json" --plan "$out/coverage-plan.json" --document "$out/document.json" --report "$out/coverage.json"
+jq -e '.errors == [] and .states.drafted == 3 and .complete == false' "$out/coverage.json"
+status=0
+"$tool" coverage --inventory "$out/inventory.json" --plan "$out/coverage-plan.json" --document "$out/document.json" --report "$out/coverage-release-negative.json" --release || status=$?
+test "$status" = 1
+"$tool" index --input "$out/document.json" --concepts "$here/concepts.json" --subjects "$here/subjects.json" --coverage "$out/coverage.json" --json "$out/indexes.json" --adoc "$out/indexes.adoc"
+jq -e '(.glossary|length)==2 and (.subjects|length)==2 and (.packages|length)==1 and (.apis|length)==2' "$out/indexes.json"
+
+render() {
+  local name=$1 theme=$2 dir="$out/$1"
+  mkdir "$dir"
+  cp -R "$here/chapters" "$here/example" "$dir/"
+  cp "$here/book.adoc" "$dir/book.adoc"
+  cat "$out/indexes.adoc" >> "$dir/book.adoc"
+  cat "$here/layout.css" "$out/assets/print_index.css" "$here/index-layout.css" "$here/$theme.css" > "$dir/layout.css"
+  (
+    cd "$dir"
+    BOOKTOOL_PRINT_INDEX_TARGETS="$dir/index-targets.json" asciidoctor -r "$out/assets/print_index.rb" -b html5 -a stylesheet=layout.css -a linkcss -a 'webfonts!' -o book.html book.adoc
+    "$renderer" build book.html --browser "$browser" -o book.pdf
+  )
+  pdfinfo -dests "$dir/book.pdf" > "$dir/destinations.txt"
+  local heading indexpage
+  heading=$(jq -er '.heading' "$dir/index-targets.json")
+  indexpage=$(awk -v id="\"$heading\"" '$NF == id { print $1 }' "$dir/destinations.txt")
+  [[ "$indexpage" =~ ^[1-9][0-9]*$ ]]
+  jq --argjson page "$indexpage" '{schema_version:1,embedded_fonts:true,internal_links:true,min_internal_links:3,print_index:{first_numbered_page:1,first_label:1,entries:[.entries[]|.+{page:$page}]}}' "$dir/index-targets.json" > "$dir/expectations.json"
+  # A real target-counter result must differ from fallback occurrence 1.
+  "$tool" pdf-verify --input "$dir/book.pdf" --manifest "$dir/expectations.json" --report "$dir/preflight.json"
+  jq -e 'any(.print_index[]; .term == "Wrapping" and .expected[0] > 1 and .passed)' "$dir/preflight.json"
+}
+render light light
+render dark dark
+render repeat light
+cp "$out/light/preflight.json" "$out/pdf-light.json"
+cp "$out/dark/preflight.json" "$out/pdf-dark.json"
+"$tool" pdf-compare --mode edition --reference "$out/light/book.pdf" --candidate "$out/dark/book.pdf" --report "$out/edition-comparison.json"
+"$tool" visual --reference "$out/light/book.pdf" --candidate "$out/repeat/book.pdf" --report "$out/repeat-visual-smoke.json"
+# Strict repeat-build identity is a separate gate. Preserve evidence when
+# metadata or another renderer detail prevents exact bytes.
+status=0
+"$tool" pdf-compare --mode bytes --reference "$out/light/book.pdf" --candidate "$out/repeat/book.pdf" --report "$out/reproducibility.json" || status=$?
+test -s "$out/reproducibility.json"
+test "$status" -le 1
+jq -e '.mode == "bytes"' "$out/reproducibility.json"
+# Check that an incorrect numbering contract fails on the actual rendered PDF.
+jq '.print_index.first_label += 1' "$out/light/expectations.json" > "$out/wrong-index.json"
+status=0
+"$tool" pdf-verify --input "$out/light/book.pdf" --manifest "$out/wrong-index.json" --report "$out/wrong-index-report.json" || status=$?
+test "$status" = 1
+jq -e 'any(.findings[]; .rule == "print-index")' "$out/wrong-index-report.json"
+"$tool" quality --build-dir "$out" --json "$out/quality.json" --html "$out/quality.html"
+jq -e '.release_approved == false and .stages[2].status == "incomplete" and .stages[4].status == "not-run" and .stages[5].status == "not-run" and .stages[6].status == "pass" and .stages[7].status == "pass" and .stages[8].status == "pass"' "$out/quality.json"
+# Reported nonidentity remains a C1 blocker, not an approved baseline.
+jq -e '.passed' "$out/reproducibility.json"

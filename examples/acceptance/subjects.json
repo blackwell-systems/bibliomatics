@@ -1,0 +1,14 @@
+[
+  {
+    "term": "Error construction",
+    "anchors": [
+      "error-values"
+    ]
+  },
+  {
+    "term": "Error inspection",
+    "anchors": [
+      "wrapping"
+    ]
+  }
+]

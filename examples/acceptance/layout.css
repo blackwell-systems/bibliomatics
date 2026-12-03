@@ -1,0 +1,18 @@
+@page {
+  size: A5;
+  margin: 16mm;
+  @bottom-center { content: counter(page); font: 9pt sans-serif; }
+}
+html, body { font: 11pt/1.45 "DejaVu Sans", sans-serif; }
+body { margin: 0; }
+h1 { font-size: 25pt; line-height: 1.15; }
+h2 { font-size: 18pt; line-height: 1.2; }
+h3 { font-size: 13pt; }
+h1, h2, h3 { break-after: avoid; }
+.sect1 { break-before: page; }
+p { orphans: 2; widows: 2; }
+pre { font: 9pt/1.4 "DejaVu Sans Mono", monospace; white-space: pre-wrap; padding: 8pt; border: 1px solid; break-inside: avoid; }
+code { font-family: "DejaVu Sans Mono", monospace; }
+a { text-decoration: underline; }
+#footer, #toc { display: none; }
+.admonitionblock { border-left: 2pt solid; padding-left: 8pt; }

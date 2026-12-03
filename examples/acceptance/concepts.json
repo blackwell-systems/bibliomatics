@@ -1,0 +1,16 @@
+{
+  "error-value": {
+    "defined_at": "error-values",
+    "requires": [],
+    "term": "Error value",
+    "definition": "A value describing a failure."
+  },
+  "wrapping": {
+    "defined_at": "wrapping",
+    "requires": [
+      "error-value"
+    ],
+    "term": "Wrapping",
+    "definition": "Preserving a connection to an underlying error while adding context."
+  }
+}
