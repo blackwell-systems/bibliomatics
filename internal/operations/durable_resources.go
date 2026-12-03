@@ -26,6 +26,10 @@ func cloneConfig(cfg Config) Config {
 		policy := *cfg.Resources
 		cfg.Resources = &policy
 	}
+	if cfg.Storage != nil {
+		storage := *cfg.Storage
+		cfg.Storage = &storage
+	}
 	return cfg
 }
 

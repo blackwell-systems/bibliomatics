@@ -115,6 +115,13 @@ func (r Registration) valid() bool {
 	return labelPattern.MatchString(r.Operation) && r.Capability == Parse && digestPattern.MatchString(r.PlanSHA256) && digestPattern.MatchString(r.ToolchainSHA256)
 }
 
+// storageEnvelope is an internal operator-owned filesystem identity and capacity.
+type storageEnvelope struct {
+	Identity string
+	Bytes    uint64
+	Inodes   uint64
+}
+
 type Config struct {
 	BindingSHA256 string
 	Allowed       Capability
@@ -122,5 +129,6 @@ type Config struct {
 	MaxQueued     int
 	MaxRunning    int
 	MaxRetained   int
-	Resources     *ResourcePolicy `json:",omitempty"`
+	Resources     *ResourcePolicy  `json:",omitempty"`
+	Storage       *storageEnvelope `json:",omitempty"`
 }

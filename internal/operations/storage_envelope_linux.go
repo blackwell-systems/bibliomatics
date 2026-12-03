@@ -14,12 +14,21 @@ import (
 	"syscall"
 )
 
-// storageEnvelope is an internal, operator-owned expectation for a dedicated
-// filesystem. It is not yet connected to admission or store persistence.
-type storageEnvelope struct {
-	Identity string
-	Bytes    uint64
-	Inodes   uint64
+// verifyStoreStorage binds the immediate store parent to the dedicated mount.
+// Headroom is checked only for new admissions; recovery must remain possible
+// after space is reclaimed. It is not a physical allocation.
+func verifyStoreStorage(dir string, want *storageEnvelope, admission bool) error {
+	if want == nil {
+		return nil
+	}
+	got, err := inspectStorageEnvelope(filepath.Dir(dir))
+	if err != nil {
+		return err
+	}
+	if admission {
+		return checkStorageHeadroom(*want, got, maxStateBytes+1<<20, 32)
+	}
+	return checkStorageHeadroom(*want, got, 0, 0)
 }
 
 type storageObservation struct {

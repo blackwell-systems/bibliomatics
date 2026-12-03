@@ -55,6 +55,9 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := verifyStoreStorage(dir, cfg.Storage, false); err != nil {
+		return nil, err
+	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -92,6 +95,9 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 	st, err := os.Lstat(dir)
 	if err != nil || !privateDirectory(st) {
 		return nil, ErrInvalid
+	}
+	if err := verifyStoreStorage(dir, cfg.Storage, false); err != nil {
+		return nil, err
 	}
 	lock, err := acquireStoreLock(filepath.Join(dir, "owner.lock"), create)
 	if err != nil {
@@ -200,6 +206,10 @@ func (s *durableStore) ready() error {
 	if s.lock == nil || s.poisoned {
 		return ErrQuarantined
 	}
+	if err := verifyStoreStorage(s.dir, s.cfg.Storage, false); err != nil {
+		s.poisoned = true
+		return errors.Join(ErrQuarantined, err)
+	}
 	return nil
 }
 
@@ -291,6 +301,9 @@ func (s *durableStore) admitAfter(req StartRequest, currentInput string, depende
 	j, replay, err := l.admitAfter(req, currentInput, dependencies)
 	if err != nil || replay {
 		return j, replay, err
+	}
+	if err := verifyStoreStorage(s.dir, s.cfg.Storage, true); err != nil {
+		return Job{}, false, err
 	}
 	if err := s.persist(l, s.revision+1); err != nil {
 		return Job{}, false, err
