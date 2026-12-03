@@ -5,6 +5,7 @@ on:
     paths:
       - 'internal/operations/podman_preflight*'
       - 'internal/operations/podman_scope*'
+      - 'internal/operations/podman_storage*'
       - 'internal/operations/podman_lifecycle*'
       - 'internal/operations/podman_profile.go'
       - 'internal/operations/podman_backend_other.go'
@@ -45,8 +46,15 @@ jobs:
           go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight|PodmanIDMap|PodmanScopeObservation)$' -v ./internal/operations
       - name: Provision reviewed local images and exercise restricted parser lifecycle
         run: |
-          fixture=$(mktemp -d)
-          trap 'sudo rm -rf "$fixture"' EXIT
+          base=$(mktemp -d)
+          fixture="$base/runtime"
+          mkdir "$fixture"
+          trap 'if mountpoint -q "$fixture"; then sudo umount "$fixture" || exit 1; fi; sudo rm -rf "$base"' EXIT
+          fallocate -l 3G "$base/runtime.ext4"
+          mkfs.ext4 -F -b 4096 -N 65536 "$base/runtime.ext4"
+          sudo mount -o loop "$base/runtime.ext4" "$fixture"
+          sudo chown "$(id -u):$(id -g)" "$fixture"
+          chmod 0700 "$fixture"
           mkdir -m 0700 "$fixture/home" "$fixture/graph" "$fixture/run"
           uid=$(id -u)
           pm() {
@@ -64,10 +72,11 @@ jobs:
           FROM booktool-isolated-parser:ci
           COPY internal/operations/testdata/isolation_probe.rb /opt/booktool/asciidoc_ast.rb
           DOCKERFILE
-          docker save -o "$fixture/images.tar" booktool-isolated-parser:ci booktool-isolation-probe:ci
-          pm load -i "$fixture/images.tar"
+          docker save -o "$base/images.tar" booktool-isolated-parser:ci booktool-isolation-probe:ci
+          pm load -i "$base/images.tar"
           parser=$(pm image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
           probe=$(pm image inspect --format '{{.Id}}' booktool-isolation-probe:ci)
+          export BOOKTOOL_PODMAN_STORAGE_MOUNT="$fixture"
           export BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture"
           export BOOKTOOL_PODMAN_PARSER_IMAGE="sha256:${parser#sha256:}"
           export BOOKTOOL_PODMAN_PROBE_IMAGE="sha256:${probe#sha256:}"
@@ -77,5 +86,5 @@ jobs:
             echo "Docker remains active" >&2
             exit 1
           fi
-          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation|ExitObservation|OwnerDeath|ManagedIntegration|OwnedIdentity|DurableProcessDeath)$' -v ./internal/operations
+          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation|ExitObservation|OwnerDeath|ManagedIntegration|OwnedIdentity|DurableProcessDeath|BoundedStoragePolicy|PhysicalStorage)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"

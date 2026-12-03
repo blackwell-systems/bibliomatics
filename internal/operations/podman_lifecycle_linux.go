@@ -152,6 +152,9 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 	} else if p.backend != (backendIdentity{}) {
 		return parserResult{}, ErrDenied
 	}
+	if err := b.verifyStorage(false); err != nil {
+		return parserResult{}, err
+	}
 	lock, err := b.lockScope()
 	if err != nil {
 		return parserResult{}, err
@@ -318,6 +321,9 @@ func (b podmanParserExperiment) reconcile(ctx context.Context, _ string, j Job, 
 		p.backend.RuntimeScopeSHA256 != b.identity || p.backend.ExecutableSHA256 != b.executable ||
 		p.podman != b.scope || p.podmanStorage != b.storage || p.imageID != "sha256:"+j.ToolchainSHA256 {
 		return recoveryObservation{}, ErrQuarantined
+	}
+	if err := b.verifyStorage(false); err != nil {
+		return recoveryObservation{}, err
 	}
 	lock, err := b.lockScope()
 	if err != nil {
