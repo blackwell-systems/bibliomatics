@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -987,6 +988,41 @@ func testParallelSuccessfulArtifacts(t *testing.T, mount string) {
 	first, err := m.prepare(ctx, a.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if mount != "" {
+		// The first reservation is durable but neither attempt has staged
+		// files yet. Artificially consume free blocks until only one
+		// worst-case attempt fits. The second start must be atomic.
+		obs, err := inspectStorageEnvelope(mount)
+		if err != nil {
+			t.Fatal(err)
+		}
+		need, _, err := storagePeakHeadroom(cfg.Resources.Demand, cfg.Resources.Demand, cfg.StorageNodes)
+		if err != nil || obs.AvailableBytes <= need || need < 1<<20 {
+			t.Fatal("fixture cannot exercise headroom contention", obs, need, err)
+		}
+		fill := filepath.Join(mount, "parallel-headroom-fill")
+		f, err := os.OpenFile(fill, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.Remove(fill)
+		err = syscall.Fallocate(int(f.Fd()), 0, 0, int64(obs.AvailableBytes-need+(1<<20)))
+		closeErr := f.Close()
+		if err != nil || closeErr != nil {
+			t.Fatal(err, closeErr)
+		}
+		rev := s.revision
+		if _, err := m.prepare(ctx, b.ID); !errors.Is(err, ErrCapacity) || s.revision != rev {
+			t.Fatal("storage overcommit or partial transition", err)
+		}
+		j, err := s.Status(b.ID)
+		if err != nil || j.State != Queued || j.Reservation != nil || j.ExecutionName != "" {
+			t.Fatal("refused start changed durable identity", j, err)
+		}
+		if err := os.Remove(fill); err != nil {
+			t.Fatal(err)
+		}
 	}
 	second, err := m.prepare(ctx, b.ID)
 	if err != nil {
