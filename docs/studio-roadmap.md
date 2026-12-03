@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 read-only reference, graph and rendered-metadata candidates are underway. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 reference and rendered-metadata projections passed both full pipelines at 8f66693; dependency/API drill-down and passive raster previews are candidates. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 
@@ -61,7 +61,7 @@ Bind only to a loopback address, preferably an ephemeral port. Do not advertise 
 
 Add interactive concept graph navigation, dependency impact views, coverage drill-down, search across sections, index-term destination inspection, and side-by-side light/dark PDF inspection. Show physical page and printed label separately. Distinguish recorded link targets from precise hitbox association, text geometry indicators from clipping guarantees, and visual smoke checks from approved baselines.
 
-Use explicit artifact IDs tied to current receipt digests. Prefer system/browser PDF capabilities where consistent; evaluate bounded raster previews or an explicitly reviewed PDF viewer if native rendering is inadequate. Do not execute manuscript scripts. Cache only within configured quotas; invalidate derived views on snapshot changes. Large-publication support requires lazy loading, page virtualization, cancellation and pagination rather than loading whole books or graphs into the browser.
+Use explicit artifact IDs tied to current receipt digests. The first candidate uses bounded passive raster pages generated and sealed by the trusted publishing run, with no live PDF engine in Studio. Evaluate a separately reviewed native PDF viewer only if these previews prove inadequate. Do not execute manuscript scripts. Cache only within configured quotas; invalidate derived views on snapshot changes. Large-publication support requires lazy loading, page virtualization, cancellation and pagination rather than loading whole books or graphs into the browser.
 
 Acceptance: navigate from a diagnostic to its source reference, from an API declaration to a section, from a concept to its prerequisites and from a print-index row to the corresponding PDF page. Compare actual public fixture editions and inspect a deliberately changed PDF. Verify no stale artifacts are presented as current. Keyboard and accessibility smoke checks remain mandatory; the application UI is distinct from publication accessibility certification.
 

@@ -39,3 +39,5 @@ An independent standard-library JSON-RPC client additionally checks the legacy w
 For copy-and-paste configuration examples for Claude Code, Codex, Cursor and VS Code, see [client setup](../docs/mcp-clients.md). Their configuration formats have been reviewed against upstream docs; named-client runtime tests are still outstanding.
 
 G1 candidate adds `resolve_section_reference`, `get_print_index`, `get_pdf_destinations`, and `compare_pdf_editions` to the explicit tool catalog; `all-read` includes the new read-rendered capability. No binary PDF resource is exposed. The added tools are pending their own native matrix and CLI parity checks; the small quickstart intentionally lacks PDF reports.
+
+G1 dependency-edge and scoped API declaration-search tools are added to the candidate catalog. Local raster preview is intentionally not an MCP tool: agents can inspect recorded index and edition metadata without receiving page image bytes. Named-client runtime and redistribution gates are unchanged.

@@ -41,7 +41,7 @@ func (s *Inspection) ReadPreview(ctx context.Context, snapshot, edition string, 
 	if err := s.require(ReadRasterPreview); err != nil {
 		return result, err
 	}
-	if snapshot == "" || page < 1 || page > 100000 || (edition != "light" && edition != "dark" && edition != "both") {
+	if len(snapshot) != 64 || page < 1 || page > 100000 || (edition != "light" && edition != "dark" && edition != "both") {
 		return result, ErrInvalidPage
 	}
 	ctx = evidence.WithReadBudget(ctx, MaxInspectionBytes)

@@ -157,5 +157,6 @@ jobs:
             build/inspection-*.json
             build/studio-overview.png
             build/studio-readiness.png
+            build/studio-editions.png
             examples/acceptance/package-lock.json
           if-no-files-found: error

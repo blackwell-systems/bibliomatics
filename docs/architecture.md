@@ -93,3 +93,19 @@ flowchart LR
 The root module remains independently buildable and testable. The nested module pins the official SDK and checksums and resolves the core from the same checkout. See the [MCP adapter guide](../mcp/README.md). An optional compiled MCP executable avoids requiring a language runtime at installation; it does not remove the consumer's external verification toolchain requirements. See [SDK decision](decisions/0001-mcp-sdk.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md) and [security](security.md).
 
 The Studio candidate is embedded in the root executable and uses a loopback-only HTTP endpoint with a random launch credential, exact Host and Origin checks and bounded read-only service requests. See [Studio](studio.md).
+
+### Recorded raster preview boundary (G1 candidate)
+
+```mermaid
+flowchart LR
+  T[Trusted publishing run] --> P[Final PDF]
+  P --> R[Precomputed passive PNG pages]
+  P --> F[PDF preflight report]
+  R --> E[Sealed receipt and raster manifest]
+  F --> E
+  P --> E
+  E --> S[Bounded read-only projection]
+  S --> W[Local Studio PNG view]
+```
+
+Only the trusted run invokes the renderer. Studio requests a fixed edition and physical page under the receipt, validates the PDF identity and bounded PNG, then displays passive data images. The MCP catalog exposes metadata, not image bytes. No renderer, raw PDF viewer or workspace file serving is added to the HTTP adapter.
