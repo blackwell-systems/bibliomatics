@@ -68,3 +68,7 @@ See the [rootless Podman operator setup guide](podman-operator-setup.md) for pro
 ## Persistence selection and recovery
 
 The commands in this guide use the default filesystem state provider. Runtime backend (`--backend`) is independent of persistence. The optional [SQLite jobs-only executable](../storage/sqlite/CLI-PREVIEW.md) reuses the same command handler but requires explicit `--state-provider sqlite` on each action, Linux/CGO, Docker and the dedicated ext4 store profile. The internal SQLite Podman fixture does not establish Podman support for that executable. PostgreSQL has accepted internal local-owner integration, active-attempt disconnect recovery and the [separate jobs-only executable](../storage/postgres/CLI-PREVIEW.md). No automatic provider detection, conversion, fallback, cross-host takeover or active migration. Keep existing stores on their original provider and follow the [persistence roadmap](persistence-roadmap.md) for exact acceptance and recovery limits.
+
+## Shared job service candidate
+
+A transport-neutral service now binds to an already-open LiveOperator and separates inspection, submission, cancellation and parser-receipt metadata grants. It does not create a store or own the scheduler; a trusted launcher owns shutdown. The existing CLI remains foreground. No execution-enabled MCP or Studio endpoint is registered. Native fake-owner tests and future real owner integration acceptance are distinct gates.
