@@ -181,7 +181,10 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("filesystem-migration", func(t *testing.T) {
-		testPostgresMigration(t, ctx, secure, role+"-migration", operator, deployment)
+		testPostgresMigration(t, ctx, secure, role+"-migration", operator, deployment, false)
+	})
+	t.Run("filesystem-migration-resume", func(t *testing.T) {
+		testPostgresMigration(t, ctx, secure, role+"-resume", operator, deployment, true)
 	})
 	t.Run("active-connection-loss", func(t *testing.T) {
 		slowImage := os.Getenv("BIBLIOMATICS_POSTGRES_SLOW_PARSER_IMAGE")
@@ -319,7 +322,7 @@ observe:
 	t.Log("observed running container, terminated database session, preserved interrupted history and exact absence receipt")
 }
 
-func testPostgresMigration(t *testing.T, ctx context.Context, secure *pgx.ConnConfig, scope string, cfg operations.OperatorConfig, deployment string) {
+func testPostgresMigration(t *testing.T, ctx context.Context, secure *pgx.ConnConfig, scope string, cfg operations.OperatorConfig, deployment string, resume bool) {
 	t.Helper()
 	source := cfg
 	source.Store = filepath.Join(t.TempDir(), "source")
@@ -374,8 +377,26 @@ func testPostgresMigration(t *testing.T, ctx context.Context, secure *pgx.ConnCo
 		observedInert = true
 		return nil
 	}
-	if err := operations.MigrateExperimentalPostgres(ctx, source, dest, stage, deployment, inertSeed, factory); err != nil || !observedInert {
+	if resume {
+		calls := 0
+		failSecond := func(ctx context.Context, dir string, create bool) (persistence.Session, error) {
+			calls++
+			if calls == 2 {
+				return nil, errors.New("post-retirement verification fault")
+			}
+			return factory(ctx, dir, create)
+		}
+		if err := operations.MigrateExperimentalPostgres(ctx, source, dest, stage, deployment, inertSeed, failSecond); !errors.Is(err, operations.ErrQuarantined) || calls != 2 || !observedInert {
+			t.Fatal("retirement boundary not reached", calls, err)
+		}
+		if err := operations.ResumeExperimentalPostgresActivation(ctx, source, dest, stage, deployment, factory); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := operations.MigrateExperimentalPostgres(ctx, source, dest, stage, deployment, inertSeed, factory); err != nil || !observedInert {
 		t.Fatal("cutover failed", err)
+	}
+	if err := operations.ResumeExperimentalPostgresActivation(ctx, source, dest, stage, deployment, factory); err == nil {
+		t.Fatal("already published lock resumed")
 	}
 	if other, err := operations.OpenOperator(source); err == nil {
 		other.Close()

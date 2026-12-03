@@ -30,32 +30,37 @@ var scopePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 // deployment ID is an operator-reviewed identifier, not a server attestation.
 // Never emit connection strings or database error details to the CLI.
 func load() (string, operations.LocalStateProviderFactory, error) {
+	deployment, factory, _, err := loadMigration()
+	return deployment, factory, err
+}
+
+func loadMigration() (string, operations.LocalStateProviderFactory, operations.PostgresMigrationSeeder, error) {
 	dsn := os.Getenv("BIBLIOMATICS_POSTGRES_DSN")
 	scope := os.Getenv("BIBLIOMATICS_POSTGRES_SCOPE")
 	deployment := os.Getenv("BIBLIOMATICS_POSTGRES_DEPLOYMENT")
 	if len(dsn) > 8192 || !scopePattern.MatchString(scope) || !deploymentPattern.MatchString(deployment) {
-		return "", nil, operations.ErrInvalid
+		return "", nil, nil, operations.ErrInvalid
 	}
 	u, err := url.Parse(dsn)
 	if err != nil || u.Scheme != "postgres" || u.Hostname() == "" || u.User == nil || u.User.Username() == "" || u.Path == "" || u.Path == "/" || u.Fragment != "" {
-		return "", nil, operations.ErrInvalid
+		return "", nil, nil, operations.ErrInvalid
 	}
 	query, err := url.ParseQuery(u.RawQuery)
 	if err != nil || query.Get("sslmode") != "verify-full" || query.Get("sslrootcert") == "" {
-		return "", nil, operations.ErrInvalid
+		return "", nil, nil, operations.ErrInvalid
 	}
 	for key, values := range query {
 		if len(values) != 1 || (key != "sslmode" && key != "sslrootcert" && key != "connect_timeout") {
-			return "", nil, operations.ErrInvalid
+			return "", nil, nil, operations.ErrInvalid
 		}
 	}
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil || cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify || cfg.TLSConfig.ServerName == "" || len(cfg.Fallbacks) != 0 {
-		return "", nil, operations.ErrInvalid
+		return "", nil, nil, operations.ErrInvalid
 	}
 	raw, err := json.Marshal([]string{"bibliomatics-postgres-launcher-v1", deployment, cfg.Host, fmt.Sprint(cfg.Port), cfg.Database, cfg.User, scope, cfg.TLSConfig.ServerName})
 	if err != nil {
-		return "", nil, operations.ErrInvalid
+		return "", nil, nil, operations.ErrInvalid
 	}
 	sum := sha256.Sum256(raw)
 	factory := func(ctx context.Context, _ string, create bool) (persistence.Session, error) {
@@ -65,7 +70,10 @@ func load() (string, operations.LocalStateProviderFactory, error) {
 		}
 		return redactedSession{session: session}, nil
 	}
-	return hex.EncodeToString(sum[:]), factory, nil
+	seed := func(ctx context.Context, _ string, g persistence.Generation) error {
+		return redact(postgres.SeedRestrictedMigration(ctx, cfg, scope, g))
+	}
+	return hex.EncodeToString(sum[:]), factory, seed, nil
 }
 
 // Connection/SQL details can include deployment information. Preserve the
@@ -100,7 +108,7 @@ func redact(err error) error {
 
 func run(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errOut, "Usage: bibliomatics-postgres jobs [options]")
+		fmt.Fprintln(errOut, "Usage: bibliomatics-postgres <jobs|migrate> [options]")
 		return 2
 	}
 	switch args[0] {
@@ -108,10 +116,23 @@ func run(args []string, out, errOut io.Writer) int {
 		return operatorcli.RunPostgres([]string{"--help"}, out, errOut, load)
 	case "jobs":
 		return operatorcli.RunPostgres(args[1:], out, errOut, load)
+	case "migrate":
+		return operatorcli.RunRemoteMigration(args[1:], out, errOut, "postgres", migrate)
 	default:
-		fmt.Fprintln(errOut, "bibliomatics-postgres: only experimental jobs are available")
+		fmt.Fprintln(errOut, "bibliomatics-postgres: only experimental jobs and offline migration are available")
 		return 2
 	}
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func migrate(ctx context.Context, source, destination operations.OperatorConfig, stage string, resume bool) error {
+	deployment, factory, seed, err := loadMigration()
+	if err != nil {
+		return err
+	}
+	if resume {
+		return operations.ResumeExperimentalPostgresActivation(ctx, source, destination, stage, deployment, factory)
+	}
+	return operations.MigrateExperimentalPostgres(ctx, source, destination, stage, deployment, seed, factory)
+}

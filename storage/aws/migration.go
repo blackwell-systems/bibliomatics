@@ -53,3 +53,8 @@ func (m *LocalManager) MigrateFilesystem(ctx context.Context, source, destinatio
 	}
 	return operations.MigrateExperimentalAWS(ctx, source, destination, stage, m.deployment, seed, m.factory)
 }
+
+func (m *LocalManager) ResumeFilesystemActivation(ctx context.Context, source,destination operations.OperatorConfig,stage string)error {
+	if m==nil||m.results!=nil{return operations.ErrDenied}
+	return operations.ResumeExperimentalAWSActivation(ctx,source,destination,stage,m.deployment,m.factory)
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/operations"
+	"github.com/blackwell-systems/bibliomatics/internal/persistence"
 )
 
 func TestAWSLocalManager(t *testing.T) {
@@ -298,6 +299,11 @@ func TestAWSRemoteResultOrphan(t *testing.T) {
 }
 
 func TestAWSFilesystemMigration(t *testing.T) {
+	t.Run("cutover",func(t *testing.T){testAWSFilesystemMigration(t,false)})
+	t.Run("resume",func(t *testing.T){testAWSFilesystemMigration(t,true)})
+}
+
+func testAWSFilesystemMigration(t *testing.T,resume bool) {
 	image:=os.Getenv("BIBLIOMATICS_AWS_PARSER_IMAGE")
 	mount:=os.Getenv("BIBLIOMATICS_AWS_MANAGER_MOUNT")
 	if image==""||mount=="" {t.Skip("requires actual Docker and disposable local filesystem")}
@@ -305,7 +311,7 @@ func TestAWSFilesystemMigration(t *testing.T) {
 	root:=t.TempDir()
 	if err:=os.WriteFile(filepath.Join(root,"book.adoc"),[]byte("= Migration fixture\n\n== Verification\n\nVerified parser.\n"),0600);err!=nil{t.Fatal(err)}
 	source:=operations.OperatorConfig{Root:root,Store:filepath.Join(t.TempDir(),"source"),ImageID:image,Entry:"book.adoc",Inputs:[]string{"book.adoc"},AllowParse:true}
-	stage:=filepath.Join(mount,"aws-migration")
+	stage:=filepath.Join(mount,"aws-migration-"+filepath.Base(t.Name()))
 	dest:=source
 	dest.Store=stage+".aws"
 	f:=newSessionFixture(64<<20,128)
@@ -327,7 +333,18 @@ func TestAWSFilesystemMigration(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	if err:=m.MigrateFilesystem(ctx,source,dest,stage);err==nil{t.Fatal("active owner migrated")}
 	if err:=owner.Close();err!=nil{t.Fatal(err)}
-	if err:=m.MigrateFilesystem(ctx,source,dest,stage);err!=nil{t.Fatal(err)}
+	if resume {
+		calls:=0
+		seed:=func(ctx context.Context,_ string,g persistence.Generation)error{return seedMigration(ctx,b,p,g)}
+		failSecond:=func(ctx context.Context,dir string,create bool)(persistence.Session,error){
+			calls++
+			if calls==2{return nil,errors.New("post-retirement verification fault")}
+			return m.factory(ctx,dir,create)
+		}
+		if err:=operations.MigrateExperimentalAWS(ctx,source,dest,stage,m.deployment,seed,failSecond);!errors.Is(err,operations.ErrQuarantined)||calls!=2{t.Fatal(calls,err)}
+		if err:=m.ResumeFilesystemActivation(ctx,source,dest,stage);err!=nil{t.Fatal(err)}
+	}else if err:=m.MigrateFilesystem(ctx,source,dest,stage);err!=nil{t.Fatal(err)}
+	if err:=m.ResumeFilesystemActivation(ctx,source,dest,stage);err==nil{t.Fatal("published lock resumed")}
 	if other,err:=operations.OpenOperator(source);err==nil{other.Close();t.Fatal("retired source opened")}
 	if other,err:=operations.OpenOperator(dest);err==nil{other.Close();t.Fatal("wrong provider opened")}
 	s,err:=m.Open(ctx,dest)
