@@ -49,6 +49,7 @@ type Ledger struct {
 	maxRetained   int
 	queued        int
 	running       int
+	quarantined   bool
 }
 
 type replayKey struct {
@@ -106,6 +107,9 @@ func (l *Ledger) Admit(req StartRequest, currentInput string) (Job, bool, error)
 		}
 		return copyJob(j), true, nil
 	}
+	if l.quarantined {
+		return Job{}, false, ErrQuarantined
+	}
 	if !digestPattern.MatchString(currentInput) || currentInput != req.InputSHA256 {
 		return Job{}, false, ErrStale
 	}
@@ -146,6 +150,9 @@ func (l *Ledger) begin(id, currentInput string) (Job, error) {
 	j, ok := l.jobs[id]
 	if !ok {
 		return Job{}, ErrNotFound
+	}
+	if l.quarantined {
+		return Job{}, ErrQuarantined
 	}
 	if j.State != Queued {
 		return Job{}, ErrTransition
@@ -206,6 +213,7 @@ func (l *Ledger) finish(id string, c completion) (Job, error) {
 	switch {
 	case !c.cleanupProven:
 		j.State = Interrupted
+		l.quarantined = true
 	case j.CancelRequested:
 		j.State = Canceled
 	case c.exitCode == 0 && c.inputSHA256 == j.InputSHA256 && digestPattern.MatchString(c.evidenceSHA256):
@@ -232,4 +240,5 @@ func (l *Ledger) interrupt() {
 		}
 	}
 	l.queued, l.running = 0, 0
+	l.quarantined = true
 }

@@ -28,3 +28,7 @@ The benchmark measures shared-service navigation and rare literal search includi
 - G1 requires receipt-bound preview/navigation contracts for index and PDF data. G2 requires A2's separate authorized-operation and isolation contract.
 
 G1 read-only drill-down can proceed against this verified preview. Before public support claims, review screenshots and accessibility across target browsers and measure actual large-publication browser heap and latency.
+
+## G1 verified preview
+
+At 5403a38 the integrated [core rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47079854029) and [MCP rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47079853854) passed. The public browser exercises dependency impact, declaration-to-section navigation, printed-index-to-raster navigation, light/dark page images and stale PDF withholding. Native tests cover image limits and malformed PNGs, wrong receipts, missing reports and denied permissions. The preview relies on trusted generation of sealed rasters; it is not proof of visual or accessibility equivalence. Wider browser accessibility and performance review, named MCP client tests and redistribution review remain outstanding. No public release.

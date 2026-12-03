@@ -154,7 +154,7 @@ func TestLifecycle(t *testing.T) {
 	if j, err := l.Cancel(a.ID); err != nil || j.State != Running || !j.CancelRequested {
 		t.Fatal(j, err)
 	}
-	if j, err := l.finish(a.ID, completion{exitCode: -1}); err != nil || j.State != Interrupted || j.EvidenceSHA256 != "" {
+	if j, err := l.finish(a.ID, completion{exitCode: -1, cleanupProven: true}); err != nil || j.State != Canceled || j.EvidenceSHA256 != "" {
 		t.Fatal(j, err)
 	}
 	c := admit("cccccccccccccccc")
@@ -189,6 +189,7 @@ func TestCompletionAndRecovery(t *testing.T) {
 		{"changed-input", false, completion{cleanupProven: true, inputSHA256: digest("f"), evidenceSHA256: digest("e")}, Failed},
 		{"nonzero-exit", false, completion{exitCode: 1, cleanupProven: true, inputSHA256: digest("a"), evidenceSHA256: digest("e")}, Failed},
 		{"confirmed-cancel", true, completion{exitCode: -1, cleanupProven: true}, Canceled},
+		{"uncertain-cleanup", true, completion{exitCode: -1}, Interrupted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := ledger(t, Parse)
@@ -208,6 +209,11 @@ func TestCompletionAndRecovery(t *testing.T) {
 			j, err = l.finish(j.ID, tc.c)
 			if err != nil || j.State != tc.want || j.EvidenceSHA256 != "" {
 				t.Fatal(j, err)
+			}
+			if tc.want == Interrupted {
+				if _, _, err := l.Admit(request("ffffffffffffffff"), req.InputSHA256); !errors.Is(err, ErrQuarantined) {
+					t.Fatal("uncertain cleanup allowed new admission", err)
+				}
 			}
 		})
 	}
@@ -229,6 +235,9 @@ func TestCompletionAndRecovery(t *testing.T) {
 		if err != nil || j.State != Interrupted {
 			t.Fatal(j, err)
 		}
+	}
+	if _, _, err := l.Admit(request("ffffffffffffffff"), digest("a")); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("interruption allowed new work", err)
 	}
 	if l.queued != 0 || l.running != 0 {
 		t.Fatal("recovery counters incorrect")

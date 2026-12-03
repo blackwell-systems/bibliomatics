@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 reference and rendered-metadata projections passed both full pipelines at 8f66693; dependency/API drill-down and passive raster previews are candidates. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 dependency/API drill-down, raster previews, index-to-page navigation and capability reporting passed both full pipelines at 5403a38 and merged. Broader accessibility, browser and large-book review remain preview gates. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 

@@ -22,6 +22,7 @@ var (
 	ErrCapacity    = errors.New("operation capacity exhausted")
 	ErrNotFound    = errors.New("job not found")
 	ErrTransition  = errors.New("invalid job state transition")
+	ErrQuarantined = errors.New("operation ledger requires operator recovery")
 )
 
 type Capability uint8
