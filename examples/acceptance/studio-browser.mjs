@@ -105,7 +105,7 @@ try {
   await graphClick("Presentation mode");
   await page.waitForSelector("body.atlas-presentation");
   await graphClick("Exit presentation");
-  await page.focus('.atlas-node[aria-label="Select concept error-value"]');
+  assert(await page.evaluate(s=>{const n=document.querySelector(s);n.focus();return document.activeElement===n;},'.atlas-node[aria-label="Select concept error-value"]'));
   await page.keyboard.press("Enter");
   await waitText(".atlas-selection-summary","1 dependents");
   await page.select("#atlas-mode","downstream");
@@ -119,7 +119,7 @@ try {
   await page.waitForSelector(".atlas-constellation .atlas-node");
   assert.equal(await page.evaluate(()=>document.querySelectorAll(".atlas-constellation .atlas-node").length),2);
   await page.screenshot({path:"build/studio-constellation.png"});
-  await page.focus('.atlas-constellation [aria-label="Focus concept wrapping"]');
+  assert(await page.evaluate(s=>{const n=document.querySelector(s);n.focus();return document.activeElement===n;},'.atlas-constellation [aria-label="Focus concept wrapping"]'));
   await page.keyboard.press("Enter");
   await waitText(".atlas-selection-summary","wrapping · 1 prerequisites");
   await graphClick("Layered atlas");

@@ -111,3 +111,5 @@ K7.1 native acceptance [47198097499](https://github.com/blackwell-systems/biblio
 
 
 K7.3 candidate: selected-concept radial focus, separate prerequisite/dependent arcs and mutual-reachability cycle group; fixed visual limits and explicit partial coverage. Added a sealed synthetic 12-concept branching DAG and real CLI analyzer report for richer presentation screenshots. No additional dependency, global query or inferred edge. Latest K7.1/K7.2 acceptance still running at checkpoint; do not mark complete until integrated browser/native/MCP gates pass. Pedagogical map, standalone export and broader validation overlays remain outstanding.
+
+K7.2 native acceptance [47198778763](https://github.com/blackwell-systems/bibliomatics/actions/runs/47198778763) passed. Integrated publishing reached the corrected Atlas node count and theme/presentation checks, then Puppeteer rejected its own HTMLElement-only focus helper for SVG nodes. Browser test now uses DOM focus and explicitly checks activeElement before sending Enter, for both atlas and constellation. This is not yet a passing keyboard acceptance result.
