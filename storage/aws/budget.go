@@ -36,6 +36,41 @@ func NewBudgetedObjects(objects *Objects, pointer *Pointers, bytes, count uint64
 	return &BudgetedObjects{objects: objects, pointer: pointer, bytes: bytes, count: count}, nil
 }
 
+// BudgetUsage is an authoritative snapshot of cumulative attempted writes.
+// Charged values include possible orphans and refused writes, not actual S3 usage.
+type BudgetUsage struct {
+	LimitBytes, LimitObjects uint64
+	ChargedBytes, ChargedObjects uint64
+}
+
+// Usage validates the provisioned budget and reads the counters without mutation.
+// An exhausted but valid budget remains readable for offline reconciliation.
+func (b *BudgetedObjects) Usage(ctx context.Context) (BudgetUsage, error) {
+	p := b.pointer
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	out, err := p.client.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(p.table), Key: p.key(), ConsistentRead: aws.Bool(true),
+	})
+	if err != nil {
+		return BudgetUsage{}, err
+	}
+	if out == nil || field(out.Item, "scope") != p.scope || field(out.Item, "owner") != p.owner {
+		return BudgetUsage{}, persistence.ErrConflict
+	}
+	lb, e1 := numeric(out.Item, "budget_bytes")
+	lc, e2 := numeric(out.Item, "budget_objects")
+	cb, e3 := numeric(out.Item, "charged_bytes")
+	cc, e4 := numeric(out.Item, "charged_objects")
+	if err := errors.Join(e1, e2, e3, e4); err != nil {
+		return BudgetUsage{}, err
+	}
+	if lb != b.bytes || lc != b.count || cb > lb || cc > lc || (cb == 0) != (cc == 0) || cb < cc {
+		return BudgetUsage{}, persistence.ErrInvalid
+	}
+	return BudgetUsage{LimitBytes: lb, LimitObjects: lc, ChargedBytes: cb, ChargedObjects: cc}, nil
+}
+
 func (b *BudgetedObjects) reserve(ctx context.Context, size uint64) (persistence.Outcome, error) {
 	if size == 0 || size > b.bytes {
 		return persistence.Refused, persistence.ErrConflict

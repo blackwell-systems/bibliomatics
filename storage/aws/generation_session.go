@@ -27,6 +27,9 @@ func OpenGenerationSession(ctx context.Context, objects *BudgetedObjects, pointe
 	if objects == nil || pointers == nil || objects.pointer != pointers {
 		return nil, persistence.ErrInvalid
 	}
+	if _, err := objects.Usage(ctx); err != nil {
+		return nil, err
+	}
 	_, err := persistence.LoadGenerationPointer(ctx, objects, pointers, pointers.scope)
 	if create {
 		if !errors.Is(err, persistence.ErrAbsent) {
