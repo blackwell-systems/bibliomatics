@@ -95,7 +95,10 @@ func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, nam
 }
 
 func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool, error) {
-	if !req.valid() || req.Operation != m.operation {
+	if !req.valid() {
+		return Job{}, false, ErrInvalid
+	}
+	if req.Operation != m.operation {
 		return Job{}, false, ErrDenied
 	}
 	// Exact replay may succeed even when the current source is unavailable.

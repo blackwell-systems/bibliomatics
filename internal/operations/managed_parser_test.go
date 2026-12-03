@@ -256,3 +256,159 @@ wait:
 		t.Fatal("interrupted result exposed", err)
 	}
 }
+
+func TestManagedParserStaleAdmission(t *testing.T) {
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	filename := filepath.Join(string(root), "cancel.adoc")
+	if err := os.WriteFile(filename, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, names, limits, cfg, err := recoveryFixture(root, "sha256:"+digest("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := newManagedParser(s, root, p, names, limits, cfg.Registrations[0].Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	input, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request("0123456789abcdef")
+	req.InputSHA256 = input.Digest()
+	j, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filename, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.run(ctx, j.ID); !errors.Is(err, ErrStale) {
+		t.Fatal("executed stale admitted input", err)
+	}
+	queued, err := s.Status(j.ID)
+	if err != nil || queued.State != Queued || queued.ExecutionName != "" {
+		t.Fatal(queued, err)
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, "work-"+j.ID)); !os.IsNotExist(err) {
+		t.Fatal("stale attempt created scratch", err)
+	}
+	canceled, err := m.cancelJob(j.ID)
+	if err != nil || canceled.State != Canceled {
+		t.Fatal(canceled, err)
+	}
+	if _, err := m.run(ctx, j.ID); !errors.Is(err, ErrTransition) {
+		t.Fatal("executed canceled job", err)
+	}
+}
+
+func TestManagedParserCancellation(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
+	if image == "" {
+		t.Skip("requires disposable isolation probe image")
+	}
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(string(root), "cancel.adoc"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, names, limits, cfg, err := recoveryFixture(root, image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := newManagedParser(s, root, p, names, limits, cfg.Registrations[0].Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	input, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request("0123456789abcdef")
+	req.InputSHA256 = input.Digest()
+	j, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		job Job
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		job, err := m.run(ctx, j.ID)
+		done <- outcome{job, err}
+	}()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	var running Job
+wait:
+	for {
+		select {
+		case out := <-done:
+			t.Fatal("manager completed before cancellation", out.err)
+		case <-ctx.Done():
+			t.Fatal("running attempt not observed")
+		case <-ticker.C:
+			job, err := s.Status(j.ID)
+			if err != nil || job.State != Running || job.ContainerID == "" {
+				continue
+			}
+			raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "id="+job.ContainerID, "--format", "{{.ID}}").Output()
+			if err == nil && string(raw) == job.ContainerID+"\n" {
+				running = job
+				break wait
+			}
+		}
+	}
+	pending, err := m.cancelJob(j.ID)
+	if err != nil || !pending.CancelRequested || pending.State != Running {
+		t.Fatal(pending, err)
+	}
+	select {
+	case out := <-done:
+		if out.job.State != Canceled || errors.Is(out.err, ErrQuarantined) {
+			t.Fatal(out.job, out.err)
+		}
+	case <-time.After(45 * time.Second):
+		t.Fatal("manager cancellation did not complete")
+	}
+	raw, err := exec.Command("/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "-a", "--no-trunc", "--filter", "id="+running.ContainerID, "--format", "{{.ID}}").Output()
+	if err != nil || len(raw) != 0 {
+		t.Fatal("canceled container remained", err)
+	}
+	if _, err := s.readResult(j.ID); !errors.Is(err, ErrTransition) {
+		t.Fatal("canceled result exposed", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(s.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	replayed, replay, err := reopened.Admit(req, "")
+	if err != nil || !replay || replayed.State != Canceled {
+		t.Fatal(replayed, replay, err)
+	}
+}
