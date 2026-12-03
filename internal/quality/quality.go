@@ -4,6 +4,7 @@ package quality
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -31,8 +32,10 @@ type Report struct {
 	Evidence        *evidence.Result `json:"evidence,omitempty"`
 }
 
-func load[T any](dir, name string) (*T, error) {
-	b, err := os.ReadFile(filepath.Join(dir, name))
+type reportReader func(name string) ([]byte, error)
+
+func load[T any](read reportReader, name string) (*T, error) {
+	b, err := read(name)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -50,6 +53,12 @@ func load[T any](dir, name string) (*T, error) {
 }
 
 func Summarize(dir string) (Report, error) {
+	return summarize(func(name string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(dir, name))
+	})
+}
+
+func summarize(read reportReader) (Report, error) {
 	r := Report{SchemaVersion: 1, Stages: []Stage{}, Notice: "Report describes supplied artifacts only; does not certify freshness, full release readiness or human review."}
 	add := func(stage, status, detail string) { r.Stages = append(r.Stages, Stage{stage, status, detail}) }
 	status := func(pass bool) string {
@@ -69,7 +78,7 @@ func Summarize(dir string) (Report, error) {
 			Disposition string `json:"disposition"`
 		} `json:"diagnostics"`
 	}
-	d, err := load[diagnostics](dir, "diagnostics.json")
+	d, err := load[diagnostics](read, "diagnostics.json")
 	if err != nil {
 		return r, err
 	}
@@ -102,7 +111,7 @@ func Summarize(dir string) (Report, error) {
 		Anchors  []string `json:"anchors"`
 		Findings []string `json:"findings"`
 	}
-	doc, err := load[document](dir, "document-check.json")
+	doc, err := load[document](read, "document-check.json")
 	if err != nil {
 		return r, err
 	}
@@ -114,11 +123,14 @@ func Summarize(dir string) (Report, error) {
 		}
 		add("Document structure", status(len(doc.Findings) == 0), fmt.Sprintf("%d nodes; %d anchors; %d findings", *doc.Nodes, len(doc.Anchors), len(doc.Findings)))
 	}
-	coveragePath := filepath.Join(dir, "coverage.json")
-	if _, err := os.Stat(coveragePath); os.IsNotExist(err) {
+	coverageBytes, err := read("coverage.json")
+	if os.IsNotExist(err) {
 		add("API coverage", "not-run", "No inventory reconciliation")
 	} else {
-		c, err := inventory.ReadReport(coveragePath)
+		if err != nil {
+			return r, err
+		}
+		c, err := inventory.DecodeReport(coverageBytes)
 		if err != nil {
 			return r, err
 		}
@@ -138,7 +150,7 @@ func Summarize(dir string) (Report, error) {
 		APIs     []json.RawMessage `json:"apis"`
 		Errors   []string          `json:"errors"`
 	}
-	idx, err := load[indexes](dir, "indexes.json")
+	idx, err := load[indexes](read, "indexes.json")
 	if err != nil {
 		return r, err
 	}
@@ -156,7 +168,7 @@ func Summarize(dir string) (Report, error) {
 		ReferencePages *int  `json:"reference_pages"`
 	}
 	for _, v := range []struct{ file, label string }{{"visual-light.json", "Light visual baseline"}, {"visual-dark.json", "Dark visual baseline"}} {
-		x, err := load[visual](dir, v.file)
+		x, err := load[visual](read, v.file)
 		if err != nil {
 			return r, err
 		}
@@ -170,12 +182,16 @@ func Summarize(dir string) (Report, error) {
 		add(v.label, status(*x.Passed && *x.CandidatePages == *x.ReferencePages), fmt.Sprintf("%d candidate pages; %d reference pages", *x.CandidatePages, *x.ReferencePages))
 	}
 	for _, edition := range []string{"light", "dark"} {
-		name := filepath.Join(dir, "pdf-"+edition+".json")
-		if _, err := os.Stat(name); os.IsNotExist(err) {
+		name := "pdf-" + edition + ".json"
+		data, err := read(name)
+		if os.IsNotExist(err) {
 			add("PDF preflight ("+edition+")", "not-run", "No PDF verification report")
 			continue
 		}
-		p, err := pdfverify.ReadReport(name)
+		if err != nil {
+			return r, err
+		}
+		p, err := pdfverify.DecodeReport(data)
 		if err != nil {
 			return r, err
 		}
@@ -185,12 +201,15 @@ func Summarize(dir string) (Report, error) {
 		{"edition-comparison.json", "PDF edition consistency", "edition"},
 		{"reproducibility.json", "PDF byte reproducibility", "bytes"},
 	} {
-		name := filepath.Join(dir, v.file)
-		if _, err := os.Stat(name); os.IsNotExist(err) {
+		data, err := read(v.file)
+		if os.IsNotExist(err) {
 			add(v.label, "not-run", "No PDF comparison report")
 			continue
 		}
-		p, err := pdfverify.ReadComparison(name)
+		if err != nil {
+			return r, err
+		}
+		p, err := pdfverify.DecodeComparison(data)
 		if err != nil {
 			return r, err
 		}
@@ -236,11 +255,13 @@ func SummarizeBoundContext(ctx context.Context, root workspace.Root, plan, run s
 	if first.Status != "current" {
 		return notCurrent(first), nil
 	}
-	dir, err := root.Resolve("", run+"/artifacts")
-	if err != nil {
-		return Report{}, err
-	}
-	r, err := Summarize(dir)
+	r, err := summarize(func(name string) ([]byte, error) {
+		b, err := evidence.ReadVerifiedArtifact(ctx, root, run, name, first, 32<<20)
+		if errors.Is(err, evidence.ErrArtifactMissing) {
+			return nil, os.ErrNotExist
+		}
+		return b, err
+	})
 	if err != nil {
 		return r, err
 	}
