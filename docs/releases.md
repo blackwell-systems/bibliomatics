@@ -8,7 +8,7 @@ Consumers may pin an exact full Git commit. For released versions, record the re
 
 ## Nonpublishing rehearsal
 
-Every successful native main-branch run also invokes the shared packaging job. To rehearse the full release path without publishing, manually dispatch the Versioned binary release workflow on the intended ref. It invokes both verification suites and the identical package job; its publish job is skipped for manual dispatch. Download the toolkit-release artifact and verify SHA256SUMS and BUILD-INFO.txt. Only a matching version-tag push can invoke publication. The packaging job runs the native Linux amd64 binary's help command; cross-compiled binaries still need target-host testing.
+Every successful native branch-push run also invokes the shared packaging job. To rehearse the full release path without publishing, manually dispatch the Versioned binary release workflow on the intended ref. It invokes both verification suites and the identical package job; its publish job is skipped for manual dispatch. Download the toolkit-release artifact and verify SHA256SUMS and BUILD-INFO.txt. Only a matching version-tag push can invoke publication. The packaging job runs the native Linux amd64 binary's help command; cross-compiled binaries still need target-host testing.
 
 To publish an approved version from a checked-out, verified commit:
 
