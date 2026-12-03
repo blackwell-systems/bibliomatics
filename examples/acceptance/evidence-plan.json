@@ -38,6 +38,7 @@
   "required_artifacts": [
     "toolchain.txt",
     "diagnostics.json",
+    "editorial.json",
     "dependencies.json",
     "document.json",
     "document-check.json",

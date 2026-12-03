@@ -20,6 +20,7 @@ const (
 )
 
 var ErrUnavailable = errors.New("requested inspection data unavailable")
+var ErrEditionMismatch = errors.New("receipt edition does not match operator binding")
 
 // ErrorCode maps errors without exposing filesystem paths to an adapter.
 func ErrorCode(err error) Code {
@@ -30,7 +31,7 @@ func ErrorCode(err error) Code {
 		return Denied
 	case errors.Is(err, ErrUnavailable), errors.Is(err, evidence.ErrArtifactMissing):
 		return Unavailable
-	case errors.Is(err, ErrStaleCursor), errors.Is(err, evidence.ErrArtifactChanged):
+	case errors.Is(err, ErrStaleCursor), errors.Is(err, ErrEditionMismatch), errors.Is(err, evidence.ErrArtifactChanged):
 		return Stale
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return Canceled

@@ -17,10 +17,11 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	root := f.String("root", ".", "trusted workspace root")
 	plan := f.String("plan", "", "root-relative evidence plan")
 	dir := f.String("run-dir", "", "root-relative evidence run")
+	edition := f.String("edition", "", "expected operator-selected edition")
 	snapshot := f.String("snapshot", "", "receipt digest for pagination")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, search, diagnostics, concepts, concept-edges, coverage, dependencies, editorial")
+	operation := f.String("operation", "sections", "sections, overview, section, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, dependencies, editorial, editorial-registry, readiness")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")
 	query := f.String("query", "", "literal manuscript search")
@@ -35,11 +36,17 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "inspect: --plan and --run-dir required")
 		return 2
 	}
-	bound, err := workspace.Open(*root)
-	if err != nil {
-		return fail(errOut, "inspect", err)
+	var s *service.Inspection
+	var err error
+	if *edition != "" {
+		s, err = service.Bind(service.Binding{Root: *root, Plan: *plan, Run: *dir, Edition: *edition, Capabilities: service.AllReadCapabilities})
+	} else {
+		var bound workspace.Root
+		bound, err = workspace.Open(*root)
+		if err == nil {
+			s, err = service.NewInspectionWithCapabilities(bound, *plan, *dir, service.AllReadCapabilities)
+		}
 	}
-	s, err := service.NewInspectionWithCapabilities(bound, *plan, *dir, service.AllReadCapabilities)
 	if err != nil {
 		return fail(errOut, "inspect", err)
 	}
@@ -53,6 +60,12 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 			return fail(errOut, "inspect", service.ErrInvalidPage)
 		}
 		r, e := s.ListSections(ctx, service.SectionRequest{Snapshot: *snapshot, Offset: *offset, Limit: *limit, Cursor: *cursor})
+		result, status, err = r, r.Status, e
+	case "readiness":
+		if *snapshot != "" || *offset != 0 || *cursor != "" || *filter != "" || *query != "" || *node != -1 {
+			return fail(errOut, "inspect", service.ErrInvalidPage)
+		}
+		r, e := s.ReleaseReadiness(ctx)
 		result, status, err = r, r.Status, e
 	case "overview":
 		if *snapshot != "" || *offset != 0 || *cursor != "" || *filter != "" || *query != "" || *node != -1 {
@@ -85,6 +98,15 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 			result, status, err = r, r.Status, e
 		case "concept-edges":
 			r, e := s.ConceptEdges(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "concept-layers":
+			r, e := s.ConceptLayers(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "concept-findings":
+			r, e := s.ConceptFindings(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "editorial-registry":
+			r, e := s.EditorialRegistry(ctx, rr)
 			result, status, err = r, r.Status, e
 		case "coverage":
 			r, e := s.APICoverage(ctx, rr)

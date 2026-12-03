@@ -150,3 +150,46 @@ func (s *Inspection) EditorialFindings(ctx context.Context, req ReportRequest) (
 		return (row.Rule == "claims" || row.Rule == "findings") && (req.Filter == "" || row.Rule == req.Filter)
 	})
 }
+
+// LayerMember records a concept in a topological layer. An empty layer
+// result does not assert an acyclic graph; inspect recorded findings as well.
+type LayerMember struct {
+	Layer int    `json:"layer"`
+	ID    string `json:"id"`
+}
+
+func (s *Inspection) ConceptLayers(ctx context.Context, req ReportRequest) (ReportPage[LayerMember], error) {
+	if err := s.require(ReadConceptGraph); err != nil {
+		return ReportPage[LayerMember]{}, err
+	}
+	return reportPageFor(ctx, s, req, "concepts.json", "concept-layers", func(data []byte) ([]LayerMember, error) {
+		r, err := decodeConceptReport(data)
+		if err != nil {
+			return nil, err
+		}
+		out := []LayerMember{}
+		for i, layer := range r.Layers {
+			if len(layer) > 100000-len(out) {
+				return nil, fmt.Errorf("concept layer limit exceeded")
+			}
+			for _, id := range layer {
+				out = append(out, LayerMember{Layer: i, ID: id})
+			}
+		}
+		return out, nil
+	}, func(row LayerMember) bool {
+		return req.Filter == "" || row.ID == req.Filter
+	})
+}
+
+func (s *Inspection) ConceptFindings(ctx context.Context, req ReportRequest) (ReportPage[concepts.Finding], error) {
+	if err := s.require(ReadConceptGraph); err != nil {
+		return ReportPage[concepts.Finding]{}, err
+	}
+	return reportPageFor(ctx, s, req, "concepts.json", "concept-findings", func(data []byte) ([]concepts.Finding, error) {
+		r, err := decodeConceptReport(data)
+		return r.Findings, err
+	}, func(row concepts.Finding) bool {
+		return req.Filter == "" || row.Where == req.Filter
+	})
+}

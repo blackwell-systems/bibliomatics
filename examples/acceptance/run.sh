@@ -18,7 +18,7 @@ if [ -n "$expected_identity" ]; then
   cmp "$expected_identity" "$out/toolchain.txt"
 fi
 "$tool" assets --dir "$out/assets"
-"$tool" check --root "$here" --parser-image "$image" --run-examples --release --report "$out/diagnostics.json"
+"$tool" check --root "$here" --parser-image "$image" --run-examples --release --report "$out/diagnostics.json" --editorial-report "$out/editorial.json"
 "$tool" dependencies --root "$here" --parser-image "$image" --entry book.adoc --manifest > "$out/dependencies.json"
 # Verify the actual parser dependency closure is represented by this plan.
 if [ -n "$expected_identity" ]; then

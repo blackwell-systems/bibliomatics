@@ -23,7 +23,42 @@ type Inspection struct {
 	root    workspace.Root
 	plan    string
 	run     string
+	edition string
 	allowed Capability
+}
+
+// Binding fixes the workspace, plan, run, expected edition and capabilities.
+// Only a trusted local operator may construct a binding.
+type Binding struct {
+	Root         string
+	Plan         string
+	Run          string
+	Edition      string
+	Capabilities Capability
+}
+
+// Bind is the explicit operator-facing constructor for future adapters.
+func Bind(b Binding) (*Inspection, error) {
+	if b.Edition == "" || strings.TrimSpace(b.Edition) != b.Edition || len(b.Edition) > 256 || strings.ContainsAny(b.Edition, "\r\n\x00") {
+		return nil, ErrInvalidPage
+	}
+	root, err := workspace.Open(b.Root)
+	if err != nil {
+		return nil, err
+	}
+	s, err := NewInspectionWithCapabilities(root, b.Plan, b.Run, b.Capabilities)
+	if err != nil {
+		return nil, err
+	}
+	s.edition = b.Edition
+	return s, nil
+}
+
+func (s *Inspection) checkEdition(r evidence.Result) error {
+	if s.edition != "" && r.Edition != "" && r.Edition != s.edition {
+		return ErrEditionMismatch
+	}
+	return nil
 }
 
 // NewInspection is for trusted operator configuration, not protocol requests.
@@ -61,6 +96,9 @@ func (s *Inspection) EvidenceStatus(ctx context.Context) (evidence.Result, error
 	if err != nil {
 		return evidence.Result{}, err
 	}
+	if err := s.checkEdition(r); err != nil {
+		return evidence.Result{}, err
+	}
 	return evidence.BoundFindings(r), nil
 }
 
@@ -70,5 +108,14 @@ func (s *Inspection) QualitySummary(ctx context.Context) (quality.Report, error)
 	if err := s.require(ReadQuality); err != nil {
 		return quality.Report{}, err
 	}
-	return quality.SummarizeBoundContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
+	r, err := quality.SummarizeBoundContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
+	if err != nil {
+		return quality.Report{}, err
+	}
+	if r.Evidence != nil {
+		if err := s.checkEdition(*r.Evidence); err != nil {
+			return quality.Report{}, err
+		}
+	}
+	return r, nil
 }

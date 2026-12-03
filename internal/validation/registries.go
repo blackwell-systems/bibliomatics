@@ -47,7 +47,8 @@ func (c *Check) Concepts(release bool) {
 	}
 }
 
-type editorial struct {
+// EditorialEntry is a recorded registry entry, not authenticated review.
+type EditorialEntry struct {
 	ID              string `json:"id"`
 	Section         string `json:"section"`
 	Claim           string `json:"claim"`
@@ -59,16 +60,37 @@ type editorial struct {
 	Resolution      string `json:"resolution"`
 }
 
-func (c *Check) Editorial(release bool) {
+type EditorialRegistry struct {
+	Kind  string           `json:"kind"`
+	State string           `json:"state"`
+	Rows  []EditorialEntry `json:"rows"`
+}
+
+type EditorialReport struct {
+	SchemaVersion int                 `json:"schema_version"`
+	Registries    []EditorialRegistry `json:"registries"`
+}
+
+// Editorial preserves the existing validation path and returns the actual
+// registry rows observed during that check. Recorded is not an approval.
+func (c *Check) Editorial(release bool) EditorialReport {
+	report := EditorialReport{SchemaVersion: 1, Registries: []EditorialRegistry{}}
 	for _, reg := range []struct{ kind, path string }{{"claims", c.Config.Claims}, {"findings", c.Config.Findings}} {
 		if c.Policy.Rules[reg.kind] == policy.Off {
+			report.Registries = append(report.Registries, EditorialRegistry{Kind: reg.kind, State: "policy-off", Rows: []EditorialEntry{}})
 			continue
 		}
-		rows := []editorial{}
+		rows := []EditorialEntry{}
 		if e := readRegistry(c, reg.path, &rows); e != nil || rows == nil {
 			c.integrity(reg.kind, fmt.Sprintf("invalid registry: %v", e))
+			report.Registries = append(report.Registries, EditorialRegistry{Kind: reg.kind, State: "unavailable", Rows: []EditorialEntry{}})
 			continue
 		}
+		state := "recorded"
+		if reg.path == "" {
+			state = "not-configured"
+		}
+		report.Registries = append(report.Registries, EditorialRegistry{Kind: reg.kind, State: state, Rows: rows})
 		seen := map[string]bool{}
 		for _, v := range rows {
 			if v.ID == "" || seen[v.ID] {
@@ -110,6 +132,7 @@ func (c *Check) Editorial(release bool) {
 			}
 		}
 	}
+	return report
 }
 func (c *Check) Examples(ctx context.Context, run, release bool) {
 	registry, e := execution.NewRegistry(c.Config.Languages)
