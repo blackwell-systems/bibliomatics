@@ -100,7 +100,7 @@ func TestSharedJobPermissions(t *testing.T) {
 		t.Fatal("cancellation misrepresented", j, err)
 	}
 	f.result = operations.ParserInspection{Status: "current", JobID: id, ReceiptSHA256: digest,
-		Receipt: &operations.ParserReceipt{Scope: "controlled-parser-only", JobID: id, InputSHA256: digest, DocumentSHA256: digest, CommitRevision: 4},
+		Receipt:  &operations.ParserReceipt{Scope: "controlled-parser-only", JobID: id, InputSHA256: digest, DocumentSHA256: digest, CommitRevision: 4},
 		Document: json.RawMessage(`{"private":"body"}`)}
 	receipt, err := s.Receipt(ctx, id)
 	if err != nil || receipt.Scope != "controlled-parser-only" || receipt.DocumentSHA256 != digest {

@@ -30,7 +30,7 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 ## Knowledge graph study
 
 
-**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export passed real browser acceptance at 4fd9024; final packaging and cross-platform MCP gates remain pending. Next: evidence coverage, historical snapshots and shared execution authority. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and historical projection candidates have passed native tests; integration/adapter gates remain. A2 shared job service is a candidate, not an execution-enabled transport. Security and release acceptance continue independently.
 
 
 ## Next work in order
