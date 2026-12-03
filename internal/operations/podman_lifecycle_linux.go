@@ -31,7 +31,7 @@ type podmanParserExperiment struct {
 var _ parserBackend = podmanParserExperiment{}
 
 func selectPodmanBackend(p parserProfile) parserBackend {
-	if !p.validBackendScope() || p.backend.Kind != "podman" {
+	if !p.validBackendScope() || p.backend.Kind != "podman" || p.podmanParallel {
 		return nil
 	}
 	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate}
@@ -152,6 +152,9 @@ func (b podmanParserExperiment) lockScope() (*os.File, error) {
 }
 
 func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfile, _ workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
+	if p.podmanParallel {
+		return parserResult{}, ErrDenied
+	}
 	if attempt != nil {
 		if p.backend.Kind != "podman" || p.backend.ExecutableSHA256 != b.executable ||
 			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate {

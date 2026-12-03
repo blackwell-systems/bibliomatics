@@ -46,6 +46,19 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	if err != nil || j.Operation != m.operation || j.State != Interrupted || handle.Kind != effectiveBackendKind(m.profile.backend.Kind) {
 		return recoveryObservation{}, ErrQuarantined
 	}
+	if m.profile.podmanParallel {
+		m.store.mu.Lock()
+		state := snapshotLedger(m.store.ledger, configIdentity(m.store.cfg), m.store.revision)
+		m.store.mu.Unlock()
+		observation, err := reconcileParallelPodman(ctx, m.profile, m.store.cfg, state, j.ID)
+		if err != nil {
+			return recoveryObservation{}, err
+		}
+		if err := m.store.recordRecovery(j.ID, observation); err != nil {
+			return recoveryObservation{}, errors.Join(ErrQuarantined, err)
+		}
+		return observation, nil
+	}
 	backend := selectedParserBackend(m.profile)
 	if backend == nil {
 		return recoveryObservation{}, ErrQuarantined

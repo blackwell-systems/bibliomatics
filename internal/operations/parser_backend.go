@@ -35,6 +35,7 @@ type parserProfile struct {
 	podman          podmanScope
 	podmanStorage   podmanStoragePolicy
 	podmanAggregate podmanAggregatePolicy
+	podmanParallel  bool
 }
 
 func (p parserProfile) valid() bool {

@@ -12,7 +12,7 @@ type podmanScope struct {
 
 func (p parserProfile) validBackendScope() bool {
 	if p.backend.Kind != "podman" {
-		return p.podman == (podmanScope{}) && p.podmanStorage == (podmanStoragePolicy{}) && p.podmanAggregate == (podmanAggregatePolicy{})
+		return p.podman == (podmanScope{}) && p.podmanStorage == (podmanStoragePolicy{}) && p.podmanAggregate == (podmanAggregatePolicy{}) && !p.podmanParallel
 	}
 	if p.hostEnvelope {
 		return false
@@ -26,7 +26,8 @@ func (p parserProfile) validBackendScope() bool {
 			return false
 		}
 	}
-	return p.podmanStorage.valid(s) && p.podmanAggregate.valid(p.podmanStorage)
+	return p.podmanStorage.valid(s) && p.podmanAggregate.valid(p.podmanStorage) &&
+		(!p.podmanParallel || p.podmanAggregate != (podmanAggregatePolicy{}))
 }
 
 // Optional v4 registration extension. The operator provisions a whole

@@ -47,6 +47,7 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 		Podman          *podmanScope           `json:"podman,omitempty"`
 		PodmanStorage   *podmanStoragePolicy   `json:"podman_storage,omitempty"`
 		PodmanAggregate *podmanAggregatePolicy `json:"podman_aggregate,omitempty"`
+		PodmanParallel  bool                   `json:"podman_parallel,omitempty"`
 	}{Version: 1, Entry: p.entry, Inputs: sorted, Limits: limits, HostEnvelope: p.hostEnvelope}
 	if p.backend != (backendIdentity{}) {
 		plan.Version = 2
@@ -62,6 +63,10 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 		if p.podmanAggregate != (podmanAggregatePolicy{}) {
 			plan.Version = 5
 			plan.PodmanAggregate = &p.podmanAggregate
+		}
+		if p.podmanParallel {
+			plan.Version = 6
+			plan.PodmanParallel = true
 		}
 	}
 	raw, err := json.Marshal(plan)
@@ -87,6 +92,7 @@ type managedParser struct {
 	operation string
 	active    map[string]context.CancelFunc
 	stopped   bool
+	backend   parserBackend
 }
 
 func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, names []string, limits SnapshotLimits, operation string) (*managedParser, error) {
@@ -99,7 +105,7 @@ func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserPro
 	if s == nil || slots < 1 || slots > 2 {
 		return nil, ErrInvalid
 	}
-	if p.backend.Kind == "podman" && (slots != 1 || s.cfg.Resources == nil || s.cfg.Storage != nil || s.cfg.Supervisor) {
+	if p.backend.Kind == "podman" && ((slots == 2) != p.podmanParallel || s.cfg.Resources == nil || s.cfg.Storage != nil || s.cfg.Supervisor) {
 		return nil, ErrDenied
 	}
 	binding, registration, err := parserRegistration(root, p, names, limits, operation)
@@ -131,7 +137,14 @@ func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserPro
 	if err != nil {
 		return nil, err
 	}
-	return &managedParser{store: s, root: root, profile: p, names: names, limits: limits, operation: operation, active: map[string]context.CancelFunc{}}, nil
+	var backend parserBackend
+	if p.podmanParallel {
+		backend = newParallelPodmanBackend(p)
+		if backend == nil {
+			return nil, ErrBackendUnavailable
+		}
+	}
+	return &managedParser{store: s, root: root, profile: p, names: names, limits: limits, operation: operation, active: map[string]context.CancelFunc{}, backend: backend}, nil
 }
 
 func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool, error) {
@@ -308,7 +321,11 @@ func (m *managedParser) execute(ctx context.Context, job Job) (result parserResu
 	if err != nil {
 		return parserResult{}, err
 	}
-	return runParserAttempt(ctx, m.profile, m.root, parent, m.names, m.limits, job.InputSHA256,
+	backend := m.backend
+	if backend == nil {
+		backend = selectedParserBackend(m.profile)
+	}
+	return runParserAttemptWithBackend(ctx, backend, m.profile, m.root, parent, m.names, m.limits, job.InputSHA256,
 		&attemptBinding{jobID: job.ID, binding: job.BindingSHA256, bindDaemon: func(identity string) error {
 			return m.store.bindDaemon(job.ID, identity)
 		}, recordID: func(containerID string) error {
