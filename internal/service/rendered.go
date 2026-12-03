@@ -15,14 +15,14 @@ type PrintedDestination struct {
 }
 
 type PrintIndexRow struct {
-	Term          string               `json:"term"`
-	IndexPage     int                  `json:"index_physical_page"`
-	Column        int                  `json:"column"`
-	Expected      []int                `json:"expected_printed_labels"`
-	Actual        []int                `json:"actual_printed_labels"`
-	Passed        bool                 `json:"passed"`
-	PDFSHA256     string               `json:"pdf_sha256"`
-	Destinations  []PrintedDestination `json:"destinations"`
+	Term         string               `json:"term"`
+	IndexPage    int                  `json:"index_physical_page"`
+	Column       int                  `json:"column"`
+	Expected     []int                `json:"expected_printed_labels"`
+	Actual       []int                `json:"actual_printed_labels"`
+	Passed       bool                 `json:"passed"`
+	PDFSHA256    string               `json:"pdf_sha256"`
+	Destinations []PrintedDestination `json:"destinations"`
 }
 
 type PDFDestinationRow struct {

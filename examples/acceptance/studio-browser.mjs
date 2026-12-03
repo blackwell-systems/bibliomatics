@@ -13,6 +13,8 @@ const child = spawn("build/booktool", [
 ], {stdio:["ignore","pipe","pipe"]});
 let browser;
 let source;
+let pdf;
+const pdfPath = "build/acceptance/artifacts/light/book.pdf";
 const sourcePath = "examples/acceptance/chapters/values.adoc";
 try {
   const url = await new Promise((resolve,reject) => {
@@ -103,6 +105,13 @@ try {
   await select("pdf-destinations","error-values");
   await select("pdf-comparison","Physical page 8");
   await page.waitForSelector(".edition-pair");
+  pdf=await readFile(pdfPath);
+  await writeFile(pdfPath,Buffer.concat([pdf,Buffer.from("\\nChanged during Studio acceptance.\\n")]));
+  await page.click("#refresh");
+  await waitText("#status","Evidence: stale");
+  assert.equal(await page.$(".edition-pair"),null);
+  await writeFile(pdfPath,pdf);
+  pdf=undefined;
   await select("readiness","Manual review required");
   await page.screenshot({path:"build/studio-readiness.png"});
   await select("sections","Working with Errors");
@@ -117,6 +126,7 @@ try {
   console.log("Studio browser: overview, two sections, concepts, coverage, diagnostics, readiness and stale withholding passed");
 } finally {
   if(source)await writeFile(sourcePath,source);
+  if(pdf)await writeFile(pdfPath,pdf);
   if(browser)await browser.close();
   if(child.exitCode===null){
     child.kill();
