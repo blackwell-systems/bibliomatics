@@ -56,12 +56,9 @@ end
 # Conversion can visit a title more than once. Events are not occurrence counts.
 module BooktoolInline
   def booktool_record(node, kind, attrs = {})
-    parent = node.parent
-    parent = parent.parent while parent && !BOOKTOOL_INDICES.key?(parent.object_id)
-    return unless parent
     BOOKTOOL_INLINE << {
       kind: kind,
-      owner: BOOKTOOL_INDICES.fetch(parent.object_id),
+      parent_node: node.parent,
       id: node.id,
       target: node.target,
       attributes: attrs
@@ -132,8 +129,20 @@ nodes = []
 indices = BOOKTOOL_INDICES
 # find_by walks the compound block tree, including nested block containers.
 # Inline nodes are not represented as independent block nodes.
-doc.find_by.each do |node|
+all_nodes = doc.find_by(traverse_documents: true)
+# Nested AsciiDoc table documents are logically owned by their cell.
+inner_owners = {}
+all_nodes.each do |node|
+  if node.is_a?(Asciidoctor::Table::Cell) && node.inner_document
+    inner_owners[node.inner_document.object_id] = node
+  end
+end
+all_nodes.each do |node|
   next if node.equal?(doc)
+  if node.context == :document && (cell = inner_owners[node.object_id])
+    indices[node.object_id] = indices.fetch(cell.object_id)
+    next
+  end
   path, line = relative_location(root, node.source_location)
   parent = node.parent
   parent = parent.parent while parent && !indices.key?(parent.object_id)
@@ -158,8 +167,8 @@ doc.find_by.each do |node|
     attrs['imagesdir'] = imagesdir.to_s unless imagesdir.nil?
   elsif node.context == :list_item
     attrs['prose_source'] = node.instance_variable_get(:@text).to_s
-  elsif node.context == :table
-    attrs['prose_source'] = [:head, :body, :foot].flat_map { |group| node.rows.public_send(group) }.flatten.map { |cell| cell.source unless [:literal, :asciidoc].include?(cell.style) }.compact.join("\n")
+  elsif node.is_a?(Asciidoctor::Table::Cell)
+    attrs['prose_source'] = node.source unless [:literal, :asciidoc].include?(node.style)
   elsif node.respond_to?(:source) && node.content_model == :simple
     attrs['prose_source'] = node.source
   end
@@ -179,7 +188,14 @@ end
 doc.convert
 # The parser catalog includes inline anchors as well as block IDs.
 # Retain unique reference IDs but keep block duplicate detection separate.
-anchors = doc.catalog[:refs].keys.sort
+anchors = ([doc] + all_nodes.select { |n| n.context == :document }).flat_map { |d| d.catalog[:refs].keys }.uniq.sort
+# Resolve events emitted while parsing titles only after node indices exist.
+inline = BOOKTOOL_INLINE.filter_map do |event|
+  parent = event.delete(:parent_node)
+  parent = parent.parent while parent && !indices.key?(parent.object_id)
+  next unless parent
+  event.merge(owner: indices.fetch(parent.object_id))
+end
 diagnostics = logger.messages.map do |entry|
   { severity: entry[:severity].to_s.upcase, message: entry[:message].to_s }
 end
@@ -193,5 +209,5 @@ puts JSON.pretty_generate({
   includes: BOOKTOOL_INCLUDES.uniq.sort,
   missing_optional_includes: BOOKTOOL_MISSING_OPTIONAL.uniq.sort,
   anchors: anchors,
-  inline: BOOKTOOL_INLINE.uniq
+  inline: inline.uniq
 })

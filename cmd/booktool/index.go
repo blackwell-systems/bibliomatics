@@ -7,9 +7,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/indexing"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
 )
 
 func readJSON[T any](path string, dst *T) error {
@@ -68,11 +70,24 @@ func buildIndex(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "index", fmt.Errorf("concept object and subject array required"))
 	}
 	if *coverage != "" {
-		if err = readJSON(*coverage, &cov); err != nil {
-			return fail(errOut, "index", err)
+		r, e := inventory.ReadReport(*coverage)
+		if e != nil {
+			return fail(errOut, "index", e)
 		}
-		if cov == nil {
-			return fail(errOut, "index", fmt.Errorf("coverage array required"))
+		if len(r.Errors) != 0 {
+			return fail(errOut, "index", fmt.Errorf("coverage report contains findings"))
+		}
+		for _, row := range r.Rows {
+			if row.Status == "excluded" || row.Status == "unplanned" || row.Section == "" {
+				continue
+			}
+			id := row.ID
+			// Package classification follows inventory kind, not language syntax.
+			if row.Kind == "package" && !strings.HasPrefix(id, "package:") {
+				id = "package:" + id
+			}
+			status := row.Status
+			cov = append(cov, indexing.Coverage{ID: id, Section: row.Section, Status: &status})
 		}
 	}
 	idx := indexing.Build(doc, c, s, cov)

@@ -101,6 +101,7 @@ func Summarize(dir string) (Report, error) {
 		Total     *int           `json:"total"`
 		States    map[string]int `json:"states"`
 		Unplanned *int           `json:"unplanned"`
+		Errors []string `json:"errors"`
 	}
 	c, err := load[coverage](dir, "coverage.json")
 	if err != nil {
@@ -113,15 +114,25 @@ func Summarize(dir string) (Report, error) {
 			return r, fmt.Errorf("invalid API coverage counts")
 		}
 		sum := 0
-		for _, n := range c.States {
+		for state, n := range c.States {
+			switch state {
+			case "planned", "drafted", "reviewed", "complete", "excluded", "invalid":
+			default:
+				return r, fmt.Errorf("invalid API coverage state %s", state)
+			}
 			if n < 0 || n > *c.Total-sum {
 				return r, fmt.Errorf("invalid API coverage state counts")
 			}
 			sum += n
 		}
+		if sum+*c.Unplanned != *c.Total {
+			return r, fmt.Errorf("inconsistent API coverage accounting")
+		}
 		complete, excluded := c.States["complete"], c.States["excluded"]
 		s := "incomplete"
-		if complete+excluded == *c.Total && *c.Unplanned == 0 {
+		if len(c.Errors) != 0 || c.States["invalid"] != 0 {
+			s = "fail"
+		} else if complete+excluded == *c.Total && *c.Unplanned == 0 {
 			s = "reported-complete"
 		}
 		add("API coverage", s, fmt.Sprintf("%d/%d complete; %d excluded; %d unplanned", complete, *c.Total, excluded, *c.Unplanned))
