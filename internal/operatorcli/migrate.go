@@ -58,7 +58,7 @@ func runMigration(args []string, out, errOut io.Writer, provider string, migrate
 	destination := f.String("destination", "", "absolute destination (stage + ."+provider+")")
 	confirmation := "retire-filesystem-source"
 	if resume {
-		confirmation = "activate-retired-"+provider+"-destination"
+		confirmation = "activate-retired-" + provider + "-destination"
 	}
 	confirm := f.String("confirm", "", "explicit authorization: "+confirmation)
 	if err := f.Parse(args[1:]); err != nil {
