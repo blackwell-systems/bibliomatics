@@ -217,7 +217,7 @@ func (p *Pointers) Load(ctx context.Context) (persistence.GenerationPointer, err
 		Identity: persistence.Identity{Revision: revision, Config: field(out.Item, "config"), Digest: field(out.Item, "digest")},
 		Payload: persistence.ObjectRef{Key: field(out.Item, "payload_key"), Size: int64(size), Digest: field(out.Item, "digest")},
 	}
-	if !p.valid(next) || (importing && expected != (persistence.Identity{})) {
+	if !p.valid(next) {
 		return persistence.GenerationPointer{}, persistence.ErrInvalid
 	}
 	return next, nil
@@ -228,7 +228,7 @@ func (p *Pointers) Replace(ctx context.Context, expected persistence.Identity, n
 }
 
 func (p *Pointers) replace(ctx context.Context, expected persistence.Identity, next persistence.GenerationPointer, importing bool) (persistence.Outcome, error) {
-	if !p.valid(next) {
+	if !p.valid(next) || (importing && expected != (persistence.Identity{})) {
 		return persistence.Refused, persistence.ErrInvalid
 	}
 	names := map[string]string{"#o":"owner", "#r":"revision", "#c":"config", "#d":"digest", "#k":"payload_key", "#s":"payload_size"}
