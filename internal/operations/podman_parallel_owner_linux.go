@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,13 +19,14 @@ import (
 // held from first entry to last cleanup. Mutations are serialized, while
 // attachments may overlap. No new attempt may enter a poisoned owner.
 type parallelPodmanBackend struct {
-	base     podmanParserExperiment
-	profile  parserProfile
-	mu       sync.Mutex
-	lease    *os.File
-	active   int
-	known    map[string]attemptBinding
-	poisoned bool
+	base        podmanParserExperiment
+	profile     parserProfile
+	mu          sync.Mutex
+	lease       *os.File
+	active      int
+	known       map[string]attemptBinding
+	attachments map[string]context.CancelFunc
+	poisoned    bool
 }
 
 var _ parserBackend = (*parallelPodmanBackend)(nil)
@@ -34,9 +36,10 @@ func newParallelPodmanBackend(p parserProfile) parserBackend {
 		return nil
 	}
 	return &parallelPodmanBackend{
-		base:    podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate},
-		profile: p,
-		known:   make(map[string]attemptBinding),
+		base:        podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate},
+		profile:     p,
+		known:       make(map[string]attemptBinding),
+		attachments: make(map[string]context.CancelFunc),
 	}
 }
 
@@ -90,16 +93,60 @@ func (b *parallelPodmanBackend) enter(ctx context.Context) error {
 	return nil
 }
 
+// Caller holds mu. Cancel already-dispatched attachments immediately.
+// This fences new CLI dispatches, not the independent runtime itself.
+func (b *parallelPodmanBackend) poison() {
+	b.poisoned = true
+	for _, cancel := range b.attachments {
+		cancel()
+	}
+}
+
+// The launch callback is internal and called under the same mutex as
+// poison. It must return promptly after starting the bounded command.
+func (b *parallelPodmanBackend) dispatchAttachment(ctx context.Context, id string, launch func() (func() ([]byte, error), context.CancelFunc, error)) (func() ([]byte, error), error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.poisoned {
+		return nil, ErrQuarantined
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if _, ok := b.known[id]; !ok || b.attachments[id] != nil {
+		b.poison()
+		return nil, ErrQuarantined
+	}
+	wait, cancel, err := launch()
+	if err != nil {
+		if errors.Is(err, ErrQuarantined) {
+			b.poison()
+		}
+		return nil, err
+	}
+	b.attachments[id] = cancel
+	return func() ([]byte, error) {
+		raw, err := wait()
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		delete(b.attachments, id)
+		if b.poisoned {
+			return nil, errors.Join(ErrQuarantined, err)
+		}
+		return raw, err
+	}, nil
+}
+
 func (b *parallelPodmanBackend) leave(err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if errors.Is(err, ErrQuarantined) {
-		b.poisoned = true
+		b.poison()
 	}
 	b.active--
 	if b.active == 0 {
 		if len(b.known) != 0 {
-			b.poisoned = true
+			b.poison()
 		}
 		b.lease.Close()
 		b.lease = nil
@@ -111,7 +158,7 @@ func (b *parallelPodmanBackend) create(ctx context.Context, stage string, attemp
 	defer b.mu.Unlock()
 	defer func() {
 		if errors.Is(err, ErrQuarantined) {
-			b.poisoned = true
+			b.poison()
 		}
 	}()
 	if err := ctx.Err(); err != nil {
@@ -171,7 +218,7 @@ func (b *parallelPodmanBackend) cleanup(id string) (err error) {
 	defer b.mu.Unlock()
 	defer func() {
 		if err != nil {
-			b.poisoned = true
+			b.poison()
 			err = errors.Join(ErrQuarantined, err)
 		}
 	}()
@@ -208,16 +255,21 @@ func (b *parallelPodmanBackend) executeStaged(ctx context.Context, p parserProfi
 			result = parserResult{}
 		}
 	}()
-	// A peer may poison the owner after create. Do not intentionally
-	// start a known-poisoned attempt. Manager cancellation handles races.
-	b.mu.Lock()
-	poisoned := b.poisoned
-	b.mu.Unlock()
-	if poisoned {
-		return parserResult{}, ErrQuarantined
-	}
-	raw, err := b.base.command(ctx, parserOutputLimit, "start", "--attach", id)
+	wait, err := b.dispatchAttachment(ctx, id, func() (func() ([]byte, error), context.CancelFunc, error) {
+		if err := b.check(ctx); err != nil {
+			return nil, nil, errors.Join(ErrQuarantined, err)
+		}
+		return startPodmanProbe(ctx, b.base.scope, "/run/user/"+strconv.Itoa(os.Geteuid()),
+			append(podmanLocalArgs(b.base.scope), "start", "--attach", id), parserOutputLimit)
+	})
 	if err != nil {
+		return parserResult{}, err
+	}
+	raw, err := wait()
+	if err != nil {
+		if errors.Is(err, ErrQuarantined) {
+			return parserResult{}, err
+		}
 		if ctx.Err() != nil {
 			return parserResult{}, ctx.Err()
 		}

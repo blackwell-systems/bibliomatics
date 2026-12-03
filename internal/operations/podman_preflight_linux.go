@@ -119,8 +119,18 @@ func inspectLocalPodman(ctx context.Context, s podmanScope, executableSHA256 str
 
 // Internal fixed-argument inspection helper, never called with request argv.
 func podmanProbe(ctx context.Context, s podmanScope, runtimeDir string, args []string, limit int) ([]byte, error) {
+	wait, _, err := startPodmanProbe(ctx, s, runtimeDir, args, limit)
+	if err != nil {
+		return nil, err
+	}
+	return wait()
+}
+
+// Split dispatch from completion so a shared owner can serialize command
+// launch against quarantine without serializing concurrent attachments.
+// The returned wait must be called exactly once, even after cancellation.
+func startPodmanProbe(ctx context.Context, s podmanScope, runtimeDir string, args []string, limit int) (func() ([]byte, error), context.CancelFunc, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	stdout := &cappedStream{limit: limit, cancel: cancel}
 	stderr := &cappedStream{limit: parserLogLimit, cancel: cancel}
 	cmd := exec.CommandContext(ctx, podmanExecutable, args...)
@@ -128,12 +138,19 @@ func podmanProbe(ctx context.Context, s podmanScope, runtimeDir string, args []s
 		"XDG_RUNTIME_DIR=" + runtimeDir, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + runtimeDir + "/bus"}
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err := cmd.Run()
-	if stdout.overflow || stderr.overflow {
-		return nil, ErrCapacity
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, nil, fmt.Errorf("%w: Podman command launch failed", ErrBackendUnavailable)
 	}
-	if err != nil || ctx.Err() != nil {
-		return nil, fmt.Errorf("%w: Podman inspection command failed", ErrBackendUnavailable)
-	}
-	return stdout.buffer.Bytes(), nil
+	return func() ([]byte, error) {
+		defer cancel()
+		err := cmd.Wait()
+		if stdout.overflow || stderr.overflow {
+			return nil, ErrCapacity
+		}
+		if err != nil || ctx.Err() != nil {
+			return nil, fmt.Errorf("%w: Podman inspection command failed", ErrBackendUnavailable)
+		}
+		return stdout.buffer.Bytes(), nil
+	}, cancel, nil
 }

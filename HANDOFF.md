@@ -211,3 +211,5 @@ E2c parallel feasibility real workflow 47122536410 passed. Recovery inventory ca
 E2c v6 internal two-slot candidate: shared per-manager runtime lease, serialized mutations, exact inventory/ownership, persistent scope and ID before start, poisoned owner on ambiguity; multi-job recovery with validated durable inventory and exact peer preservation. Requires v5 slice and storage; no public selector. Actual managed tests still to be added and all CI required.
 
 Added actual v6 two-slot managed acceptance: delayed real parser gives overlapping verified receipts and one-cancel/one-success; leases and kernel membership checked; subprocess death with two persisted handles, exact one-at-a-time recovery, peer preservation and retained quarantine/charges/scratch across restart. Await actual CI. No public selector.
+
+E2c dispatch hardening: serialize bounded CLI command launch against owner poison, track and cancel active attachments on poison, withhold post-poison output; deterministic negative tests. This is a local dispatch fence, not a runtime-level fencing guarantee. Retain ambiguity and recovery semantics. Await exact acceptance.
