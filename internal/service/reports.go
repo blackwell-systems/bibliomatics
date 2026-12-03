@@ -91,18 +91,23 @@ func (s *Inspection) APICoverage(ctx context.Context, req ReportRequest) (Report
 	})
 }
 
-func decodeConcepts(data []byte) ([]concepts.Vertex, error) {
+func decodeConceptReport(data []byte) (concepts.Report, error) {
 	var r concepts.Report
 	if err := json.Unmarshal(data, &r); err != nil {
-		return nil, err
+		return concepts.Report{}, err
 	}
 	if r.SchemaVersion != 1 || r.Vertices == nil || r.Edges == nil || r.Events == nil || r.Findings == nil || r.Layers == nil || r.Topological == nil {
-		return nil, fmt.Errorf("invalid concept report")
+		return concepts.Report{}, fmt.Errorf("invalid concept report")
 	}
 	if len(r.Vertices) > 100000 || len(r.Edges) > 500000 || len(r.Events) > 1000000 {
-		return nil, fmt.Errorf("concept report exceeds structural limits")
+		return concepts.Report{}, fmt.Errorf("concept report exceeds structural limits")
 	}
-	return r.Vertices, nil
+	return r, nil
+}
+
+func decodeConcepts(data []byte) ([]concepts.Vertex, error) {
+	r, err := decodeConceptReport(data)
+	return r.Vertices, err
 }
 
 // Concepts filters vertices by exact concept ID or lists all vertices.
@@ -113,5 +118,35 @@ func (s *Inspection) Concepts(ctx context.Context, req ReportRequest) (ReportPag
 	}
 	return reportPage(ctx, s, req, "concepts.json", decodeConcepts, func(row concepts.Vertex) bool {
 		return req.Filter == "" || row.ID == req.Filter
+	})
+}
+
+// ConceptEdges lists recorded directed prerequisite edges. A nonempty filter
+// selects edges incident to that exact concept ID, not transitive closure.
+func (s *Inspection) ConceptEdges(ctx context.Context, req ReportRequest) (ReportPage[concepts.Edge], error) {
+	if err := s.require(ReadConceptGraph); err != nil {
+		return ReportPage[concepts.Edge]{}, err
+	}
+	return reportPageFor(ctx, s, req, "concepts.json", "concept-edges", func(data []byte) ([]concepts.Edge, error) {
+		r, err := decodeConceptReport(data)
+		return r.Edges, err
+	}, func(row concepts.Edge) bool {
+		return req.Filter == "" || row.Prerequisite == req.Filter || row.Dependent == req.Filter
+	})
+}
+
+// EditorialFindings selects recorded claims/findings rule diagnostics; it
+// does not claim to enumerate raw editorial registry entries or approvals.
+func (s *Inspection) EditorialFindings(ctx context.Context, req ReportRequest) (ReportPage[Diagnostic], error) {
+	if err := s.require(ReadEditorial); err != nil {
+		return ReportPage[Diagnostic]{}, err
+	}
+	switch req.Filter {
+	case "", "claims", "findings":
+	default:
+		return ReportPage[Diagnostic]{}, ErrInvalidPage
+	}
+	return reportPageFor(ctx, s, req, "diagnostics.json", "editorial-findings", decodeDiagnostics, func(row Diagnostic) bool {
+		return (row.Rule == "claims" || row.Rule == "findings") && (req.Filter == "" || row.Rule == req.Filter)
 	})
 }

@@ -38,7 +38,11 @@ func reportCursorKey(receipt, kind, filter string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func reportPage[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact string, decode func([]byte) ([]T, error), match func(T) bool) (page ReportPage[T], err error) {
+func reportPage[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact string, decode func([]byte) ([]T, error), match func(T) bool) (ReportPage[T], error) {
+	return reportPageFor(ctx, s, req, artifact, artifact, decode, match)
+}
+
+func reportPageFor[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact, operation string, decode func([]byte) ([]T, error), match func(T) bool) (page ReportPage[T], err error) {
 	ctx = evidence.WithReadBudget(ctx, MaxInspectionBytes)
 	defer func() {
 		if canceled := ctx.Err(); canceled != nil {
@@ -63,7 +67,7 @@ func reportPage[T any](ctx context.Context, s *Inspection, req ReportRequest, ar
 	if first.Status != "current" {
 		return page, nil
 	}
-	want := reportCursorKey(first.ReceiptSHA256, artifact, req.Filter)
+	want := reportCursorKey(first.ReceiptSHA256, operation, req.Filter)
 	if key != "" && key != want {
 		return ReportPage[T]{}, ErrStaleCursor
 	}

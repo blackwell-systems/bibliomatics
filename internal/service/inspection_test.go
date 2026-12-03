@@ -31,7 +31,7 @@ func TestInspectionFixtureProcess(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "marker"), []byte("verified"), 0600); err != nil {
 			os.Exit(11)
 		}
-		const snapshot = `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"fixture","version":"1"},"includes":[],"anchors":["first","last"],"inline":[],"nodes":[{"kind":"section","id":"first","title":"First","path":"book.adoc","line":1},{"kind":"paragraph","parent":0},{"kind":"section","title":"Unanchored"},{"kind":"section","id":"last","title":"Last","parent":2}]}`
+		const snapshot = `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"fixture","version":"1"},"includes":[],"anchors":["first","last"],"inline":[],"nodes":[{"kind":"section","id":"first","title":"First","path":"book.adoc","line":1},{"kind":"paragraph","parent":0,"attributes":{"prose_source":"Alpha beta; literal search."}},{"kind":"section","title":"Unanchored"},{"kind":"section","id":"last","title":"Last","parent":2,"attributes":{"title_source":"Last alpha"}}]}`
 		if err := os.WriteFile(filepath.Join(dir, "document.json"), []byte(snapshot), 0600); err != nil {
 			os.Exit(12)
 		}
@@ -63,7 +63,7 @@ func TestInspectionFixtureProcess(t *testing.T) {
 			Rows:                []inventory.Row{{Symbol: symbol, Status: "unplanned", Fingerprint: inventory.Fingerprint(scope, symbol)}},
 			Errors:              []string{},
 		}
-		for name, report := range map[string]any{"diagnostics.json": diagnostics, "concepts.json": graph, "coverage.json": coverage} {
+		for name, report := range map[string]any{"diagnostics.json": diagnostics, "concepts.json": graph, "coverage.json": coverage, "dependencies.json": map[string][]string{"required": {"book.adoc"}, "missing_optional": {"optional.adoc"}}} {
 			data, err := json.Marshal(report)
 			if err != nil {
 				os.Exit(15)
