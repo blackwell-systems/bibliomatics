@@ -253,3 +253,5 @@ P1c stacked candidate extracts private host-local scratch allocation and exact-i
 P2a stacked candidate adds exact expected-generation comparison (revision/config/canonical envelope digest), explicit refused/committed/unknown outcomes, and exact observation resolution classification. Existing owner lock and conservative poison/reopen semantics remain; no external adapter or automatic replay. Await P1 and P2 acceptance.
 
 P2b candidate adds reusable immutable-publication conformance, real same-revision stale-owner refusal and inconsistent inventory negatives. Retain original process-death, cancellation, reservation and runtime gates.
+
+P3a storage-only SQLite prototype: new internal/persistence context-aware opaque generation/session contract, isolated storage/sqlite Linux/CGO module pinned to go-sqlite3 v1.14.32, native conditional transactions, private owner lock, rollback journal/synchronous EXTRA, full unsigned revisions, exact byte/reopen and actual process-death tests. Dedicated CI verifies module lock and tests; no core integration or selection yet. Await P1c/P2 acceptance and provider-specific gates. No release.

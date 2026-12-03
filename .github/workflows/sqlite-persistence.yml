@@ -1,0 +1,34 @@
+name: Experimental SQLite persistence checks
+on:
+  push:
+    branches: ['persistence/**', 'main']
+    paths:
+      - 'storage/sqlite/**'
+      - 'internal/persistence/**'
+      - '.github/workflows/sqlite-persistence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: storage/sqlite
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify formatting and dependency lock
+        run: |
+          test -z "$(gofmt -l . ../../internal/persistence)"
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go mod verify
+      - run: go vet -mod=readonly -tags sqlite_omit_load_extension ./...
+      - run: go test -mod=readonly -tags sqlite_omit_load_extension -race -count=3 -v ./...

@@ -1,0 +1,16 @@
+# Experimental SQLite storage adapter
+
+This optional Linux/CGO module exercises native SQLite conditional generation transactions. It is storage-only and not selectable by Bibliomatics CLI, MCP or Studio. It does not authorize runtime execution, migration or ownership transfer. The root module remains standard-library-only.
+
+The candidate pins go-sqlite3 v1.14.32 and requires a C compiler. Build/test with extension loading disabled:
+
+```bash
+cd storage/sqlite
+CGO_ENABLED=1 go test -mod=readonly -tags sqlite_omit_load_extension -race ./...
+```
+
+Use only disposable test directories. The prototype requires a private new directory for creation, a stable exclusive local owner lock, a bounded canonical envelope BLOB, DELETE rollback journaling and synchronous=EXTRA. Revision is encoded as a fixed-width unsigned BLOB. No network filesystem or multi-host owner support. Native transaction errors after mutation dispatch poison the session; close and reopen to obtain an authoritative observation. The tests use opaque fixture bytes; the core must independently validate canonical ledger state before any runtime integration.
+
+Acceptance still requires real driver/CI results, process ownership and pressure testing, dependency/security and redistribution review, bounded filesystem accounting for database/journal growth, and a reviewed integration bridge with the existing durable owner. No release or public API guarantee.
+
+Upstream: https://github.com/mattn/go-sqlite3/tree/v1.14.32 (MIT; bundled SQLite public domain). Module checksums are pinned and must be verified by Go's normal checksum database and CI before acceptance.
