@@ -52,7 +52,7 @@ jobs:
             /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
             --storage-driver=vfs --cgroup-manager=systemd --events-backend=file info --format json
           export BOOKTOOL_TEST_PODMAN_PREFLIGHT=1
-          go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight|PodmanIDMap|PodmanScopeObservation)$' -v ./internal/operations
+          go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|PodmanNestedScopeDenied|LocalPodmanPreflight|PodmanIDMap|PodmanScopeObservation)$' -v ./internal/operations
       - name: Provision reviewed local images and exercise restricted parser lifecycle
         run: |
           base=$(mktemp -d)
@@ -143,6 +143,12 @@ jobs:
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           # Run a compiled test owner in the actual aggregate slice. No
           # production launcher or helper-wide containment claim yet.
+          # A valid image and mount do not authorize execution outside
+          # the exact owner service. Preflight must deny before Podman.
+          if "$base/bibliomatics" jobs preflight --backend podman --runtime-mount "$fixture" --image-id "$BOOKTOOL_PODMAN_PARSER_IMAGE"; then
+            echo "Preflight unexpectedly accepted non-owner service" >&2
+            exit 1
+          fi
           go test -race -c -o "$base/podman-acceptance" ./internal/operations
           systemd-run --user --wait --pipe --collect --service-type=exec --unit=bibliomatics-owner.service \
             --slice=bibliomatics.slice --working-directory="$PWD/internal/operations" \
@@ -155,7 +161,7 @@ jobs:
             --setenv=BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$BOOKTOOL_PODMAN_AGGREGATE_CGROUP" \
             --setenv=BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture" \
             --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-            "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|OperatorSession|CompiledOperatorCLI|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
+            "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|OperatorSession|OperatorForeignInventory|CompiledOperatorCLI|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           systemd-run --user --wait --pipe --collect --service-type=exec --unit=bibliomatics-owner.service \
             --slice=bibliomatics.slice --setenv=GOMAXPROCS=2 \

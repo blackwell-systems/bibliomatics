@@ -125,3 +125,5 @@ Reconciliation only observes absence after exact same-scope ownership validation
 | Quarantined store | Retain evidence and scratch; no automatic retry or reset |
 
 The resource envelope covers the owner, ordinary inherited CLI descendants, container payload and monitor. Independently managed user-session services/helpers and other host filesystem writes remain outside the verified boundary. Do not interpret this as hostile-host protection. See [execution backends](execution-backends.md) and [operator jobs](operator-jobs.md).
+
+Treat a preflight report as specific to a private runtime scope and retain it with the corresponding store. Do not share runtime roots between unrelated owners or use the host user-session runtime directory as a storage root. An occupied scope or unexpected container inventory is a denial, not permission to remove containers. The acceptance suite tests these denials with disposable fixtures.

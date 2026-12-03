@@ -98,3 +98,21 @@ func TestLocalPodmanPreflight(t *testing.T) {
 		t.Fatal("wrong executable accepted", err)
 	}
 }
+
+func TestPodmanNestedScopeDenied(t *testing.T) {
+	valid := podmanScope{Home: "/private/home", GraphRoot: "/private/graph", RunRoot: "/private/run"}
+	if !valid.disjoint() {
+		t.Fatal("distinct sibling roots rejected")
+	}
+	for _, scope := range []podmanScope{
+		{Home: "/private", GraphRoot: "/private/graph", RunRoot: "/other/run"},
+		{Home: "/private/home", GraphRoot: "/private/graph", RunRoot: "/private/graph/run"},
+		{Home: "/private/home", GraphRoot: "/private/home", RunRoot: "/private/run"},
+	} {
+		p := parserProfile{imageID: "sha256:" + digest("a"), entry: "book.adoc", podman: scope,
+			backend: backendIdentity{Kind: "podman", PolicyVersion: 1, ExecutableSHA256: digest("b"), RuntimeScopeSHA256: digest("c")}}
+		if scope.disjoint() || p.valid() || scope.valid(os.Geteuid()) {
+			t.Fatal("overlapping runtime scope accepted", scope)
+		}
+	}
+}

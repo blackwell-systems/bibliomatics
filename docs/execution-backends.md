@@ -2,7 +2,7 @@
 
 **Priority:** next engineering phase, after the current combined resource-envelope checkpoint and coordinated [Bibliomatics name migration](name-migration.md). Finish this contract and acceptance work before finalizing execution-enabled MCP and Studio, adding new privileged operation profiles, or exposing a public multi-slot manager.
 
-**Status:** E0a internal lifecycle extraction candidate; subsequent backend work planned. The existing reviewed Docker parser backend remains the verified implementation. No Podman or direct OCI execution is currently supported. Do not infer new security or host-support claims from this document.
+**Status:** E0–E2 internal rootless Podman execution through the v7 owner-service profile is merged and runtime-accepted. The explicit single-slot operator selector and E4 smoke comparison are candidates on development branches; the existing Docker foreground profile remains supported. Direct OCI is conditional, not implemented. See the acceptance notes below for exact evidence and exclusions.
 
 ## Motivation and boundaries
 
@@ -16,9 +16,9 @@ Keep the root Go module standard-library-only. Invoke reviewed external executab
 flowchart TD
   T[CLI / MCP / Studio: separate authority] --> M[Durable operation owner]
   M --> P[Registration, immutable inputs and resource policy]
-  P --> B[Backend-neutral lifecycle contract - planned]
+  P --> B[Backend-neutral lifecycle contract]
   B --> D[Docker adapter - existing behavior]
-  B -. planned .-> L[Local rootless Podman]
+  B --> L[Local rootless Podman]
   B -. optional feasibility .-> O[Direct OCI runc or crun]
   D --> K[Linux kernel isolation]
   L --> K
@@ -143,3 +143,5 @@ Diagnostic acceptance 47128617067 failed before runtime inspection: the owner ch
 The initial selector tree omitted the binding and report validation helper definitions, causing compile failures in 47129857653; two files also failed formatting. Restore the complete helpers and remove extra blank lines. Exact tests remain mandatory.
 
 E4 first same-host smoke benchmark candidate: same compiled CLI, exact shared local image ID, identical manuscript bytes, three fresh durable jobs per backend, monotonic run/result wall times, current verified receipts and cross-backend input/document digest parity. Docker before stopping daemon, Podman inside v7 owner slice. Raw samples and host/runtime metadata uploaded. Supported-profile comparison with differing policies, storage drivers and order; no cold/peak/throughput or speed superiority claim. See [benchmark methodology](execution-benchmarks.md). Pending actual acceptance.
+
+E5 security-parity candidate rejects nested runtime roots and overlaps with the user-session runtime directory, exercising both registration and live scope validation. Adds actual nonempty foreign inventory and occupied scope denial checks for preflight and initialization; independently created test container must remain unchanged, no store may appear, and the fixture removes only its own exact ID. The actual CLI must reject preflight outside the designated owner service. Existing v7 internal acceptance is merged; operator API preflight/run/replay passed 47130335225. Compiled CLI and benchmark acceptance pending. This is trusted-operator isolation, not protection against same-UID or privileged host mutation. No whole-host storage or independently managed helper claim.

@@ -21,7 +21,7 @@ func (p parserProfile) validBackendScope() bool {
 		return false
 	}
 	s := p.podman
-	if s.Home == s.GraphRoot || s.Home == s.RunRoot || s.GraphRoot == s.RunRoot {
+	if !s.disjoint() {
 		return false
 	}
 	for _, path := range []string{s.Home, s.GraphRoot, s.RunRoot} {
@@ -72,4 +72,12 @@ func (p podmanAggregatePolicy) valid(storage podmanStoragePolicy) bool {
 	return storage != (podmanStoragePolicy{}) && filepath.IsAbs(p.Cgroup) &&
 		filepath.Clean(p.Cgroup) == p.Cgroup && filepath.Base(p.Cgroup) == podmanAggregateSlice &&
 		digestPattern.MatchString(p.Identity)
+}
+
+// Independent storage roots must not contain each other. The public
+// profile additionally fixes these as siblings under a whole mount.
+func (s podmanScope) disjoint() bool {
+	return !podmanPathsOverlap(s.Home, s.GraphRoot) &&
+		!podmanPathsOverlap(s.Home, s.RunRoot) &&
+		!podmanPathsOverlap(s.GraphRoot, s.RunRoot)
 }

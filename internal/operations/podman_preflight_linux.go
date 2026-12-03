@@ -83,10 +83,16 @@ func privatePodmanDirectory(path string, uid int) bool {
 }
 
 func (s podmanScope) valid(uid int) bool {
-	if uid <= 0 || s.Home == s.GraphRoot || s.Home == s.RunRoot || s.GraphRoot == s.RunRoot {
+	if uid <= 0 || !s.disjoint() {
 		return false
 	}
-	return privatePodmanDirectory(s.Home, uid) && privatePodmanDirectory(s.GraphRoot, uid) && privatePodmanDirectory(s.RunRoot, uid)
+	runtimeDir := "/run/user/" + strconv.Itoa(uid)
+	for _, dir := range []string{s.Home, s.GraphRoot, s.RunRoot} {
+		if podmanPathsOverlap(dir, runtimeDir) || !privatePodmanDirectory(dir, uid) {
+			return false
+		}
+	}
+	return true
 }
 
 func podmanLocalArgs(s podmanScope) []string {
