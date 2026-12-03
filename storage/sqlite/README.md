@@ -14,3 +14,5 @@ Use only disposable test directories. The prototype requires a private new direc
 Acceptance still requires real driver/CI results, process ownership and pressure testing, dependency/security and redistribution review, bounded filesystem accounting for database/journal growth, and a reviewed integration bridge with the existing durable owner. No release or public API guarantee.
 
 Upstream: https://github.com/mattn/go-sqlite3/tree/v1.14.32 (MIT; bundled SQLite public domain). Module checksums are pinned and must be verified by Go's normal checksum database and CI before acceptance.
+
+Additional negatives exercise a separate competing process, cancellation before dispatch, missing rows after initialization and corrupt payloads. The session refuses in-place reinitialization and poisons on an observed missing or corrupt initialized generation.

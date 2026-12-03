@@ -193,3 +193,101 @@ func TestSQLiteRefusesMissingGeneration(t *testing.T) {
 		t.Fatal("missing generation silently reinitialized", err)
 	}
 }
+
+func TestSQLiteLockHelper(t *testing.T) {
+	dir := os.Getenv("BIBLIOMATICS_SQLITE_LOCK_DIR")
+	if dir == "" {
+		t.Skip("subprocess helper")
+	}
+	if other, err := Open(context.Background(), dir); !errors.Is(err, persistence.ErrConflict) {
+		if other != nil {
+			other.Close()
+		}
+		t.Fatal("second process acquired owner lock", err)
+	}
+}
+
+func TestSQLiteProcessOwnershipAndCancellation(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "store")
+	s, first := seed(t, dir)
+	lockPath := filepath.Join(dir, "owner.lock")
+	before, err := os.Stat(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSQLiteLockHelper$")
+	cmd.Env = append(os.Environ(), "BIBLIOMATICS_SQLITE_LOCK_DIR="+dir)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(output))
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if out, err := s.CompareAndCommit(canceled, first.Identity, generation(t, 2, []byte("next"))); out != persistence.Refused || !errors.Is(err, context.Canceled) {
+		t.Fatal("canceled transaction dispatched", out, err)
+	}
+	got, err := s.Load(ctx)
+	if err != nil || got.Identity != first.Identity {
+		t.Fatal("canceled transaction changed state", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	after, err := os.Stat(lockPath)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("owner lock inode replaced", err)
+	}
+}
+
+func TestSQLiteMissingRowCannotResetHistory(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "store")
+	s, first := seed(t, dir)
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM generation"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.CompareAndCommit(ctx, persistence.Identity{}, first); out != persistence.Refused || !errors.Is(err, persistence.ErrConflict) {
+		t.Fatal("missing row initialized in existing owner", out, err)
+	}
+	if _, err := s.Load(ctx); !errors.Is(err, persistence.ErrAbsent) {
+		t.Fatal("missing row concealed", err)
+	}
+	if _, err := s.Load(ctx); !errors.Is(err, persistence.ErrUnknown) {
+		t.Fatal("owner continued after missing row", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := Open(ctx, dir); !errors.Is(err, persistence.ErrAbsent) {
+		if other != nil {
+			other.Close()
+		}
+		t.Fatal("missing row reset during reopen", err)
+	}
+}
+
+func TestSQLiteCorruptPayloadRefused(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "store")
+	s, _ := seed(t, dir)
+	if _, err := s.db.ExecContext(ctx, "UPDATE generation SET payload = ?", []byte("wrong bytes")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load(ctx); !errors.Is(err, persistence.ErrInvalid) {
+		t.Fatal("corrupt payload accepted", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := Open(ctx, dir); !errors.Is(err, persistence.ErrInvalid) {
+		if other != nil {
+			other.Close()
+		}
+		t.Fatal("corrupt payload accepted on reopen", err)
+	}
+}

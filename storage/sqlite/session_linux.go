@@ -30,10 +30,11 @@ const schema = `CREATE TABLE generation (
 )`
 
 type Session struct {
-	mu       sync.Mutex
-	db       *sql.DB
-	lock     *os.File
-	poisoned bool
+	mu          sync.Mutex
+	db          *sql.DB
+	lock        *os.File
+	initialized bool
+	poisoned    bool
 	// Test-only fault injection around the native transaction.
 	testHook func(string) error
 }
@@ -223,6 +224,7 @@ func open(ctx context.Context, dir string, create bool) (*Session, error) {
 		if _, err := read(ctx, s.db); err != nil {
 			return nil, err
 		}
+		s.initialized = true
 	}
 	ok = true
 	return s, nil
@@ -278,7 +280,11 @@ func (s *Session) Load(ctx context.Context) (persistence.Generation, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return read(ctx, s.db)
+	g, err := read(ctx, s.db)
+	if err != nil && s.initialized && (errors.Is(err, persistence.ErrAbsent) || errors.Is(err, persistence.ErrInvalid)) {
+		s.poisoned = true
+	}
+	return g, err
 }
 
 func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Identity, next persistence.Generation) (persistence.Outcome, error) {
@@ -295,6 +301,12 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	if err := persistence.ValidateSuccessor(expected, next); err != nil {
 		return persistence.Refused, err
 	}
+	// Only a newly created, never-initialized session may publish revision
+	// one. A disappeared row in an existing session is corruption, not a
+	// new store. Never reset an idempotency history in place.
+	if s.initialized == (expected == (persistence.Identity{})) {
+		return persistence.Refused, persistence.ErrConflict
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return persistence.Refused, err
@@ -305,6 +317,9 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 		return persistence.Refused, err
 	}
 	if current.Identity != expected {
+		if s.initialized && errors.Is(err, persistence.ErrAbsent) {
+			s.poisoned = true
+		}
 		return persistence.Refused, persistence.ErrConflict
 	}
 	unknown := func(err error) (persistence.Outcome, error) {
@@ -335,6 +350,7 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	if err := tx.Commit(); err != nil {
 		return unknown(err)
 	}
+	s.initialized = true
 	if s.testHook != nil {
 		if err := s.testHook("after-commit"); err != nil {
 			return unknown(err)
