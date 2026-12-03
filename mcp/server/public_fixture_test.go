@@ -138,8 +138,30 @@ func TestPublicQuickstart(t *testing.T) {
 			if err := json.Unmarshal(raw, &left); err != nil {
 				t.Fatal(err)
 			}
-			if err := json.Unmarshal(actual, &right); err != nil || !reflect.DeepEqual(left, right) {
-				t.Fatal("MCP and CLI envelopes differ", op.query, err)
+			if err := json.Unmarshal(actual, &right); err != nil {
+				t.Fatal(err)
+			}
+			if op.query == "overview" {
+				// The local CLI also has raster-preview permission. This is
+				// deliberately not a registered MCP tool or capability.
+				cliData := right.(map[string]any)["payload"].(map[string]any)["data"].(map[string]any)
+				mcpData := left.(map[string]any)["payload"].(map[string]any)["data"].(map[string]any)
+				withoutPreview := []any{}
+				found := false
+				for _, cap := range cliData["capabilities"].([]any) {
+					if cap == "read_raster_preview" {
+						found = true
+					} else {
+						withoutPreview = append(withoutPreview, cap)
+					}
+				}
+				if !found || !reflect.DeepEqual(withoutPreview, mcpData["capabilities"]) {
+					t.Fatal("incorrect adapter-specific capability reporting")
+				}
+				cliData["capabilities"] = withoutPreview
+			}
+			if !reflect.DeepEqual(left, right) {
+				t.Fatal("MCP and CLI envelopes differ", op.query)
 			}
 		})
 	}
