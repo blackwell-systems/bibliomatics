@@ -172,3 +172,45 @@ wait:
 		t.Fatal("confirmed cancellation retained charges", used, err)
 	}
 }
+
+// Exercise counted leases without needing a Docker daemon.
+func TestTwoSlotLeaseExclusion(t *testing.T) {
+	cfg := config(Parse)
+	cfg.MaxRunning, cfg.MaxRetained = 2, 4
+	budget, limits := reservationFixture(t, 2)
+	cfg.Resources = &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for i := 0; i < 2; i++ {
+		if err := s.holdAttempt(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.holdAttempt(); !errors.Is(err, ErrCapacity) {
+		t.Fatal("third lease accepted", err)
+	}
+	s.releaseAttempt()
+	if err := s.Close(); !errors.Is(err, ErrCapacity) {
+		t.Fatal("remaining lease did not retain owner", err)
+	}
+	if err := s.holdRecovery(); !errors.Is(err, ErrCapacity) {
+		t.Fatal("recovery allowed during remaining lease", err)
+	}
+	s.releaseAttempt()
+	if err := s.holdRecovery(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.holdAttempt(); !errors.Is(err, ErrCapacity) {
+		t.Fatal("attempt allowed during recovery", err)
+	}
+	if err := s.Close(); !errors.Is(err, ErrCapacity) {
+		t.Fatal("recovery did not retain owner", err)
+	}
+	s.releaseRecovery()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

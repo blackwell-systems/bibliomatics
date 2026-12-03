@@ -363,10 +363,10 @@ func (s *durableStore) holdAttempt() error {
 	if err := s.ready(); err != nil {
 		return err
 	}
-	if s.leased {
+	if s.recovery || s.leases >= s.cfg.MaxRunning {
 		return ErrCapacity
 	}
-	s.leased = true
+	s.leases++
 	return nil
 }
 

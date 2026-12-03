@@ -119,3 +119,5 @@ P0 initial live owner 5511882 passed all workflows and merged. P1 candidate bind
 P1 follow-up adds real managed-parser resource assertions (confirmed terminal release, retained charge after process death/reconciliation), live cancellation assertions and two-reservation durable model tests for aggregate limits and restart quarantine. Actual executor still one slot.
 
 02de5d0 reservation model passed all workflows and merged. Added internal test-only two-slot manager constructor, per-job cancellation, counted store leases and mutually exclusive recovery, stop peers on uncertain outcomes. Real Docker overlap/cancel-one-keep-peer-running acceptance added; no public parallel configuration or worker pool yet. Await full exact CI.
+
+Two-slot candidate bd34446 failed compile/vet because holdAttempt retained the old Boolean lease field. Corrected counted acquisition and added a two-slot lease/recovery exclusion unit test. No runtime overlap claim until actual gate passes.
