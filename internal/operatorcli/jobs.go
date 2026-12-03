@@ -279,6 +279,7 @@ type values []string
 
 func (v *values) String() string     { return fmt.Sprint([]string(*v)) }
 func (v *values) Set(s string) error { *v = append(*v, s); return nil }
+func (v *values) RepeatableString()  {}
 
 func fail(w io.Writer, cmd string, err error) int {
 	fmt.Fprintf(w, "%s: %v\n", cmd, err)

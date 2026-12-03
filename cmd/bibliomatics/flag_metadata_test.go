@@ -72,3 +72,28 @@ func TestHierarchicalHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestJobRepeatableInputMetadata(t *testing.T) {
+	for _, command := range catalog().Commands {
+		if command.Name != "jobs" {
+			continue
+		}
+		for _, child := range command.Children {
+			if child.Name == "preflight" {
+				continue
+			}
+			found := false
+			for _, f := range child.Flags {
+				if f.Name == "input" {
+					found = f.Repeatable && f.Type == "string"
+				}
+				if f.Name == "state-provider" {
+					t.Fatal("experimental selector leaked to default CLI")
+				}
+			}
+			if !found {
+				t.Fatal("missing repeatable input metadata", child.Name)
+			}
+		}
+	}
+}
