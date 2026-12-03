@@ -11,13 +11,15 @@ const MaxAtlasEdges = 128
 // Atlas is the bounded induced concept-only projection. Counts describe the
 // whole recorded concept subgraph, not unrecorded manuscript knowledge.
 type Atlas struct {
-	Scope       Scope  `json:"scope"`
-	GraphDigest string `json:"graph_digest"`
-	TotalNodes  int    `json:"total_nodes"`
-	TotalEdges  int    `json:"total_edges"`
-	Nodes       []ID   `json:"nodes"`
-	Edges       []Edge `json:"edges"`
-	Truncated   bool   `json:"truncated"`
+	Scope       Scope                `json:"scope"`
+	GraphDigest string               `json:"graph_digest"`
+	TotalNodes  int                  `json:"total_nodes"`
+	TotalEdges  int                  `json:"total_edges"`
+	Nodes       []ID                 `json:"nodes"`
+	Edges       []Edge               `json:"edges"`
+	Truncated   bool                 `json:"truncated"`
+	Definitions []DefinitionPosition `json:"definitions"`
+	Teaching    []TeachingRelation   `json:"teaching"`
 }
 
 // ConceptAtlas selects canonical concept labels and prerequisite edges.
@@ -58,6 +60,9 @@ func (g *Graph) ConceptAtlas(ctx context.Context, graphDigest string) (Atlas, er
 		}
 	}
 	a.Truncated = len(a.Nodes) != a.TotalNodes || len(a.Edges) != a.TotalEdges
+	if err := g.teachingOrder(ctx, &a); err != nil {
+		return Atlas{}, err
+	}
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return Atlas{}, err

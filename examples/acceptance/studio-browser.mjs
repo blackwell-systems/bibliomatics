@@ -123,6 +123,11 @@ try {
   await page.keyboard.press("Enter");
   await waitText(".atlas-selection-summary","wrapping · 1 prerequisites");
   await graphClick("Layered atlas");
+  await graphClick("Teaching order");
+  await page.waitForSelector(".atlas-teaching .atlas-node");
+  await waitText(".atlas-teaching","0 not earlier");
+  await page.screenshot({path:"build/studio-teaching.png"});
+  await graphClick("Layered map");
   assert.equal(await page.$(".atlas-constellation"),null);
   await graphClick("Inspect selected concept");
   await waitText("#view-title","Graph neighborhood");

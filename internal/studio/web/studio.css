@@ -23,3 +23,5 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,san
 .atlas-presentation .atlas-frame{max-height:none}.atlas-presentation .atlas-svg{min-width:0;width:100%}
 
 .atlas-layout-hidden{display:none}.atlas-orbit{fill:none;stroke:var(--atlas-rule);stroke-dasharray:2 6;opacity:.55}.atlas-node.atlas-cycle .atlas-node-box{stroke:var(--atlas-warn);stroke-width:2;stroke-dasharray:5 2}
+
+.atlas-order-conflict{stroke:var(--atlas-warn);stroke-width:2.3;stroke-dasharray:5 3}.atlas-warn-arrow{fill:var(--atlas-warn)}

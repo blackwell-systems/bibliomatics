@@ -169,6 +169,7 @@ jobs:
             build/studio-constellation.png
             build/studio-atlas-rich.png
             build/studio-constellation-rich.png
+            build/studio-teaching.png
             build/studio-coverage.png
             build/studio-impact.png
             examples/acceptance/package-lock.json
