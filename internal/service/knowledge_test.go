@@ -113,6 +113,21 @@ func TestPublicKnowledgeInspection(t *testing.T) {
 	if err != nil || coverage.Data == nil || coverage.Data.Total == 0 || coverage.Data.BaseDigest != g {
 		t.Fatal(coverage, err)
 	}
+	if _, err := s.KnowledgeEditorial(ctx, GraphPageRequest{Snapshot: sha, GraphDigest: g, Limit: 1}); !errors.Is(err, ErrCapabilityDenied) {
+		t.Fatal("editorial capability bypass", err)
+	}
+	editorialReader, err := Bind(Binding{
+		Root: root, Plan: "examples/acceptance/evidence-plan.json", Run: "build/acceptance",
+		Edition: "light-dark-repeat", Capabilities: graphReadCapabilities | ReadEditorial,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editorial, err := editorialReader.KnowledgeEditorial(ctx, GraphPageRequest{Snapshot: sha, GraphDigest: g, Limit: 10})
+	if err != nil || editorial.Data == nil || len(editorial.Data.Registries) != 2 || editorial.Data.BaseDigest != g {
+		t.Fatal(editorial, err)
+	}
+	t.Logf("sealed editorial overlay: %d declarations, digest %s", editorial.Data.Total, editorial.Data.GraphDigest)
 	t.Logf("sealed coverage overlay: %d declarations, digest %s", coverage.Data.Total, coverage.Data.GraphDigest)
 	t.Logf("sealed graph: %d nodes, %d relationships, receipt %s", got.Data.Nodes, got.Data.Edges, sha)
 }

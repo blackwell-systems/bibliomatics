@@ -53,6 +53,8 @@ const (
 	UnresolvedConcept Kind = "unresolved_concept"
 	IncludeDirective  Kind = "include_directive"
 	APIDeclaration    Kind = "api_declaration"
+	EditorialRegistry Kind = "editorial_registry"
+	EditorialRecord   Kind = "editorial_record"
 )
 
 // ID is meaningful only within its graph Scope. Anchor/block namespaces
@@ -88,6 +90,9 @@ const (
 	MissingOptionalInclude      Predicate = "missing_optional_include"
 	DeclaresCoverageAt          Predicate = "declares_coverage_at"
 	UnresolvedCoverageAt        Predicate = "unresolved_coverage_at"
+	RecordsEditorialEntry       Predicate = "records_editorial_entry"
+	DeclaresEditorialAt         Predicate = "declares_editorial_at"
+	UnresolvedEditorialAt       Predicate = "unresolved_editorial_at"
 )
 
 // Reference records a source claim, not a proof of source authenticity.
@@ -171,6 +176,11 @@ func validID(id ID) bool {
 		return label(id.Namespace)
 	case APIDeclaration:
 		return digest(id.Namespace)
+	case EditorialRegistry:
+		return id.Namespace == "" && (id.Key == "claims" || id.Key == "findings")
+	case EditorialRecord:
+		n, err := strconv.ParseUint(id.Key, 10, 32)
+		return (id.Namespace == "claims" || id.Namespace == "findings") && err == nil && strconv.FormatUint(n, 10) == id.Key
 	case Block, IncludeDirective:
 		n, err := strconv.ParseUint(id.Key, 10, 32)
 		return label(id.Namespace) && err == nil && strconv.FormatUint(n, 10) == id.Key
@@ -195,6 +205,12 @@ func validRelation(e Edge) bool {
 	switch e.Predicate {
 	case PrerequisiteOf:
 		return s.Kind == Concept && t.Kind == Concept
+	case RecordsEditorialEntry:
+		return s.Kind == EditorialRegistry && t.Kind == EditorialRecord && s.Key == t.Namespace
+	case DeclaresEditorialAt:
+		return s.Kind == EditorialRecord && t.Kind == Anchor
+	case UnresolvedEditorialAt:
+		return s.Kind == EditorialRecord && t.Kind == UnresolvedAnchor
 	case DeclaresCoverageAt:
 		return s.Kind == APIDeclaration && t.Kind == Anchor
 	case UnresolvedCoverageAt:

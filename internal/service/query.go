@@ -112,7 +112,7 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 	var status string
 	rr := ReportRequest{Limit: req.Limit, Cursor: req.Cursor, Filter: req.Filter}
 	switch req.Operation {
-	case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact", "knowledge-atlas", "knowledge-coverage":
+	case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact", "knowledge-atlas", "knowledge-coverage", "knowledge-editorial":
 		result, status, err = s.dispatchKnowledge(ctx, req)
 	case "evidence":
 		if req.Snapshot != "" || req.Offset != 0 || req.Cursor != "" || req.Filter != "" || req.Query != "" || node != -1 {
@@ -250,6 +250,8 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 	r := QueryResult{SchemaVersion: 1, Operation: req.Operation, Status: status, Evidence: *metadata.Evidence, Artifacts: []string{}, Payload: payload}
 	if status == "current" {
 		switch req.Operation {
+		case "knowledge-editorial":
+			r.Artifacts = append(r.Artifacts, "document.json", "concepts.json", "dependency-graph.json", "editorial.json")
 		case "knowledge-coverage":
 			r.Artifacts = append(r.Artifacts, "document.json", "concepts.json", "dependency-graph.json", "coverage.json")
 		case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact", "knowledge-atlas":
