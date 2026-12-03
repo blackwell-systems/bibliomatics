@@ -19,11 +19,12 @@ import (
 
 // Experimental local rootless backend. Internal single-slot registration
 // only; the operator exclusively owns this scope. No public selection,
-// aggregate host envelope or bounded runtime-storage claim.
+// aggregate host envelope or whole-host storage claim.
 type podmanParserExperiment struct {
 	scope      podmanScope
 	executable string
 	identity   string
+	storage    podmanStoragePolicy
 }
 
 var _ parserBackend = podmanParserExperiment{}
@@ -32,7 +33,7 @@ func selectPodmanBackend(p parserProfile) parserBackend {
 	if !p.validBackendScope() || p.backend.Kind != "podman" {
 		return nil
 	}
-	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256}
+	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage}
 }
 
 func (b podmanParserExperiment) available() error {
@@ -43,6 +44,9 @@ func (b podmanParserExperiment) available() error {
 }
 
 func (b podmanParserExperiment) verifyScope(ctx context.Context) error {
+	if err := b.verifyStorage(false); err != nil {
+		return err
+	}
 	actual, err := observePodmanScope(ctx, b.scope, b.executable)
 	if err != nil || actual != b.identity {
 		return errors.Join(ErrQuarantined, err)
@@ -142,7 +146,7 @@ func (b podmanParserExperiment) lockScope() (*os.File, error) {
 func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfile, _ workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
 	if attempt != nil {
 		if p.backend.Kind != "podman" || p.backend.ExecutableSHA256 != b.executable ||
-			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope {
+			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope || p.podmanStorage != b.storage {
 			return parserResult{}, ErrDenied
 		}
 	} else if p.backend != (backendIdentity{}) {
@@ -153,6 +157,9 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 		return parserResult{}, err
 	}
 	defer lock.Close()
+	if err := b.verifyStorage(true); err != nil {
+		return parserResult{}, err
+	}
 	args, err := podmanCreateArgs(p, stage, os.Geteuid(), os.Getegid())
 	if err != nil {
 		return parserResult{}, err
@@ -172,6 +179,9 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 		return parserResult{}, fmt.Errorf("%w: Podman image identity or volumes", ErrBackendUnavailable)
 	}
 	if err := b.verifyScope(ctx); err != nil {
+		return parserResult{}, err
+	}
+	if err := b.verifyStorage(true); err != nil {
 		return parserResult{}, err
 	}
 	if attempt != nil {
@@ -306,7 +316,7 @@ func (b podmanParserExperiment) reconcile(ctx context.Context, _ string, j Job, 
 	if err != nil || j.State != Interrupted || h.Kind != "podman" ||
 		h.ScopeSHA256 != b.identity || p.backend.Kind != "podman" ||
 		p.backend.RuntimeScopeSHA256 != b.identity || p.backend.ExecutableSHA256 != b.executable ||
-		p.podman != b.scope || p.imageID != "sha256:"+j.ToolchainSHA256 {
+		p.podman != b.scope || p.podmanStorage != b.storage || p.imageID != "sha256:"+j.ToolchainSHA256 {
 		return recoveryObservation{}, ErrQuarantined
 	}
 	lock, err := b.lockScope()

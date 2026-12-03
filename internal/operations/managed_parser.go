@@ -38,13 +38,14 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 	// Version the fixed invocation and allowlist semantics. Future changes
 	// must use a different profile version and registration identity.
 	plan := struct {
-		Version      int              `json:"version"`
-		Entry        string           `json:"entry"`
-		Inputs       []string         `json:"inputs"`
-		Limits       SnapshotLimits   `json:"limits"`
-		HostEnvelope bool             `json:"host_envelope,omitempty"`
-		Backend      *backendIdentity `json:"backend,omitempty"`
-		Podman       *podmanScope     `json:"podman,omitempty"`
+		Version       int                  `json:"version"`
+		Entry         string               `json:"entry"`
+		Inputs        []string             `json:"inputs"`
+		Limits        SnapshotLimits       `json:"limits"`
+		HostEnvelope  bool                 `json:"host_envelope,omitempty"`
+		Backend       *backendIdentity     `json:"backend,omitempty"`
+		Podman        *podmanScope         `json:"podman,omitempty"`
+		PodmanStorage *podmanStoragePolicy `json:"podman_storage,omitempty"`
 	}{Version: 1, Entry: p.entry, Inputs: sorted, Limits: limits, HostEnvelope: p.hostEnvelope}
 	if p.backend != (backendIdentity{}) {
 		plan.Version = 2
@@ -53,6 +54,10 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 	if p.backend.Kind == "podman" {
 		plan.Version = 3
 		plan.Podman = &p.podman
+		if p.podmanStorage != (podmanStoragePolicy{}) {
+			plan.Version = 4
+			plan.PodmanStorage = &p.podmanStorage
+		}
 	}
 	raw, err := json.Marshal(plan)
 	if err != nil {

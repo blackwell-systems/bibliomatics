@@ -28,11 +28,12 @@ var (
 // parserProfile is operator-owned and deliberately not a transport request.
 // Only a reviewed, local image containing the fixed parser script is supported.
 type parserProfile struct {
-	imageID      string
-	entry        string
-	hostEnvelope bool
-	backend      backendIdentity
-	podman       podmanScope
+	imageID       string
+	entry         string
+	hostEnvelope  bool
+	backend       backendIdentity
+	podman        podmanScope
+	podmanStorage podmanStoragePolicy
 }
 
 func (p parserProfile) valid() bool {
