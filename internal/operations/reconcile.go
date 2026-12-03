@@ -1,0 +1,107 @@
+package operations
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// This observation is deliberately weaker than proof of global cleanup.
+// A replaced daemon, delayed ambiguous create, or privileged host mutation
+// is outside the initial contract. It never grants execution authority.
+type recoveryObservation struct {
+	ContainerID string
+	Removed     bool
+	Absent      bool
+}
+
+type daemonControl interface {
+	control(context.Context, ...string) ([]byte, error)
+	remove(string) error
+}
+
+func ownedContainer(raw []byte, j Job, image string) bool {
+	fields := strings.SplitN(strings.TrimSpace(string(raw)), " ", 4)
+	if len(fields) != 4 || fields[0] != j.ContainerID || fields[1] != "/"+j.ExecutionName || fields[2] != image {
+		return false
+	}
+	var labels map[string]string
+	return json.Unmarshal([]byte(fields[3]), &labels) == nil &&
+		labels["org.booktool.restricted-parser"] == "true" &&
+		labels["org.booktool.job"] == j.ID &&
+		labels["org.booktool.binding"] == j.BindingSHA256
+}
+
+// reconcileKnown removes only an exact persisted container ID after
+// confirming the identity, name, immutable image and ownership labels.
+// Unknown/ambiguous creation is always left for explicit operator recovery.
+func reconcileKnown(ctx context.Context, d daemonControl, j Job, image string) (recoveryObservation, error) {
+	if j.State != Interrupted || !jobIDPattern.MatchString(j.ID) ||
+		j.ExecutionName != "booktool-job-"+j.ID || !digestPattern.MatchString(j.ContainerID) ||
+		!digestPattern.MatchString(j.BindingSHA256) || image != "sha256:"+j.ToolchainSHA256 {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	// The exact name also must not resolve to a different container.
+	list := func() (string, error) {
+		raw, err := d.control(ctx, "ps", "-a", "--no-trunc", "--filter", "name=^/"+j.ExecutionName+"$", "--format", "{{.ID}}")
+		if err != nil {
+			return "", errors.Join(ErrQuarantined, err)
+		}
+		return strings.TrimSpace(string(raw)), nil
+	}
+	id, err := list()
+	if err != nil || (id != "" && id != j.ContainerID) {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	raw, err := d.control(ctx, "ps", "-a", "--no-trunc", "--filter", "id="+j.ContainerID, "--format", "{{.ID}}")
+	if err != nil || strings.TrimSpace(string(raw)) != id {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	if id == "" {
+		return recoveryObservation{ContainerID: j.ContainerID, Absent: true}, nil
+	}
+	raw, err = d.control(ctx, "container", "inspect", "--format", "{{.Id}} {{.Name}} {{.Image}} {{json .Config.Labels}}", id)
+	if err != nil || !ownedContainer(raw, j, image) {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	if err := d.remove(id); err != nil {
+		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
+	}
+	if id, err := list(); err != nil || id != "" {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	return recoveryObservation{ContainerID: j.ContainerID, Removed: true, Absent: true}, nil
+}
+
+// reconcileInterrupted is an internal operator-only cleanup primitive. It
+// neither resumes execution nor removes uncertain scratch or clears the
+// persistent quarantine. It is not exposed by any public command or tool.
+func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (recoveryObservation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.activeID != "" {
+		return recoveryObservation{}, ErrCapacity
+	}
+	j, err := m.store.Status(id)
+	if err != nil {
+		return recoveryObservation{}, err
+	}
+	if j.Operation != m.operation || j.State != Interrupted || j.ContainerID == "" {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	dir := filepath.Join(m.store.dir, "recovery-"+j.ID)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
+	}
+	// Leave no recovery credentials or config. This path is not manuscript
+	// controlled; if removal fails, report uncertainty rather than success.
+	d := dockerCLI{binary: "/usr/bin/docker", config: dir}
+	observation, err := reconcileKnown(ctx, d, j, m.profile.imageID)
+	if cleanupErr := os.RemoveAll(dir); cleanupErr != nil {
+		return recoveryObservation{}, errors.Join(ErrQuarantined, err, cleanupErr)
+	}
+	return observation, err
+}

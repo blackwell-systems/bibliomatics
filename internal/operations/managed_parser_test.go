@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
@@ -112,5 +114,145 @@ func TestManagedParserIntegration(t *testing.T) {
 	a, err := s.readResult(j.ID)
 	if err != nil || validateParserDocument(a.Document, m.profile.entry, m.names) != nil {
 		t.Fatal("missing durable real parser artifact", err)
+	}
+}
+
+func recoveryFixture(root workspace.Root, image string) (parserProfile, []string, SnapshotLimits, Config, error) {
+	p := parserProfile{imageID: image, entry: "cancel.adoc"}
+	names := []string{"cancel.adoc"}
+	limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
+	binding, reg, err := parserRegistration(root, p, names, limits, "refresh_snapshot")
+	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
+		MaxQueued: 2, MaxRunning: 1, MaxRetained: 3}
+	return p, names, limits, cfg, err
+}
+
+func TestManagedParserCrashHelper(t *testing.T) {
+	dir := os.Getenv("BOOKTOOL_MANAGED_CRASH_DIR")
+	if dir == "" {
+		t.Skip("subprocess helper")
+	}
+	root, err := workspace.Open(os.Getenv("BOOKTOOL_MANAGED_CRASH_ROOT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, names, limits, cfg, err := recoveryFixture(root, os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := createStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := newManagedParser(s, root, p, names, limits, cfg.Registrations[0].Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	input, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request("0123456789abcdef")
+	req.InputSHA256 = input.Digest()
+	j, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The parent kills this process only after observing a persisted ID
+	// and an actually running container on the disposable daemon.
+	_, err = m.run(ctx, j.ID)
+	t.Fatal("manager exited before process-death probe", err)
+}
+
+func TestManagedParserProcessDeath(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
+	if image == "" {
+		t.Skip("requires disposable isolation probe image")
+	}
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(string(root), "cancel.adoc"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "jobs")
+	p, names, limits, cfg, err := recoveryFixture(root, image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestManagedParserCrashHelper$")
+	cmd.Env = append(os.Environ(), "BOOKTOOL_MANAGED_CRASH_DIR="+dir, "BOOKTOOL_MANAGED_CRASH_ROOT="+string(root))
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	var job Job
+wait:
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("running persisted attempt not observed")
+		case <-ticker.C:
+			state, err := readStateFile(filepath.Join(dir, "state.json"))
+			if err != nil || len(state.Jobs) != 1 {
+				continue
+			}
+			candidate := state.Jobs[0].Job
+			if candidate.State != Running || !digestPattern.MatchString(candidate.ContainerID) {
+				continue
+			}
+			raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "id="+candidate.ContainerID, "--format", "{{.ID}}").Output()
+			if err == nil && string(raw) == candidate.ContainerID+"\n" {
+				job = candidate
+				break wait
+			}
+		}
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("manager did not terminate abruptly")
+	}
+	s, err := openStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	recovered, err := s.Status(job.ID)
+	if err != nil || recovered.State != Interrupted || recovered.ContainerID != job.ContainerID {
+		t.Fatal(recovered, err)
+	}
+	m, err := newManagedParser(s, root, p, names, limits, cfg.Registrations[0].Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observation, err := m.reconcileInterrupted(context.Background(), job.ID)
+	if err != nil || !observation.Absent || observation.ContainerID != job.ContainerID {
+		t.Fatal(observation, err)
+	}
+	req := request("0123456789abcdef")
+	req.InputSHA256 = job.InputSHA256
+	replayed, replay, err := m.admit(context.Background(), req)
+	if err != nil || !replay || replayed.ID != job.ID || replayed.State != Interrupted {
+		t.Fatal(replayed, replay, err)
+	}
+	req.Idempotency = "ffffffffffffffff"
+	if _, _, err := m.admit(context.Background(), req); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("cleanup observation lifted quarantine", err)
+	}
+	if _, err := s.readResult(job.ID); !errors.Is(err, ErrTransition) {
+		t.Fatal("interrupted result exposed", err)
 	}
 }
