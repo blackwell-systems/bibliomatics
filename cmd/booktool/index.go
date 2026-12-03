@@ -7,8 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
-
+	
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/indexing"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
@@ -74,6 +73,9 @@ func buildIndex(args []string, out, errOut io.Writer) int {
 		if e != nil {
 			return fail(errOut, "index", e)
 		}
+		if r.DocumentFingerprint != inventory.DocumentFingerprint(doc) {
+			return fail(errOut, "index", fmt.Errorf("coverage report belongs to a different document snapshot"))
+		}
 		if len(r.Errors) != 0 {
 			return fail(errOut, "index", fmt.Errorf("coverage report contains findings"))
 		}
@@ -81,13 +83,8 @@ func buildIndex(args []string, out, errOut io.Writer) int {
 			if row.Status == "excluded" || row.Status == "unplanned" || row.Section == "" {
 				continue
 			}
-			id := row.ID
-			// Package classification follows inventory kind, not language syntax.
-			if row.Kind == "package" && !strings.HasPrefix(id, "package:") {
-				id = "package:" + id
-			}
 			status := row.Status
-			cov = append(cov, indexing.Coverage{ID: id, Section: row.Section, Status: &status})
+			cov = append(cov, indexing.Coverage{ID: row.ID, Section: row.Section, Status: &status, Kind: row.Kind})
 		}
 	}
 	idx := indexing.Build(doc, c, s, cov)

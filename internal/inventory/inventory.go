@@ -57,6 +57,7 @@ type Row struct {
 type Report struct {
 	SchemaVersion int            `json:"schema_version"`
 	Scope         Scope          `json:"scope"`
+	DocumentFingerprint string `json:"document_fingerprint"`
 	Total         int            `json:"total"`
 	States        map[string]int `json:"states"`
 	Unplanned     int            `json:"unplanned"`
@@ -109,6 +110,12 @@ func (v Inventory) Validate() error {
 	return nil
 }
 
+func DocumentFingerprint(d document.Document) string {
+	b, _ := json.Marshal(d)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
 // Fingerprint binds review evidence to the exact scope and declaration.
 // A version, target, signature or deprecation change invalidates that review.
 func Fingerprint(scope Scope, s Symbol) string {
@@ -120,7 +127,7 @@ func Fingerprint(scope Scope, s Symbol) string {
 	return hex.EncodeToString(h[:])
 }
 func Reconcile(v Inventory, plan Plan, doc document.Document) Report {
-	r := Report{SchemaVersion: 1, Scope: v.Scope, Total: len(v.Symbols), States: map[string]int{}, Rows: []Row{}, Errors: []string{}}
+	r := Report{SchemaVersion: 1, Scope: v.Scope, DocumentFingerprint: DocumentFingerprint(doc), Total: len(v.Symbols), States: map[string]int{}, Rows: []Row{}, Errors: []string{}}
 	if err := v.Validate(); err != nil {
 		r.Errors = append(r.Errors, err.Error())
 		return r
@@ -203,7 +210,7 @@ func ReadReport(name string) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	if r.SchemaVersion != 1 || !validScope(r.Scope) || r.Total <= 0 || len(r.Rows) != r.Total || r.States == nil || r.Errors == nil {
+	if r.SchemaVersion != 1 || !validScope(r.Scope) || len(r.DocumentFingerprint) != 64 || r.Total <= 0 || len(r.Rows) != r.Total || r.States == nil || r.Errors == nil {
 		return r, fmt.Errorf("invalid inventory report")
 	}
 	seen, counts := map[string]bool{}, map[string]int{}

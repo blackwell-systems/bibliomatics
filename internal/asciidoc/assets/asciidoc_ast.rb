@@ -125,8 +125,9 @@ def relative_location(root, cursor)
   [path.cleanpath.relative_path_from(root).to_s, cursor.lineno]
 end
 
-nodes = []
+nodes = [{ kind: "document", id: nil, title: nil, path: entry.relative_path_from(root).to_s, line: 1, parent: nil, attributes: {} }]
 indices = BOOKTOOL_INDICES
+indices[doc.object_id] = 0
 # find_by walks the compound block tree, including nested block containers.
 # Inline nodes are not represented as independent block nodes.
 all_nodes = doc.find_by(traverse_documents: true)

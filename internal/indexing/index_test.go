@@ -12,7 +12,7 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	term, def, draft, excluded := "Byte", "Eight bits.", "drafted", "excluded"
-	idx := Build(doc, map[string]Concept{"x": {&term, &def, "a"}}, []Subject{{"Strings", []string{"a", "a"}}}, []Coverage{{"package:strings", "a", &draft}, {"strings.Cut", "a", &draft}, {"excluded", "", &excluded}})
+	idx := Build(doc, map[string]Concept{"x": {&term, &def, "a"}}, []Subject{{"Strings", []string{"a", "a"}}}, []Coverage{{Kind: "package", ID: "strings", Section: "a", Status: &draft}, {Kind: "function", ID: "strings.Cut", Section: "a", Status: &draft}, {Kind: "function", ID: "excluded", Status: &excluded}})
 	if len(idx.Errors) != 0 || len(idx.Subjects) != 1 || len(idx.Subjects[0].Anchors) != 1 || len(idx.Packages) != 1 || len(idx.APIs) != 1 {
 		t.Fatal(idx)
 	}

@@ -22,6 +22,7 @@ type Subject struct {
 	Anchors []string `json:"anchors"`
 }
 type Coverage struct {
+	Kind    string  `json:"kind"`
 	ID      string  `json:"id"`
 	Section string  `json:"section"`
 	Status  *string `json:"status"`
@@ -125,7 +126,7 @@ func Build(doc document.Document, concepts map[string]Concept, subjects []Subjec
 		}
 		if valid(row.Section, row.ID) {
 			entry := APIEntry{row.ID, row.Section, row.Status}
-			if strings.HasPrefix(row.ID, "package:") {
+			if row.Kind == "package" || row.Kind == "module" || row.Kind == "namespace" {
 				out.Packages = append(out.Packages, entry)
 			} else {
 				out.APIs = append(out.APIs, entry)
@@ -188,7 +189,7 @@ func (idx Index) AsciiDoc() (string, error) {
 	}{{"Package index", idx.Packages}, {"API index", idx.APIs}} {
 		fmt.Fprintf(&out, "\n== %s\n\n", group.title)
 		for _, row := range group.rows {
-			name, err := literal(strings.TrimPrefix(row.ID, "package:"))
+			name, err := literal(row.ID)
 			if err != nil {
 				return "", err
 			}

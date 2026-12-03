@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "scope": {
+    "language": "example",
+    "library": "demo",
+    "version": "1.0",
+    "target": "portable"
+  },
+  "provider": "synthetic-fixture",
+  "symbols": [
+    {
+      "id": "demo",
+      "kind": "module",
+      "name": "demo",
+      "signature": "module demo"
+    },
+    {
+      "id": "demo.run",
+      "kind": "function",
+      "name": "run",
+      "signature": "run()"
+    },
+    {
+      "id": "demo.old",
+      "kind": "function",
+      "name": "old",
+      "signature": "old()",
+      "deprecated": true
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+= Nested example
+
+[#target]
+== Target
+
+A target paragraph.
+
+[#title]
+== Title with xref:target[a reference]
+
+[cols="1a,1"]
+|===
+|Nested text with xref:target[reference].
+
+* A nested list item.
+
+[source,text]
+----
+nested listing
+----
+
+|Ordinary cell with xref:target[reference].
+|===

@@ -115,6 +115,33 @@ jobs:
             echo "incorrect golden output passed"; exit 1
           fi
           jq -e '.blocking > 0 and any(.diagnostics[]; .rule == "example-execution")' "$root/diagnostics.json"
+      - name: Verify language-independent coverage and nested extraction
+        run: |
+          ruby /tmp/booktool-assets/asciidoc_ast.rb tests/fixtures/asciidoc/nested book.adoc > /tmp/nested.json
+          /tmp/booktool document --input /tmp/nested.json
+          jq -e 'any(.nodes[]; .kind == "listing" and .attributes.source == "nested listing") and any(.nodes[]; (.attributes.prose_source // "") | contains("nested list item")) and any(.inline[]; .kind == "xref" and .attributes.refid == "target")' /tmp/nested.json
+          for language in go javascript; do
+            root=$(mktemp -d)
+            jq --arg language "$language" '.scope.language=$language' tests/fixtures/inventory/inventory.json > "$root/inventory.json"
+            /tmp/booktool inventory --input "$root/inventory.json" > "$root/fingerprints.json"
+            jq '{schema_version:1,scope,rows:[.rows[] | select(.id=="demo.run") | {id,status:"drafted",section:"target"}]}' "$root/fingerprints.json" > "$root/plan.json"
+            /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"
+            jq -e '.total == 3 and .unplanned == 2 and .complete == false and .errors == []' "$root/coverage.json"
+            if /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json" --release; then exit 1; fi
+            jq '{schema_version:1,scope,rows:[.rows[] | if .id=="demo.old" then {id,status:"excluded",rationale:"Synthetic deprecated API",reviewer:"fixture",evidence:"synthetic approval",fingerprint} else {id,status:"complete",section:"target",reviewer:"fixture",evidence:"synthetic review",fingerprint} end]}' "$root/fingerprints.json" > "$root/plan.json"
+            /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json" --release
+            jq -e '.complete == true and .states.complete == 2 and .states.excluded == 1' "$root/coverage.json"
+            printf '{}\n' > "$root/concepts.json"
+            printf '[]\n' > "$root/subjects.json"
+            /tmp/booktool index --input /tmp/nested.json --concepts "$root/concepts.json" --subjects "$root/subjects.json" --coverage "$root/coverage.json" --json "$root/indexes.json"
+            jq -e '.packages|length==1' "$root/indexes.json"
+            jq -e '.apis|length==1' "$root/indexes.json"
+            /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
+            jq -e '.stages[2].status == "reported-complete" and .release_approved == false' "$root/quality.json"
+            jq '.symbols[0].signature="changed declaration"' "$root/inventory.json" > "$root/changed.json"
+            if /tmp/booktool coverage --inventory "$root/changed.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"; then exit 1; fi
+            jq -e '.states.invalid == 1 and .complete == false' "$root/coverage.json"
+          done
       - name: Verify exact parser preprocessing
         run: |
           jq -e 'any(.nodes[]; .id == "sample-section") and any(.nodes[]; .id == "example-listing")' /tmp/document.json
