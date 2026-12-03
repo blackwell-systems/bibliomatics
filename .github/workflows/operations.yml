@@ -1,0 +1,32 @@
+name: Controlled operation contract checks
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'internal/operations/**'
+      - '.github/workflows/operations.yml'
+      - 'go.mod'
+  pull_request:
+    paths:
+      - 'internal/operations/**'
+      - '.github/workflows/operations.yml'
+      - 'go.mod'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Show formatting differences
+        run: |
+          gofmt -d internal/operations
+          test -z "$(gofmt -l internal/operations)"
+      - run: go vet ./internal/operations
+      - run: go test -race -count=3 ./internal/operations
