@@ -36,7 +36,7 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 
 ## Reference and status
 
-- [CLI reference](cli.md), [configuration](configuration.md), [MCP adapter](../mcp/README.md), [MCP interoperability](mcp-interoperability.md).
+- [CLI reference](cli.md), [generated command catalog](command-catalog.md), [CLI modernization](cli-roadmap.md), [configuration](configuration.md), [MCP adapter](../mcp/README.md), [MCP interoperability](mcp-interoperability.md).
 - [Core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md), [Studio acceptance](studio-acceptance.md), [execution benchmarks](execution-benchmarks.md).
 - [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
 - [Release policy](releases.md), [name migration](name-migration.md), [SDK decision](decisions/0001-mcp-sdk.md).

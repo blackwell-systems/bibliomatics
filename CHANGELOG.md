@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Add a native standard-library command registry and deterministic JSON/Markdown command catalog, preserving existing handlers and authority checks.
+
 - Verify experimental SQLite-backed durable manager integration with restricted Docker and rootless Podman parser execution, replay and receipt parity, plus actual database exhaustion recovery. Public backend selection and bounded-manager journal accounting remain gated.
 
 - Add an experimental, optional SQLite storage-only module with native conditional transactions, process-death tests and canonical generation metadata checks. Not a selectable job backend; no dependency added to the root module.

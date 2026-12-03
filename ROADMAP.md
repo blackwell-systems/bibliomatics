@@ -14,6 +14,10 @@ The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed nat
 
 [Documentation roadmap D0–D11](docs/documentation-roadmap.md) runs alongside persistence and execution work. Prioritize first-time adoption, accurate status, reproducible examples and accessible navigation without changing runtime authority.
 
+## Native CLI modernization
+
+[CLI0–CLI4](docs/cli-roadmap.md) introduces a standard-library command registry, structured discovery, generated reference, hierarchical help and completion incrementally. Existing command behavior and authority remain separate from metadata.
+
 ## Current implementation checkpoint
 
 Accepted P1c/P2 implementation: [968b757](https://github.com/blackwell-systems/bibliomatics/commit/968b75775fc98e0476dac9374c8f423a27901477), merged with the main documentation updates. The preceding Podman implementation at 9f4fd89 passed the recorded runtime and native gates; see [handoff](HANDOFF.md) for exact evidence and the active persistence branch. This is not a release tag.

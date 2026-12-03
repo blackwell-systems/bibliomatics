@@ -25,3 +25,7 @@ Review exact candidate CI and reconcile current main before promotion. Keep opti
 ## Documentation priority
 
 Start with user-visible correctness, quickstart hierarchy, installation and navigation. Keep historical evidence intact; use real public synthetic fixture screenshots, not generated mockups. Track gates separately from implementation.
+
+## Native CLI and documentation
+
+CLI0 introduces a native top-level registry and deterministic JSON/Markdown command discovery. Existing handlers retain flag parsing and runtime authority. Follow CLI1–CLI4 in [CLI roadmap](docs/cli-roadmap.md). D-series work continues; concept tutorial rehearsal 47149701301 and screenshot import helper rehearsal 47149811347 passed. Newer API/multi-language tutorial and expanded navigation gates must be checked; no pinned screenshot set yet.

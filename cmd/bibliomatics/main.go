@@ -18,62 +18,6 @@ type values []string
 func (v *values) String() string     { return fmt.Sprint([]string(*v)) }
 func (v *values) Set(s string) error { *v = append(*v, s); return nil }
 func main()                          { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
-func run(args []string, out, errOut io.Writer) int {
-	if len(args) == 0 {
-		usage(errOut)
-		return 2
-	}
-	switch args[0] {
-	case "help", "-h", "--help":
-		usage(out)
-		return 0
-	case "document":
-		return checkDocument(args[1:], out, errOut)
-	case "assets":
-		return assets(args[1:], out, errOut)
-	case "index":
-		return buildIndex(args[1:], out, errOut)
-	case "concepts":
-		return conceptGraph(args[1:], out, errOut)
-	case "inventory":
-		return inventoryBook(args[1:], out, errOut)
-	case "coverage":
-		return coverageBook(args[1:], out, errOut)
-	case "inspect":
-		return inspectBook(args[1:], out, errOut)
-	case "jobs":
-		return jobsCommand(args[1:], out, errOut)
-	case "serve":
-		return serveStudio(args[1:], out, errOut)
-	case "evidence":
-		return evidenceCommand(args[1:], out, errOut)
-	case "quality":
-		return summarizeQuality(args[1:], out, errOut)
-	case "check":
-		return checkBook(args[1:], out, errOut)
-	case "render-cache":
-		return renderCache(args[1:], out, errOut)
-	case "pdf-compare":
-		return comparePDF(args[1:], out, errOut)
-	case "pdf-verify":
-		return verifyPDF(args[1:], out, errOut)
-	case "visual":
-		return compareVisual(args[1:], out, errOut)
-	case "parse":
-		return parseBook(args[1:], out, errOut)
-	case "audit":
-		return auditBook(args[1:], out, errOut)
-	case "dependencies":
-		return dependencies(args[1:], out, errOut)
-	default:
-		fmt.Fprintf(errOut, "bibliomatics: unknown command %q\n", args[0])
-		usage(errOut)
-		return 2
-	}
-}
-func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: bibliomatics <document|assets|index|concepts|inventory|coverage|inspect|serve|jobs|evidence|quality|check|render-cache|pdf-verify|pdf-compare|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  inspect   query current sealed evidence and reports\n  serve     open local read-only Studio workbench\n  jobs      manage explicitly authorized foreground parser jobs (Linux preview)\n  evidence  run trusted verification and recheck artifact integrity\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  pdf-verify  preflight PDF pages, text, fonts and named destinations\n  pdf-compare compare edition content or exact PDF bytes\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
-}
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)
 	f.SetOutput(errOut)

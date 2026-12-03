@@ -25,6 +25,16 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
 | `assets` | New destination directory | Embedded parser, converter and stylesheet |
+| `commands` | None; optional format | Static JSON or Markdown command catalog |
+
+## Discover commands
+
+```bash
+bibliomatics commands
+bibliomatics commands --format markdown
+```
+
+The version-1 JSON catalog lists command names, summaries, groups, conservative authority categories and known subcommands. Discovery performs no workspace reads, execution, or capability grants. Flags and action-specific validation remain owned by the existing handlers; use `--help` on the exact command. The [generated command catalog](command-catalog.md) is checked for drift in CI.
 
 ## Check a manuscript
 

@@ -12,6 +12,7 @@ The root module uses the Go standard library. Treat manuscript text and reports 
 
 ## Reference
 - [CLI](docs/cli.md)
+- [Static command catalog](docs/command-catalog.md)
 - [Configuration](docs/configuration.md)
 - [MCP adapter](mcp/README.md)
 - [Shared services](docs/shared-services.md)

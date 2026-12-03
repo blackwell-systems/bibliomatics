@@ -1,0 +1,156 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+)
+
+type commandHandler func([]string, io.Writer, io.Writer) int
+
+// Command descriptions are discovery metadata, not permission checks.
+// A command can have multiple effects; the category is conservative.
+type commandDescription struct {
+	Name      string               `json:"name"`
+	Summary   string               `json:"summary"`
+	Group     string               `json:"group"`
+	Authority string               `json:"authority"`
+	Children  []commandDescription `json:"children,omitempty"`
+}
+
+type commandEntry struct {
+	description commandDescription
+	run         commandHandler
+}
+
+// The registry owns top-level routing and metadata. Existing handlers
+// still own flag parsing, validation, permission checks and exit codes.
+func commandRegistry() []commandEntry {
+	return []commandEntry{
+		{description: commandDescription{Name: "document", Summary: "validate parser output and registry anchors", Group: "analysis", Authority: "local-read-write"}, run: checkDocument},
+		{description: commandDescription{Name: "assets", Summary: "extract embedded Asciidoctor resources", Group: "setup", Authority: "local-write"}, run: assets},
+		{description: commandDescription{Name: "index", Summary: "build curated reference indexes", Group: "analysis", Authority: "local-read-write"}, run: buildIndex},
+		{description: commandDescription{Name: "concepts", Summary: "analyze explicit concept prerequisites", Group: "analysis", Authority: "local-read-write"}, run: conceptGraph},
+		{description: commandDescription{Name: "inventory", Summary: "validate API inventory and emit declaration fingerprints", Group: "analysis", Authority: "trusted-toolchain"}, run: inventoryBook},
+		{description: commandDescription{Name: "coverage", Summary: "reconcile API coverage with editorial evidence", Group: "analysis", Authority: "local-read-write"}, run: coverageBook},
+		{description: commandDescription{Name: "inspect", Summary: "query current sealed evidence and reports", Group: "inspection", Authority: "read-only"}, run: inspectBook},
+		{description: commandDescription{Name: "serve", Summary: "open local read-only Studio workbench", Group: "inspection", Authority: "local-service"}, run: serveStudio},
+		{description: commandDescription{Name: "jobs", Summary: "manage explicitly authorized foreground parser jobs (Linux preview)", Group: "operations", Authority: "operator-controlled", Children: []commandDescription{
+			{Name: "init", Summary: "initialize a private job store", Group: "operations", Authority: "operator-controlled"},
+			{Name: "input", Summary: "measure the bound input", Group: "operations", Authority: "operator-controlled"},
+			{Name: "run", Summary: "admit and execute a bound parser job", Group: "operations", Authority: "operator-controlled"},
+			{Name: "list", Summary: "list durable jobs", Group: "operations", Authority: "operator-controlled"},
+			{Name: "status", Summary: "inspect exact job state", Group: "operations", Authority: "operator-controlled"},
+			{Name: "result", Summary: "read a committed job result", Group: "operations", Authority: "operator-controlled"},
+			{Name: "reconcile", Summary: "reconcile interrupted work", Group: "operations", Authority: "operator-controlled"},
+			{Name: "preflight", Summary: "inspect the explicit rootless Podman profile", Group: "operations", Authority: "operator-controlled"},
+		}}, run: jobsCommand},
+		{description: commandDescription{Name: "evidence", Summary: "run trusted verification and recheck artifact integrity", Group: "verification", Authority: "trusted-execution", Children: []commandDescription{
+			{Name: "run", Summary: "execute a trusted verification plan", Group: "verification", Authority: "trusted-execution"},
+			{Name: "verify", Summary: "recheck recorded evidence", Group: "verification", Authority: "read-only"},
+		}}, run: evidenceCommand},
+		{description: commandDescription{Name: "quality", Summary: "summarize supplied reports", Group: "verification", Authority: "local-read-write"}, run: summarizeQuality},
+		{description: commandDescription{Name: "check", Summary: "validate manuscript and trusted examples", Group: "verification", Authority: "trusted-execution"}, run: checkBook},
+		{description: commandDescription{Name: "render-cache", Summary: "run cached trusted rendering", Group: "rendering", Authority: "trusted-execution"}, run: renderCache},
+		{description: commandDescription{Name: "pdf-verify", Summary: "preflight PDF pages, text, fonts and named destinations", Group: "rendering", Authority: "trusted-toolchain"}, run: verifyPDF},
+		{description: commandDescription{Name: "pdf-compare", Summary: "compare edition content or exact PDF bytes", Group: "rendering", Authority: "trusted-toolchain"}, run: comparePDF},
+		{description: commandDescription{Name: "visual", Summary: "compare rasterized PDF pages", Group: "rendering", Authority: "trusted-toolchain"}, run: compareVisual},
+		{description: commandDescription{Name: "parse", Summary: "extract a semantic document snapshot in Docker", Group: "analysis", Authority: "trusted-toolchain"}, run: parseBook},
+		{description: commandDescription{Name: "audit", Summary: "inspect a disposable checkout in Docker", Group: "analysis", Authority: "trusted-toolchain"}, run: auditBook},
+		{description: commandDescription{Name: "dependencies", Summary: "report validated entry inputs", Group: "analysis", Authority: "trusted-toolchain"}, run: dependencies},
+		{description: commandDescription{Name: "commands", Summary: "emit static command discovery metadata", Group: "discovery", Authority: "metadata-only"}, run: describeCommands},
+	}
+}
+
+func run(args []string, out, errOut io.Writer) int {
+	if len(args) == 0 {
+		usage(errOut)
+		return 2
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		usage(out)
+		return 0
+	}
+	for _, command := range commandRegistry() {
+		if command.description.Name == args[0] {
+			return command.run(args[1:], out, errOut)
+		}
+	}
+	fmt.Fprintf(errOut, "bibliomatics: unknown command %q\n", args[0])
+	usage(errOut)
+	return 2
+}
+
+func usage(w io.Writer) {
+	entries := commandRegistry()
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.description.Name)
+	}
+	fmt.Fprintf(w, "Usage: bibliomatics <%s> [options]\n", strings.Join(names, "|"))
+	for _, entry := range entries {
+		fmt.Fprintf(w, "  %-13s %s\n", entry.description.Name, entry.description.Summary)
+	}
+}
+
+type commandCatalog struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Commands      []commandDescription `json:"commands"`
+}
+
+func catalog() commandCatalog {
+	c := commandCatalog{SchemaVersion: 1, Commands: []commandDescription{}}
+	for _, entry := range commandRegistry() {
+		c.Commands = append(c.Commands, entry.description)
+	}
+	return c
+}
+
+func catalogMarkdown() string {
+	var b strings.Builder
+	b.WriteString("# Command catalog\n\nGenerated by bibliomatics commands --format markdown. Do not edit by hand.\n\n")
+	b.WriteString("Descriptions are conservative effect categories, not grants of authority. See the CLI reference for usage and prerequisites.\n\n")
+	b.WriteString("| Command | Group | Authority category | Description |\n| --- | --- | --- | --- |\n")
+	for _, command := range catalog().Commands {
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", command.Name, command.Group, command.Authority, command.Summary)
+		for _, child := range command.Children {
+			fmt.Fprintf(&b, "| `%s %s` | %s | %s | %s |\n", command.Name, child.Name, child.Group, child.Authority, child.Summary)
+		}
+	}
+	return b.String()
+}
+
+func describeCommands(args []string, out, errOut io.Writer) int {
+	f := flag.NewFlagSet("commands", flag.ContinueOnError)
+	f.SetOutput(errOut)
+	format := f.String("format", "json", "output format: json or markdown")
+	if err := f.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if f.NArg() != 0 {
+		fmt.Fprintln(errOut, "commands: unexpected positional arguments")
+		return 2
+	}
+	switch *format {
+	case "json":
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(catalog()); err != nil {
+			return fail(errOut, "commands", err)
+		}
+	case "markdown":
+		if _, err := io.WriteString(out, catalogMarkdown()); err != nil {
+			return fail(errOut, "commands", err)
+		}
+	default:
+		fmt.Fprintln(errOut, "commands: format must be json or markdown")
+		return 2
+	}
+	return 0
+}
