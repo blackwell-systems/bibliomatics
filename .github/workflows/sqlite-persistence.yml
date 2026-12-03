@@ -57,3 +57,29 @@ jobs:
           export BIBLIOMATICS_SQLITE_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:sqlite-ci)"
           cd storage/sqlite
           go test -mod=readonly -tags sqlite_omit_load_extension -race -run '^TestSQLiteManagerIntegration$' -v ./...
+  pressure:
+    needs: sqlite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify native database exhaustion and rollback on disposable ext4
+        run: |
+          fixture=$(mktemp -d)
+          mountpoint="$fixture/mount"
+          mkdir "$mountpoint"
+          trap 'if mountpoint -q "$mountpoint"; then sudo umount "$mountpoint" || exit 1; fi; rm -rf "$fixture"' EXIT
+          dd if=/dev/zero of="$fixture/storage.img" bs=1M count=32 status=none conv=fsync
+          mkfs.ext4 -F -b 4096 -m 0 "$fixture/storage.img"
+          sudo mount -o loop,nosuid,nodev "$fixture/storage.img" "$mountpoint"
+          sudo chown "$(id -u):$(id -g)" "$mountpoint"
+          chmod 0700 "$mountpoint"
+          export BIBLIOMATICS_SQLITE_PRESSURE_MOUNT="$mountpoint"
+          cd storage/sqlite
+          go test -mod=readonly -tags sqlite_omit_load_extension -race -run '^TestSQLitePhysicalExhaustion$' -v ./...
