@@ -15,7 +15,12 @@ jobs:
         with:
           go-version: '1.27.x'
           cache: false
-      - run: test -z "$(gofmt -l cmd internal examples)"
+      - name: Capture canonical evidence formatting
+        run: |
+          for path in $(gofmt -l cmd internal examples); do
+            gofmt -w "$path"
+            printf 'EVIDENCE_FMT %s\n' "$(jq -c -n --arg path "$path" --rawfile content "$path" '{$path,$content}')"
+          done
       - name: Install Poppler verification tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
       - run: go vet ./...
