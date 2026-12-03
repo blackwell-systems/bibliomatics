@@ -321,3 +321,65 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	r.Passed = len(r.Findings) == 0
 	return r, nil
 }
+
+// ReadReport checks the internal accounting of a supplied preflight artifact.
+// It cannot establish freshness or independently repeat the PDF inspection.
+func ReadReport(name string) (Report, error) {
+	var r Report
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return r, err
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&r); err != nil {
+		return r, err
+	}
+	if err = d.Decode(new(any)); err != io.EOF {
+		return r, fmt.Errorf("trailing PDF report JSON")
+	}
+	hash, err := hex.DecodeString(r.PDFSHA256)
+	if err != nil || len(hash) != 32 || r.SchemaVersion != 1 || r.Pages <= 0 || r.Fonts < 0 ||
+		r.Destinations == nil || len(r.WordsPerPage) != r.Pages || r.Findings == nil || r.Passed != (len(r.Findings) == 0) {
+		return r, fmt.Errorf("invalid PDF verification report")
+	}
+	if err = r.Expectations.Validate(); err != nil {
+		return r, err
+	}
+	for _, n := range r.WordsPerPage {
+		if n < 0 {
+			return r, fmt.Errorf("invalid PDF word count")
+		}
+	}
+	for _, n := range r.Destinations {
+		if n < 1 || n > r.Pages {
+			return r, fmt.Errorf("invalid PDF named destination page")
+		}
+	}
+	for _, f := range r.Findings {
+		if f.Rule == "" || f.Message == "" || f.Page < 0 {
+			return r, fmt.Errorf("invalid PDF finding")
+		}
+	}
+	if r.Passed {
+		if r.Expectations.Pages > 0 && r.Expectations.Pages != r.Pages {
+			return r, fmt.Errorf("inconsistent PDF page count")
+		}
+		for _, n := range r.WordsPerPage {
+			if n < r.Expectations.MinWords {
+				return r, fmt.Errorf("inconsistent PDF word count")
+			}
+		}
+		for name, want := range r.Expectations.Destinations {
+			if r.Destinations[name] != want {
+				return r, fmt.Errorf("inconsistent PDF named destination")
+			}
+		}
+		for _, x := range r.Expectations.Text {
+			if x.Page > r.Pages {
+				return r, fmt.Errorf("inconsistent PDF text expectation")
+			}
+		}
+	}
+	return r, nil
+}

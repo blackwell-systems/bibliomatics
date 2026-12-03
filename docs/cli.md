@@ -16,6 +16,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
+| `pdf-verify` | PDF and expectation manifest | PDF preflight JSON and verification exit status |
 | `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
 | `assets` | New destination directory | Embedded parser, converter and stylesheet |
@@ -97,12 +98,15 @@ booktool render-cache --root . \
   --output build/chapter.pdf --identity 'renderer=v1;fonts=v1' \
   -- renderer book/chapter.adoc -o '{output}'
 
+booktool pdf-verify --input build/chapter.pdf --manifest metadata/pdf-checks.json \
+  --report build/pdf-light.json
+
 booktool visual --reference approved.pdf --candidate build/chapter.pdf \
   --dpi 96 --channel-threshold 0 --allowed-changed-fraction 0 \
   --report build/visual-light.json
 ```
 
-Use repeated `--optional-input PATH` to fingerprint absent or present optional files. Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](rendering.md).
+Use repeated `--optional-input PATH` to fingerprint absent or present optional files. Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](rendering.md) and [PDF preflight](pdf-verification.md).
 
 ## Audit a prepared checkout
 

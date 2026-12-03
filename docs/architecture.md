@@ -16,6 +16,7 @@ The toolkit is a single standard-library-first Go executable, not a publishing e
       indexing/        curated glossary and reference indexes
       quality/         JSON and HTML quality reports
       cache/           content-addressed render cache
+      pdfverify/       Poppler PDF preflight and declared expectations
       visual/          PDF raster verification
       asciidoc/        embedded native Asciidoctor extensions and isolated audit
     tests/fixtures/     synthetic parser inputs

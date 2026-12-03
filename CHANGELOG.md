@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Include directive origin, selection and presence metadata; block-attributed inline events and unowned callback counts.
+- PDF preflight for page count, named-destination pages, extracted-text expectations, word bounds, replacement characters and optional font policies; separate quality dashboard stages.
+
 - Language-neutral inventory and coverage commands with declaration fingerprints, reviewed exclusions, snapshot-bound indexes and consistent quality reporting.
 - Native installed Go standard-library export-data provider for explicit package selections.
 - Shared concept graph engine, deterministic prerequisite layers, explicit definition/use locations and Graphviz DOT export.

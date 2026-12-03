@@ -37,3 +37,21 @@ func TestInvalidSemanticSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceProvenance(t *testing.T) {
+	data := `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"nodes":[{"kind":"paragraph","path":"book.adoc","line":3}],"includes":["part.adoc"],"anchors":[],"inline":[{"kind":"link","owner":0,"source_path":"book.adoc","source_line":3,"source_precision":"block","attributes":{}}],"include_events":[{"path":"part.adoc","from_path":"book.adoc","from_line":5,"state":"present","selection":{"tag":"demo"}}],"unowned_inline":{"link":1}}`
+	d, err := Decode([]byte(data))
+	if err != nil || len(d.IncludeEvents) != 1 || d.UnownedInline["link"] != 1 {
+		t.Fatal(d, err)
+	}
+	for _, invalid := range []string{
+		strings.Replace(data, `"source_line":3`, `"source_line":4`, 1),
+		strings.Replace(data, `"from_path":"book.adoc"`, `"from_path":"../escape"`, 1),
+		strings.Replace(data, `"state":"present"`, `"state":"unknown"`, 1),
+		strings.Replace(data, `"link":1`, `"link":0`, 1),
+	} {
+		if _, err := Decode([]byte(invalid)); err == nil {
+			t.Fatal("accepted invalid provenance", invalid)
+		}
+	}
+}

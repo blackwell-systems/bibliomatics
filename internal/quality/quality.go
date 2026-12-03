@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/pdfverify"
 )
 
 type Stage struct {
@@ -153,6 +154,18 @@ func Summarize(dir string) (Report, error) {
 			return r, fmt.Errorf("invalid visual report")
 		}
 		add(v.label, status(*x.Passed && *x.CandidatePages == *x.ReferencePages), fmt.Sprintf("%d candidate pages; %d reference pages", *x.CandidatePages, *x.ReferencePages))
+	}
+	for _, edition := range []string{"light", "dark"} {
+		name := filepath.Join(dir, "pdf-"+edition+".json")
+		if _, err := os.Stat(name); os.IsNotExist(err) {
+			add("PDF preflight ("+edition+")", "not-run", "No PDF verification report")
+			continue
+		}
+		p, err := pdfverify.ReadReport(name)
+		if err != nil {
+			return r, err
+		}
+		add("PDF preflight ("+edition+")", status(p.Passed), fmt.Sprintf("%d pages; %d fonts; %d named destinations; %d findings", p.Pages, p.Fonts, len(p.Destinations), len(p.Findings)))
 	}
 	return r, nil
 }

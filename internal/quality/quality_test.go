@@ -26,7 +26,7 @@ func TestQuality(t *testing.T) {
 		t.Fatal(e)
 	}
 	r, e := Summarize(dir)
-	if e != nil || r.ReleaseApproved || len(r.Stages) != 6 || r.Stages[2].Status != "incomplete" {
+	if e != nil || r.ReleaseApproved || len(r.Stages) != 8 || r.Stages[2].Status != "incomplete" || r.Stages[6].Status != "not-run" || r.Stages[7].Status != "not-run" {
 		t.Fatal(r, e)
 	}
 	if e = os.WriteFile(filepath.Join(dir, "diagnostics.json"), []byte(`{"blocking":1,"diagnostics":[{"disposition":"blocking"}]}`), 0600); e != nil {
@@ -45,5 +45,25 @@ func TestQuality(t *testing.T) {
 	}
 	if _, e = Summarize(dir); e == nil {
 		t.Fatal("accepted missing report fields")
+	}
+}
+
+func TestPDFPreflightStage(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "pdf-light.json")
+	report := `{"schema_version":1,"pdf_sha256":"` + strings.Repeat("a",64) + `","expectations":{"schema_version":1,"pages":1,"min_words_per_page":1,"destinations":{"intro":1}},"pages":1,"fonts":1,"destinations":{"intro":1},"words_per_page":[2],"findings":[],"passed":true}`
+	if err := os.WriteFile(name, []byte(report), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Summarize(dir)
+	if err != nil || r.Stages[6].Status != "pass" || r.Stages[7].Status != "not-run" || r.ReleaseApproved {
+		t.Fatal(r, err)
+	}
+	report = strings.Replace(report, `"words_per_page":[2]`, `"words_per_page":[0]`, 1)
+	if err := os.WriteFile(name, []byte(report), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Summarize(dir); err == nil {
+		t.Fatal("accepted inconsistent PDF report")
 	}
 }

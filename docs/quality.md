@@ -45,6 +45,8 @@ The coverage file is optional; supply the report produced by [booktool coverage]
 | Indexes | indexes.json |
 | Light visual baseline | visual-light.json |
 | Dark visual baseline | visual-dark.json |
+| PDF preflight (light) | pdf-light.json |
+| PDF preflight (dark) | pdf-dark.json |
 
 ```bash
 booktool quality --build-dir build \
@@ -60,6 +62,8 @@ The HTML is standalone and can be opened locally or retained as a CI artifact.
 | incomplete | The inventory reconciliation reports outstanding coverage. |
 | reported-complete | A structurally consistent reconciliation report accounts for all supplied inventory entries as complete or excluded. |
 | not-run | The expected report was not supplied. |
+
+PDF preflight is a separate stage from pixel comparisons. A preflight report describes supplied expectations and a PDF digest; it does not prove freshness, all links or visual correctness. See [PDF preflight](pdf-verification.md).
 
 The report never grants publication approval: `release_approved` remains false. It cannot establish input freshness or independently confirm that all examples executed. Run the source commands with the required flags, check exit codes, and collect reports from a fresh build directory.
 
