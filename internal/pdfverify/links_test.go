@@ -27,7 +27,7 @@ func linkedFixture(t *testing.T, bad bool) string {
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 6 0 R >> >> /Contents 9 0 R /Annots 10 0 R >>",
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 	}
-	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET", "BT /F1 12 Tf 30 350 Td ("+row+") Tj ET BT /F1 12 Tf 170 350 Td (Beta 6) Tj ET"} {
+	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET", "BT /F1 12 Tf 30 350 Td (" + row + ") Tj ET BT /F1 12 Tf 170 350 Td (Beta 6) Tj ET"} {
 		objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
 	}
 	objects = append(objects,
@@ -50,7 +50,7 @@ func TestRealLinksAndIndex(t *testing.T) {
 	}
 	m := Manifest{SchemaVersion: 1, Pages: 3, InternalLinks: true, MinInternalLinks: 2,
 		PrintIndex: &PrintIndex{FirstNumberedPage: 1, FirstLabel: 5,
-			Columns: []IndexColumn{{X:0,Width:150},{X:150,Width:150}}, Entries: []IndexEntry{{Page: 3, Term: "Alpha", Destinations: []string{"chapter-one", "chapter-two", "chapter-two"}},{Page:3, Column:1, Term:"Beta", Destinations:[]string{"chapter-two"}}}}}
+			Columns: []IndexColumn{{X: 0, Width: 150}, {X: 150, Width: 150}}, Entries: []IndexEntry{{Page: 3, Term: "Alpha", Destinations: []string{"chapter-one", "chapter-two", "chapter-two"}}, {Page: 3, Column: 1, Term: "Beta", Destinations: []string{"chapter-two"}}}}}
 	r, err := Verify(context.Background(), linkedFixture(t, false), m)
 	if err != nil || !r.Passed || r.Links == nil || r.Links.Internal != 2 || r.Links.External != 1 || r.Links.Invalid != 0 || len(r.Index) != 2 || !r.Index[0].Passed || !r.Index[1].Passed {
 		t.Fatal(r, err)
@@ -93,7 +93,7 @@ func TestIndexRows(t *testing.T) {
 }
 
 func TestObjectGraph(t *testing.T) {
-	objects := map[string]pdfObject{"obj:1 0 R": {Value:"2 0 R"}, "obj:2 0 R": {Value:"1 0 R"}}
+	objects := map[string]pdfObject{"obj:1 0 R": {Value: "2 0 R"}, "obj:2 0 R": {Value: "1 0 R"}}
 	if _, err := dereference("1 0 R", objects); err == nil {
 		t.Fatal("accepted cycle")
 	}
@@ -101,13 +101,13 @@ func TestObjectGraph(t *testing.T) {
 		`{"version":1,"pages":[],"qpdf":[]}`,
 		`{"version":2,"pages":[{"object":"1 0 R"}],"qpdf":[{},{"obj:1 0 R":{"value":{"/Annots":4}}}]}`,
 	} {
-		r := Report{Pages:1}
-		if err := r.inspectLinks([]byte(data),0); err == nil {
+		r := Report{Pages: 1}
+		if err := r.inspectLinks([]byte(data), 0); err == nil {
 			t.Fatal("accepted malformed qpdf JSON")
 		}
 	}
-	r := Report{Pages:1, Destinations:map[string]int{}}
-	if err := r.inspectLinks([]byte(`{"version":2,"pages":[{"object":"1 0 R"}],"qpdf":[{},{"obj:1 0 R":{"value":{"/Annots":[{"/Subtype":"/Link","/Dest":["9 0 R","/Fit"]}]}}}]}`),0); err != nil || r.Links.Invalid != 1 || !strings.Contains(r.Findings[0].Message,"invalid explicit destination") {
-		t.Fatal(r,err)
+	r := Report{Pages: 1, Destinations: map[string]int{}}
+	if err := r.inspectLinks([]byte(`{"version":2,"pages":[{"object":"1 0 R"}],"qpdf":[{},{"obj:1 0 R":{"value":{"/Annots":[{"/Subtype":"/Link","/Dest":["9 0 R","/Fit"]}]}}}]}`), 0); err != nil || r.Links.Invalid != 1 || !strings.Contains(r.Findings[0].Message, "invalid explicit destination") {
+		t.Fatal(r, err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 type Links struct {
 	Internal int `json:"internal"`
 	External int `json:"external"`
-	Invalid int `json:"invalid"`
+	Invalid  int `json:"invalid"`
 }
 
 type pdfObject struct {
@@ -18,11 +18,12 @@ type pdfObject struct {
 }
 type objectGraph struct {
 	Version int `json:"version"`
-	Pages []struct {
+	Pages   []struct {
 		Object string `json:"object"`
 	} `json:"pages"`
 	QPDF []json.RawMessage `json:"qpdf"`
 }
+
 var objectRef = regexp.MustCompile(`^[0-9]+ [0-9]+ R$`)
 
 func dereference(v any, objects map[string]pdfObject) (any, error) {
@@ -77,7 +78,7 @@ func targetPage(v any, objects map[string]pdfObject, pages map[string]int, named
 		}
 		ref, _ := dest[0].(string)
 		view, _ := dest[1].(string)
-		sizes := map[string]int{"/XYZ":5, "/Fit":2, "/FitH":3, "/FitV":3, "/FitR":6, "/FitB":2, "/FitBH":3, "/FitBV":3}
+		sizes := map[string]int{"/XYZ": 5, "/Fit": 2, "/FitH": 3, "/FitV": 3, "/FitR": 6, "/FitB": 2, "/FitBH": 3, "/FitBV": 3}
 		if pages[ref] == 0 || sizes[view] != len(dest) {
 			return 0, fmt.Errorf("invalid explicit destination page or view")
 		}
@@ -113,7 +114,7 @@ func (r *Report) inspectLinks(data []byte, minimum int) error {
 		if !objectRef.MatchString(p.Object) || pages[p.Object] != 0 {
 			return fmt.Errorf("invalid or duplicate page object")
 		}
-		pages[p.Object] = i+1
+		pages[p.Object] = i + 1
 	}
 	r.Links = &Links{}
 	for i, p := range graph.Pages {

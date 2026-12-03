@@ -15,8 +15,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -26,17 +26,17 @@ type TextExpectation struct {
 	Text string `json:"text"`
 }
 type Manifest struct {
-	SchemaVersion int               `json:"schema_version"`
-	Pages         int               `json:"pages"`
-	EmbeddedFonts bool              `json:"embedded_fonts"`
-	UnicodeMaps   bool              `json:"unicode_maps"`
-	MinWords      int               `json:"min_words_per_page"`
-	Margin        float64           `json:"text_margin_pt"`
-	Destinations  map[string]int    `json:"destinations"`
-	Text          []TextExpectation `json:"text"`
-	InternalLinks bool `json:"internal_links"`
-	MinInternalLinks int `json:"min_internal_links"`
-	PrintIndex *PrintIndex `json:"print_index,omitempty"`
+	SchemaVersion    int               `json:"schema_version"`
+	Pages            int               `json:"pages"`
+	EmbeddedFonts    bool              `json:"embedded_fonts"`
+	UnicodeMaps      bool              `json:"unicode_maps"`
+	MinWords         int               `json:"min_words_per_page"`
+	Margin           float64           `json:"text_margin_pt"`
+	Destinations     map[string]int    `json:"destinations"`
+	Text             []TextExpectation `json:"text"`
+	InternalLinks    bool              `json:"internal_links"`
+	MinInternalLinks int               `json:"min_internal_links"`
+	PrintIndex       *PrintIndex       `json:"print_index,omitempty"`
 }
 type Finding struct {
 	Rule    string `json:"rule"`
@@ -53,8 +53,8 @@ type Report struct {
 	WordsPerPage  []int          `json:"words_per_page"`
 	Findings      []Finding      `json:"findings"`
 	Passed        bool           `json:"passed"`
-	Links *Links `json:"links,omitempty"`
-	Index []IndexResult `json:"print_index,omitempty"`
+	Links         *Links         `json:"links,omitempty"`
+	Index         []IndexResult  `json:"print_index,omitempty"`
 }
 
 func ReadManifest(name string) (Manifest, error) {
@@ -311,7 +311,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	if err = r.inspectFonts(data, m); err != nil {
 		return r, err
 	}
-	geometry := make([][2]float64,0,r.Pages)
+	geometry := make([][2]float64, 0, r.Pages)
 	// Chunk extraction to bound memory on long manuscripts.
 	for first := 1; first <= r.Pages; first += 16 {
 		last := min(first+15, r.Pages)
@@ -327,7 +327,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 			if err = r.inspectPage(p, first+i, m); err != nil {
 				return r, err
 			}
-			geometry = append(geometry,[2]float64{p.Width,p.Height})
+			geometry = append(geometry, [2]float64{p.Width, p.Height})
 		}
 	}
 	for _, x := range m.Text {
@@ -340,12 +340,12 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 		if err != nil {
 			return r, err
 		}
-		if err = r.inspectLinks(data,m.MinInternalLinks); err != nil {
+		if err = r.inspectLinks(data, m.MinInternalLinks); err != nil {
 			return r, err
 		}
 	}
 	if m.PrintIndex != nil {
-		if err = r.inspectIndex(ctx,file,*m.PrintIndex,geometry); err != nil {
+		if err = r.inspectIndex(ctx, file, *m.PrintIndex, geometry); err != nil {
 			return r, err
 		}
 	}
@@ -409,8 +409,8 @@ func ReadReport(name string) (Report, error) {
 				return r, fmt.Errorf("inconsistent print-index result")
 			}
 			if row.Passed {
-				want, err := expectedLabels(*r.Expectations.PrintIndex,e,r.Destinations)
-				if err != nil || !slices.Equal(want,row.Expected) || !slices.Equal(row.Expected,row.Actual) || row.Page > r.Pages {
+				want, err := expectedLabels(*r.Expectations.PrintIndex, e, r.Destinations)
+				if err != nil || !slices.Equal(want, row.Expected) || !slices.Equal(row.Expected, row.Actual) || row.Page > r.Pages {
 					return r, fmt.Errorf("inconsistent print-index labels")
 				}
 			}

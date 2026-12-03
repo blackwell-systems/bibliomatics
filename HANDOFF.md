@@ -21,6 +21,8 @@
 
 - Include-directive and block-level inline provenance, PDF preflight and dashboard stages at 3ce20a8 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47011508724) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47011508685), including real Poppler positive and negative cases. The final formatting checkpoint restores strict gofmt verification. Exact inline offsets, complete hyperlink-annotation inspection, print-index mappings and visual layout verification remain open.
 
+- PDF internal link resolution, ordered print-index number checks, two-column extraction and converter destination sidecar at 4904744 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47012851353) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47012851319). The synthetic PDF exercises actual qpdf and Poppler output. The final formatting checkpoint restores strict gofmt verification. Actual paged-media renderer integration, automatic index row discovery, nondecimal numbering and link hitbox association remain open.
+
 ## Next work
 
 1. Expand semantic verification for nested contexts, renderer asset-base contracts and custom reference mappings. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
