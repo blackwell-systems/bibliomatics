@@ -37,6 +37,7 @@ func OpenExperimentalLocalProvider(ctx context.Context, c OperatorConfig, factor
 
 type providerStateIO struct {
 	session persistence.Session
+	observed persistence.Identity
 }
 
 var _ stateGenerationIO = (*providerStateIO)(nil)
@@ -88,6 +89,7 @@ func (p *providerStateIO) load() ([]byte, error) {
 	if err != nil || canonical.Identity != g.Identity {
 		return nil, errors.Join(ErrInvalid, err)
 	}
+	p.observed = canonical.Identity
 	return canonical.Bytes, nil
 }
 
@@ -100,8 +102,17 @@ func (p *providerStateIO) discardCandidate() error {
 func (p *providerStateIO) sync() error {
 	// The provider acknowledges durable transactions; reopen must return
 	// a valid authoritative generation before the manager can proceed.
-	_, err := p.load()
-	return err
+	want := p.observed
+	if want == (persistence.Identity{}) {
+		return ErrInvalid
+	}
+	if _, err := p.load(); err != nil {
+		return err
+	}
+	if p.observed != want {
+		return ErrQuarantined
+	}
+	return nil
 }
 
 func (p *providerStateIO) compareAndCommit(expected generationIdentity, raw []byte, hook func(string) error) (commitOutcome, error) {
@@ -121,6 +132,7 @@ func (p *providerStateIO) compareAndCommit(expected generationIdentity, raw []by
 		if err != nil {
 			return commitUnknown, err
 		}
+		p.observed = g.Identity
 		return commitCommitted, nil
 	case persistence.Refused:
 		if err == nil {
