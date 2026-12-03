@@ -217,13 +217,17 @@ func (p *Pointers) Load(ctx context.Context) (persistence.GenerationPointer, err
 		Identity: persistence.Identity{Revision: revision, Config: field(out.Item, "config"), Digest: field(out.Item, "digest")},
 		Payload: persistence.ObjectRef{Key: field(out.Item, "payload_key"), Size: int64(size), Digest: field(out.Item, "digest")},
 	}
-	if !p.valid(next) {
+	if !p.valid(next) || (importing && expected != (persistence.Identity{})) {
 		return persistence.GenerationPointer{}, persistence.ErrInvalid
 	}
 	return next, nil
 }
 
 func (p *Pointers) Replace(ctx context.Context, expected persistence.Identity, next persistence.GenerationPointer) (persistence.Outcome, error) {
+	return p.replace(ctx, expected, next, false)
+}
+
+func (p *Pointers) replace(ctx context.Context, expected persistence.Identity, next persistence.GenerationPointer, importing bool) (persistence.Outcome, error) {
 	if !p.valid(next) {
 		return persistence.Refused, persistence.ErrInvalid
 	}
@@ -234,7 +238,7 @@ func (p *Pointers) Replace(ctx context.Context, expected persistence.Identity, n
 	}
 	condition := "#o = :owner"
 	if expected == (persistence.Identity{}) {
-		if next.Identity.Revision != 1 {
+		if !importing && next.Identity.Revision != 1 {
 			return persistence.Refused, persistence.ErrConflict
 		}
 		condition += " AND attribute_not_exists(#r) AND attribute_not_exists(#c) AND attribute_not_exists(#d) AND attribute_not_exists(#k) AND attribute_not_exists(#s)"

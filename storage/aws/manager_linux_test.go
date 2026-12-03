@@ -5,6 +5,7 @@ package cloudstorage
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -294,4 +295,55 @@ func TestAWSRemoteResultOrphan(t *testing.T) {
 			t.Log("charged orphan retained, exact interrupted replay, no success evidence")
 		})
 	}
+}
+
+func TestAWSFilesystemMigration(t *testing.T) {
+	image:=os.Getenv("BIBLIOMATICS_AWS_PARSER_IMAGE")
+	mount:=os.Getenv("BIBLIOMATICS_AWS_MANAGER_MOUNT")
+	if image==""||mount=="" {t.Skip("requires actual Docker and disposable local filesystem")}
+	ctx:=context.Background()
+	root:=t.TempDir()
+	if err:=os.WriteFile(filepath.Join(root,"book.adoc"),[]byte("= Migration fixture\n\n== Verification\n\nVerified parser.\n"),0600);err!=nil{t.Fatal(err)}
+	source:=operations.OperatorConfig{Root:root,Store:filepath.Join(t.TempDir(),"source"),ImageID:image,Entry:"book.adoc",Inputs:[]string{"book.adoc"},AllowParse:true}
+	stage:=filepath.Join(mount,"aws-migration")
+	dest:=source
+	dest.Store=stage+".aws"
+	f:=newSessionFixture(64<<20,128)
+	b,p:=sessionParts(t,f,64<<20,128)
+	p.table="arn:aws:dynamodb:us-west-2:123456789012:table/fixture"
+	m,err:=NewLocalManager(b,p,"us-west-2")
+	if err!=nil{t.Fatal(err)}
+	info,err:=operations.InitOperator(ctx,source)
+	if err!=nil{t.Fatal(err)}
+	owner,err:=operations.OpenOperator(source)
+	if err!=nil{t.Fatal(err)}
+	defer owner.Close()
+	const key="aws-migration-fixture-0001"
+	first,err:=owner.Run(ctx,info.InputSHA256,key)
+	if err!=nil||first.Replay||first.Job.State!=operations.Succeeded{t.Fatal(first,err)}
+	result,err:=owner.Result(ctx,first.Job.ID)
+	if err!=nil||result.Receipt==nil{t.Fatal(result,err)}
+	history,err:=owner.List()
+	if err!=nil{t.Fatal(err)}
+	if err:=m.MigrateFilesystem(ctx,source,dest,stage);err==nil{t.Fatal("active owner migrated")}
+	if err:=owner.Close();err!=nil{t.Fatal(err)}
+	if err:=m.MigrateFilesystem(ctx,source,dest,stage);err!=nil{t.Fatal(err)}
+	if other,err:=operations.OpenOperator(source);err==nil{other.Close();t.Fatal("retired source opened")}
+	if other,err:=operations.OpenOperator(dest);err==nil{other.Close();t.Fatal("wrong provider opened")}
+	s,err:=m.Open(ctx,dest)
+	if err!=nil{t.Fatal(err)}
+	defer s.Close()
+	after,err:=s.List()
+	if err!=nil{t.Fatal(err)}
+	oldJSON,_:=json.Marshal(history)
+	newJSON,_:=json.Marshal(after)
+	if !bytes.Equal(oldJSON,newJSON){t.Fatal("history changed")}
+	replay,err:=s.Run(ctx,info.InputSHA256,key)
+	if err!=nil||!replay.Replay||replay.Job.ID!=first.Job.ID{t.Fatal(replay,err)}
+	again,err:=s.Result(ctx,first.Job.ID)
+	if err!=nil||again.ReceiptSHA256!=result.ReceiptSHA256||!bytes.Equal(again.Document,result.Document){t.Fatal("receipt changed",err)}
+	next,err:=s.Run(ctx,info.InputSHA256,"aws-migration-fixture-0002")
+	if err!=nil||next.Replay||next.Job.State!=operations.Succeeded{t.Fatal(next,err)}
+	if err:=m.MigrateFilesystem(ctx,source,dest,stage);err==nil{t.Fatal("second cutover accepted")}
+	t.Log("AWS SDK-double historical migration preserved exact history, receipt, replay and fresh execution")
 }

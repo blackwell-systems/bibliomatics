@@ -17,11 +17,25 @@ const migrationPendingOwner = "owner.pending"
 // seam. It cannot seed an existing scope or grant runtime authority.
 type PostgresMigrationSeeder func(context.Context, string, persistence.Generation) error
 
+// AWSMigrationSeeder has the same create-only historical import contract.
+// It is restricted to the local-result profile and a fresh provisioned scope.
+type AWSMigrationSeeder = PostgresMigrationSeeder
+
 // MigrateExperimentalPostgres supports a fresh PostgreSQL scope and a
 // new local Docker owner only. Never relocate, retry or remove the pending
 // lock after an uncertain result. No source rollback or auto activation.
 func MigrateExperimentalPostgres(ctx context.Context, source, destination OperatorConfig, stage, deployment string, seed PostgresMigrationSeeder, factory LocalStateProviderFactory) error {
-	if seed == nil || factory == nil || !postgresDeploymentValid(deployment) || destination.Store != stage+".postgres" ||
+	return migrateExperimentalRemote(ctx, source, destination, stage, deployment, postgresProviderDirectory, ".postgres", seed, factory)
+}
+
+// MigrateExperimentalAWS supports only the local-result AWS profile.
+// It does not migrate artifacts into S3 or provision cloud resources.
+func MigrateExperimentalAWS(ctx context.Context, source, destination OperatorConfig, stage, deployment string, seed AWSMigrationSeeder, factory LocalStateProviderFactory) error {
+	return migrateExperimentalRemote(ctx, source, destination, stage, deployment, awsProviderDirectory, ".aws", seed, factory)
+}
+
+func migrateExperimentalRemote(ctx context.Context, source, destination OperatorConfig, stage, deployment, namespace, suffix string, seed PostgresMigrationSeeder, factory LocalStateProviderFactory) error {
+	if seed == nil || factory == nil || !postgresDeploymentValid(deployment) || destination.Store != stage+suffix ||
 		source.Store == destination.Store || source.Store == stage ||
 		(source.Backend != "" && source.Backend != "docker") || (destination.Backend != "" && destination.Backend != "docker") {
 		return ErrInvalid
@@ -91,7 +105,14 @@ func MigrateExperimentalPostgres(ctx context.Context, source, destination Operat
 	if err != nil {
 		return fail(err)
 	}
-	to.config.PostgresBinding = bound
+	switch namespace {
+	case postgresProviderDirectory:
+		to.config.PostgresBinding = bound
+	case awsProviderDirectory:
+		to.config.AWSBinding = bound
+	default:
+		return fail(ErrInvalid)
+	}
 	stored.ConfigSHA256 = configIdentity(to.config)
 	if _, err := restoreLedger(to.config, stored); err != nil {
 		return fail(err)
@@ -104,7 +125,7 @@ func MigrateExperimentalPostgres(ctx context.Context, source, destination Operat
 	if err != nil {
 		return fail(err)
 	}
-	dir := filepath.Join(to.dir, postgresProviderDirectory)
+	dir := filepath.Join(to.dir, namespace)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return fail(err)
 	}
@@ -122,7 +143,7 @@ func MigrateExperimentalPostgres(ctx context.Context, source, destination Operat
 	if err := seed(ctx, dir, g); err != nil {
 		return fail(err)
 	}
-	if err := verifyInertPostgresDestination(ctx, to, deployment, lock, g, in, factory); err != nil {
+	if err := verifyInertRemoteDestination(ctx, to, deployment, namespace, lock, g, in, factory); err != nil {
 		return fail(err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -134,7 +155,7 @@ func MigrateExperimentalPostgres(ctx context.Context, source, destination Operat
 	if err := verifyRetirementLocked(from.dir, stage, in); err != nil {
 		return fail(err)
 	}
-	if err := verifyInertPostgresDestination(ctx, to, deployment, lock, g, in, factory); err != nil {
+	if err := verifyInertRemoteDestination(ctx, to, deployment, namespace, lock, g, in, factory); err != nil {
 		return fail(err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -180,9 +201,10 @@ func MigrateExperimentalPostgres(ctx context.Context, source, destination Operat
 	return nil
 }
 
-func verifyInertPostgresDestination(ctx context.Context, to operatorBinding, deployment string, lock *os.File, want persistence.Generation, in migrationExport, factory LocalStateProviderFactory) error {
+func verifyInertRemoteDestination(ctx context.Context, to operatorBinding, deployment, namespace string, lock *os.File, want persistence.Generation, in migrationExport, factory LocalStateProviderFactory) error {
 	bound, err := bindPostgresLocalOwnerAt(to.dir, lock, deployment, migrationPendingOwner)
-	if err != nil || bound != to.config.PostgresBinding {
+	if err != nil || (namespace == postgresProviderDirectory && bound != to.config.PostgresBinding) ||
+		(namespace == awsProviderDirectory && bound != to.config.AWSBinding) {
 		return ErrDenied
 	}
 	dir := filepath.Join(to.dir, postgresProviderDirectory)
@@ -202,7 +224,7 @@ func verifyInertPostgresDestination(ctx context.Context, to operatorBinding, dep
 	if err != nil || len(entries) != len(in.results)+2 {
 		return ErrInvalid
 	}
-	expected := map[string]bool{postgresProviderDirectory: true, migrationPendingOwner: true}
+	expected := map[string]bool{namespace: true, migrationPendingOwner: true}
 	for id, raw := range in.results {
 		name := resultFilename(id)
 		expected[name] = true
