@@ -114,3 +114,5 @@ AWS active-attempt recovery candidate tests real running Docker container plus s
 Live acceptance harness follow-up: use the actual bounded session with a fresh 16 MiB / four-object logical budget, native byte and count ceiling refusals, retained overwrite charge, exact generation reopening even after budget exhaustion. No live test executed; actual IAM, deployment and retained physical inventory remain gated.
 
 AWS remote-result candidate adds a separately bound profile, bounded complete S3 current-result inventory, immutable publication and exact receipt/replay with real Docker and SDK doubles. No silent migration from local results. Live AWS, physical/version accounting, orphan fault acceptance and operator tooling remain separate gates. CI pending.
+
+Remote orphan fault fixtures added for lost result-write acknowledgment and failed terminal generation pointer update. The previous controlled suite stopped at formatting; corrected struct field layout and extended fault coverage in the next candidate. No native AWS execution.

@@ -23,7 +23,7 @@ type OperatorConfig struct {
 	PodmanReport    *PodmanPreflightReport
 	postgresBinding string // trusted internal launcher only
 	awsBinding      string // trusted internal launcher only
-	awsRemoteResults bool // trusted internal launcher only
+	awsResults      bool   // trusted internal launcher only
 }
 
 const operatorOperation = "refresh_snapshot"
@@ -89,7 +89,7 @@ func bindOperator(c OperatorConfig) (operatorBinding, error) {
 		return b, err
 	}
 	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
-		MaxQueued: 1, MaxRunning: 1, MaxRetained: 128, PostgresBinding: c.postgresBinding, AWSBinding: c.awsBinding, AWSRemoteResults: c.awsRemoteResults,
+		MaxQueued: 1, MaxRunning: 1, MaxRetained: 128, PostgresBinding: c.postgresBinding, AWSBinding: c.awsBinding, AWSResults: c.awsResults,
 		Resources: &ResourcePolicy{Budget: parserDemand(limits), Demand: parserDemand(limits)}}
 	return operatorBinding{root: root, dir: c.Store, profile: p, names: names, limits: limits, config: cfg}, nil
 }

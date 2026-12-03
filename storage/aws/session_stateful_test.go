@@ -29,6 +29,7 @@ type sessionFixture struct {
 	budgetFault bool
 	objectFault bool
 	offline bool
+	resultFault string
 }
 
 func newSessionFixture(limit, count uint64) *sessionFixture {
@@ -103,6 +104,12 @@ func (f *sessionFixture) PutObject(_ context.Context, in *s3.PutObjectInput, opt
 	raw, err := io.ReadAll(in.Body)
 	if err != nil { return nil,err }
 	f.objects[k] = raw
+	if strings.HasPrefix(k,"fixture/results/") {
+		switch f.resultFault {
+		case "object": return nil,context.DeadlineExceeded
+		case "pointer": f.pointerFault="before"
+		}
+	}
 	if f.objectFault { return nil,context.DeadlineExceeded }
 	return &s3.PutObjectOutput{},nil
 }

@@ -46,7 +46,7 @@ var _ stateGenerationIO = (*providerStateIO)(nil)
 
 func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, factory LocalStateProviderFactory) error {
 	dir := filepath.Join(s.dir, localProviderDirectory)
-	if s.cfg.AWSRemoteResults && s.cfg.AWSBinding == "" {
+	if s.cfg.AWSResults && s.cfg.AWSBinding == "" {
 		return ErrDenied
 	}
 	if factory == nil {
@@ -136,7 +136,7 @@ func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, fac
 	}
 	io := &providerStateIO{session: session}
 	s.provider, s.stateIO = io, io
-	if s.cfg.AWSRemoteResults {
+	if s.cfg.AWSResults {
 		remote, ok := session.(persistence.ResultSession)
 		if !ok || remote.Results() == nil {
 			return ErrDenied

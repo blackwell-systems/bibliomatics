@@ -242,3 +242,56 @@ func TestAWSRemoteResults(t *testing.T) {
 	if other,err:=m.Open(ctx,cfg);err==nil { other.Close();t.Fatal("corrupt remote result reopened") }
 	t.Log("remote immutable result, exact receipt/replay, profile refusal and corruption quarantine passed")
 }
+
+func TestAWSRemoteResultOrphan(t *testing.T) {
+	image := os.Getenv("BIBLIOMATICS_AWS_PARSER_IMAGE")
+	mount := os.Getenv("BIBLIOMATICS_AWS_MANAGER_MOUNT")
+	if image == "" || mount == "" { t.Skip("requires actual Docker and disposable filesystem") }
+	for _,fault := range []string{"object","pointer"} {
+		t.Run(fault,func(t *testing.T) {
+			ctx := context.Background()
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root,"book.adoc"),[]byte("= Orphan fixture\n\n== Verification\n\nVerified parser.\n"),0600); err != nil { t.Fatal(err) }
+			f := newSessionFixture(64<<20,128)
+			b,p := sessionParts(t,f,64<<20,128)
+			p.table = "arn:aws:dynamodb:us-west-2:123456789012:table/fixture"
+			m,err := NewRemoteResultManager(b,p,"us-west-2")
+			if err != nil { t.Fatal(err) }
+			cfg := operations.OperatorConfig{Root:root,Store:filepath.Join(mount,"aws-orphan-"+fault),ImageID:image,Entry:"book.adoc",Inputs:[]string{"book.adoc"},AllowParse:true}
+			info,err := m.Init(ctx,cfg)
+			if err != nil { t.Fatal(err) }
+			s,err := m.Open(ctx,cfg)
+			if err != nil { t.Fatal(err) }
+			defer s.Close()
+			f.mu.Lock()
+			f.resultFault=fault
+			f.mu.Unlock()
+			const key="aws-orphan-result-0001"
+			out,err := s.Run(ctx,info.InputSHA256,key)
+			if !errors.Is(err,operations.ErrQuarantined)||out.Job.State==operations.Succeeded { t.Fatal("uncertain result acknowledged success",out,err) }
+			if err:=s.Close();err!=nil { t.Fatal(err) }
+			f.mu.Lock()
+			f.resultFault=""
+			f.pointerFault=""
+			f.mu.Unlock()
+			inventory,err:=m.results.Inventory(ctx,128)
+			if err!=nil||len(inventory)!=1 { t.Fatal("orphan not retained",inventory,err) }
+			id:=inventory[0].JobID
+			usage,err:=b.Usage(ctx)
+			if err!=nil||usage.ChargedBytes<uint64(inventory[0].Size) { t.Fatal("orphan not charged",usage,err) }
+			s,err=m.Open(ctx,cfg)
+			if err!=nil { t.Fatal(err) }
+			defer s.Close()
+			list,err:=s.List()
+			if err!=nil||!list.Quarantined||len(list.Jobs)!=1||list.Jobs[0].ID!=id||list.Jobs[0].State!=operations.Interrupted { t.Fatal(list,err) }
+			inspection,err:=s.Result(ctx,id)
+			if err!=nil||inspection.Status!="unavailable"||inspection.Receipt!=nil||inspection.ReceiptSHA256!=""||len(inspection.Document)!=0 { t.Fatal("orphan exposed success",inspection,err) }
+			replay,err:=s.Run(ctx,info.InputSHA256,key)
+			if err!=nil||!replay.Replay||replay.Job.ID!=id||replay.Job.State!=operations.Interrupted { t.Fatal(replay,err) }
+			if _,err:=s.Run(ctx,info.InputSHA256,"aws-orphan-result-0002");!errors.Is(err,operations.ErrQuarantined) { t.Fatal("fresh work admitted",err) }
+			after,err:=m.results.Inventory(ctx,128)
+			if err!=nil||len(after)!=1||after[0]!=inventory[0] { t.Fatal("orphan deleted or changed",after,err) }
+			t.Log("charged orphan retained, exact interrupted replay, no success evidence")
+		})
+	}
+}

@@ -21,3 +21,5 @@ Experimental local manager candidate uses a distinct AWS namespace and configura
 Active-loss follow-up: a real slow Docker parser is observed running before the stateful SDK fixture denies all remote requests. The test requires no success acknowledgment, no success result, interrupted durable history, exact replay, fresh-admission quarantine and explicit exact container absence reconciliation. This is simulated AWS transport loss, not a native AWS outage or immediate watchdog. CI pending.
 
 Remote-result manager candidate is a separate explicit deployment profile. It uses create-only, budgeted S3 result publication, verified readback, complete bounded current-object inventory and the core's unchanged receipt/orphan checks; scratch remains local. It refuses mixed local result files and wrong profiles. No deletion, migration, version inventory, physical billing or live AWS acceptance. CI pending.
+
+Remote result follow-up adds actual Docker fixtures with SDK-double failure after S3 result creation and before final pointer commit; requires retained charged orphan, unavailable receipt, interrupted replay and no new admission. CI pending.

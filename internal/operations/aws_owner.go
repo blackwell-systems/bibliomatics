@@ -31,7 +31,7 @@ func InitExperimentalAWSRemoteResults(ctx context.Context, c OperatorConfig, dep
 	if !postgresDeploymentValid(deployment) || factory == nil {
 		return StoreInfo{}, ErrInvalid
 	}
-	c.awsBinding, c.awsRemoteResults = deployment, true
+	c.awsBinding, c.awsResults = deployment, true
 	return initOperatorWithProvider(ctx, c, factory)
 }
 
@@ -39,7 +39,7 @@ func OpenExperimentalAWSRemoteResults(ctx context.Context, c OperatorConfig, dep
 	if !postgresDeploymentValid(deployment) || factory == nil {
 		return nil, ErrInvalid
 	}
-	c.awsBinding, c.awsRemoteResults = deployment, true
+	c.awsBinding, c.awsResults = deployment, true
 	return openOperatorWithProvider(ctx, c, factory)
 }
 
