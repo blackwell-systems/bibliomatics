@@ -1,5 +1,5 @@
 package validation
-import("os";"path/filepath";"strings";"testing";"github.com/blackwell-systems/technical-book-toolkit/internal/config";"github.com/blackwell-systems/technical-book-toolkit/internal/policy";"github.com/blackwell-systems/technical-book-toolkit/internal/workspace")
+import("os";"path/filepath";"strings";"testing";"github.com/blackwell-systems/technical-book-toolkit/internal/config";"github.com/blackwell-systems/technical-book-toolkit/internal/workspace")
 func fixture(t *testing.T)*Check{
  t.Helper();root,e:=workspace.Open(t.TempDir());if e!=nil{t.Fatal(e)}
  c,p,e:=config.Decode([]byte(`{"profile":"standard-v1","entries":["book.adoc"],"findings":"findings.json","attributes":{"codedir":"code"},"prose":{"no_em_dash":true,"forbidden":["seamless"]}}`));if e!=nil{t.Fatal(e)}
