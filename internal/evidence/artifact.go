@@ -115,3 +115,47 @@ func RecordedArtifactDigest(ctx context.Context, root workspace.Root, run, name 
 	}
 	return want, ctx.Err()
 }
+
+
+// ErrInputMissing means the exact path was not a recorded regular input.
+var ErrInputMissing = errors.New("input is not a recorded regular file")
+
+// ReadVerifiedInput reads a named regular input against the exact receipt.
+// The caller must authorize the path separately and verify current evidence
+// before and after interpreting bytes. It does not establish write authority.
+func ReadVerifiedInput(ctx context.Context, root workspace.Root, run, name string, current Result, limit int64) ([]byte, error) {
+	if current.Status != "current" || !validHash(current.ReceiptSHA256) || !validPath(run) || !validPath(name) || limit <= 0 || limit > 64<<20 {
+		return nil, fmt.Errorf("invalid verified input request")
+	}
+	receiptPath, err := root.Resolve("", run+"/receipt.json")
+	if err != nil {
+		return nil, err
+	}
+	raw, err := readLimited(ctx, receiptPath, maxReceiptRead)
+	if err != nil {
+		return nil, err
+	}
+	if byteDigest(raw) != current.ReceiptSHA256 {
+		return nil, ErrArtifactChanged
+	}
+	var receipt Receipt
+	if err := decode(raw, &receipt); err != nil {
+		return nil, err
+	}
+	want := receipt.Inputs[name]
+	if !validHash(want) {
+		return nil, ErrInputMissing
+	}
+	sourcePath, err := root.Resolve("", name)
+	if err != nil {
+		return nil, err
+	}
+	b, err := readLimited(ctx, sourcePath, limit)
+	if err != nil {
+		return nil, err
+	}
+	if byteDigest(b) != want {
+		return nil, ErrArtifactChanged
+	}
+	return b, ctx.Err()
+}

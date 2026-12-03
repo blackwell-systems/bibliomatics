@@ -45,14 +45,20 @@ func NewBinding(publication, edition string, allowed []string) (*Binding, error)
 		return nil, ErrInvalid
 	}
 	b := &Binding{publication: publication, edition: edition, allowed: map[string]bool{}}
+	folded := map[string]bool{}
 	for _, name := range allowed {
-		if !chapterPath(name) || b.allowed[name] {
+		key := strings.ToLower(name)
+		if !chapterPath(name) || folded[key] {
 			return nil, ErrInvalid
 		}
+		folded[key] = true
 		b.allowed[name] = true
 	}
 	return b, nil
 }
+
+// Allows is a lexical allowlist check, not a filesystem permission.
+func (b *Binding) Allows(name string) bool { return b != nil && b.allowed[name] }
 
 // chapterPath is deliberately portable and narrow. This is lexical policy,
 // not a filesystem sandbox or evidence of the file's editorial purpose.
