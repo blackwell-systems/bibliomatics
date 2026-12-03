@@ -70,7 +70,9 @@ func TestInvalidGraph(t *testing.T) {
 		{"wrong predicate kind", func(_ *Scope, _ *[]Node, e *[]Edge) { (*e)[0].Predicate = SourceFile }},
 		{"duplicate edge", func(_ *Scope, _ *[]Node, e *[]Edge) { *e = append(*e, (*e)[0]) }},
 		{"no provenance", func(_ *Scope, n *[]Node, _ *[]Edge) { (*n)[0].References = nil }},
-		{"duplicate provenance", func(_ *Scope, n *[]Node, _ *[]Edge) { (*n)[0].References = append((*n)[0].References, (*n)[0].References[0]) }},
+		{"duplicate provenance", func(_ *Scope, n *[]Node, _ *[]Edge) {
+			(*n)[0].References = append((*n)[0].References, (*n)[0].References[0])
+		}},
 		{"path escape", func(_ *Scope, n *[]Node, _ *[]Edge) { (*n)[0].References[0].Artifact = "../secret" }},
 		{"invented basis", func(_ *Scope, n *[]Node, _ *[]Edge) { (*n)[0].References[0].Basis = "verified" }},
 		{"unscoped anchor", func(_ *Scope, n *[]Node, _ *[]Edge) { (*n)[2].ID.Namespace = "" }},
