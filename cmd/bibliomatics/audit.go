@@ -12,17 +12,17 @@ import (
 func auditBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("audit", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	root := f.String("root", "", "prepared disposable checkout")
-	entry := f.String("entry", "", "root-relative manuscript")
-	image := f.String("image", "", "trusted local parser image")
-	var attrs values
-	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
+	cliOpts := bindAuditFlags(f)
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	root := cliOpts.root
+	entry := cliOpts.entry
+	image := cliOpts.image
+	attrs := *cliOpts.attrs
 	if *root == "" || *entry == "" || *image == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "audit: --root, --entry and --image required")
 		return 2
@@ -41,4 +41,25 @@ func auditBook(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliAuditOptions struct {
+	root  *string
+	entry *string
+	image *string
+	attrs *values
+}
+
+func bindAuditFlags(f *flag.FlagSet) cliAuditOptions {
+	root := f.String("root", "", "prepared disposable checkout")
+	entry := f.String("entry", "", "root-relative manuscript")
+	image := f.String("image", "", "trusted local parser image")
+	var attrs values
+	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
+	return cliAuditOptions{
+		root:  root,
+		entry: entry,
+		image: image,
+		attrs: &attrs,
+	}
 }

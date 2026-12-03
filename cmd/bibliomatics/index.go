@@ -36,18 +36,19 @@ func writeJSON(path string, v any) error {
 func buildIndex(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("index", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	input := f.String("input", "", "document JSON")
-	concepts := f.String("concepts", "", "concept registry JSON")
-	subjects := f.String("subjects", "", "subject registry JSON")
-	coverage := f.String("coverage", "", "optional API coverage JSON")
-	report := f.String("json", "", "output JSON")
-	adoc := f.String("adoc", "", "optional AsciiDoc output")
+	cliOpts := bindIndexFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	input := cliOpts.input
+	concepts := cliOpts.concepts
+	subjects := cliOpts.subjects
+	coverage := cliOpts.coverage
+	report := cliOpts.report
+	adoc := cliOpts.adoc
 	if *input == "" || *concepts == "" || *subjects == "" || *report == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "index: --input, --concepts, --subjects, --json required")
 		return 2
@@ -108,4 +109,30 @@ func buildIndex(args []string, out, errOut io.Writer) int {
 	}
 	fmt.Fprintf(out, "index: %d glossary, %d subjects, %d packages, %d APIs\n", len(idx.Glossary), len(idx.Subjects), len(idx.Packages), len(idx.APIs))
 	return 0
+}
+
+type cliIndexOptions struct {
+	input    *string
+	concepts *string
+	subjects *string
+	coverage *string
+	report   *string
+	adoc     *string
+}
+
+func bindIndexFlags(f *flag.FlagSet) cliIndexOptions {
+	input := f.String("input", "", "document JSON")
+	concepts := f.String("concepts", "", "concept registry JSON")
+	subjects := f.String("subjects", "", "subject registry JSON")
+	coverage := f.String("coverage", "", "optional API coverage JSON")
+	report := f.String("json", "", "output JSON")
+	adoc := f.String("adoc", "", "optional AsciiDoc output")
+	return cliIndexOptions{
+		input:    input,
+		concepts: concepts,
+		subjects: subjects,
+		coverage: coverage,
+		report:   report,
+		adoc:     adoc,
+	}
 }

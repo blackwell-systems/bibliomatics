@@ -12,18 +12,19 @@ import (
 func compareVisual(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("visual", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	reference := f.String("reference", "", "reference PDF")
-	candidate := f.String("candidate", "", "candidate PDF")
-	dpi := f.Int("dpi", 96, "raster DPI")
-	threshold := f.Int("channel-threshold", 0, "channel difference")
-	allowed := f.Float64("allowed-changed-fraction", 0, "allowed changed-pixel fraction")
-	report := f.String("report", "", "optional JSON output")
+	cliOpts := bindVisualFlags(f)
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	reference := cliOpts.reference
+	candidate := cliOpts.candidate
+	dpi := cliOpts.dpi
+	threshold := cliOpts.threshold
+	allowed := cliOpts.allowed
+	report := cliOpts.report
 	if *reference == "" || *candidate == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "visual: --reference and --candidate required")
 		return 2
@@ -51,4 +52,30 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliVisualOptions struct {
+	reference *string
+	candidate *string
+	dpi       *int
+	threshold *int
+	allowed   *float64
+	report    *string
+}
+
+func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
+	reference := f.String("reference", "", "reference PDF")
+	candidate := f.String("candidate", "", "candidate PDF")
+	dpi := f.Int("dpi", 96, "raster DPI")
+	threshold := f.Int("channel-threshold", 0, "channel difference")
+	allowed := f.Float64("allowed-changed-fraction", 0, "allowed changed-pixel fraction")
+	report := f.String("report", "", "optional JSON output")
+	return cliVisualOptions{
+		reference: reference,
+		candidate: candidate,
+		dpi:       dpi,
+		threshold: threshold,
+		allowed:   allowed,
+		report:    report,
+	}
 }

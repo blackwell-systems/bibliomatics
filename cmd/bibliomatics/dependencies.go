@@ -16,19 +16,19 @@ import (
 func dependencies(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("dependencies", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	rootName := f.String("root", ".", "book root")
-	configName := f.String("config", "bookcheck.json", "root-relative config")
-	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image (overrides config)")
-	var parserAttrs values
-	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable)")
-	entry := f.String("entry", "", "root-relative entry")
-	manifest := f.Bool("manifest", false, "emit required and missing optional input arrays")
+	cliOpts := bindDependenciesFlags(f)
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	rootName := cliOpts.rootName
+	configName := cliOpts.configName
+	parserImage := cliOpts.parserImage
+	parserAttrs := *cliOpts.parserAttrs
+	entry := cliOpts.entry
+	manifest := cliOpts.manifest
 	if *entry == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "dependencies: --entry required")
 		return 2
@@ -95,4 +95,31 @@ func dependencies(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "dependencies", e)
 	}
 	return 0
+}
+
+type cliDependenciesOptions struct {
+	rootName    *string
+	configName  *string
+	parserImage *string
+	parserAttrs *values
+	entry       *string
+	manifest    *bool
+}
+
+func bindDependenciesFlags(f *flag.FlagSet) cliDependenciesOptions {
+	rootName := f.String("root", ".", "book root")
+	configName := f.String("config", "bookcheck.json", "root-relative config")
+	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image (overrides config)")
+	var parserAttrs values
+	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable)")
+	entry := f.String("entry", "", "root-relative entry")
+	manifest := f.Bool("manifest", false, "emit required and missing optional input arrays")
+	return cliDependenciesOptions{
+		rootName:    rootName,
+		configName:  configName,
+		parserImage: parserImage,
+		parserAttrs: &parserAttrs,
+		entry:       entry,
+		manifest:    manifest,
+	}
 }

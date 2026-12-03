@@ -16,18 +16,19 @@ import (
 func summarizeQuality(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("quality", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	dir := f.String("build-dir", "build", "unbound report directory")
-	rootName := f.String("evidence-root", ".", "trusted workspace root for bound summary")
-	plan := f.String("evidence-plan", "", "root-relative evidence plan")
-	run := f.String("evidence-run", "", "root-relative evidence run directory")
-	j := f.String("json", "", "JSON output")
-	h := f.String("html", "", "HTML output")
+	cliOpts := bindQualityFlags(f)
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	dir := cliOpts.dir
+	rootName := cliOpts.rootName
+	plan := cliOpts.plan
+	run := cliOpts.run
+	j := cliOpts.j
+	h := cliOpts.h
 	if *j == "" || *h == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "quality: --json and --html required")
 		return 2
@@ -72,4 +73,30 @@ func summarizeQuality(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliQualityOptions struct {
+	dir      *string
+	rootName *string
+	plan     *string
+	run      *string
+	j        *string
+	h        *string
+}
+
+func bindQualityFlags(f *flag.FlagSet) cliQualityOptions {
+	dir := f.String("build-dir", "build", "unbound report directory")
+	rootName := f.String("evidence-root", ".", "trusted workspace root for bound summary")
+	plan := f.String("evidence-plan", "", "root-relative evidence plan")
+	run := f.String("evidence-run", "", "root-relative evidence run directory")
+	j := f.String("json", "", "JSON output")
+	h := f.String("html", "", "HTML output")
+	return cliQualityOptions{
+		dir:      dir,
+		rootName: rootName,
+		plan:     plan,
+		run:      run,
+		j:        j,
+		h:        h,
+	}
 }
