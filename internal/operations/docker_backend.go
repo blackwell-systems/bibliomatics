@@ -17,15 +17,23 @@ import (
 
 const dockerExecutable = "/usr/bin/docker"
 
-type dockerParserBackend struct{}
+type dockerParserBackend struct {
+	identity backendIdentity
+}
 
 var _ parserBackend = dockerParserBackend{}
 
-func (dockerParserBackend) available() error {
+func (b dockerParserBackend) available() error {
 	// Select only the system Docker executable, not a manuscript-controlled
 	// PATH entry or an arbitrary operator-supplied executable.
 	if st, err := os.Stat(dockerExecutable); err != nil || !st.Mode().IsRegular() {
 		return fmt.Errorf("%w: system Docker executable unavailable", ErrBackendUnavailable)
+	}
+	if !b.identity.valid() {
+		return ErrBackendUnavailable
+	}
+	if b.identity != (backendIdentity{}) {
+		return verifyRuntimeExecutable(dockerExecutable, b.identity.ExecutableSHA256)
 	}
 	return nil
 }
@@ -136,7 +144,10 @@ func (d dockerCLI) remove(id string) error {
 	return nil
 }
 
-func (dockerParserBackend) executeStaged(ctx context.Context, p parserProfile, parent workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
+func (b dockerParserBackend) executeStaged(ctx context.Context, p parserProfile, parent workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
+	if b.identity != p.backend {
+		return parserResult{}, ErrDenied
+	}
 	config, err := os.MkdirTemp(string(parent), "booktool-docker-")
 	if err != nil {
 		return parserResult{}, err
@@ -148,13 +159,18 @@ func (dockerParserBackend) executeStaged(ctx context.Context, p parserProfile, p
 		}
 	}()
 	docker := dockerCLI{binary: dockerExecutable, config: config}
-	if attempt != nil {
+	if attempt != nil || b.identity != (backendIdentity{}) {
 		identity, err := daemonIdentity(ctx, docker)
 		if err != nil {
 			return parserResult{}, errors.Join(ErrQuarantined, err)
 		}
-		if err := attempt.bindDaemon(identity); err != nil {
-			return parserResult{}, errors.Join(ErrQuarantined, err)
+		if b.identity != (backendIdentity{}) && identity != b.identity.RuntimeScopeSHA256 {
+			return parserResult{}, ErrQuarantined
+		}
+		if attempt != nil {
+			if err := attempt.bindDaemon(identity); err != nil {
+				return parserResult{}, errors.Join(ErrQuarantined, err)
+			}
 		}
 		docker.expected = identity
 	}

@@ -31,7 +31,7 @@ func TestParserBackendVerificationBoundary(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("the restricted parser requires a nonroot owner")
 	}
-	if _, ok := selectedParserBackend().(dockerParserBackend); !ok {
+	if _, ok := selectedParserBackend(parserProfile{}).(dockerParserBackend); !ok {
 		t.Fatal("unexpected default backend")
 	}
 	const valid = `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"nodes":[{"kind":"document","path":"book.adoc"}],"anchors":[],"inline":[],"includes":[]}`

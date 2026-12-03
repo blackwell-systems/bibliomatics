@@ -51,7 +51,11 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	}
 	// Leave no recovery credentials or config. This path is not manuscript
 	// controlled; if removal fails, report uncertainty rather than success.
-	observation, err := selectedParserBackend().reconcile(ctx, dir, j, m.profile)
+	backend := selectedParserBackend(m.profile)
+	if backend == nil {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	observation, err := backend.reconcile(ctx, dir, j, m.profile)
 	if cleanupErr := os.RemoveAll(dir); cleanupErr != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err, cleanupErr)
 	}

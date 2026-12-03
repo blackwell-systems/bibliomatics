@@ -38,12 +38,17 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 	// Version the fixed invocation and allowlist semantics. Future changes
 	// must use a different profile version and registration identity.
 	plan := struct {
-		Version      int            `json:"version"`
-		Entry        string         `json:"entry"`
-		Inputs       []string       `json:"inputs"`
-		Limits       SnapshotLimits `json:"limits"`
-		HostEnvelope bool           `json:"host_envelope,omitempty"`
-	}{1, p.entry, sorted, limits, p.hostEnvelope}
+		Version      int              `json:"version"`
+		Entry        string           `json:"entry"`
+		Inputs       []string         `json:"inputs"`
+		Limits       SnapshotLimits   `json:"limits"`
+		HostEnvelope bool             `json:"host_envelope,omitempty"`
+		Backend      *backendIdentity `json:"backend,omitempty"`
+	}{Version: 1, Entry: p.entry, Inputs: sorted, Limits: limits, HostEnvelope: p.hostEnvelope}
+	if p.backend != (backendIdentity{}) {
+		plan.Version = 2
+		plan.Backend = &p.backend
+	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return "", empty, err

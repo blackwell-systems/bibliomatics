@@ -77,7 +77,13 @@ func reconcileKnown(ctx context.Context, d daemonControl, j Job, image string) (
 	return recoveryObservation{ContainerID: j.ContainerID, Removed: true, Absent: true}, nil
 }
 
-func (dockerParserBackend) reconcile(ctx context.Context, dir string, j Job, p parserProfile) (recoveryObservation, error) {
+func (b dockerParserBackend) reconcile(ctx context.Context, dir string, j Job, p parserProfile) (recoveryObservation, error) {
+	if b.identity != p.backend || (b.identity != (backendIdentity{}) && j.DaemonSHA256 != b.identity.RuntimeScopeSHA256) {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	if err := b.available(); err != nil {
+		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
+	}
 	d := dockerCLI{binary: dockerExecutable, config: dir, expected: j.DaemonSHA256}
 	return reconcileKnown(ctx, d, j, p.imageID)
 }

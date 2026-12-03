@@ -31,10 +31,11 @@ type parserProfile struct {
 	imageID      string
 	entry        string
 	hostEnvelope bool
+	backend      backendIdentity
 }
 
 func (p parserProfile) valid() bool {
-	return strings.HasPrefix(p.imageID, "sha256:") &&
+	return p.backend.valid() && strings.HasPrefix(p.imageID, "sha256:") &&
 		digestPattern.MatchString(strings.TrimPrefix(p.imageID, "sha256:")) &&
 		validInputPath(p.entry) && strings.HasSuffix(p.entry, ".adoc")
 }
@@ -97,12 +98,15 @@ type parserBackend interface {
 // The existing Docker profile is the only selectable implementation. There
 // is no fallback. Additional backend identity and state compatibility must
 // be designed before introducing any other implementation.
-func selectedParserBackend() parserBackend {
-	return dockerParserBackend{}
+func selectedParserBackend(p parserProfile) parserBackend {
+	if !p.backend.valid() {
+		return nil
+	}
+	return dockerParserBackend{identity: p.backend}
 }
 
 func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string, attempt *attemptBinding) (parserResult, error) {
-	return runParserAttemptWithBackend(ctx, selectedParserBackend(), p, root, parent, names, limits, expected, attempt)
+	return runParserAttemptWithBackend(ctx, selectedParserBackend(p), p, root, parent, names, limits, expected, attempt)
 }
 
 func runParserAttemptWithBackend(ctx context.Context, backend parserBackend, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string, attempt *attemptBinding) (result parserResult, err error) {
