@@ -1,10 +1,10 @@
 # Roadmap
 
-The native toolkit and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
+The publication engineering core and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
 ## Current implementation checkpoint
 
-Verified technical checkpoint: [3b5453d](https://github.com/blackwell-systems/technical-book-toolkit/commit/3b5453d1ea7b9871732066c5e84d75f70bdec563). This is not a release tag.
+Verified technical checkpoint: [105d8c7](https://github.com/blackwell-systems/technical-book-toolkit/commit/105d8c7063568a2e808e8b34cb9905a371095a96). This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -13,17 +13,17 @@ Verified technical checkpoint: [3b5453d](https://github.com/blackwell-systems/te
 | A1 | 23-tool read-only MCP preview | Named-client runtime and redistribution review |
 | G0/G1 | Verified local Studio preview | Wider browser/accessibility and large-publication review |
 | A2.0 | Verified operation contract | Keep execution authority separate from reads |
-| A2.1 | Verified restricted Linux parser | Supported-host and daemon-outage limits |
-| A2.2 | Verified internal durable parser manager | Operator recovery/receipt scope, CLI acceptance |
+| A2.1 | Verified restricted Linux parser | Supported-host limits; same-engine daemon outage/restart verified |
+| A2.2 | Verified internal durable parser manager | Operator recovery and full publication receipt scope |
 | A2.3 | [Operator CLI verified preview](docs/operator-jobs.md); MCP controls planned | Shared live owner, explicit authority and client acceptance |
 | G2 | Planned execution controls | Shared execution service and browser security/UX |
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
-| A2.5 | [Coordinated parallel execution](docs/parallel-execution.md) planned | P0 shared live owner, P1–P5 aggregate scheduling, compatibility, isolation, recovery and multi-agent tests |
+| A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime verified | Dedicated storage, supervisor envelope, public multi-agent transport and acceptance |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |
 
-A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319), [core regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973396), [MCP regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260). See [controlled verification](docs/controlled-verification.md) for the precise scope. Parser-only receipts are not full publication evidence. No agent or browser execution authority is enabled.
+A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319), [core regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973396), [MCP regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260). See [controlled verification](docs/controlled-verification.md) for the precise scope. Aggregate container enforcement and actual daemon outage/restart passed [controlled operations](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47100830123), [core packaging](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47100829514) and [MCP packaging](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47100829585). Dedicated filesystem admission and physical exhaustion tests are candidates under [issue #1](https://github.com/blackwell-systems/technical-book-toolkit/issues/1), not yet accepted. Parser-only receipts are not full publication evidence. No agent or browser execution authority is enabled.
 
 ## Implemented and verified
 
