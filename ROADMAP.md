@@ -32,10 +32,10 @@ The verified core is operational, not yet release-certified. Finish the followin
 | ID | Milestone | Exit criteria | Status |
 | --- | --- | --- | --- |
 | C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on branch pushes and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Complete: integrated rehearsal and downloaded-artifact checks passed |
-| C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Automated fixture and release gate verified; maintainer review pending |
+| C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Automated fixture and release gate verified; technical scope accepted for development |
 | C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Run-level receipts and bound quality verified on main |
 | C3 | Core safety and contract closure | Bound parser output and graph traversal, validate source attribution and duplicate anchors, enforce workspace paths, make unsupported required cases explicit, and audit trust/redistribution boundaries. | Safety limits and provenance verified on main; distribution review recorded |
-| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Integrated rehearsal passed; explicit maintainer sign-off pending |
+| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Technical baseline accepted for development; public release approval remains separate |
 
 ### Scope discipline
 
@@ -45,7 +45,7 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 
 | ID | Work | Exit criteria |
 | --- | --- | --- |
-| A0 | Shared typed application services | CLI, future MCP and workbench share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
+| A0 | Shared typed application services | CLI, future MCP and workbench share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. First read-only slice in progress. |
 | A1 | Local read-only MCP | Optional Go SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources and client integration tests; no subprocesses or writes. |
 | A2 | Controlled verification | Operator-approved parser/example/render execution, fixed toolchain identities, isolated work, quotas, cancellation, fresh evidence and auditable results. |
 | A3 | Agent skills and workflows | Versioned authoring, review and coverage workflows exercised against the public acceptance book. |

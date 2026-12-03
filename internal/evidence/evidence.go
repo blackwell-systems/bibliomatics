@@ -322,7 +322,7 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, stdout
 		return err
 	}
 	command := p.Command
-	before, err := snapshot(ctx, root, p)
+	before, err := snapshot(context.Background(), root, p)
 	if err != nil {
 		return err
 	}
@@ -355,10 +355,10 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, stdout
 	current, currentSHA, e := readPlan(root, planName)
 	if e != nil || currentSHA != planSHA {
 		r.Failure = "plan changed during verification"
-	} else if after, e := snapshot(ctx, root, current); e != nil || !reflect.DeepEqual(before, after) {
+	} else if after, e := snapshot(context.Background(), root, current); e != nil || !reflect.DeepEqual(before, after) {
 		r.Failure = "inputs changed during verification"
 	}
-	if artifacts, e := artifactSnapshot(ctx, dir); e != nil {
+	if artifacts, e := artifactSnapshot(context.Background(), dir); e != nil {
 		if r.Failure == "" {
 			r.Failure = "artifact inspection failed: " + e.Error()
 		}

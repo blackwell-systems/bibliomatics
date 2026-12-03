@@ -38,3 +38,5 @@ Core first; no MCP implementation until C4 in ROADMAP.md.
 Visual smoke tests are not equivalent to approved-baseline regression checks. Automated verification is not editorial approval.
 
 Keep ROADMAP.md, relevant docs and this handoff current using evidence reproducible from the public repository.
+
+A0 has begun with maintainer authorization to proceed with the technical baseline; no license or release approval inferred. First service slice binds read-only operations to one operator workspace/plan/run, uses explicit capabilities, context-aware evidence hashing, typed errors and receipt-bound section pagination. CLI routes evidence and bound quality through services and adds inspect. Real publishing acceptance checks section paging and stale withholding. Verify CI before promoting; remaining A0 queries and execution service boundaries are not implemented.

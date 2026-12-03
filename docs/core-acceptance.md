@@ -18,11 +18,15 @@ The inspected source tree has a root Apache-2.0 LICENSE, a single root Go module
 
 The package revision at cb33d10 adds dependency lists and a conservative collection of Go source notices associated with the dependency directories of all six targets. This accounts for the distinction between no third-party Go modules and source incorporated into the Go distribution. It does not certify exhaustive notice coverage or redistribution rights. The maintainer must confirm ownership/authorization of the embedded assets and project source and review actual release notices before tagging.
 
-## Remaining gates
+## Technical development acceptance
+
+The maintainer authorized proceeding with A0 after the integrated rehearsal and the Studio roadmap checkpoint. This accepts the narrow technical baseline for continued development, not a visual baseline for a production publication, legal clearance, or permission to tag a release.
+
+## Remaining release gates
 
 - Completed: [integrated main rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47024444726) and [candidate rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47023963237) passed on cb33d10, including native, Docker, publishing, packaging and downloaded-artifact verification; publication was skipped on the candidate. [Candidate distribution](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47023963237/artifacts/15680832115) retains the additional notices and dependency lists.
-- Maintainer review of the actual light/dark artifacts and the intended narrow supported core contract; no approved visual baselines are generated automatically.
+- Production publication visual approval remains explicit; no approved visual baselines are generated automatically.
 - Maintainer confirmation of redistribution rights and notice adequacy.
-- Record explicit C4 acceptance, distinct from release authorization. No release tag is required to begin A0 once the core has been accepted. The MCP and Studio interface roadmaps remain planned until that decision.
+- No release tag has been authorized. A0 may proceed; later MCP and Studio milestones retain their own acceptance gates.
 
 The fixture deliberately leaves API coverage incomplete and approved visual baseline comparisons not-run. These are expected negative/absent states; the core must distinguish them from a successful publication approval. See [trust and safety](security.md), [PDF verification](pdf-verification.md), [evidence integrity](evidence.md) and [agent roadmap](agent-roadmap.md) for supported boundaries. Hostile-workload isolation, exhaustive resource-exhaustion resistance, complete layout and accessibility checks, and exact inline offsets are not established by this audit.

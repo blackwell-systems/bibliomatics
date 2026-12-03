@@ -14,6 +14,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `inventory` | Inventory JSON or explicit Go standard package selection | Fingerprints or raw inventory JSON |
 | `coverage` | Inventory, plan, document snapshot and report path | Reconciliation report and release exit status |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
+| `inspect` | Fixed workspace, evidence plan/run, optional snapshot and offset | Bounded section metadata from current evidence |
 | `evidence` | Trusted verification plan, workspace and fresh run directory | Completed receipt and current/stale/failed/incomplete result |
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
@@ -139,3 +140,7 @@ Do not use a report's mere existence as a success condition. Check the command's
 ## Verification evidence
 
 Use `booktool evidence run --root . --plan verification.json --run-dir build/run-001` and `booktool evidence verify` with the same options. See [evidence integrity](evidence.md) for the trusted command and snapshot contract.
+
+## Read-only inspection
+
+Use `booktool inspect --plan verification.json --run-dir build/run-001 --limit 50` to list section metadata from the sealed `document.json`. Use the returned `evidence.receipt_sha256` as `--snapshot` and `next_offset` as `--offset` to continue. A stale or incomplete receipt returns no section data and exit 1. This does not parse or render the manuscript. See [application services](services.md).
