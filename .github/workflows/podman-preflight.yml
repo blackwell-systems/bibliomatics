@@ -8,6 +8,7 @@ on:
       - 'internal/operations/podman_storage*'
       - 'internal/operations/podman_monitor*'
       - 'internal/operations/podman_aggregate*'
+      - 'internal/operations/podman_parallel*'
       - 'internal/operations/podman_lifecycle*'
       - 'internal/operations/podman_profile.go'
       - 'internal/operations/podman_backend_other.go'
@@ -117,7 +118,7 @@ jobs:
           systemctl --user start bibliomatics.slice
           export BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$(systemctl --user show bibliomatics.slice -p ControlGroup --value)"
           test -n "$BOOKTOOL_PODMAN_AGGREGATE_CGROUP"
-          go test -race -run '^TestPodman(AggregateAncestry|AggregateSlice|ManagedIntegration|DurableProcessDeath)$' -v ./internal/operations
+          go test -race -run '^TestPodman(AggregateAncestry|AggregateSlice|ManagedIntegration|DurableProcessDeath|ExactInventory|ParallelSlice)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"
