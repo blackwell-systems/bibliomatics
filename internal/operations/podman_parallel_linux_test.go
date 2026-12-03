@@ -11,25 +11,6 @@ import (
 	"time"
 )
 
-// A complete set of full IDs, not a prefix or label query. The parallel
-// feasibility fixture never deletes a container outside its known set.
-func podmanExactInventory(raw string, ids ...string) bool {
-	want := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		if !digestPattern.MatchString(id) || want[id] {
-			return false
-		}
-		want[id] = true
-	}
-	for _, id := range strings.Fields(raw) {
-		if !want[id] {
-			return false
-		}
-		delete(want, id)
-	}
-	return len(want) == 0
-}
-
 func TestPodmanExactInventory(t *testing.T) {
 	a, b := digest("a"), digest("b")
 	if !podmanExactInventory("") || !podmanExactInventory(b+"\n"+a+"\n", a, b) {
