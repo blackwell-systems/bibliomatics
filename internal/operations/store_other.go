@@ -13,6 +13,13 @@ func verifyStorageDemand(string, *storageEnvelope, uint64, uint64) error {
 	return ErrBackendUnavailable
 }
 
+func verifySupervisor(required bool) error {
+	if required {
+		return ErrBackendUnavailable
+	}
+	return nil
+}
+
 func acquireStoreLock(string, bool) (*os.File, error) {
 	return nil, ErrBackendUnavailable
 }

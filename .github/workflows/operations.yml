@@ -117,6 +117,20 @@ jobs:
           export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
           go test -race -run '^TestAggregateHostEnvelope$' -v ./internal/operations
 
+      - name: Verify actual supervisor service kernel envelope
+        run: |
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          go test -race -c -o "$fixture/operations.test" ./internal/operations
+          for quota in 100 200; do
+            sudo systemd-run --unit=booktool-supervisor.service --wait --collect --pipe \
+              --uid="$(id -u)" --gid="$(id -g)" --property=Slice=system.slice \
+              --property=CPUQuota="$quota%" --property=MemoryMax=1G \
+              --property=MemorySwapMax=0 --property=TasksMax=128 \
+              --setenv=BOOKTOOL_TEST_SUPERVISOR_QUOTA="$quota" \
+              "$fixture/operations.test" -test.run '^TestSupervisorServiceIntegration$' -test.v
+          done
+
       - name: Verify dedicated filesystem admission and physical exhaustion
         run: |
           fixture=$(mktemp -d)

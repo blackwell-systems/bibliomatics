@@ -132,4 +132,5 @@ type Config struct {
 	Resources     *ResourcePolicy  `json:",omitempty"`
 	Storage       *storageEnvelope `json:",omitempty"`
 	StorageNodes  uint64           `json:",omitempty"`
+	Supervisor    bool             `json:",omitempty"`
 }

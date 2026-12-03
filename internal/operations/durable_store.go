@@ -55,6 +55,9 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := verifySupervisor(cfg.Supervisor); err != nil {
+		return nil, err
+	}
 	if err := verifyStoreStorage(dir, cfg.Storage, false); err != nil {
 		return nil, err
 	}
@@ -95,6 +98,9 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 	st, err := os.Lstat(dir)
 	if err != nil || !privateDirectory(st) {
 		return nil, ErrInvalid
+	}
+	if err := verifySupervisor(cfg.Supervisor); err != nil {
+		return nil, err
 	}
 	if err := verifyStoreStorage(dir, cfg.Storage, false); err != nil {
 		return nil, err
@@ -205,6 +211,10 @@ func (s *durableStore) Close() error {
 func (s *durableStore) ready() error {
 	if s.lock == nil || s.poisoned {
 		return ErrQuarantined
+	}
+	if err := verifySupervisor(s.cfg.Supervisor); err != nil {
+		s.poisoned = true
+		return errors.Join(ErrQuarantined, err)
 	}
 	if err := verifyStoreStorage(s.dir, s.cfg.Storage, false); err != nil {
 		s.poisoned = true
