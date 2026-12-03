@@ -134,6 +134,12 @@ try{
     }),"Rich teaching-order arrows must not cross labels");
     await click("Presentation mode");
     await page.screenshot({path:"build/studio-teaching-rich.png"});
+    await click("Exit presentation");
+    await writeFile(join(root,"book.adoc"),"changed after visual inspection");
+    await click("Export SVG");
+    await waitText("#notice","Export refused");
+    assert.equal(await page.$(".atlas-svg"),null);
+
   });
   console.log("Studio browser: literal markup, incomplete and malformed snapshots passed");
 }finally{

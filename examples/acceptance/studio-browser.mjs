@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {readFile, writeFile} from "node:fs/promises";
+import {readFile, writeFile, mkdir, rm} from "node:fs/promises";
+import {resolve} from "node:path";
+import {setTimeout as delay} from "node:timers/promises";
 import puppeteer from "puppeteer-core";
 
 const browserPath = process.env.STUDIO_BROWSER;
@@ -35,7 +37,7 @@ try {
   const errors=[];
   const external=[];
   page.on("pageerror",e=>errors.push(e.message));
-  page.on("request",r=>{if(!r.url().startsWith(origin+"/")&&!r.url().startsWith("data:image/png;base64,"))external.push(r.url());});
+  page.on("request",r=>{if(!r.url().startsWith(origin+"/")&&!r.url().startsWith("data:image/png;base64,")&&!r.url().startsWith("data:image/svg+xml;charset=utf-8,")&&!r.url().startsWith("blob:"+origin+"/"))external.push(r.url());});
   await page.goto(url,{waitUntil:"domcontentloaded"});
   const waitText=(selector,text)=>page.waitForFunction((s,t)=>document.querySelector(s)?.textContent.includes(t),{timeout:45000},selector,text);
   async function select(view, expected) {
@@ -102,6 +104,33 @@ try {
   await graphClick("Paper theme");
   await page.waitForSelector(".atlas-paper");
   await page.screenshot({path:"build/studio-atlas-paper.png"});
+  const downloadDir=resolve("build/studio-exports");
+  await rm(downloadDir,{recursive:true,force:true});
+  await mkdir(downloadDir,{recursive:true});
+  const client=await page.createCDPSession();
+  await client.send("Page.setDownloadBehavior",{behavior:"allow",downloadPath:downloadDir});
+  async function downloaded(name){
+    for(let i=0;i<100;i++){
+      try{return await readFile(resolve(downloadDir,name));}catch(e){if(e.code!=="ENOENT")throw e;}
+      await delay(100);
+    }
+    throw new Error("Missing export: "+name);
+  }
+  await graphClick("Export SVG");
+  await waitText(".atlas-export-notice","SVG prepared");
+  const exported=await downloaded("bibliomatics-atlas-paper.svg");
+  assert(exported.toString().includes("recorded knowledge graph"));
+  assert(exported.toString().includes("not release approval"));
+  assert(exported.toString().includes("receipt_sha256"));
+  assert(!/<(?:script|foreignObject|image|a)(?:\s|>)/i.test(exported.toString()));
+  assert(!exported.toString().includes(url.slice(-64)));
+  await graphClick("Export PNG");
+  await waitText(".atlas-export-notice","PNG prepared");
+  const raster=await downloaded("bibliomatics-atlas-paper.png");
+  assert.equal(raster.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+  assert(raster.readUInt32BE(16)>=960&&raster.readUInt32BE(16)<=4096);
+  assert(raster.readUInt32BE(20)>0&&raster.readUInt32BE(20)<=4096);
+
   await graphClick("Presentation mode");
   await page.waitForSelector("body.atlas-presentation");
   await graphClick("Exit presentation");
@@ -142,6 +171,13 @@ try {
     });
   }),"Teaching-order arrows must not cross labels");
   await page.screenshot({path:"build/studio-teaching.png"});
+  await graphClick("Export SVG");
+  await waitText(".atlas-export-notice","SVG prepared");
+  assert((await downloaded("bibliomatics-teaching-paper.svg")).toString().includes("not earlier"));
+  await graphClick("Export PNG");
+  await waitText(".atlas-export-notice","PNG prepared");
+  assert.equal((await downloaded("bibliomatics-teaching-paper.png")).subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+
   await graphClick("Layered map");
   assert.equal(await page.$(".atlas-constellation"),null);
   await graphClick("Inspect selected concept");

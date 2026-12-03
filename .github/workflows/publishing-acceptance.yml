@@ -171,6 +171,7 @@ jobs:
             build/studio-constellation-rich.png
             build/studio-teaching.png
             build/studio-teaching-rich.png
+            build/studio-exports/
             build/studio-coverage.png
             build/studio-impact.png
             examples/acceptance/package-lock.json

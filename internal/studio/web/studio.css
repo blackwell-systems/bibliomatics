@@ -27,3 +27,5 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,san
 .atlas-order-conflict{stroke:var(--atlas-warn);stroke-width:2.3;stroke-dasharray:5 3}.atlas-warn-arrow{fill:var(--atlas-warn)}
 
 .atlas-teaching-route{stroke-linejoin:round;stroke-linecap:round}
+
+.atlas-export-notice{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}

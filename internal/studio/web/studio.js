@@ -147,6 +147,68 @@
     if(text!==undefined)n.textContent=text;
     return n;
   }
+  // Freeze only the application's passive SVG vocabulary and presentation
+  // attributes. No scripts, links, foreign objects, external fonts or
+  // stylesheet dependencies are carried into the standalone document.
+  function standaloneGraph(source,identity){
+    const allowed=new Set(["svg","defs","marker","path","rect","line","circle","text","g","title"]);
+    const attributes=["viewBox","id","d","x","y","x1","x2","y1","y2","cx","cy","r","rx","ry","width","height","markerWidth","markerHeight","refX","refY","orient","markerUnits","marker-end","text-anchor"];
+    const presentation=["fill","fill-opacity","stroke","stroke-width","stroke-opacity","stroke-dasharray","stroke-linecap","stroke-linejoin","opacity","font-family","font-size","font-weight","font-style","letter-spacing","text-anchor"];
+    function copy(n){
+      if(!allowed.has(n.localName))throw new Error("Unsupported graph export element.");
+      const out=svgElement(n.localName);
+      for(const name of attributes){
+        if(!n.hasAttribute(name))continue;
+        const value=n.getAttribute(name);
+        if(name==="marker-end"&&!/^url\(#(?:atlas-arrow|constellation-arrow|teach-arrow|teach-warn)\)$/.test(value))throw new Error("Unsupported marker reference.");
+        out.setAttribute(name,value);
+      }
+      const css=getComputedStyle(n);
+      for(const property of presentation){
+        const value=css.getPropertyValue(property);
+        if(value&&!/url\s*\(/i.test(value))out.setAttribute(property,value);
+      }
+      for(const child of n.childNodes){
+        if(child.nodeType===Node.ELEMENT_NODE)out.append(copy(child));
+        else if(child.nodeType===Node.TEXT_NODE)out.append(document.createTextNode(child.textContent));
+      }
+      return out;
+    }
+    const box=source.viewBox.baseVal,w=box.width,h=box.height+32;
+    if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0||w>10000||h>10000)throw new Error("Graph export exceeds dimension limit.");
+    const out=copy(source);
+    out.setAttribute("viewBox","0 0 "+w+" "+h);
+    out.setAttribute("width",w);out.setAttribute("height",h);
+    out.querySelector("rect").setAttribute("height",h);
+    const title=svgElement("title",{},"Bibliomatics · recorded knowledge graph");
+    const metadata=svgElement("metadata",{},JSON.stringify({receipt_sha256:identity.snapshot,graph_digest:identity.graph_digest,notice:"Recorded evidence, not release approval."}));
+    out.prepend(title,metadata);
+    const label=svgElement("text",{x:32,y:h-12,fill:getComputedStyle(source.querySelector(".atlas-subtitle")).fill,"font-family":"system-ui, sans-serif","font-size":10},"Recorded evidence · not release approval · receipt "+identity.snapshot.slice(0,12));
+    out.append(label);
+    const xml=new XMLSerializer().serializeToString(out);
+    if(xml.length>2*1024*1024)throw new Error("Graph export exceeds size limit.");
+    return {xml,w,h};
+  }
+  async function graphPNG(graph){
+    // Cap both dimensions and total pixels; huge graphs remain vector-first.
+    const scale=Math.min(2,4096/graph.w,4096/graph.h,Math.sqrt(12000000/(graph.w*graph.h)));
+    const width=Math.max(1,Math.floor(graph.w*scale)),height=Math.max(1,Math.floor(graph.h*scale));
+    const image=new Image();
+    image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(graph.xml);
+    await image.decode();
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    const context=canvas.getContext("2d");
+    if(!context)throw new Error("Raster export unavailable.");
+    context.drawImage(image,0,0,width,height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    if(!blob)throw new Error("Raster export unavailable.");
+    return {blob,width,height};
+  }
+  function saveGraph(blob,name){
+    const url=URL.createObjectURL(blob),link=element("a");
+    link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
   function renderAtlas(root,envelope,d,identity) {
     const {columns,residual}=atlasLayout(d);
     const frame=element("div",undefined,"atlas-frame");
@@ -180,7 +242,46 @@
     layoutButton.setAttribute("aria-pressed","false");
     const teachingButton=element("button","Teaching order");
     teachingButton.setAttribute("aria-pressed","false");
-    tools.append(theme,presentation,zoomLabel,zoom,pan,layoutButton,teachingButton);
+    const svgExport=element("button","Export SVG"),pngExport=element("button","Export PNG");
+    const exportNotice=element("span",undefined,"atlas-export-notice");exportNotice.setAttribute("role","status");exportNotice.setAttribute("aria-live","polite");
+    async function exportGraph(format){
+      if(state.busy)return;
+      state.busy=true;
+      document.querySelectorAll("button, select, input").forEach(b=>b.disabled=true);
+      exportNotice.textContent="Rechecking evidence…";
+      let current=false;
+      try{
+        const response=await fetch("/api/query",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({operation:"knowledge-atlas",...identity}),cache:"no-store"});
+        if(!response.ok)throw new Error("Receipt recheck failed.");
+        const verified=await response.json();
+        if(verified.status!=="current"||verified.evidence.receipt_sha256!==identity.snapshot||verified.payload?.data?.graph_digest!==identity.graph_digest)throw new Error("Evidence is no longer current.");
+        current=true;
+        const source=teaching?teachingSVG:radial?radialSVG:svg;
+        const graph=standaloneGraph(source,identity);
+        const name="bibliomatics-"+(teaching?"teaching":radial?"constellation":"atlas")+"-"+(frame.classList.contains("atlas-paper")?"paper":"ink");
+        if(format==="svg"){
+          saveGraph(new Blob([graph.xml],{type:"image/svg+xml;charset=utf-8"}),name+".svg");
+          exportNotice.textContent="SVG prepared · "+graph.w+" × "+graph.h;
+        }else{
+          const png=await graphPNG(graph);
+          saveGraph(png.blob,name+".png");
+          exportNotice.textContent="PNG prepared · "+png.width+" × "+png.height+" px";
+        }
+      }catch(e){
+        if(!current){
+          document.body.classList.remove("atlas-presentation");
+          $("status").textContent="Inspection unavailable";
+          $("notice").textContent=e.message+" Export refused; refresh the recorded evidence.";
+          root.replaceChildren();
+        }else exportNotice.textContent=e.message;
+      }finally{
+        state.busy=false;
+        document.querySelectorAll("button, select, input").forEach(b=>b.disabled=false);
+      }
+    }
+    svgExport.addEventListener("click",()=>exportGraph("svg"));
+    pngExport.addEventListener("click",()=>exportGraph("png"));
+    tools.append(theme,presentation,zoomLabel,zoom,pan,layoutButton,teachingButton,svgExport,pngExport,exportNotice);
     root.append(tools);
     const selection=element("div",undefined,"atlas-selection");
     const searchLabel=element("label","Find concept");searchLabel.htmlFor="atlas-search";
