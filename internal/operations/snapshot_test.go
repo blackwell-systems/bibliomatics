@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -129,5 +130,40 @@ func TestSnapshotSymlink(t *testing.T) {
 	}
 	if _, err := CaptureInputs(context.Background(), root, []string{"linked/file"}, limits); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
+	}
+}
+
+// A file can grow after its stat size is checked. The read limit must also
+// prevent writing any bytes beyond the configured allowance.
+type growingWriter struct {
+	buf      bytes.Buffer
+	filename string
+	grown    bool
+}
+
+func (w *growingWriter) Write(p []byte) (int, error) {
+	if !w.grown {
+		w.grown = true
+		f, err := os.OpenFile(w.filename, os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			return 0, err
+		}
+		_, err = f.WriteString("extra")
+		closeErr := f.Close()
+		if err != nil {
+			return 0, err
+		}
+		if closeErr != nil {
+			return 0, closeErr
+		}
+	}
+	return w.buf.Write(p)
+}
+
+func TestSnapshotGrowthDuringCopy(t *testing.T) {
+	root, _ := snapshotFixture(t)
+	w := &growingWriter{filename: filepath.Join(string(root), "book.adoc")}
+	if _, err := inputFile(context.Background(), root, "book.adoc", 4, w); !errors.Is(err, ErrCapacity) || w.buf.String() != "book" {
+		t.Fatal("growing input exceeded copy allowance", w.buf.String(), err)
 	}
 }

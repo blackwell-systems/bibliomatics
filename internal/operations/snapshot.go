@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path"
@@ -213,7 +214,7 @@ func CaptureInputs(ctx context.Context, root workspace.Root, paths []string, lim
 // private fresh directory outside the source tree, checks the admitted digest
 // before copying, and independently rechecks both the source and copied bytes.
 // It returns no runnable command, and does not start a process.
-func stageInputs(ctx context.Context, root workspace.Root, parent workspace.Root, paths []string, limits SnapshotLimits, expected string) (string, error) {
+func stageInputs(ctx context.Context, root workspace.Root, parent workspace.Root, paths []string, limits SnapshotLimits, expected string) (_ string, err error) {
 	if !digestPattern.MatchString(expected) || root == "" || parent == "" || !filepath.IsAbs(string(root)) || !filepath.IsAbs(string(parent)) {
 		return "", ErrInvalid
 	}
@@ -238,7 +239,9 @@ func stageInputs(ctx context.Context, root workspace.Root, parent workspace.Root
 	success := false
 	defer func() {
 		if !success {
-			_ = os.RemoveAll(stage)
+			if cleanupErr := os.RemoveAll(stage); cleanupErr != nil {
+				err = errors.Join(err, ErrQuarantined)
+			}
 		}
 	}()
 	copied, err := collectInputs(ctx, root, names, limits, stage)
