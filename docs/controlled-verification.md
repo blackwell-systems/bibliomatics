@@ -86,3 +86,5 @@ See [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [tru
 This model stores data in memory, does not read/write files, start processes, persist state or authorize actual work. Its interruption transition is not actual restart recovery. A2.1 and A2.2 must implement and verify those boundaries before the model can be used by CLI, MCP or Studio. There is no new public command or transport tool.
 
 Uncertain cleanup or modeled manager interruption quarantines the ledger: replay/status/cancel remain available, but new admissions and starts fail closed. No recovery method clears quarantine; a future durable recovery procedure must independently reconcile ownership and cleanup first.
+
+The dedicated operation-contract CI uses Go 1.23.12 (the root module's supported Go 1.23 line), requires canonical formatting and vet, and runs the package's race tests three times. The full core and MCP rehearsals remain independent regression gates.

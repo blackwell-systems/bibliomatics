@@ -18,7 +18,7 @@ func config(allowed Capability) Config {
 	return Config{
 		BindingSHA256: digest("b"), Allowed: allowed,
 		Registrations: []Registration{{Operation: "refresh_snapshot", Capability: Parse, PlanSHA256: digest("c"), ToolchainSHA256: digest("d")}},
-		MaxQueued: 2, MaxRunning: 1, MaxRetained: 3,
+		MaxQueued:     2, MaxRunning: 1, MaxRetained: 3,
 	}
 }
 
