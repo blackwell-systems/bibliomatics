@@ -11,6 +11,8 @@
 
 - Parser-backed validation at 02c9086 passed [Docker end-to-end verification](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47006890848): conditional editions, local images, affected entries, parser absence, strict editorial declarations and example execution. Native verification is tracked separately. That checkpoint established the parser-backed path.
 
+- Canonical parser migration at 54953e9 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47007445830) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47007445779). The redundant source scanner and its tests are removed. The public quickstart uses parser-native metadata and a local parser image. Expanded negative tests are tracked in the subsequent checkpoint.
+
 ## Next work
 
 1. Expand semantic verification for nested contexts, renderer asset-base contracts, optional inputs and interdocument targets. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
