@@ -1,0 +1,44 @@
+name: Optional MCP adapter checks
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'mcp/**'
+      - 'internal/**'
+      - 'go.mod'
+      - '.github/workflows/mcp.yml'
+  pull_request:
+    paths:
+      - 'mcp/**'
+      - 'internal/**'
+      - 'go.mod'
+      - '.github/workflows/mcp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify formatting
+        run: test -z "$(gofmt -l cmd server)"
+      - name: Verify module lock
+        run: |
+          go mod tidy
+          cat go.mod
+          cat go.sum
+          git diff --exit-code -- go.mod go.sum
+          test -z "$(git ls-files --others --exclude-standard -- go.sum)"
+      - run: go mod verify
+      - run: go vet -mod=readonly ./...
+      - run: go test -mod=readonly -race ./...
+      - run: go build -mod=readonly -o /tmp/booktool-mcp ./cmd/booktool-mcp
+      - run: /tmp/booktool-mcp --help

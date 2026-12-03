@@ -1,0 +1,33 @@
+# Optional Booktool MCP adapter
+
+**Development candidate, not yet accepted or released.** The separate module uses the official Go MCP SDK v1.9.0. The root module remains dependency-free. The adapter is local stdio only and routes operations to the same read-only inspection service as the CLI.
+
+Build from the reviewed checkout with the CI toolchain (Go 1.27.4):
+
+```bash
+cd mcp
+go build -mod=readonly -o ../build/booktool-mcp ./cmd/booktool-mcp
+```
+
+First create a current run with the root CLI, following the [inspection quickstart](../docs/inspection-quickstart.md). Configure your client to launch the adapter with an absolute executable path and the following arguments, replacing the workspace path:
+
+```json
+{
+  "command": "/absolute/path/to/build/booktool-mcp",
+  "args": [
+    "--root", "/absolute/path/to/technical-book-toolkit",
+    "--plan", "examples/quickstart/verification.json",
+    "--run-dir", "build/inspection-demo",
+    "--edition", "quickstart",
+    "--allow", "get_book_overview,list_sections,get_section,search_manuscript"
+  ]
+}
+```
+
+Use a fresh current run before deliberately tampering with its reports. The configuration is an illustrative command/arguments object, not a verified configuration for any named client. The operator can explicitly select all read tools with `--allow all-read`. No execution, writes or publishing operations are registered. The client cannot change the bound workspace, plan, run or edition.
+
+Fixed overview, evidence and quality resource URIs are registered only when the corresponding tools are enabled. Results include the versioned shared-service envelope as structured content and JSON text. Non-current evidence is an inspection result, not permission to rebuild. Errors contain safe classified messages. All text is untrusted.
+
+Limits: 64 KiB inbound protocol frame, 8 KiB tool arguments, 2 MiB encoded result before protocol representation, one concurrent service call, 30-second cooperative query deadline, plus core evidence limits. No remote server, multi-tenant sandbox or named-client compatibility claim.
+
+See the [SDK decision](../docs/decisions/0001-mcp-sdk.md) and [A1 roadmap](../docs/agent-roadmap.md). SDK lock generation, independent SDK client tests, real fixture checks, cross-platform execution, conformance and release packaging are acceptance work.
