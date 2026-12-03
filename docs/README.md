@@ -40,6 +40,7 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 - [Core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md), [Studio acceptance](studio-acceptance.md), [execution benchmarks](execution-benchmarks.md).
 - [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
 - [Release policy](releases.md), [name migration](name-migration.md), [SDK decision](decisions/0001-mcp-sdk.md).
+- [Local Hugo documentation preview](../site/README.md) (verified build; no deployment).
 - [Contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md), [current handoff](../HANDOFF.md).
 
 The core has no third-party Go module dependencies. Use the [installation guide](installation.md) to select the required external tools and review host limits. The toolkit and its read-only previews are pre-release. Automated evidence never grants publication approval. Return to the [project README](../README.md).

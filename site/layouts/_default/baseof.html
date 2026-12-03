@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ if not .IsHome }}{{ .Title }} · {{ end }}Bibliomatics</title>
+  <link rel="stylesheet" href="{{ "style.css" | relURL }}">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="{{ "" | relURL }}">Bibliomatics</a>
+    <nav aria-label="Documentation">
+      <a href="{{ "docs/" | relURL }}">Documentation</a>
+      <a href="{{ "docs/quickstart/" | relURL }}">Quickstart</a>
+      <a href="{{ "docs/cli/" | relURL }}">CLI reference</a>
+      <a href="{{ "roadmap/" | relURL }}">Roadmap</a>
+      <a href="https://github.com/blackwell-systems/bibliomatics">Source</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <p class="status">Pre-release documentation preview</p>
+    {{ block "main" . }}{{ end }}
+  </main>
+  <footer>Built from <a href="https://github.com/blackwell-systems/bibliomatics/commit/{{ .Site.Data.build.commit }}">{{ .Site.Data.build.commit }}</a>. Technical acceptance does not grant publication approval.</footer>
+</body>
+</html>

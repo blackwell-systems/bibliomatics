@@ -33,3 +33,5 @@ CLI0 introduces a native top-level registry and deterministic JSON/Markdown comm
 CLI1 candidate on cli/native-flag-metadata: all leaf and nested action flag definitions shared with versioned catalog and hierarchical help. Existing parsing and operator validation retained. Require exact integrated CI and controlled operation regression before promotion; no new authority or dependency.
 
 CLI2/CLI3 candidate adds static Bash completion and generated per-path flag reference with native CI artifact. Zsh/Fish/PowerShell and full acceptance remain pending; no changes to authority or root dependencies.
+
+CLI0–CLI1 and Bash/flag reference accepted at 08a898f, full rehearsal 47153007775. D10 c26cfdd dedicated preview 47153512035 and integrated rehearsal 47153511776 passed. Merge site with current CLI source and reconciled docs; verify combined main. No deployment, root dependencies or authority changes. Multi-shell candidate 770ef70 remains separate. D11, pinned screenshots, Mermaid/anchor and accessibility acceptance remain.

@@ -34,3 +34,5 @@ The native command registry is the source of the [generated command catalog](com
 The CLI flag metadata candidate reuses actual standard-library flag registrations for every command path. It distinguishes repeated values and typed defaults, but does not infer conditional validation rules. The hierarchical help path constructs flag sets without invoking handlers. Verify every path before accepting CLI1.
 
 The candidate `commands --format reference` renders flag registrations for all command paths. Native CI emits the JSON catalog, Markdown flag reference and Bash completion as a single downloadable artifact, and verifies actual shell suggestions and delimiter boundaries. No workspace or dynamic values enter completion.
+
+D10 adds the optional [local Hugo preview](../site/README.md), built from tracked Markdown at HEAD, with read-only CI and rendered internal-link checks. Dedicated site workflow 47153512035 and integrated rehearsal 47153511776 passed on c26cfdd. No second maintained content tree, Pages enablement or deployment. Mermaid rendering, anchor verification, pinned site toolchain and accessibility acceptance remain separate tasks.
