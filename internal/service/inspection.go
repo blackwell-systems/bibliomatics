@@ -20,13 +20,23 @@ const MaxInspectionBytes = 1 << 30
 // Inspection is bound to a trusted workspace and one declared evidence run.
 // The plan supplies the edition. Callers cannot select paths per request.
 type Inspection struct {
-	root workspace.Root
-	plan string
-	run  string
+	root    workspace.Root
+	plan    string
+	run     string
+	allowed Capability
 }
 
 // NewInspection is for trusted operator configuration, not protocol requests.
 func NewInspection(root workspace.Root, plan, run string) (*Inspection, error) {
+	return NewInspectionWithCapabilities(root, plan, run, AllReadCapabilities)
+}
+
+// NewInspectionWithCapabilities permits only the explicitly selected reads.
+// A zero allowlist denies every operation. Only trusted operators call it.
+func NewInspectionWithCapabilities(root workspace.Root, plan, run string, allowed Capability) (*Inspection, error) {
+	if err := validateCapabilities(allowed); err != nil {
+		return nil, err
+	}
 	if root == "" {
 		return nil, fmt.Errorf("workspace required")
 	}
@@ -38,17 +48,23 @@ func NewInspection(root workspace.Root, plan, run string) (*Inspection, error) {
 			return nil, err
 		}
 	}
-	return &Inspection{root: root, plan: plan, run: run}, nil
+	return &Inspection{root: root, plan: plan, run: run, allowed: allowed}, nil
 }
 
 // EvidenceStatus checks the declared plan, inputs and sealed artifacts.
 // Non-current evidence is a result, not an infrastructure error.
 func (s *Inspection) EvidenceStatus(ctx context.Context) (evidence.Result, error) {
+	if err := s.require(ReadEvidence); err != nil {
+		return evidence.Result{}, err
+	}
 	return evidence.VerifyContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
 }
 
 // QualitySummary returns only evidence-bound report semantics and never
 // grants approval. Non-current receipts suppress individual stage results.
 func (s *Inspection) QualitySummary(ctx context.Context) (quality.Report, error) {
+	if err := s.require(ReadQuality); err != nil {
+		return quality.Report{}, err
+	}
 	return quality.SummarizeBoundContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
 }
