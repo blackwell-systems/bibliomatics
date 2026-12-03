@@ -30,12 +30,12 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 ## Knowledge graph study
 
 
-**Next exploratory workstream: [KG0–KG5 publication knowledge graph and GCF feasibility](docs/knowledge-graph-study.md).** Inventory and pinned-codec review are recorded; an isolated initial topology/metadata experiment is awaiting CI. Complete the study before committing to graph-driven agent workflow architecture. No GCF adoption decision, public graph API, graph database or execution authority change. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. Develop typed, bounded, evidence-aware JSON projections before exposing new MCP or Studio tools. Security and release acceptance continue independently.
 
 
 ## Next work in order
 
-1. Release-readiness review and security/dependency/distribution audit; track deployment evidence in #2 and whole-host boundaries in #1.
+1. Begin native knowledge graph K0–K7; keep graph queries read-only and evidence-bound. Continue release-readiness and security/dependency/distribution audit in parallel (#1/#2).
 2. Verify named-client MCP parity and plan execution-enabled transport with explicit shared owner and authority.
 3. Finish documentation visual/anchor/accessibility gates and the installation/operator guides.
 4. Proceed with A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision only at their own acceptance gates.

@@ -1,6 +1,6 @@
 # Publication knowledge graph feasibility (KG0–KG5)
 
-**Status:** KG0 inventory complete at the pinned repository checkpoint; KG1–KG3 initial experiment committed for verification. No production graph contract, GCF dependency or new MCP tool approved. KG4 model evaluation and KG5 decision are not complete.
+**Status: closed (KG5 defer decision).** The feasibility workstream is closed with a **defer GCF integration** decision. Verified [research source](https://github.com/blackwell-systems/bibliomatics/commit/b12db93b0e8222b3e3c8e9963a3d2c291e237f45) passed [graph study](https://github.com/blackwell-systems/bibliomatics/actions/runs/47186464013) and [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47186464135). Continue native graph engineering under [K0–K7](knowledge-graph-roadmap.md). Keep the isolated experiment; no GCF production dependency, graph database, authority change or release. Actual model runs, broader fixtures and runtime performance remain future evidence, not completed experiments.
 
 ## Research question
 
@@ -124,3 +124,19 @@ The KG4 harness passed [47185018262](https://github.com/blackwell-systems/biblio
 GCF delta saves 16.9% versus named JSON delta for fixed nodes and 82.5% versus full JSON; the latter conflates incremental transport and encoding. Deltas are substantially worse than full snapshots under high churn. GCF session also loses to JSON dictionary for sparse fixed-node cases (128 nodes: 22254 versus 20773). This evidence supports bounded adaptive transfer rather than a blanket session/delta rule.
 
 Next control adds a base-root scoped numeric-index positional JSON delta, independently reconstructed and recanonicalized each turn. Two adaptive arms select the smaller UTF-8 byte-size representation (full or delta), including explicit mode; forced resets always select full. This is a simple causal policy, not a hindsight token-minimizing oracle. The new tests validate wrong base/target and exact reconstruction. Still topology-only, synthetic, immutable node fields and no live model evaluations. CI pending. Production default remains JSON pending KG5; no GCF dependency in core.
+
+
+## Final decision (KG5)
+
+[Adaptive study acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47186464013) and packaging passed. For 128-node dense ten-turn workloads:
+
+| Overlap | Adaptive indexed JSON | Adaptive GCF |
+| --- | ---: | ---: |
+| 100% with edits | 25733 | 21537 |
+| 87.5% | 48546 | 61540 |
+| 50% | 117670 | 100429 |
+| 0% | 122580 | 100430 |
+
+These are o200k_base newly transmitted input tokens including reset, mode and scope framing and format instructions. Across 16 workloads adaptive GCF wins 9 and loses 7 on both tokenizers; median savings 5.45% cl100k_base and 9.91% o200k_base, no case reaches 20%. Full public semantic record favored positional JSON (2295 versus 2353 for GCF graph plus metadata, o200k_base). Incremental delivery is useful at high overlap, but no encoding dominates. The pinned GCF ordinary decoder requires additional receiver-state handling for session references.
+
+**Decision:** proceed with native typed JSON graph engineering; defer GCF and all production stateful transfer. [GCF issue #17](https://github.com/blackwell-systems/gcf/issues/17) tracks indexed delta research. KG4 generated 88 blinded requests/26 tasks and tested the scorer; no actual model evaluation. Latency/allocations, independent publication domains, live model accuracy and full metadata session costs are not established. We close the bounded encoding study with a negative adoption decision, not a claim that all research gates passed. Future positive adoption needs new evidence. The earlier pending/candidate sections above are historical.

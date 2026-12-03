@@ -2,7 +2,7 @@
 
 The publication engineering core and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
-## Current priority: knowledge graph feasibility and production readiness
+## Current priority: native knowledge graph engineering and production readiness
 
 The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted. Docker remains the default; Podman is an explicit Linux single-slot foreground option.
 
@@ -14,7 +14,7 @@ Prioritize release/security review, named-client MCP acceptance and shared execu
 
 
 
-**Next exploratory workstream: [KG0–KG5 publication knowledge graph and GCF feasibility](docs/knowledge-graph-study.md).** Inventory and pinned-codec review are recorded; an isolated initial topology/metadata experiment is awaiting CI. Complete the study before committing to graph-driven agent workflow architecture. No GCF adoption decision, public graph API, graph database or execution authority change. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. Develop typed, bounded, evidence-aware JSON projections before exposing new MCP or Studio tools. Security and release acceptance continue independently.
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
@@ -48,7 +48,8 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | CLI0–CLI4 | [Native CLI](docs/cli-roadmap.md): registry, flags, help, four shell adapters, generated reference accepted | Wider platform and compatibility checks |
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
-| KG0–KG5 | [Knowledge graph feasibility](docs/knowledge-graph-study.md): inventory, projection and format study | Fidelity, token/latency, agent accuracy and explicit adoption decision |
+| KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Optional follow-up evidence; upstream GCF #17 |
+| K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): planned; K0 next | Internal identity/model, projection, provenance, traversal, snapshot comparison, service, MCP, Studio gates |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |
