@@ -312,4 +312,3 @@ observe:
 	}
 	t.Log("observed running container, terminated database session, preserved interrupted history and exact absence receipt")
 }
-
