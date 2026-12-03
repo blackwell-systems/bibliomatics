@@ -50,6 +50,9 @@ jobs:
           go run -mod=readonly . -report ../../build/concept-dependencies/concepts.json -negative ../../build/concept-dependencies/reversed-concepts.json | tee ../../build/concept-dependencies/graph-study.json
           go run -mod=readonly . -report ../../build/graph-acceptance/concepts.json -document ../../build/graph-acceptance/document.json -dependencies ../../build/graph-acceptance/dependencies.json > ../../build/graph-acceptance/payloads.json
           python count_tokens.py ../../build/graph-acceptance/payloads.json | tee ../../build/graph-acceptance/token-measurements.json
+          python -m unittest -v test_evaluate.py
+          go run -mod=readonly . -evaluation -report ../../build/concept-dependencies/concepts.json -negative ../../build/concept-dependencies/reversed-concepts.json > ../../build/graph-acceptance/evaluation-tasks.json
+          python evaluate.py prepare ../../build/graph-acceptance/evaluation-tasks.json ../../build/graph-acceptance/blinded-requests.jsonl ../../build/graph-acceptance/oracle.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: graph-study-byte-measurements
@@ -57,3 +60,11 @@ jobs:
             build/concept-dependencies/graph-study.json
             build/graph-acceptance/token-measurements.json
             build/graph-acceptance/payloads.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graph-study-blinded-requests
+          path: build/graph-acceptance/blinded-requests.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graph-study-evaluation-oracle
+          path: build/graph-acceptance/oracle.jsonl

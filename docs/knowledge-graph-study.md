@@ -84,3 +84,24 @@ Do not delay unrelated security fixes or release acceptance (#1/#2). Before exec
 [Initial CI](https://github.com/blackwell-systems/bibliomatics/actions/runs/47183750806) passed on faaa3a3. Both positive and reversed fixtures had 4 nodes, 3 edges, 623-byte object JSON topology and 324-byte GCF graph. The valid case had zero findings; reversed had two. Valid full exact-report JSON 2395 bytes, generic 2140, graph plus exact-report sidecar 2120; negative 2667/2412/2392. These are byte counts, not model tokens, and repeated object keys plus raw report strings are not the strongest semantic baseline.
 
 Extended study: public acceptance manuscript, parser blocks and local cross-reference targets, dependency relations, exact source digests and structured report metadata, graph/object JSON/positional JSON/generic GCF comparisons. Synthetic deterministic prerequisite DAGs at 32, 256 and 1024 nodes with fanouts 1 and 8 stress topology only. Positional JSON uses zero-based endpoint references and checks exact reconstruction. Token counts use tiktoken 0.12.0 cl100k_base and o200k_base with format instructions and common prompt, not API framing, real model billing or model evaluation. Global dependencies remain explicit source metadata; local cross-reference edges collapse duplicate conversion callbacks and are not occurrence counts. Cross-document references, snapshot binding and production graph queries remain out of scope. Extended CI pending; no adoption decision.
+
+## Extended benchmark evidence (09dae26)
+
+[CI run 47184398937](https://github.com/blackwell-systems/bibliomatics/actions/runs/47184398937) passed real parser fixtures, dependency-impact parity, codec round trips and token counts. Public acceptance: 22 nodes and 37 edges. Counts include common prompt and format instructions; exclude API chat framing. No model calls.
+
+| Case | cl100k JSON rows | cl100k GCF graph | o200k JSON rows | o200k GCF graph |
+| --- | ---: | ---: | ---: | ---: |
+| Public topology | 666 | 649 | 667 | 649 |
+| Public full metadata | 2249 | 2308 | 2295 | 2353 |
+| 32 sparse | 870 | 791 | 901 | 791 |
+| 32 dense | 2571 | 2303 | 2791 | 2303 |
+| 256 sparse | 6694 | 5943 | 6949 | 5943 |
+| 256 dense | 22507 | 20001 | 24519 | 20001 |
+| 1024 sparse | 26709 | 23681 | 27732 | 23681 |
+| 1024 dense | 91207 | 81046 | 99363 | 81046 |
+
+Public object JSON 1336/1339 topology tokens; full object JSON 2919/2967; GCF generic full 2565/2585 (cl100k/o200k). Relative to positional JSON, GCF graph saves 2.6–2.7% on public topology and costs 2.5–2.6% more with full metadata; synthetic o200k savings 12.2–18.4%. The measured workloads do **not** meet the proposed 20% median savings gate versus compact positional JSON. Do not adopt GCF as the default from these results. A larger, representative and bounded query corpus and overlapping-session experiments remain separate.
+
+## KG4 evaluation harness (offline)
+
+The next candidate creates 26 tasks: 16 curated topology questions (direct/transitive prerequisites, reverse impact, empty answers, irrelevant predicate), four actual concept validator questions, and six synthetic explicit stale/unavailable/truncated evidence-boundary questions. Curated graph templates share a structure under different labels: they are not independent publication domains. The two manuscript fixtures have already been used for codec development; treat those tasks as regression, not genuinely unseen evidence. The study runner separates opaque randomized request IDs and prompt files from the oracle, requires strict status/items JSON, reports exact-match accuracy, incomplete runs and paired deltas with task-clustered bootstrap intervals. Answer key for curated topology is literal; actual report findings/definition events supply the validator oracle. No model calls, costs, outcomes or statistically powered noninferiority claim. The request bundle is suitable for an authorized independent evaluation, not automatic proof of adoption. Report models, versions, sampling settings, repeats, real usage and latency separately. Expand distinct held-out publication domains and prompt injection cases before a final positive adoption decision.

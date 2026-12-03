@@ -223,7 +223,13 @@ func main(){
 	n:=flag.String("negative","","reversed concept report")
 	doc:=flag.String("document","","public parsed document for extended study")
 	dep:=flag.String("dependencies","","public dependency report for extended study")
+	eval:=flag.Bool("evaluation",false,"generate held-out task definitions and codec arms")
 	flag.Parse()
+	if *eval{
+		if *p==""||*n==""||*doc!=""||*dep!=""||flag.NArg()!=0{flag.Usage();os.Exit(2)}
+		if err:=runEvaluation(*p,*n,os.Stdout);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
+		return
+	}
 	if *doc!=""||*dep!=""{
 		if *p==""||*doc==""||*dep==""||*n!=""||flag.NArg()!=0{flag.Usage();os.Exit(2)}
 		if err:=runExtended(*p,*doc,*dep,os.Stdout);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
