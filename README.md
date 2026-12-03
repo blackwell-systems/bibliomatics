@@ -1,6 +1,6 @@
-# Technical Book Toolkit
+# Bibliomatics
 
-**Publication engineering for humans and AI agents.**
+**Agent-native publication engineering.**
 
 [![Release rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml)
 ![Go standard library](https://img.shields.io/badge/core-Go%20standard%20library-00ADD8?logo=go&logoColor=white)
@@ -11,9 +11,11 @@ Software has compilers, test suites, dependency graphs, static analysis, coverag
 
 A technical book is more than a collection of prose. It is a complex artifact containing executable programs, structured knowledge, interdependent concepts, technical claims, references, and generated outputs.
 
-Technical Book Toolkit (`booktool`) brings software engineering practices to the development and maintenance of technical publications. It provides a native Go foundation for manuscript analysis, executable examples, concept dependency graphs, API coverage, editorial evidence, rendering verification, and reproducible publication workflows. Authors, CI pipelines, a visual workbench, and AI agents can inspect the same structured verification evidence.
+Bibliomatics brings software engineering practices to the development and maintenance of technical publications. It provides a native Go foundation for manuscript analysis, executable examples, concept dependency graphs, API coverage, editorial evidence, rendering verification, and reproducible publication workflows. Authors, CI pipelines, a visual workbench, and AI agents can inspect the same structured verification evidence.
 
 **Build technical publications with the same engineering discipline as software.**
+
+Bibliomatics is the new project name. This development checkout still uses the `booktool` executable and `technical-book-toolkit` repository and Go module paths until the coordinated pre-release [name migration](docs/name-migration.md) is completed. Commands below reflect the actual current executable.
 
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 

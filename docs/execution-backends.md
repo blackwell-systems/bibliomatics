@@ -1,0 +1,75 @@
+# Execution backends: daemonless execution (E0–E5)
+
+**Priority:** next engineering phase, after the current combined resource-envelope checkpoint and coordinated [Bibliomatics name migration](name-migration.md). Finish this contract and acceptance work before finalizing execution-enabled MCP and Studio, adding new privileged operation profiles, or exposing a public multi-slot manager.
+
+**Status:** planned. The existing reviewed Docker parser backend remains the verified implementation. No Podman or direct OCI execution is currently supported. Do not infer new security or host-support claims from this document.
+
+## Motivation and boundaries
+
+The project owns operation authorization, durable identity, idempotency, scheduling, cancellation, result validation, and recovery. It should not require an always-running shared Docker daemon in every controlled execution deployment. A daemonless backend may eliminate that daemon dependency and the Docker socket from the manager's trust boundary. It does not eliminate monitor processes, runtime state, kernel limitations, provisioning, or cleanup obligations. The current Docker daemon and its runtime overhead are outside the verified supervisor and worker cgroups; compare actual resource attribution rather than promising complete isolation.
+
+Keep the root Go module standard-library-only. Invoke reviewed external executables with fixed argv and controlled environments. Do not implement a container runtime, host namespace manager, image builder, registry client, general shell, or automatic privilege escalation. Rootless execution is a separate acceptance claim; a nonroot client talking to a privileged daemon is not rootless execution. macOS/Windows host execution is not implied by Linux acceptance or binary cross-compilation.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  T[CLI / MCP / Studio: separate authority] --> M[Durable operation owner]
+  M --> P[Registration, immutable inputs and resource policy]
+  P --> B[Backend-neutral lifecycle contract - planned]
+  B --> D[Docker adapter - existing behavior]
+  B -. planned .-> L[Local rootless Podman]
+  B -. optional feasibility .-> O[Direct OCI runc or crun]
+  D --> K[Linux kernel isolation]
+  L --> K
+  O --> K
+  B --> R[Bounded output and cleanup observations]
+  R --> M
+  M --> E[Durable result, evidence and recovery]
+```
+
+The contract must express the manager's actual requirements rather than pretending every runtime has the same container lifecycle. Keep backend-specific handles and observation rules private. Bind the runtime kind, reviewed executable/version identity, immutable image or bundle identity, isolation policy version, and operator-selected runtime state scope to the registered plan and durable configuration. A toolchain change must never reinterpret an existing attempt or silently choose another backend.
+
+## Delivery order
+
+| ID | Scope | Acceptance |
+| --- | --- | --- |
+| E0 | Extract existing Docker behavior behind an internal backend-neutral contract | No public API changes; identical Docker acceptance, including real outage and process-death recovery; old durable state either explicitly supported with the exact original semantics or rejected safely. |
+| E1 | Implement local, daemonless rootless Podman for the fixed parser profile | No Docker socket, no remote Podman service, no automatic pull; immutable reviewed image, fixed private runtime/storage scope, actual rootless identity and cgroup v2 delegation checks. |
+| E2 | Independently verify parity and negative paths | Real two-slot isolation, byte-equivalent semantic results, resource and storage bounds, cancellation, restart, ambiguous creation, missing/replaced runtime, and orphan reconciliation tests for each backend. |
+| E3 | Evaluate direct OCI bundle execution using runc or crun | Reviewed read-only rootfs and fixed OCI config, namespace and cgroup setup, identity-bound runtime state, no registry/network dependency during execution. Document privileged and rootless prerequisites. Implement an experimental backend only if feasibility and trust gates pass. |
+| E4 | Measure and compare | Same parser fixture, toolchain and workload; cold/warm startup, wall time, peak RSS, disk, tasks, process counts, concurrent throughput, failure and cleanup behavior. Record host/kernel/runtime versions and methodology. |
+| E5 | Operator-selectable verified execution profiles | Explicit selection; fail closed if unsupported; no implicit fallback or runtime switches for retained jobs. Published Linux prerequisites, troubleshooting, CI matrix, receipts and migration policy. |
+
+E0 is the next substantive code change. E1/E2 establish the initial daemonless option; E3 is a gated feasibility decision, not a commitment to ship two direct OCI implementations. Do not block E5 indefinitely on an unjustified second runtime: document the decision and keep the contract extensible. Docker remains supported until a separately reviewed deprecation decision.
+
+## Lifecycle and durable authority
+
+Design the contract around observable capabilities: preflight a reviewed backend/profile; prepare a private attempt with immutable inputs; record durable intent before create; record the returned exact handle before start; attach bounded output; observe exit; request cancellation; confirm termination and absence; reconcile an interrupted attempt against the exact recorded runtime scope. Runtime operations may have ambiguous outcomes. Error or absence from an unavailable or different runtime is not cleanup proof. Keep reservations and scratch on uncertainty; never retry a possibly executed operation automatically or reset quarantine.
+
+The manager owns durable generations and evidence publication, not the backend. It validates the parser result and commits success only after its artifact is durable and required cleanup is confirmed. Backends cannot grant authorization, create publication approval, choose unregistered argv or paths, change the approved image, or bypass resource admission. Store schema compatibility needs explicit tests. Do not turn backend handles into public transport identifiers or leak private runtime paths through agent-visible results.
+
+## Acceptance matrix
+
+Each implemented backend must run the public parser fixture and real runtime probes; mock tests do not establish kernel enforcement.
+
+| Boundary | Required evidence |
+| --- | --- |
+| Runtime identity | Pinned executable and reviewed image/rootfs; missing, substituted, or changed identity rejected; no pull or silent fallback. |
+| Rootless and daemonless claim | Actual process identities and user namespace mappings; no remote API/daemon dependency; inspect actual monitors/runtime processes and privileges. |
+| Input/output isolation | Read-only allowlisted staged input; no source writes or unexpected writable mounts; restricted capabilities, network, environment, temp storage, bounded streams and deadlines. |
+| Resource enforcement | Actual kernel cgroup membership and controller values; delegated CPU, memory, swap and tasks; aggregate accounting and actual bounded filesystem pressure. Distinguish runtime, monitor and storage overhead outside any boundary. |
+| Parallel correctness | Two simultaneous actual attempts; distinct runtime/job/result identities; identical semantic bytes on identical inputs; FIFO, contention and cancellation isolation. |
+| Recovery | Actual owner death, runtime unavailable/replaced, ambiguous create, stale handle, interrupted start, cleanup failure, retained charge and scratch, restart-stable exact replay; never acknowledge false success. |
+| Distribution | Independent build/packaging, real supported-host smoke tests, runtime dependency and license review, no bundled runtime absent a separate decision. |
+| Public interface | Existing inspection stays read-only; selected backend is operator policy; registered operation requests and receipts remain backend-neutral at the transport boundary. |
+
+Compare local Podman monitor processes, rootless storage drivers and cgroup delegation explicitly. For direct OCI, review bundle creation, rootfs verification, mounts, user mappings, capability sets, seccomp, runtime state and cleanup before any support claim. Do not substitute a weaker process sandbox for the verified container profile.
+
+## Related contracts
+
+- [Parallel execution and resource limits](parallel-execution.md)
+- [Controlled verification](controlled-verification.md)
+- [Operator jobs](operator-jobs.md)
+- [Agent roadmap](agent-roadmap.md)
+- [Architecture](architecture.md)

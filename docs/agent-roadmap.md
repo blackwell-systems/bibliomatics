@@ -66,6 +66,10 @@ Acceptance: equivalent CLI and MCP requests agree; real client tests prove denie
 
 [Parallel execution contract](parallel-execution.md) defines P0–P5. A shared live owner precedes execution-enabled MCP and Studio. Additional slots require aggregate resource reservations, operation compatibility, immutable per-job inputs, isolated outputs and verified concurrent cancellation/recovery. Do not infer parallel execution support from concurrent MCP reads. A4 separately governs transactional authoring.
 
+## E0–E5 — Backend-neutral and daemonless execution (next priority)
+
+[Execution backend roadmap](execution-backends.md) is a prerequisite for finalizing the public execution API. Keep the current verified Docker backend, extract a narrow backend contract first, and implement independently accepted rootless daemonless execution. Persist backend-specific runtime identity internally; transports request registered operations, not containers or arbitrary runtime options. No execution-enabled MCP/Studio before backend contract and authority gates; see the [parallel execution contract](parallel-execution.md).
+
 ## A3 — Agent workflows and skills
 
 Publish versioned AGENTS.md guidance and skills/prompts for chapter planning, prerequisite review, API coverage gap selection, drafting with registered examples, technical review, and release readiness. Each workflow specifies required inputs, evidence expectations, stop conditions and human review checkpoints. Agents can edit through their ordinary editor first; a toolkit write API is not a prerequisite for useful workflows.

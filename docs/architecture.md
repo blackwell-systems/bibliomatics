@@ -72,6 +72,23 @@ sequenceDiagram
 
 The service is bound to a trusted workspace, plan, run and optionally an explicitly expected edition in CLI use (required for future adapter bindings). A capability allowlist gates each operation. It returns recorded semantics, not approval. Section IDs and cursors are scoped to the receipt. Multi-entry dependency impact uses a sealed graph; manuscript content selection remains one document per binding. See [shared services](shared-services.md) and [A0 acceptance](a0-acceptance.md).
 
+## Planned execution backend architecture
+
+The next engineering priority is [backend-neutral and daemonless execution](execution-backends.md). The durable manager retains scheduling, authorization, input identity and evidence; a reviewed backend owns runtime-specific preparation, lifecycle and reconciliation. The Docker backend remains the only implemented controlled parser runtime at this checkpoint. Podman and direct OCI execution are proposed, not available.
+
+```mermaid
+flowchart TD
+  M[Durable operation owner] --> C[Backend-neutral lifecycle contract - planned]
+  C --> D[Docker - existing runtime, extraction planned]
+  C -. independently verified .-> P[Rootless local Podman - planned]
+  C -. feasibility and acceptance .-> O[Direct OCI runtime - proposed]
+  D --> K[Linux isolation primitives]
+  P --> K
+  O --> K
+```
+
+The existing core retains its standard-library-only dependency policy. Runtime executables, image/rootfs provisioning and supported-host acceptance are separate requirements. The project is transitioning to [Bibliomatics](name-migration.md); current source paths and commands remain accurate until the migration passes its gates.
+
 ## Module and distribution boundary
 
 ```mermaid

@@ -1,6 +1,6 @@
-# Booktool documentation
+# Bibliomatics documentation
 
-Booktool verifies technical publications as code. Start with an existing example; you do not need to configure a complete rendering pipeline on day one.
+Bibliomatics verifies technical publications as code. The current development executable is still `booktool` pending the [coordinated name migration](name-migration.md). Start with an existing example; you do not need to configure a complete rendering pipeline on day one.
 
 ## Choose your path
 
@@ -40,3 +40,5 @@ For agent integration status and the distinction between stdio tests and officia
 [Studio acceptance record](studio-acceptance.md): browser verification, performance scope and outstanding gates.
 
 [Controlled verification](controlled-verification.md): verified internal Linux parser execution, durable job state, receipt scope and conservative recovery. [Operator jobs](operator-jobs.md) documents the verified Linux CLI preview. [Coordinated parallel execution](parallel-execution.md) defines the upcoming shared owner and worker-pool acceptance gates.
+
+[Execution backend roadmap](execution-backends.md): next priority, including rootless local Podman and direct OCI feasibility. [Name migration](name-migration.md): the pre-release transition to Bibliomatics.
