@@ -17,6 +17,9 @@ func checkBook(args []string, out, errOut io.Writer) int {
 	f.SetOutput(errOut)
 	rootName := f.String("root", ".", "book root")
 	configName := f.String("config", "bookcheck.json", "root-relative config")
+	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image; no source-scanner fallback")
+	var parserAttrs values
+	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable; requires --parser-image)")
 	execute := f.Bool("run-examples", false, "execute trusted example commands")
 	release := f.Bool("release", false, "apply release validation gates")
 	report := f.String("report", "", "diagnostic JSON output")
@@ -47,7 +50,15 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "check", e)
 	}
 	v := validation.New(root, c, p)
-	v.Manuscript()
+	if *parserImage != "" {
+		v.ParsedManuscript(context.Background(), *parserImage, parserAttrs)
+	} else {
+		if len(parserAttrs) != 0 {
+			fmt.Fprintln(errOut, "--attribute requires --parser-image")
+			return 2
+		}
+		v.Manuscript()
+	}
 	v.Concepts(*release)
 	v.Editorial(*release)
 	v.Examples(context.Background(), *execute, *release)

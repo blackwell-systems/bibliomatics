@@ -121,7 +121,7 @@ doc.find_by.each do |node|
   parent = node.parent
   parent = parent.parent while parent && !indices.key?(parent.object_id)
   attrs = {}
-  %w[language style role target alt].each do |name|
+  %w[language style role target alt booktool-defines booktool-requires].each do |name|
     value = node.attr(name, nil, false)
     attrs[name] = value.to_s unless value.nil?
   end
@@ -132,8 +132,10 @@ doc.find_by.each do |node|
   if node.context == :image && node.respond_to?(:target)
     attrs['target'] = node.target
   end
-  if node.context == :listing
+  if [:listing, :literal].include?(node.context)
     attrs['source'] = node.source
+  elsif node.respond_to?(:source) && node.content_model == :simple
+    attrs['prose_source'] = node.source
   elsif node.context == :image
     imagesdir = node.attr('imagesdir')
     attrs['imagesdir'] = imagesdir.to_s unless imagesdir.nil?

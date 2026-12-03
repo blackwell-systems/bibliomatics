@@ -211,6 +211,10 @@ func (c *Check) finishListing(body []string, where, role string) {
 		}
 	}
 }
+func forbiddenPattern(term string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(term) + `\b`)
+}
+
 func (c *Check) scan(path, owner string, stack map[string]bool) {
 	rel := c.relative(path)
 	if stack[path] {
@@ -338,7 +342,7 @@ func (c *Check) scan(path, owner string, stack map[string]bool) {
 			c.add(where, "em dash in prose", "prose")
 		}
 		for _, term := range c.Config.Prose.Forbidden {
-			if regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(term) + `\b`).MatchString(prose) {
+			if forbiddenPattern(term).MatchString(prose) {
 				c.add(where, "forbidden prose term: "+term, "prose")
 			}
 		}

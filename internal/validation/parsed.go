@@ -1,0 +1,192 @@
+package validation
+
+import (
+	"context"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/asciidoc"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+)
+
+// ParsedManuscript uses the real parser for structure, active includes and
+// listing content. It never falls back to the raw source scanner.
+func (c *Check) ParsedManuscript(ctx context.Context, image string, attributes []string) {
+	keys := make([]string, 0, len(c.Config.Attributes))
+	for key := range c.Config.Attributes {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	args := make([]string, 0, len(keys)+len(attributes))
+	for _, key := range keys {
+		args = append(args, key+"="+c.Config.Attributes[key])
+	}
+	args = append(args, attributes...)
+	for _, entry := range c.Config.Entries {
+		parseCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		d, err := asciidoc.Parse(parseCtx, string(c.Root), entry, image, args)
+		cancel()
+		if err != nil {
+			c.integrity(entry, "parser failed: "+err.Error())
+			continue
+		}
+		c.consumeDocument(d)
+	}
+}
+
+func (c *Check) nodeLocation(d document.Document, n document.Node) string {
+	p := n.Path
+	if p == "" {
+		p = d.Entry
+	}
+	if n.Line != nil {
+		return fmt.Sprintf("%s:%d", p, *n.Line)
+	}
+	return p
+}
+
+func (c *Check) recordLocal(entry, name, where string) {
+	p, err := c.Root.Resolve("", name)
+	if err != nil {
+		c.integrity(where, err.Error())
+		return
+	}
+	if !workspace.Regular(p) {
+		c.integrity(where, "missing local dependency "+name)
+		return
+	}
+	c.record(entry, c.relative(p))
+}
+
+// Assets are resolved relative to the outer document directory, consistent
+// with an HTML renderer that preserves that base. Other output layouts must
+// explicitly declare their renderer dependencies.
+func (c *Check) imageDependency(d document.Document, target, imagesdir, where string) {
+	if target == "" || strings.ContainsAny(target, "\\:#?\x00") || strings.ContainsAny(imagesdir, "\\:#?\x00") ||
+		path.IsAbs(target) || path.IsAbs(imagesdir) {
+		c.integrity(where, "unsupported nonlocal or ambiguous image target "+target)
+		return
+	}
+	c.recordLocal(d.Entry, path.Join(path.Dir(d.Entry), imagesdir, target), where)
+}
+
+func stringAttr(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return s
+}
+
+func (c *Check) parsedProse(where, source string) {
+	for _, line := range strings.Split(source, "\n") {
+		prose := proseIgnore.ReplaceAllString(line, "")
+		if c.Config.Prose.NoEmDash && (strings.Contains(prose, "—") || emDash.MatchString(prose)) {
+			c.add(where, "em dash in prose", "prose")
+		}
+		for _, term := range c.Config.Prose.Forbidden {
+			if forbiddenPattern(term).MatchString(prose) {
+				c.add(where, "forbidden prose term: "+term, "prose")
+			}
+		}
+	}
+}
+
+func (c *Check) consumeDocument(d document.Document) {
+	paths, err := d.IncludePaths()
+	if err != nil {
+		c.integrity(d.Entry, err.Error())
+		return
+	}
+	for _, p := range paths {
+		c.recordLocal(d.Entry, p, d.Entry)
+		if p != d.Entry {
+			c.exampleSources[p] = true
+		}
+		// Do not silently discard the old comment convention. This deliberately
+		// conservative check rejects matching raw lines even in inactive blocks.
+		if strings.HasSuffix(p, ".adoc") || strings.HasSuffix(p, ".asciidoc") {
+			file, err := c.Root.Resolve("", p)
+			if err != nil {
+				c.integrity(p, err.Error())
+				continue
+			}
+			src, err := lines(file)
+			if err != nil {
+				c.integrity(p, err.Error())
+				continue
+			}
+			for i, line := range src {
+				if conceptPattern.MatchString(strings.TrimSpace(line)) {
+					c.integrity(fmt.Sprintf("%s:%d", p, i+1), "parser mode requires booktool-defines/booktool-requires block attributes instead of concept comments")
+				}
+			}
+		}
+	}
+	for _, finding := range d.Findings() {
+		// Parser diagnostics are always hard findings. Explicit alt-text
+		// presence checks remain an editorial policy.
+		if strings.HasSuffix(finding, ": missing image alt text") || strings.HasSuffix(finding, ": missing inline image alt text") {
+			c.add(d.Entry, finding, "alt-text")
+		} else {
+			c.integrity(d.Entry, finding)
+		}
+	}
+	anchor := ""
+	localIDs := map[string]bool{}
+	for _, n := range d.Nodes {
+		where := c.nodeLocation(d, n)
+		if n.ID != "" {
+			anchor = n.ID
+			localIDs[n.ID] = true
+			if first, ok := c.IDs[n.ID]; ok {
+				c.add(where, "duplicate ID "+n.ID+"; first at "+first, "cross-reference")
+			} else {
+				c.IDs[n.ID] = where
+			}
+			c.order = append(c.order, n.ID)
+		}
+		src := stringAttr(n.Attributes, "source")
+		prose := stringAttr(n.Attributes, "prose_source")
+		c.locations[where] = location{anchor, src + prose}
+		if n.Kind == "listing" || n.Kind == "literal" {
+			role := stringAttr(n.Attributes, "role")
+			if strings.Contains(" "+role+" ", " wrap ") {
+				role = "role=wrap"
+			}
+			c.finishListing(strings.Split(src, "\n"), where, role)
+		} else if prose != "" {
+			c.parsedProse(where, prose)
+		}
+		if n.Kind == "image" {
+			c.imageDependency(d, stringAttr(n.Attributes, "target"), stringAttr(n.Attributes, "imagesdir"), where)
+		}
+		for _, kind := range []string{"defines", "requires"} {
+			if value := stringAttr(n.Attributes, "booktool-"+kind); value != "" {
+				for _, key := range strings.Split(value, ",") {
+					c.uses = append(c.uses, conceptUse{kind, strings.TrimSpace(key), where, len(c.order)})
+				}
+			}
+		}
+	}
+	for _, id := range d.Anchors() {
+		if localIDs[id] {
+			continue
+		}
+		if first, ok := c.IDs[id]; ok {
+			c.add(d.Entry, "duplicate ID "+id+"; first at "+first, "cross-reference")
+		} else {
+			c.IDs[id] = d.Entry
+		}
+	}
+	for _, event := range d.Inline {
+		where := c.nodeLocation(d, d.Nodes[event.Owner])
+		switch event.Kind {
+		case "xref":
+			c.refs = append(c.refs, reference{stringAttr(event.Attributes, "refid"), where})
+		case "image":
+			c.imageDependency(d, event.Target, stringAttr(event.Attributes, "imagesdir"), where)
+		}
+	}
+}
