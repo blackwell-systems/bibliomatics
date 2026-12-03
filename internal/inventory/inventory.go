@@ -214,6 +214,24 @@ func ReadReport(name string) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	return validateReport(r)
+}
+
+// DecodeReport uses the same accounting checks as ReadReport for sealed bytes.
+func DecodeReport(data []byte) (Report, error) {
+	var r Report
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&r); err != nil {
+		return r, err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return r, fmt.Errorf("trailing JSON data in coverage report")
+	}
+	return validateReport(r)
+}
+
+func validateReport(r Report) (Report, error) {
 	if r.SchemaVersion != 1 || !validScope(r.Scope) || len(r.DocumentFingerprint) != 64 || r.Total <= 0 || len(r.Rows) != r.Total || r.States == nil || r.Errors == nil {
 		return r, fmt.Errorf("invalid inventory report")
 	}
