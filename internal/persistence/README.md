@@ -1,0 +1,3 @@
+# Experimental provider protocol
+
+The immutable artifact and generation-pointer helpers are provider-neutral candidates. Tests use in-memory fixtures to verify ordering and integrity, not cloud behavior. The eventual S3 transport must implement native conditional creation, bounded authoritative reads and IAM/prefix controls. The eventual DynamoDB transport must implement a native conditional owner-bound pointer write and strongly consistent read. The core still owns accounting, canonical decoding and terminal transitions. No cloud credentials, SDKs, resource provisioning, automatic orphan cleanup or execution authority are included. In particular, orphan accounting and exact ambiguous commit reconciliation are required before provider integration.
