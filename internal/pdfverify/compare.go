@@ -207,12 +207,18 @@ func Compare(ctx context.Context, reference, candidate, mode string) (Comparison
 }
 
 func ReadComparison(name string) (Comparison, error) {
-	var r Comparison
 	b, err := os.ReadFile(name)
 	if err != nil {
-		return r, err
+		return Comparison{}, err
 	}
+	return DecodeComparison(b)
+}
+
+// DecodeComparison validates report bytes without reading a path.
+func DecodeComparison(b []byte) (Comparison, error) {
+	var r Comparison
 	d := json.NewDecoder(bytes.NewReader(b))
+	var err error
 	d.DisallowUnknownFields()
 	if err = d.Decode(&r); err != nil {
 		return r, err
