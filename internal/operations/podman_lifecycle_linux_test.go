@@ -721,3 +721,42 @@ func applyPodmanAggregateFixture(t *testing.T, p *parserProfile) {
 		t.Fatal(err)
 	}
 }
+
+func TestPodmanExitPublication(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		states []string
+		ok     bool
+	}{
+		{"direct", []string{"exited 0 false"}, true},
+		{"delayed", []string{"stopped 0 false", "stopped 0 false", "exited 0 false"}, true},
+		{"failed", []string{"stopped 1 false"}, false},
+		{"oom", []string{"stopped 0 true"}, false},
+		{"running", []string{"running 0 false"}, false},
+		{"malformed", []string{"stopped 0 false extra"}, false},
+		{"failed-after-stop", []string{"stopped 0 false", "exited 1 false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			err := awaitPodmanExit(context.Background(), func(context.Context) ([]byte, error) {
+				if calls >= len(tc.states) {
+					t.Fatal("unexpected additional inspection")
+				}
+				raw := tc.states[calls]
+				calls++
+				return []byte(raw), nil
+			})
+			if (err == nil) != tc.ok || calls != len(tc.states) {
+				t.Fatal("unexpected terminal result", calls, err)
+			}
+		})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	err := awaitPodmanExit(ctx, func(context.Context) ([]byte, error) {
+		return []byte("stopped 0 false"), nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("persistent stopped state accepted or cancellation ignored", err)
+	}
+}

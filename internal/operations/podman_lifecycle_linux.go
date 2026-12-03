@@ -278,11 +278,47 @@ func (b podmanParserExperiment) confirmExit(ctx context.Context, id string) erro
 	if strings.TrimSpace(string(code)) != "0" {
 		return fmt.Errorf("%w: Podman wait returned nonzero or malformed exit code", ErrParserOutput)
 	}
-	state, err := b.command(ctx, controlLimit, "container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}", id)
-	if err != nil {
-		return fmt.Errorf("%w: Podman terminal inspection failed", ErrParserOutput)
+	return awaitPodmanExit(ctx, func(ctx context.Context) ([]byte, error) {
+		return b.command(ctx, controlLimit, "container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}", id)
+	})
+}
+
+// Podman can expose stopped before its final exited state, even after
+// wait returns zero. Retry only that exact successful transitional tuple
+// within a short deadline. It is never itself accepted as success.
+func awaitPodmanExit(ctx context.Context, inspect func(context.Context) ([]byte, error)) error {
+	observation, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if observation.Err() != nil {
+			return fmt.Errorf("%w: Podman terminal observation timed out", ErrParserOutput)
+		}
+		state, err := inspect(observation)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("%w: Podman terminal inspection failed", ErrParserOutput)
+		}
+		if err := validatePodmanExit(state); err == nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if observation.Err() != nil {
+				return fmt.Errorf("%w: Podman terminal observation timed out", ErrParserOutput)
+			}
+			return nil
+		} else if strings.Join(strings.Fields(string(state)), " ") != "stopped 0 false" {
+			return err
+		}
+		select {
+		case <-observation.Done():
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-	return validatePodmanExit(state)
 }
 
 func validatePodmanExit(raw []byte) error {
