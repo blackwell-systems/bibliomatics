@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -172,7 +173,7 @@ func TestLiveOperatorCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitLive(t, live, a.Job.ID, func(j Job) bool { return j.State == Running && j.ContainerID != "" })
+	waitLiveRunningContainer(t, live, a.Job.ID)
 	req.Idempotency = "concurrent-live-0002"
 	b, err := live.Submit(context.Background(), req)
 	if err != nil || b.Job.State != Queued {
@@ -198,7 +199,7 @@ func TestLiveOperatorCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitLive(t, live, c.Job.ID, func(j Job) bool { return j.State == Running && j.ContainerID != "" })
+	waitLiveRunningContainer(t, live, c.Job.ID)
 	req.Idempotency = "concurrent-live-0005"
 	d, err := live.Submit(context.Background(), req)
 	if err != nil {
@@ -222,4 +223,17 @@ func TestLiveOperatorCancellation(t *testing.T) {
 			t.Fatal(j, err)
 		}
 	}
+}
+
+func waitLiveRunningContainer(t *testing.T, live *LiveOperator, id string) {
+	t.Helper()
+	waitLive(t, live, id, func(j Job) bool {
+		if j.State != Running || j.ContainerID == "" {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "id="+j.ContainerID, "--format", "{{.ID}}").Output()
+		return err == nil && string(raw) == j.ContainerID+"\n"
+	})
 }

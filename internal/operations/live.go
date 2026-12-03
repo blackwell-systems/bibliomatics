@@ -44,11 +44,23 @@ type Admission struct {
 func (l *LiveOperator) Submit(ctx context.Context, req StartRequest) (Admission, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.closing || l.failed {
+	if l.closing {
 		return Admission{}, ErrQuarantined
 	}
 	if err := ctx.Err(); err != nil {
 		return Admission{}, err
+	}
+	if l.failed {
+		// A stopped scheduler may still replay an existing durable key.
+		// Empty current input cannot authorize a fresh admission.
+		j, replay, err := l.session.manager.store.Admit(req, "")
+		if err == nil && replay {
+			return Admission{SchemaVersion: 1, Replay: true, Job: j}, nil
+		}
+		if errors.Is(err, ErrConflict) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrDenied) {
+			return Admission{}, err
+		}
+		return Admission{}, ErrQuarantined
 	}
 	j, replay, err := l.session.manager.admit(ctx, req)
 	if err != nil {

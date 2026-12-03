@@ -109,3 +109,5 @@ Consolidated controlled-verification.md from accumulated candidate notes into a 
 3b5453d merged after complete CLI runtime, core/MCP and documentation gates. A2.5 P0–P5 coordinated parallel execution roadmap now explicit, with resource/conflict/recovery invariants and separate transactional authoring. Public guides refreshed to verified operator foreground preview. No multi-slot or agent execution claim. P0 shared live owner next.
 
 P0 candidate: internal LiveOperator owns one fixed existing store and a single FIFO worker, concurrent durable submit/replay/status/result/cancel, bounded one pending job, request-independent committed execution, explicit close waits for active cancellation and drains queue before releasing store. No public execution transport or extra slots. Added actual parser replay and probe cancellation/shutdown CI tests.
+
+P0 follow-up keeps exact durable replay available after a scheduler failure (no fresh admission) and requires observed real running Docker identity before cancellation/shutdown probes, rather than merely a persisted container ID.
