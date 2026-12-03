@@ -46,6 +46,9 @@ var _ stateGenerationIO = (*providerStateIO)(nil)
 
 func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, factory LocalStateProviderFactory) error {
 	dir := filepath.Join(s.dir, localProviderDirectory)
+	if s.cfg.AWSResults && s.cfg.AWSBinding == "" {
+		return ErrDenied
+	}
 	if factory == nil {
 		if s.cfg.SQLiteBounded || s.cfg.PostgresBinding != "" || s.cfg.AWSBinding != "" {
 			return ErrDenied
@@ -133,6 +136,19 @@ func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, fac
 	}
 	io := &providerStateIO{session: session}
 	s.provider, s.stateIO = io, io
+	if s.cfg.AWSResults {
+		remote, ok := session.(persistence.ResultSession)
+		if !ok || remote.Results() == nil {
+			return ErrDenied
+		}
+		s.artifactIO = &remoteArtifactStorage{local: filesystemArtifactStorage{dir: s.dir}, store: remote.Results(), limit: s.cfg.MaxRetained}
+		if create {
+			entries, err := s.artifactIO.inventory()
+			if err != nil || len(entries) != 0 {
+				return errors.Join(ErrDenied, err)
+			}
+		}
+	}
 	return nil
 }
 
