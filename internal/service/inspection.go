@@ -57,7 +57,11 @@ func (s *Inspection) EvidenceStatus(ctx context.Context) (evidence.Result, error
 	if err := s.require(ReadEvidence); err != nil {
 		return evidence.Result{}, err
 	}
-	return evidence.VerifyContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
+	r, err := evidence.VerifyContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
+	if err != nil {
+		return evidence.Result{}, err
+	}
+	return evidence.BoundFindings(r), nil
 }
 
 // QualitySummary returns only evidence-bound report semantics and never
