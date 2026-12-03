@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/asciidoc"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
@@ -189,14 +190,9 @@ func (c *Check) consumeDocument(d document.Document) {
 		if n.Kind == "image" {
 			c.imageDependency(d, stringAttr(n.Attributes, "target"), stringAttr(n.Attributes, "imagesdir"), where)
 		}
-		for _, kind := range []string{"defines", "requires"} {
-			if value := stringAttr(n.Attributes, "booktool-"+kind); value != "" {
-				for _, key := range strings.Split(value, ",") {
-					c.uses = append(c.uses, conceptUse{kind: kind, key: strings.TrimSpace(key), where: where, position: len(c.uses), anchor: n.ID})
-				}
-			}
-		}
 	}
+	c.uses = append(c.uses, concepts.Events(d, c.nextPosition)...)
+	c.nextPosition += len(d.Nodes)
 	for _, id := range d.Anchors() {
 		if localIDs[id] {
 			continue

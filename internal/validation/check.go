@@ -3,6 +3,7 @@ package validation
 
 import (
 	"fmt"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/config"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
@@ -21,11 +22,6 @@ var (
 
 type location struct{ anchor, source string }
 type reference struct{ key, where string }
-type conceptUse struct {
-	kind, key, where string
-	position         int
-	anchor           string
-}
 type Check struct {
 	Root           workspace.Root
 	Config         config.Config
@@ -36,7 +32,8 @@ type Check struct {
 	Optional       map[string]map[string]bool
 	locations      map[string]location
 	refs           []reference
-	uses           []conceptUse
+	uses           []concepts.Event
+	nextPosition   int
 	exampleSources map[string]bool
 }
 

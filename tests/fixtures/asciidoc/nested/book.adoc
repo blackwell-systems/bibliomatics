@@ -1,11 +1,13 @@
 = Nested example
 
 [#target]
+[booktool-defines=target]
 == Target
 
 A target paragraph.
 
 [#title]
+[booktool-defines=title]
 == Title with xref:target[a reference]
 
 [cols="1a,1"]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/execution"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
@@ -31,98 +32,18 @@ func readRegistry[T any](c *Check, name string, dst *T) error {
 	return json.Unmarshal(b, dst)
 }
 
-type concept struct {
-	DefinedAt string   `json:"defined_at"`
-	Requires  []string `json:"requires"`
-}
-
 func (c *Check) Concepts(release bool) {
 	if c.Policy.Rules["concepts"] == policy.Off {
 		return
 	}
-	concepts := map[string]concept{}
-	if e := readRegistry(c, c.Config.Concepts, &concepts); e != nil || concepts == nil {
+	registry := map[string]concepts.Concept{}
+	if e := readRegistry(c, c.Config.Concepts, &registry); e != nil || registry == nil {
 		c.integrity("concepts", fmt.Sprintf("invalid concept registry: %v", e))
 		return
 	}
-	keys := []string{}
-	for k := range concepts {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	seen, visiting := map[string]bool{}, map[string]bool{}
-	var visit func(string)
-	visit = func(k string) {
-		if visiting[k] {
-			c.add("concepts", "prerequisite cycle involving "+k, "concepts")
-			return
-		}
-		if seen[k] {
-			return
-		}
-		item, ok := concepts[k]
-		if !ok {
-			c.add("concepts", "unknown prerequisite "+k, "concepts")
-			return
-		}
-		visiting[k] = true
-		if _, ok := c.IDs[item.DefinedAt]; !ok {
-			c.add(k, "definition anchor does not exist: "+item.DefinedAt, "concepts")
-		}
-		for _, d := range item.Requires {
-			visit(d)
-		}
-		delete(visiting, k)
-		seen[k] = true
-	}
-	for _, k := range keys {
-		visit(k)
-	}
-	declared := map[string]int{}
-	for _, u := range c.uses {
-		item, ok := concepts[u.key]
-		if !ok {
-			c.add(u.where, "unknown concept "+u.key, "concepts")
-			continue
-		}
-		if u.kind == "defines" {
-			if _, ok := declared[u.key]; ok {
-				c.add(u.where, "duplicate concept definition "+u.key, "concepts")
-			}
-			declared[u.key] = u.position
-			if u.anchor != item.DefinedAt {
-				c.add(u.where, "definition metadata must be attached to anchor "+item.DefinedAt, "concepts")
-			}
-		}
-	}
-	for _, u := range c.uses {
-		if u.kind != "requires" {
-			continue
-		}
-		if _, ok := concepts[u.key]; !ok {
-			continue
-		}
-		p, ok := declared[u.key]
-		if !ok {
-			c.add(u.where, "missing explicit definition marker for "+u.key, "concepts")
-		} else if p > u.position {
-			c.add(u.where, "declared prerequisite appears later: "+u.key, "concepts")
-		}
-	}
-	for _, k := range keys {
-		p, ok := declared[k]
-		if !ok {
-			if release {
-				c.add(k, "missing definition marker", "concepts")
-			}
-			continue
-		}
-		for _, d := range concepts[k].Requires {
-			q, ok := declared[d]
-			if !ok || q >= p {
-				c.add(k, "prerequisite not defined earlier: "+d, "concepts")
-			}
-		}
+	report := concepts.Analyze(registry, c.IDs, c.uses, release)
+	for _, finding := range report.Findings {
+		c.add(finding.Where, finding.Message, "concepts")
 	}
 }
 

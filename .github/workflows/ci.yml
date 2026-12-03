@@ -119,6 +119,8 @@ jobs:
         run: |
           ruby /tmp/booktool-assets/asciidoc_ast.rb tests/fixtures/asciidoc/nested book.adoc > /tmp/nested.json
           /tmp/booktool document --input /tmp/nested.json
+          /tmp/booktool concepts --document /tmp/nested.json --registry tests/fixtures/asciidoc/nested/concepts.json --report /tmp/concept-graph.json --dot /tmp/concept-graph.dot --release
+          jq -e '.topological_order == ["target","title"] and .findings == [] and (.edges|length)==1' /tmp/concept-graph.json
           jq -e 'any(.nodes[]; .kind == "listing" and .attributes.source == "nested listing") and any(.nodes[]; (.attributes.prose_source // "") | contains("nested list item")) and any(.inline[]; .kind == "xref" and .attributes.refid == "target")' /tmp/nested.json
           for language in go javascript; do
             root=$(mktemp -d)

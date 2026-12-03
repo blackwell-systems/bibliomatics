@@ -27,7 +27,7 @@ func TestParsedDocument(t *testing.T) {
 	if err != nil || !slices.Equal(a, []string{"book.adoc"}) {
 		t.Fatal(a, err)
 	}
-	if len(c.uses) != 1 || c.uses[0].key != "base" {
+	if len(c.uses) != 1 || c.uses[0].ID != "base" {
 		t.Fatal(c.uses)
 	}
 }
