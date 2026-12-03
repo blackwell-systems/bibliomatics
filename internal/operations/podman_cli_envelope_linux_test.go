@@ -22,7 +22,7 @@ func TestPodmanCLIEnvelope(t *testing.T) {
 		t.Skip("requires disposable user-systemd service")
 	}
 	raw, err := os.ReadFile("/proc/self/cgroup")
-	if err != nil || !podmanAggregateDescendant(parent, strings.TrimPrefix(strings.TrimSpace(string(raw)), "0::")) {
+	if err != nil || !podmanOwnerMembership(parent, raw) {
 		t.Fatal("test owner outside aggregate slice", err)
 	}
 	if err := checkPodmanAggregateLimits(parent); err != nil {
@@ -106,4 +106,21 @@ func TestPodmanCLIEnvelope(t *testing.T) {
 
 func fmtPID(pid int) string {
 	return strconv.Itoa(pid)
+}
+
+func TestPodmanOwnerMembership(t *testing.T) {
+	parent := "/user.slice/user-1000.slice/user@1000.service/bibliomatics.slice"
+	path := parent + "/" + podmanOwnerService
+	if !podmanOwnerMembership(parent, []byte("0::"+path+"\n")) {
+		t.Fatal("exact owner service rejected")
+	}
+	for _, raw := range []string{"0::" + parent, "0::" + path + "-other", "0::" + path + "/nested", "0::" + parent + "/other.service", "0::" + path + "\n1:cpu:/else"} {
+		if podmanOwnerMembership(parent, []byte(raw)) {
+			t.Fatal("non-owner membership accepted", raw)
+		}
+	}
+	b := podmanParserExperiment{owner: true, aggregate: podmanAggregatePolicy{Cgroup: "/not-a-real-slice", Identity: digest("a")}}
+	if err := b.verifyOwner(); err == nil {
+		t.Fatal("wrong live owner accepted")
+	}
 }

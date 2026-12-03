@@ -48,6 +48,7 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 		PodmanStorage   *podmanStoragePolicy   `json:"podman_storage,omitempty"`
 		PodmanAggregate *podmanAggregatePolicy `json:"podman_aggregate,omitempty"`
 		PodmanParallel  bool                   `json:"podman_parallel,omitempty"`
+		PodmanOwner     bool                   `json:"podman_owner_service,omitempty"`
 	}{Version: 1, Entry: p.entry, Inputs: sorted, Limits: limits, HostEnvelope: p.hostEnvelope}
 	if p.backend != (backendIdentity{}) {
 		plan.Version = 2
@@ -67,6 +68,10 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 		if p.podmanParallel {
 			plan.Version = 6
 			plan.PodmanParallel = true
+		}
+		if p.podmanOwner {
+			plan.Version = 7
+			plan.PodmanOwner = true
 		}
 	}
 	raw, err := json.Marshal(plan)

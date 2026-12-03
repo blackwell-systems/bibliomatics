@@ -26,6 +26,7 @@ type podmanParserExperiment struct {
 	identity   string
 	storage    podmanStoragePolicy
 	aggregate  podmanAggregatePolicy
+	owner      bool
 }
 
 var _ parserBackend = podmanParserExperiment{}
@@ -34,10 +35,13 @@ func selectPodmanBackend(p parserProfile) parserBackend {
 	if !p.validBackendScope() || p.backend.Kind != "podman" || p.podmanParallel {
 		return nil
 	}
-	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate}
+	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate, owner: p.podmanOwner}
 }
 
 func (b podmanParserExperiment) available() error {
+	if err := b.verifyOwner(); err != nil {
+		return err
+	}
 	if !b.scope.valid(os.Geteuid()) || !digestPattern.MatchString(b.identity) {
 		return ErrBackendUnavailable
 	}
@@ -45,6 +49,9 @@ func (b podmanParserExperiment) available() error {
 }
 
 func (b podmanParserExperiment) verifyScope(ctx context.Context) error {
+	if err := b.verifyOwner(); err != nil {
+		return err
+	}
 	if err := b.verifyAggregate(); err != nil {
 		return err
 	}
@@ -59,6 +66,9 @@ func (b podmanParserExperiment) verifyScope(ctx context.Context) error {
 }
 
 func (b podmanParserExperiment) command(ctx context.Context, limit int, args ...string) ([]byte, error) {
+	if err := b.verifyOwner(); err != nil {
+		return nil, err
+	}
 	return podmanProbe(ctx, b.scope, "/run/user/"+strconv.Itoa(os.Geteuid()), append(podmanLocalArgs(b.scope), args...), limit)
 }
 
@@ -157,7 +167,7 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 	}
 	if attempt != nil {
 		if p.backend.Kind != "podman" || p.backend.ExecutableSHA256 != b.executable ||
-			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate {
+			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate || p.podmanOwner != b.owner {
 			return parserResult{}, ErrDenied
 		}
 	} else if p.backend != (backendIdentity{}) {
@@ -369,7 +379,7 @@ func (b podmanParserExperiment) reconcile(ctx context.Context, _ string, j Job, 
 	if err != nil || j.State != Interrupted || h.Kind != "podman" ||
 		h.ScopeSHA256 != b.identity || p.backend.Kind != "podman" ||
 		p.backend.RuntimeScopeSHA256 != b.identity || p.backend.ExecutableSHA256 != b.executable ||
-		p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate || p.imageID != "sha256:"+j.ToolchainSHA256 {
+		p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate || p.podmanOwner != b.owner || p.imageID != "sha256:"+j.ToolchainSHA256 {
 		return recoveryObservation{}, ErrQuarantined
 	}
 	if err := b.verifyAggregate(); err != nil {

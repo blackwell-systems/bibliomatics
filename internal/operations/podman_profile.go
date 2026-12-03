@@ -2,7 +2,10 @@ package operations
 
 import "path/filepath"
 
-const podmanAggregateSlice = "bibliomatics.slice"
+const (
+	podmanAggregateSlice = "bibliomatics.slice"
+	podmanOwnerService   = "bibliomatics-owner.service"
+)
 
 // Private operator-provisioned local paths, bound to the registration plan.
 // Not transport inputs. Linux observation verifies ownership and identity.
@@ -12,7 +15,7 @@ type podmanScope struct {
 
 func (p parserProfile) validBackendScope() bool {
 	if p.backend.Kind != "podman" {
-		return p.podman == (podmanScope{}) && p.podmanStorage == (podmanStoragePolicy{}) && p.podmanAggregate == (podmanAggregatePolicy{}) && !p.podmanParallel
+		return p.podman == (podmanScope{}) && p.podmanStorage == (podmanStoragePolicy{}) && p.podmanAggregate == (podmanAggregatePolicy{}) && !p.podmanParallel && !p.podmanOwner
 	}
 	if p.hostEnvelope {
 		return false
@@ -27,7 +30,8 @@ func (p parserProfile) validBackendScope() bool {
 		}
 	}
 	return p.podmanStorage.valid(s) && p.podmanAggregate.valid(p.podmanStorage) &&
-		(!p.podmanParallel || p.podmanAggregate != (podmanAggregatePolicy{}))
+		(!p.podmanParallel || p.podmanAggregate != (podmanAggregatePolicy{})) &&
+		(!p.podmanOwner || p.podmanAggregate != (podmanAggregatePolicy{}))
 }
 
 // Optional v4 registration extension. The operator provisions a whole

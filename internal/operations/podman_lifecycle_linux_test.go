@@ -712,6 +712,7 @@ func setPodmanAggregateFixture(p *parserProfile) error {
 	}
 	p.podmanStorage = podmanStoragePolicy{Mount: mount, Envelope: got.storageEnvelope}
 	p.podmanAggregate = aggregate
+	p.podmanOwner = os.Getenv("BOOKTOOL_PODMAN_CLI_ENVELOPE") == "1"
 	return nil
 }
 
