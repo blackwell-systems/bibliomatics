@@ -2,7 +2,7 @@
 
 **Priority:** next engineering phase, after the current combined resource-envelope checkpoint and coordinated [Bibliomatics name migration](name-migration.md). Finish this contract and acceptance work before finalizing execution-enabled MCP and Studio, adding new privileged operation profiles, or exposing a public multi-slot manager.
 
-**Status:** planned. The existing reviewed Docker parser backend remains the verified implementation. No Podman or direct OCI execution is currently supported. Do not infer new security or host-support claims from this document.
+**Status:** E0a internal lifecycle extraction candidate; subsequent backend work planned. The existing reviewed Docker parser backend remains the verified implementation. No Podman or direct OCI execution is currently supported. Do not infer new security or host-support claims from this document.
 
 ## Motivation and boundaries
 
@@ -41,7 +41,7 @@ The contract must express the manager's actual requirements rather than pretendi
 | E4 | Measure and compare | Same parser fixture, toolchain and workload; cold/warm startup, wall time, peak RSS, disk, tasks, process counts, concurrent throughput, failure and cleanup behavior. Record host/kernel/runtime versions and methodology. |
 | E5 | Operator-selectable verified execution profiles | Explicit selection; fail closed if unsupported; no implicit fallback or runtime switches for retained jobs. Published Linux prerequisites, troubleshooting, CI matrix, receipts and migration policy. |
 
-E0 is the next substantive code change. E1/E2 establish the initial daemonless option; E3 is a gated feasibility decision, not a commitment to ship two direct OCI implementations. Do not block E5 indefinitely on an unjustified second runtime: document the decision and keep the contract extensible. Docker remains supported until a separately reviewed deprecation decision.
+E0a extracts the existing Docker lifecycle and exact recovery into a typed, internal parser backend interface. The common runner retains staging, semantic validation, source rechecking and verified-byte ownership. It rejects a backend success without exactly one successful verification of the returned bytes. Only Docker is selected; no public selection or state-schema change. E0b must finish backend identity and durable profile/schema design before adding a second runtime. Exact regression and packaging acceptance of E0a remains pending. E1/E2 establish the initial daemonless option; E3 is a gated feasibility decision, not a commitment to ship two direct OCI implementations. Do not block E5 indefinitely on an unjustified second runtime: document the decision and keep the contract extensible. Docker remains supported until a separately reviewed deprecation decision.
 
 ## Lifecycle and durable authority
 
@@ -73,3 +73,5 @@ Compare local Podman monitor processes, rootless storage drivers and cgroup dele
 - [Operator jobs](operator-jobs.md)
 - [Agent roadmap](agent-roadmap.md)
 - [Architecture](architecture.md)
+
+The first extraction intentionally retains the existing Docker-specific image profile, engine/container fields, and recovery identity contract. It does not yet make old durable states portable to other runtimes. The backend contract must evolve with explicitly versioned identity and compatibility tests before E1.

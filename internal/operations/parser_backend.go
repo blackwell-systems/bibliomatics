@@ -143,8 +143,13 @@ func runParserAttemptWithBackend(ctx context.Context, backend parserBackend, p p
 			result = parserResult{}
 		}
 	}()
-	verified := false
+	var verifiedDocument []byte
+	verificationCalls := 0
 	result, err = backend.executeStaged(ctx, p, parent, stage, attempt, func(raw []byte) error {
+		verificationCalls++
+		if verificationCalls != 1 || len(raw) > parserOutputLimit {
+			return ErrParserOutput
+		}
 		if err := validateParserDocument(raw, p.entry, names); err != nil {
 			return err
 		}
@@ -161,16 +166,16 @@ func runParserAttemptWithBackend(ctx context.Context, backend parserBackend, p p
 				return ErrStale
 			}
 		}
-		verified = true
+		verifiedDocument = append([]byte(nil), raw...)
 		return nil
 	})
 	if err != nil {
 		return parserResult{}, err
 	}
-	if !verified {
+	if verificationCalls != 1 || len(verifiedDocument) == 0 || !bytes.Equal(verifiedDocument, result.Document) {
 		return parserResult{}, ErrQuarantined
 	}
-	return result, nil
+	return parserResult{Document: verifiedDocument}, nil
 }
 
 // The initial profile supports only present, explicitly allowlisted
