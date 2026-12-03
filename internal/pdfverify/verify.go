@@ -4,6 +4,8 @@ package pdfverify
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -39,6 +41,8 @@ type Finding struct {
 }
 type Report struct {
 	SchemaVersion int            `json:"schema_version"`
+	PDFSHA256 string `json:"pdf_sha256"`
+	Expectations Manifest `json:"expectations"`
 	Pages         int            `json:"pages"`
 	Fonts         int            `json:"fonts"`
 	Destinations  map[string]int `json:"destinations"`
@@ -217,8 +221,21 @@ func (r *Report) inspectFonts(data []byte, m Manifest) error {
 	return nil
 }
 
+func fingerprint(file string) (string, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
-	r := Report{SchemaVersion: 1, Destinations: map[string]int{}, WordsPerPage: []int{}, Findings: []Finding{}}
+	r := Report{SchemaVersion: 1, Expectations: m, Destinations: map[string]int{}, WordsPerPage: []int{}, Findings: []Finding{}}
 	if err := m.Validate(); err != nil {
 		return r, err
 	}
@@ -229,6 +246,10 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	info, err := os.Stat(file)
 	if err != nil || !info.Mode().IsRegular() {
 		return r, fmt.Errorf("expected regular PDF file: %s", file)
+	}
+	r.PDFSHA256, err = fingerprint(file)
+	if err != nil {
+		return r, err
 	}
 	data, err := run(ctx, "pdfinfo", file)
 	if err != nil {
@@ -292,6 +313,10 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 		if x.Page > r.Pages {
 			r.add("expected-text", x.Page, "expected page is absent")
 		}
+	}
+	after, err := fingerprint(file)
+	if err != nil || after != r.PDFSHA256 {
+		return r, fmt.Errorf("PDF changed during verification")
 	}
 	r.Passed = len(r.Findings) == 0
 	return r, nil

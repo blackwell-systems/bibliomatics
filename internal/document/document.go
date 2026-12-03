@@ -29,9 +29,7 @@ type Parser struct {
 	Version string `json:"version"`
 }
 
-// Inline is a semantic conversion event associated with the nearest indexed block.
-// It is not a byte range or a unique occurrence count.
-type IncludeEvent struct {
+// IncludeEvent describes the actual parser-resolved include directive, not a source range.\ntype IncludeEvent struct {
 	Path string `json:"path"`
 	FromPath string `json:"from_path"`
 	FromLine *int `json:"from_line"`
@@ -39,6 +37,8 @@ type IncludeEvent struct {
 	Selection map[string]any `json:"selection"`
 }
 
+// Inline is a semantic conversion event associated with the nearest indexed block.
+// It is not a byte range or a unique occurrence count.
 type Inline struct {
 	Kind       string         `json:"kind"`
 	Owner      int            `json:"owner"`

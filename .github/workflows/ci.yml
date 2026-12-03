@@ -22,7 +22,7 @@ jobs:
       - name: Install Poppler verification tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: BOOKTOOL_REQUIRE_POPPLER=1 go test -race ./...
       - run: go build -o /tmp/booktool ./cmd/booktool
       - run: /tmp/booktool --help
       - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
@@ -54,6 +54,7 @@ jobs:
               any(.inline[]; .kind == "footnote" and .attributes.index != null) and
               any(.inline[]; .kind == "image" and .target == "sample.svg" and .attributes.imagesdir == "artwork")
             ' /tmp/semantic-"$edition".json
+            jq -e --arg edition "$edition" 'any(.include_events[]; .path == ($edition + ".adoc") and .from_path == "book.adoc" and .from_line > 0 and .state == "present") and any(.include_events[]; .path == "snippet.txt" and .selection.tags == "first;last")' /tmp/semantic-"$edition".json
             /tmp/booktool document --input /tmp/semantic-"$edition".json --includes | jq -e --arg edition "$edition" '. == ["book.adoc", ($edition + ".adoc"), "snippet.txt"]'
           done
           root=$(mktemp -d)
@@ -121,6 +122,7 @@ jobs:
         run: |
           ruby /tmp/booktool-assets/asciidoc_ast.rb tests/fixtures/asciidoc/nested book.adoc > /tmp/nested.json
           /tmp/booktool document --input /tmp/nested.json
+          jq -e 'any(.inline[]; .kind == "xref" and .source_precision == "block" and .source_path == "book.adoc" and .source_line > 0)' /tmp/nested.json
           /tmp/booktool concepts --document /tmp/nested.json --registry tests/fixtures/asciidoc/nested/concepts.json --report /tmp/concept-graph.json --dot /tmp/concept-graph.dot --release
           jq -e '.topological_order == ["target","title"] and .findings == [] and (.edges|length)==1' /tmp/concept-graph.json
           jq -e 'any(.nodes[]; .kind == "listing" and .attributes.source == "nested listing") and any(.nodes[]; (.attributes.prose_source // "") | contains("nested list item")) and any(.inline[]; .kind == "xref" and .attributes.refid == "target")' /tmp/nested.json
