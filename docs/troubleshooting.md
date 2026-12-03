@@ -20,7 +20,8 @@ Start with the exact command and exit status. Retain the diagnostic report; do n
 | Studio will not load or refuses a request | Check the launch URL, session binding, loopback origin and current evidence; do not bypass authorization. See [Studio](studio.md). |
 | Controlled parser job is interrupted or quarantined | Stop dispatch and use the documented operator reconciliation procedure; never rerun uncertain work automatically. See [operator jobs](operator-jobs.md). |
 | Podman preflight rejects a host | Review rootless owner service, runtime identity, cgroup and storage requirements in [Podman setup](podman-operator-setup.md). Do not disable a safety check. |
-| SQLite store cannot be opened by the default CLI | Experimental SQLite integration has no public selection interface. Do not rename state or recreate an existing store. See [persistence](persistence-overview.md). |
+| PostgreSQL store cannot be opened by default CLI | Internal local-owner preview only; its separate CLI and active disconnect recovery are blocked. Do not replace the local binding marker or change the deployment to bypass refusal. See [persistence roadmap](persistence-roadmap.md). |
+| SQLite store cannot be opened by the default CLI | Use the separate [SQLite jobs-only executable](../storage/sqlite/CLI-PREVIEW.md) only for stores initialized with its dedicated ext4 Docker profile. Do not rename state, silently convert or recreate a store. See [persistence](persistence-overview.md). |
 
 ## Ask for help
 

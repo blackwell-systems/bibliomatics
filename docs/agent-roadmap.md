@@ -1,6 +1,6 @@
 # MCP and agent-native publishing roadmap
 
-**Status: A0 accepted; A1 verified 23-tool read-only development preview; A2.0–A2.2 internal parser-only technical checkpoints verified.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
+**Status: A0 accepted; A1 verified 23-tool read-only development preview; A2.0–A2.3 restricted parser and operator CLI verified; A2.5 internal parallel resource envelope accepted.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
 
 ## Product boundary
 
@@ -52,7 +52,7 @@ Acceptance: run applicable official MCP conformance scenarios, independent clien
 
 ## A2 — Controlled verification
 
-The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319). The [verified operator CLI preview](operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Full publication receipts, other execution profiles and daemon-outage recovery remain separate.
+The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319). The [verified operator CLI preview](operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Same-engine Docker daemon outage/restart and exact recovery passed; full publication receipts, other operation profiles and broader host guarantees remain separate.
 
 The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); integration verification and durable job/recovery gates remain separate. Do not expose the trusted command runner to agents.
 
@@ -64,11 +64,11 @@ Acceptance: equivalent CLI and MCP requests agree; real client tests prove denie
 
 ## A2.5 — Coordinated parallel execution
 
-[Parallel execution contract](parallel-execution.md) defines P0–P5. A shared live owner precedes execution-enabled MCP and Studio. Additional slots require aggregate resource reservations, operation compatibility, immutable per-job inputs, isolated outputs and verified concurrent cancellation/recovery. Do not infer parallel execution support from concurrent MCP reads. A4 separately governs transactional authoring.
+[Parallel execution contract](parallel-execution.md) defines P0–P5. A shared live owner precedes execution-enabled MCP and Studio. Internal two-slot combined envelope and rootless parallel cases passed. Public multi-slot scheduling still requires explicit transport acceptance and operator provisioning; additional profiles require independent compatibility, isolation and recovery checks. Do not infer parallel execution support from concurrent MCP reads. A4 separately governs transactional authoring.
 
-## E0–E5 — Backend-neutral and daemonless execution (next priority)
+## E0–E5 — Backend-neutral and daemonless execution (primary phase accepted)
 
-[Execution backend roadmap](execution-backends.md) is a prerequisite for finalizing the public execution API. Keep the current verified Docker backend, extract a narrow backend contract first, and implement independently accepted rootless daemonless execution. Persist backend-specific runtime identity internally; transports request registered operations, not containers or arbitrary runtime options. No execution-enabled MCP/Studio before backend contract and authority gates; see the [parallel execution contract](parallel-execution.md).
+[Execution backend roadmap](execution-backends.md) is a prerequisite for finalizing the public execution API. Docker remains the default and explicit rootless Podman foreground selection has passed. Direct OCI and wider characterization remain conditional. Persist backend-specific runtime identity internally; transports request registered operations, not containers or arbitrary runtime options. No execution-enabled MCP/Studio before backend contract and authority gates; see the [parallel execution contract](parallel-execution.md).
 
 ## A3 — Agent workflows and skills
 

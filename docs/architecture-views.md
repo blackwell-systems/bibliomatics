@@ -63,7 +63,7 @@ Only the reviewed parser profile has this isolation contract. Registered example
 
 ## Persistence
 
-See [how jobs survive a restart](persistence-overview.md) for the ledger, state, artifact and scratch boundaries. The default is local filesystem; SQLite is an internally verified experimental alternative. Other adapters and public selection remain gated.
+See [how jobs survive a restart](persistence-overview.md) for the ledger, state, artifact and scratch boundaries. The default is local filesystem. The separate SQLite jobs-only executable and the internal PostgreSQL local-owner manager are verified experimental alternatives. PostgreSQL CLI and active-attempt recovery are blocked; DynamoDB/S3 are transport contracts only. See the [current persistence roadmap](persistence-roadmap.md).
 
 ## Authority and trust
 

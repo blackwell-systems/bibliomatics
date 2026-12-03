@@ -1,6 +1,6 @@
 # Coordinated parallel execution (A2.5)
 
-**Status:** P0 internal shared live owner candidate; P1–P5 planned architecture and acceptance contract. The verified Linux operator CLI is foreground-only, with one execution slot per store. Read-only MCP and Studio do not expose execution.
+**Status:** Internal shared owner, two-slot scheduler and combined Docker container/storage/supervisor envelope accepted; rootless parallel fixtures passed. Public multi-agent transport and multi-slot scheduling remain gated. The P0–P5 sequence below records the original design and acceptance requirements. The verified Linux operator CLI is foreground-only, with one execution slot per store. Read-only MCP and Studio do not expose execution.
 
 Agents operate concurrently; the manager determines which operations may execute concurrently. Parallelism is not permission to run arbitrary agent commands or edit a shared manuscript.
 
@@ -34,7 +34,7 @@ A single owner serializes durable state commits. Client sessions share that owne
 | P4 | Parallel cancellation and recovery | Independent job cancellation; uncertain cleanup quarantines new starts, records identities and retains reservations; restart never retries ambiguous work |
 | P5 | Multi-agent acceptance | Real simultaneous containers, contention, duplicate and conflicting requests, input mutation, crashes, daemon interruption, capacity exhaustion, and transport parity |
 
-P0 is a prerequisite for execution-enabled MCP/Studio sessions. P1–P5 must pass before advertising parallel execution. A2.4 additional operation profiles require their own isolation gates. A4 transactional authoring separately handles conflicting patches, review, atomic application and recovery. No shared manuscript writes are enabled by A2.5.
+Internal P0–P5 implementation checkpoints are recorded below. Execution-enabled MCP/Studio and public multi-agent scheduling still require explicit authority and transport acceptance; do not advertise unrestricted parallel execution. A2.4 additional operation profiles require their own isolation gates. A4 transactional authoring separately handles conflicting patches, review, atomic application and recovery. No shared manuscript writes are enabled by A2.5.
 
 ## Scheduling invariants
 
