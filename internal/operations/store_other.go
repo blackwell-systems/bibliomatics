@@ -29,3 +29,7 @@ func dedicatedStoreEnvelope(string) (*storageEnvelope, error) { return nil, ErrB
 func bindPostgresLocalOwner(string, *os.File, string) (string, error) {
 	return "", ErrBackendUnavailable
 }
+
+func bindPostgresLocalOwnerAt(string, *os.File, string, string) (string, error) {
+	return "", ErrBackendUnavailable
+}
