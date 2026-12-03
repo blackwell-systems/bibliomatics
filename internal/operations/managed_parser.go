@@ -130,52 +130,87 @@ func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool,
 	return m.store.Admit(req, input.Digest())
 }
 
-func (m *managedParser) run(ctx context.Context, id string) (out Job, errOut error) {
+// A prepared attempt owns its lease until complete returns. The dispatcher
+// prepares attempts synchronously in FIFO order, then executes independently.
+type preparedAttempt struct {
+	job    Job
+	parent context.Context
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func (m *managedParser) prepare(ctx context.Context, id string) (preparedAttempt, error) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.stopped {
-		m.mu.Unlock()
-		return Job{}, ErrQuarantined
+		return preparedAttempt{}, ErrQuarantined
+	}
+	if err := ctx.Err(); err != nil {
+		return preparedAttempt{}, err
 	}
 	if len(m.active) >= m.store.cfg.MaxRunning {
-		m.mu.Unlock()
-		return Job{}, ErrCapacity
+		return preparedAttempt{}, ErrCapacity
 	}
 	if err := m.store.holdAttempt(); err != nil {
-		m.mu.Unlock()
-		return Job{}, err
-	}
-	defer m.store.releaseAttempt()
-	job, err := m.store.Status(id)
-	if err != nil || job.Operation != m.operation || job.State != Queued {
-		m.mu.Unlock()
-		if err != nil {
-			return Job{}, err
+		if errors.Is(err, ErrQuarantined) {
+			m.stopPeers(id)
 		}
-		return Job{}, ErrTransition
+		return preparedAttempt{}, err
+	}
+	held := true
+	defer func() {
+		if held {
+			m.store.releaseAttempt()
+		}
+	}()
+	job, err := m.store.Status(id)
+	if err != nil {
+		if errors.Is(err, ErrQuarantined) {
+			m.stopPeers(id)
+		}
+		return preparedAttempt{}, err
+	}
+	if job.Operation != m.operation || job.State != Queued {
+		return preparedAttempt{}, ErrTransition
 	}
 	input, err := CaptureInputs(ctx, m.root, m.names, m.limits)
 	if err != nil {
-		m.mu.Unlock()
-		return Job{}, err
+		return preparedAttempt{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return preparedAttempt{}, err
 	}
 	job, err = m.store.prepareExecution(id, input.Digest())
 	if err != nil {
 		if errors.Is(err, ErrQuarantined) {
 			m.stopPeers(id)
 		}
-		m.mu.Unlock()
-		return Job{}, err
+		return preparedAttempt{}, err
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	m.active[id] = cancel
-	m.mu.Unlock()
+	held = false
+	return preparedAttempt{job: job, parent: ctx, ctx: runCtx, cancel: cancel}, nil
+}
 
-	result, runErr := m.execute(runCtx, job)
-	cancel()
+func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
+	attempt, err := m.prepare(ctx, id)
+	if err != nil {
+		return Job{}, err
+	}
+	return m.complete(attempt)
+}
+
+func (m *managedParser) complete(attempt preparedAttempt) (out Job, errOut error) {
+	job := attempt.job
+	id := job.ID
+	result, runErr := m.execute(attempt.ctx, job)
+	attempt.cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	defer func() {
 		delete(m.active, id)
+		m.store.releaseAttempt()
 		if out.State == Interrupted || errors.Is(errOut, ErrQuarantined) {
 			m.stopPeers(id)
 		}
@@ -186,7 +221,7 @@ func (m *managedParser) run(ctx context.Context, id string) (out Job, errOut err
 	if err != nil {
 		return Job{}, errors.Join(ErrQuarantined, err)
 	}
-	if (ctx.Err() == context.Canceled || m.stopped) && !latest.CancelRequested {
+	if (attempt.parent.Err() == context.Canceled || m.stopped) && !latest.CancelRequested {
 		latest, err = m.store.Cancel(id)
 		if err != nil {
 			return Job{}, errors.Join(ErrQuarantined, err)
@@ -196,7 +231,7 @@ func (m *managedParser) run(ctx context.Context, id string) (out Job, errOut err
 		}
 	}
 	if runErr == nil && !latest.CancelRequested {
-		fresh, err := CaptureInputs(ctx, m.root, m.names, m.limits)
+		fresh, err := CaptureInputs(attempt.parent, m.root, m.names, m.limits)
 		if err != nil {
 			runErr = err
 		} else if fresh.Digest() != job.InputSHA256 {
@@ -252,6 +287,9 @@ func (m *managedParser) cancelJob(id string) (Job, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j, err := m.store.Cancel(id)
+	if errors.Is(err, ErrQuarantined) {
+		m.stopPeers("")
+	}
 	if cancel := m.active[id]; err == nil && j.State == Running && cancel != nil {
 		cancel()
 	}
