@@ -228,6 +228,24 @@ jobs:
           inspect --operation sections > build/inspection-stale.json || status=$?
           test "$status" = 1
           jq -e '.status=="stale" and .sections==[]' build/inspection-stale.json
+      - name: Exercise local Studio HTTP interface
+        run: |
+          # The documented walkthrough deliberately changed its report.
+          # Use the existing sealed run to test stale withholding.
+          build/booktool serve --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo --edition quickstart --allow all-read > build/studio-launch.tmp 2> build/studio-stderr.tmp &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f build/studio-launch.tmp build/studio-stderr.tmp' EXIT
+          for i in $(seq 1 100); do
+            if grep -q '^http://127.0.0.1:' build/studio-launch.tmp; then break; fi
+            sleep .1
+          done
+          url=$(grep '^http://127.0.0.1:' build/studio-launch.tmp)
+          endpoint=${url%%/#*}
+          token=${url##*#}
+          curl --fail --silent "$endpoint/" | grep -F 'Publication workbench'
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Content-Type: application/json' -H "Origin: $endpoint" --data '{"operation":"overview"}' "$endpoint/api/query")
+          test "$status" = 403
+          curl --fail --silent -H 'Content-Type: application/json' -H "Origin: $endpoint" -H "Authorization: Bearer $token" --data '{"operation":"sections"}' "$endpoint/api/query" | jq -e '.status=="stale" and .payload.sections==[]'
       - uses: actions/upload-artifact@v4
         with:
           name: quickstart-reports
