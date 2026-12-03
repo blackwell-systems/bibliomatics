@@ -39,6 +39,7 @@ func reportCursorKey(receipt, kind, filter string) string {
 }
 
 func reportPage[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact string, decode func([]byte) ([]T, error), match func(T) bool) (page ReportPage[T], err error) {
+	ctx = evidence.WithReadBudget(ctx, MaxInspectionBytes)
 	defer func() {
 		if canceled := ctx.Err(); canceled != nil {
 			page, err = ReportPage[T]{}, canceled
