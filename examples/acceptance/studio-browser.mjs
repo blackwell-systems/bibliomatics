@@ -101,6 +101,11 @@ try {
   await waitText("#results","Node labels 11–20");
   await graphClick("Previous graph nodes");
   await waitText("#results","Node labels 1–10");
+  // Canonical order can place the concept after snapshot-local block labels.
+  for(let i=0;i<4;i++){
+    if(await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).some(b=>b.textContent==="Explore concept · error-value")))break;
+    await graphClick("Next graph nodes");
+  }
   await graphClick("Explore concept · error-value");
   await waitText("#view-title","Graph neighborhood");
   await waitText("#results","prerequisite_of");
