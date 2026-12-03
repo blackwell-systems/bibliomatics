@@ -17,6 +17,22 @@ func TestSQLiteManagerIntegration(t *testing.T) {
 	if image == "" {
 		t.Skip("requires a disposable reviewed Docker parser image")
 	}
+	testSQLiteManager(t, image, "")
+}
+
+func TestSQLiteManagerPodmanIntegration(t *testing.T) {
+	if os.Getenv("BOOKTOOL_PODMAN_CLI_ENVELOPE") != "1" {
+		t.Skip("requires disposable rootless owner service")
+	}
+	image, mount := os.Getenv("BOOKTOOL_PODMAN_PARSER_IMAGE"), os.Getenv("BOOKTOOL_PODMAN_STORAGE_MOUNT")
+	if image == "" || mount == "" {
+		t.Fatal("incomplete rootless fixture")
+	}
+	testSQLiteManager(t, image, mount)
+}
+
+func testSQLiteManager(t *testing.T, image, mount string) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "book.adoc"), []byte("= SQLite fixture\n\n== Verification\n\nVerified parser.\n"), 0600); err != nil {
@@ -24,6 +40,14 @@ func TestSQLiteManagerIntegration(t *testing.T) {
 	}
 	cfg := operations.OperatorConfig{Root: root, Store: filepath.Join(t.TempDir(), "jobs"), ImageID: image,
 		Entry: "book.adoc", Inputs: []string{"book.adoc"}, AllowParse: true}
+	if mount != "" {
+		cfg.Backend, cfg.RuntimeMount = "podman", mount
+		report, err := operations.InspectPodmanOperator(ctx, operations.PodmanPreflightConfig{Mount: mount, ImageID: image})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.PodmanReport = &report
+	}
 	info, err := operations.InitExperimentalLocalProvider(ctx, cfg, LocalFactory)
 	if err != nil {
 		t.Fatal(err)
