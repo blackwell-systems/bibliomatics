@@ -29,15 +29,15 @@ func InspectPodmanOperator(ctx context.Context, c PodmanPreflightConfig) (Podman
 		return out, fmt.Errorf("aggregate slice: %w", err)
 	}
 	b := podmanParserExperiment{owner: true, aggregate: aggregate}
-	if err := b.verifyOwner(); err != nil {
-		return out, fmt.Errorf("owner service: %w", err)
-	}
 	got, err := inspectStorageEnvelope(c.Mount)
 	if err != nil {
 		return out, fmt.Errorf("dedicated storage: %w", err)
 	}
 	b.scope = podmanScope{Home: filepath.Join(c.Mount, "home"), GraphRoot: filepath.Join(c.Mount, "graph"), RunRoot: filepath.Join(c.Mount, "run")}
 	b.storage = podmanStoragePolicy{Mount: c.Mount, Envelope: got.storageEnvelope}
+	if err := b.verifyOwner(); err != nil {
+		return out, fmt.Errorf("owner service: %w", err)
+	}
 	if err := b.verifyStorage(true); err != nil {
 		return out, fmt.Errorf("storage headroom: %w", err)
 	}

@@ -221,3 +221,5 @@ c814a08 native, controlled, real parallel receipts/cancellation/owner death acce
 c814a08 all four acceptance gates passed and merged to main. E2d v7 candidate registers fixed owner-service membership below pinned aggregate slice; check kernel membership before runtime calls and run actual managed single/parallel and process-death recovery inside the same service. Independent user-session helpers remain outside the claim. Await exact runtime acceptance.
 
 E5 diagnostic-only operator candidate `jobs preflight --backend podman --runtime-mount ... --image-id ...`: exact owner service/slice, fixed private roots, bounded mount headroom, exclusive scope, local reviewed image and empty inventory, versioned observed digests; execution_enabled=false. No new public execution authority. CLI/observed child feasibility passed 47126942861; v7 pending. Added actual diagnostic and CLI denial tests.
+
+Merged v7 f8842dd after all four gates passed. Diagnostic actual failure 47128617067 caused by aggregate dependency on storage policy before initialization; fixed order, no policy relaxation. Selector candidate still requires exact acceptance.
