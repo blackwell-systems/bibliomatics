@@ -66,5 +66,5 @@ jobs:
           build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
       - name: Compare every MCP tool against CLI on public book
         if: runner.os == 'Linux'
-        run: BOOKTOOL_MCP_FIXTURE_ROOT="$(cd .. && pwd)" BOOKTOOL_MCP_TEST_BINARY="$PWD/booktool-mcp" go test -mod=readonly -race -run '^TestPublicQuickstart
- -v ./server
+        run: |
+          BOOKTOOL_MCP_FIXTURE_ROOT="$(cd .. && pwd)" BOOKTOOL_MCP_TEST_BINARY="$PWD/booktool-mcp" go test -mod=readonly -race -run '^TestPublicQuickstart$' -v ./server
