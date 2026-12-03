@@ -39,6 +39,8 @@ func TestQueryEnvelopeParity(t *testing.T) {
 		{Operation: "concept-layers"},
 		{Operation: "concept-findings"},
 		{Operation: "coverage"},
+		{Operation: "coverage-search", Filter: "func A"},
+		{Operation: "dependency-edges", Filter: "shared.adoc"},
 		{Operation: "dependencies"},
 		{Operation: "dependency-impact", Filter: "shared.adoc"},
 		{Operation: "editorial"},
@@ -85,7 +87,7 @@ func TestQueryBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, op := range []string{"evidence", "quality", "readiness", "overview", "sections", "search", "diagnostics", "concepts", "concept-edges", "concept-layers", "concept-findings", "coverage", "dependencies", "editorial", "editorial-registry"} {
+	for _, op := range []string{"evidence", "quality", "readiness", "overview", "sections", "search", "diagnostics", "concepts", "concept-edges", "concept-layers", "concept-findings", "coverage", "coverage-search", "dependency-edges", "dependencies", "editorial", "editorial-registry"} {
 		req := QueryRequest{Operation: op}
 		if op == "search" {
 			req.Query = "alpha"

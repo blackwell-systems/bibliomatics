@@ -4,8 +4,8 @@
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison",evidence:"Evidence"};
-  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison",evidence:"Evidence"};
+  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
     if(text!==undefined)e.textContent=String(text);
@@ -24,7 +24,7 @@
     return item;
   }
   const choices = {"pdf-index":["light","dark"],"pdf-destinations":["light","dark"],diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
-  const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
+  const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","coverage-search","dependency-edges","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
   function show(req, remember=true) {
     if(state.busy)return;
     if(remember) {
@@ -66,7 +66,7 @@
     $("next").hidden=true;
     $("previous").hidden=true;
     $("page-number").textContent="";
-    if((req.operation==="search"&&!req.query)||(req.operation==="dependency-impact"&&!req.filter)){
+    if((req.operation==="search"&&!req.query)||(["dependency-impact","coverage-search"].includes(req.operation)&&!req.filter)){
       $("status").textContent="Not queried";
       $("notice").textContent="Enter a value to inspect the recorded snapshot.";
       return;
@@ -152,7 +152,7 @@
           pair.append(record("Light",row.light||{state:"Absent"}),record("Dark",row.dark||{state:"Absent"}));
           item.append(pair);root.append(item);continue;
         }
-        const item=record(row.title||row.term||row.name||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
+        const item=record(row.title||row.term||row.name||row.label||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
         if(envelope.operation==="concepts"&&row.id){
           action(item,"Prerequisite relationships",{operation:"concept-edges",filter:row.id});
           action(item,"Layer membership",{operation:"concept-layers",filter:row.id});
@@ -160,7 +160,14 @@
           reference(item,"Locate definition",row.defined_at,envelope);
         }
         if(["diagnostics","editorial"].includes(envelope.operation))reference(item,"Locate diagnostic section",row.anchor,envelope);
-        if(envelope.operation==="coverage")reference(item,"Locate documented section",row.section,envelope);
+        if(["coverage","coverage-search"].includes(envelope.operation))reference(item,"Locate documented section",row.section,envelope);
+        if(envelope.operation==="dependency-edges"){
+          if(row.entry)info(item,"Relationship",row.entry+" depends on "+row.label);
+          else info(item,"Relationship",row.kind==="global_prefix"?"All entries: literal prefix rule":"All entries: exact global rule");
+          if(row.entry)action(item,"Inspect entry dependencies",{operation:"dependency-edges",filter:row.entry});
+          if(row.kind==="required"||row.kind==="missing_optional")action(item,"Affected entries",{operation:"dependency-impact",filter:row.label});
+        }
+        if(envelope.operation==="dependency-impact"&&typeof row.entry==="string")action(item,"Inspect entry dependencies",{operation:"dependency-edges",filter:row.entry});
         if(envelope.operation==="dependencies"&&row.path)action(item,"Affected entries",{operation:"dependency-impact",filter:row.path});
         root.append(item);
       }

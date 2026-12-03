@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
@@ -191,5 +192,35 @@ func (s *Inspection) ConceptFindings(ctx context.Context, req ReportRequest) (Re
 		return r.Findings, err
 	}, func(row concepts.Finding) bool {
 		return req.Filter == "" || row.Where == req.Filter
+	})
+}
+
+// CoverageDeclaration preserves the inventory scope and recorded review state.
+// Search is literal over declaration IDs, names and signatures only.
+type CoverageDeclaration struct {
+	inventory.Row
+	Scope inventory.Scope `json:"scope"`
+}
+
+func (s *Inspection) SearchCoverage(ctx context.Context, req ReportRequest) (ReportPage[CoverageDeclaration], error) {
+	if err := s.require(ReadCoverage); err != nil {
+		return ReportPage[CoverageDeclaration]{}, err
+	}
+	needle := strings.ToLower(strings.TrimSpace(req.Filter))
+	if needle == "" || len(req.Filter) > 256 || strings.ContainsAny(req.Filter, "\r\n\x00") {
+		return ReportPage[CoverageDeclaration]{}, ErrInvalidPage
+	}
+	return reportPageFor(ctx, s, req, "coverage.json", "coverage-search", func(data []byte) ([]CoverageDeclaration, error) {
+		r, err := inventory.DecodeReport(data)
+		if err != nil {
+			return nil, err
+		}
+		rows := make([]CoverageDeclaration, 0, len(r.Rows))
+		for _, row := range r.Rows {
+			rows = append(rows, CoverageDeclaration{Row: row, Scope: r.Scope})
+		}
+		return rows, nil
+	}, func(row CoverageDeclaration) bool {
+		return strings.Contains(strings.ToLower(row.ID), needle) || strings.Contains(strings.ToLower(row.Name), needle) || strings.Contains(strings.ToLower(row.Signature), needle)
 	})
 }

@@ -40,6 +40,8 @@ var operations = []operation{
 	{"get_concept_layers", "concept-layers", "Inspect recorded graph layer membership.", service.ReadConceptGraph, []string{"filter", "limit", "cursor"}, nil},
 	{"get_concept_findings", "concept-findings", "Inspect recorded graph findings.", service.ReadConceptGraph, []string{"filter", "limit", "cursor"}, nil},
 	{"get_api_coverage", "coverage", "Inspect recorded API coverage by status.", service.ReadCoverage, []string{"filter", "limit", "cursor"}, nil},
+	{"search_api_coverage", "coverage-search", "Literal declaration ID, name and signature search with recorded inventory scope.", service.ReadCoverage, []string{"filter", "limit", "cursor"}, []string{"filter"}},
+	{"get_dependency_edges", "dependency-edges", "Inspect recorded entry-to-input edges and global dependency rules, optionally filtered by exact label.", service.ReadDependencies, []string{"filter", "limit", "cursor"}, nil},
 	{"get_dependencies", "dependencies", "List recorded required and missing optional dependencies.", service.ReadDependencies, []string{"filter", "limit", "cursor"}, nil},
 	{"get_dependency_impact", "dependency-impact", "Match a canonical relative label against the sealed graph; no file access.", service.ReadDependencies, []string{"filter", "limit", "cursor"}, []string{"filter"}},
 	{"get_editorial_findings", "editorial", "Inspect recorded claims/findings diagnostics.", service.ReadEditorial, []string{"filter", "limit", "cursor"}, nil},

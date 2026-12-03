@@ -71,6 +71,10 @@ func TestPublicQuickstart(t *testing.T) {
 				wantStatus = "unavailable"
 			case "pdf-comparison":
 				wantStatus = "unavailable"
+			case "coverage-search":
+				args["filter"] = "greeting"
+				cli = append(cli, "--filter", "greeting")
+				wantStatus = "unavailable"
 			case "coverage":
 				// This small example intentionally does not generate API coverage.
 				wantStatus = "unavailable"

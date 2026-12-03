@@ -76,3 +76,44 @@ func (s *Inspection) DependencyImpact(ctx context.Context, req ReportRequest) (R
 		return g.Affected([]string{req.Filter}), nil
 	}, func(validation.AffectedEntry) bool { return true })
 }
+
+// DependencyEdge is a recorded entry-to-input relation, not an inferred
+// include tree. Global labels retain their exact or literal-prefix semantics.
+type DependencyEdge struct {
+	Entry string `json:"entry,omitempty"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+}
+
+func (s *Inspection) DependencyEdges(ctx context.Context, req ReportRequest) (ReportPage[DependencyEdge], error) {
+	if err := s.require(ReadDependencies); err != nil {
+		return ReportPage[DependencyEdge]{}, err
+	}
+	if req.Filter != "" && !validation.ValidDependencyLabel(req.Filter) {
+		return ReportPage[DependencyEdge]{}, ErrInvalidPage
+	}
+	return reportPageFor(ctx, s, req, "dependency-graph.json", "dependency-edges", func(data []byte) ([]DependencyEdge, error) {
+		g, err := validation.DecodeDependencyGraph(data)
+		if err != nil {
+			return nil, err
+		}
+		rows := []DependencyEdge{}
+		for _, entry := range g.Entries {
+			for _, label := range entry.Required {
+				rows = append(rows, DependencyEdge{Entry: entry.Entry, Label: label, Kind: "required"})
+			}
+			for _, label := range entry.MissingOptional {
+				rows = append(rows, DependencyEdge{Entry: entry.Entry, Label: label, Kind: "missing_optional"})
+			}
+		}
+		for _, label := range g.GlobalDependencies {
+			rows = append(rows, DependencyEdge{Label: label, Kind: "global_exact"})
+		}
+		for _, label := range g.GlobalPrefixes {
+			rows = append(rows, DependencyEdge{Label: label, Kind: "global_prefix"})
+		}
+		return rows, nil
+	}, func(row DependencyEdge) bool {
+		return req.Filter == "" || row.Entry == req.Filter || row.Label == req.Filter
+	})
+}

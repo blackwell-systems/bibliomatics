@@ -21,7 +21,7 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	snapshot := f.String("snapshot", "", "receipt digest for pagination or reference resolution")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, dependencies, dependency-impact, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, readiness, evidence, quality")
+	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, readiness, evidence, quality")
 	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")

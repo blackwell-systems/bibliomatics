@@ -181,6 +181,12 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		case "editorial-registry":
 			r, e := s.EditorialRegistry(ctx, rr)
 			result, status, err = r, r.Status, e
+		case "coverage-search":
+			r, e := s.SearchCoverage(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "dependency-edges":
+			r, e := s.DependencyEdges(ctx, rr)
+			result, status, err = r, r.Status, e
 		case "coverage":
 			r, e := s.APICoverage(ctx, rr)
 			result, status, err = r, r.Status, e
@@ -232,11 +238,11 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 			r.Artifacts = append(r.Artifacts, "diagnostics.json")
 		case "concepts", "concept-edges", "concept-layers", "concept-findings":
 			r.Artifacts = append(r.Artifacts, "concepts.json")
-		case "coverage":
+		case "coverage", "coverage-search":
 			r.Artifacts = append(r.Artifacts, "coverage.json")
 		case "dependencies":
 			r.Artifacts = append(r.Artifacts, "dependencies.json")
-		case "dependency-impact":
+		case "dependency-impact", "dependency-edges":
 			r.Artifacts = append(r.Artifacts, "dependency-graph.json")
 		case "editorial-registry":
 			r.Artifacts = append(r.Artifacts, "editorial.json")
