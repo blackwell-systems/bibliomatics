@@ -52,7 +52,7 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 		PlanSHA256: bytesDigest(raw), ToolchainSHA256: strings.TrimPrefix(p.imageID, "sha256:")}, nil
 }
 
-// managedParser is an internal synchronous single-slot integration. It owns
+// managedParser is an internal synchronous parser integration. It owns
 // no background worker or transport. The caller must keep the store open
 // for the entire lifetime and stop work before closing it.
 type managedParser struct {
@@ -63,12 +63,18 @@ type managedParser struct {
 	names     []string
 	limits    SnapshotLimits
 	operation string
-	activeID  string
-	cancel    context.CancelFunc
+	active    map[string]context.CancelFunc
+	stopped   bool
 }
 
 func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, names []string, limits SnapshotLimits, operation string) (*managedParser, error) {
-	if s == nil {
+	return newManagedParserWithSlots(s, root, p, names, limits, operation, 1)
+}
+
+// Only the internal two-slot acceptance test selects more than one slot.
+// Public operator and live sessions retain their existing one-slot profile.
+func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserProfile, names []string, limits SnapshotLimits, operation string, slots int) (*managedParser, error) {
+	if s == nil || slots < 1 || slots > 2 {
 		return nil, ErrInvalid
 	}
 	binding, registration, err := parserRegistration(root, p, names, limits, operation)
@@ -86,7 +92,10 @@ func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, nam
 	if s.cfg.Resources != nil && s.cfg.Resources.Demand != parserDemand(limits) {
 		return nil, ErrDenied
 	}
-	if s.cfg.BindingSHA256 != binding || s.cfg.MaxRunning != 1 || s.cfg.Allowed&Parse == 0 ||
+	if slots > 1 && s.cfg.Resources == nil {
+		return nil, ErrDenied
+	}
+	if s.cfg.BindingSHA256 != binding || s.cfg.MaxRunning != slots || s.cfg.Allowed&Parse == 0 ||
 		len(s.cfg.Registrations) != 1 || s.cfg.Registrations[0] != registration {
 		return nil, ErrDenied
 	}
@@ -94,10 +103,12 @@ func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, nam
 	if err != nil {
 		return nil, err
 	}
-	return &managedParser{store: s, root: root, profile: p, names: names, limits: limits, operation: operation}, nil
+	return &managedParser{store: s, root: root, profile: p, names: names, limits: limits, operation: operation, active: map[string]context.CancelFunc{}}, nil
 }
 
 func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if !req.valid() {
 		return Job{}, false, ErrInvalid
 	}
@@ -109,6 +120,9 @@ func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool,
 	if j, replay, err := m.store.Admit(req, ""); !errors.Is(err, ErrStale) {
 		return j, replay, err
 	}
+	if m.stopped {
+		return Job{}, false, ErrQuarantined
+	}
 	input, err := CaptureInputs(ctx, m.root, m.names, m.limits)
 	if err != nil {
 		return Job{}, false, err
@@ -116,9 +130,13 @@ func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool,
 	return m.store.Admit(req, input.Digest())
 }
 
-func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
+func (m *managedParser) run(ctx context.Context, id string) (out Job, errOut error) {
 	m.mu.Lock()
-	if m.activeID != "" {
+	if m.stopped {
+		m.mu.Unlock()
+		return Job{}, ErrQuarantined
+	}
+	if len(m.active) >= m.store.cfg.MaxRunning {
 		m.mu.Unlock()
 		return Job{}, ErrCapacity
 	}
@@ -142,31 +160,39 @@ func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
 	}
 	job, err = m.store.prepareExecution(id, input.Digest())
 	if err != nil {
+		if errors.Is(err, ErrQuarantined) {
+			m.stopPeers(id)
+		}
 		m.mu.Unlock()
 		return Job{}, err
 	}
 	runCtx, cancel := context.WithCancel(ctx)
-	m.activeID, m.cancel = id, cancel
+	m.active[id] = cancel
 	m.mu.Unlock()
 
 	result, runErr := m.execute(runCtx, job)
 	cancel()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	defer func() { m.activeID, m.cancel = "", nil }()
+	defer func() {
+		delete(m.active, id)
+		if out.State == Interrupted || errors.Is(errOut, ErrQuarantined) {
+			m.stopPeers(id)
+		}
+	}()
 	// Serialize terminal publication with cancel admission. A cancellation
 	// acknowledged before this point must not publish success.
 	latest, err := m.store.Status(id)
 	if err != nil {
 		return Job{}, errors.Join(ErrQuarantined, err)
 	}
-	if ctx.Err() == context.Canceled && !latest.CancelRequested {
+	if (ctx.Err() == context.Canceled || m.stopped) && !latest.CancelRequested {
 		latest, err = m.store.Cancel(id)
 		if err != nil {
 			return Job{}, errors.Join(ErrQuarantined, err)
 		}
 		if runErr == nil {
-			runErr = ctx.Err()
+			runErr = context.Canceled
 		}
 	}
 	if runErr == nil && !latest.CancelRequested {
@@ -187,7 +213,10 @@ func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
 	// Any uncertainty about the attempt or its cleanup is terminal and
 	// quarantines future work. Never retry a possibly executed operation.
 	done, err := m.store.finish(id, completion{exitCode: -1, cleanupProven: !errors.Is(runErr, ErrQuarantined)})
-	return done, errors.Join(runErr, err)
+	if err != nil {
+		return Job{}, errors.Join(ErrQuarantined, runErr, err)
+	}
+	return done, runErr
 }
 
 func (m *managedParser) execute(ctx context.Context, job Job) (result parserResult, err error) {
@@ -223,8 +252,21 @@ func (m *managedParser) cancelJob(id string) (Job, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j, err := m.store.Cancel(id)
-	if err == nil && j.State == Running && m.activeID == id && m.cancel != nil {
-		m.cancel()
+	if cancel := m.active[id]; err == nil && j.State == Running && cancel != nil {
+		cancel()
 	}
 	return j, err
+}
+
+// stopPeers is called under the manager mutex on uncertain outcomes. All
+// other already-reserved attempts receive cancellation even if persistence
+// has failed. No new attempt can enter this owner after uncertainty.
+func (m *managedParser) stopPeers(except string) {
+	m.stopped = true
+	for id, cancel := range m.active {
+		if id != except {
+			_, _ = m.store.Cancel(id)
+			cancel()
+		}
+	}
 }

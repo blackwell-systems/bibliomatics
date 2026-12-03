@@ -91,13 +91,13 @@ func reconcileKnown(ctx context.Context, d daemonControl, j Job, image string) (
 func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (recoveryObservation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.activeID != "" {
+	if len(m.active) != 0 {
 		return recoveryObservation{}, ErrCapacity
 	}
-	if err := m.store.holdAttempt(); err != nil {
+	if err := m.store.holdRecovery(); err != nil {
 		return recoveryObservation{}, err
 	}
-	defer m.store.releaseAttempt()
+	defer m.store.releaseRecovery()
 	j, err := m.store.Status(id)
 	if err != nil {
 		return recoveryObservation{}, err

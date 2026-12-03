@@ -21,7 +21,8 @@ type durableStore struct {
 	ledger   *Ledger
 	revision uint64
 	poisoned bool
-	leased   bool
+	leases   int
+	recovery bool
 	// Only tests set this hook to model failure at a commit boundary.
 	testHook func(string) error
 }
@@ -187,7 +188,7 @@ func (s *durableStore) Close() error {
 	if s.lock == nil {
 		return nil
 	}
-	if s.leased {
+	if s.leases != 0 || s.recovery {
 		return ErrCapacity
 	}
 	err := s.lock.Close()
@@ -372,5 +373,24 @@ func (s *durableStore) holdAttempt() error {
 func (s *durableStore) releaseAttempt() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.leased = false
+	s.leases--
+}
+
+func (s *durableStore) holdRecovery() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ready(); err != nil {
+		return err
+	}
+	if s.leases != 0 || s.recovery {
+		return ErrCapacity
+	}
+	s.recovery = true
+	return nil
+}
+
+func (s *durableStore) releaseRecovery() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recovery = false
 }
