@@ -111,9 +111,11 @@ jobs:
             cp "$root/original.txt" "$root/book.adoc"
           }
           printf '\ninclude::absent.adoc[opts=optional]\n' >> "$root/book.adoc"
-          fail_check 'missing optional include'
+          /tmp/booktool check --root "$root" --run-examples --release
+          /tmp/booktool dependencies --root "$root" --entry book.adoc --manifest | jq -e '.missing_optional == ["absent.adoc"]'
+          cp "$root/original.txt" "$root/book.adoc"
           printf '\nSee xref:other.adoc#anchor[another document].\n' >> "$root/book.adoc"
-          fail_check 'interdocument cross-reference not yet verifiable'
+          fail_check 'missing or unsafe interdocument target other.adoc'
           printf '\nSee <<absent-anchor>>.\n' >> "$root/book.adoc"
           fail_check 'absent-anchor'
           printf '\n[source,text]\n----\ninclude::hello.go[tag=absent-tag]\n----\n' >> "$root/book.adoc"
@@ -128,3 +130,39 @@ jobs:
           fail_check 'forbidden prose term: forbiddenword'
           printf '\n== forbiddenword in a title\n' >> "$root/book.adoc"
           fail_check 'forbidden prose term: forbiddenword'
+      - name: Verify cross-document dependency closure
+        run: |
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          cp -R examples/quickstart/. "$root/"
+          sed -i 's/booktool-parser:local/booktool-audit:local/' "$root/bookcheck.json"
+          mkdir -p "$root/guide"
+          printf '\nSee xref:guide/next.adoc#target[Next].\n' >> "$root/book.adoc"
+          cat > "$root/guide/next.adoc" <<'DOC'
+          = Target document
+
+          [#target]
+          == Target
+
+          See xref:../book.adoc#hello[Back].
+          See xref:third.adoc#third[Third].
+
+          include::optional.adoc[opts=optional]
+          DOC
+          printf '= Third\n\n[#third]\n== Third section\n' > "$root/guide/third.adoc"
+          /tmp/booktool check --root "$root" --run-examples --release
+          /tmp/booktool dependencies --root "$root" --entry book.adoc --manifest | jq -e '.required == ["book.adoc","guide/next.adoc","guide/third.adoc","hello.go"] and .missing_optional == ["guide/optional.adoc"]'
+          /tmp/booktool check --root "$root" --changed guide/optional.adoc | jq -e '.affected_entries == ["book.adoc"]'
+          printf 'Optional prose.\n' > "$root/guide/optional.adoc"
+          /tmp/booktool dependencies --root "$root" --entry book.adoc --manifest | jq -e '.required == ["book.adoc","guide/next.adoc","guide/optional.adoc","guide/third.adoc","hello.go"] and .missing_optional == []'
+          sed -i 's/\[#third\]/[#wrong]/' "$root/guide/third.adoc"
+          status=0
+          /tmp/booktool check --root "$root" --report /tmp/broken-target.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "cross-reference" and (.message | contains("unresolved interdocument anchor guide/third.adoc#third")))' /tmp/broken-target.json
+          printf '= Third\n\n[#third]\n== Third section\n' > "$root/guide/third.adoc"
+          printf '\nSee xref:../../escape.adoc#bad[Escape].\n' >> "$root/guide/next.adoc"
+          status=0
+          /tmp/booktool check --root "$root" --report /tmp/escape-target.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "cross-reference" and (.message | contains("escapes book root")))' /tmp/escape-target.json

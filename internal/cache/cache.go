@@ -18,6 +18,7 @@ import (
 
 type Request struct {
 	Inputs   []string
+	OptionalInputs []string
 	Output   string
 	Command  []string
 	Identity string
@@ -74,11 +75,42 @@ func fingerprint(root workspace.Root, req Request) (string, error) {
 			return "", e
 		}
 	}
+	optional := map[string]string{}
+	for _, name := range req.OptionalInputs {
+		p, err := root.Resolve("", name)
+		if err != nil {
+			return "", err
+		}
+		rel, err := root.Relative(p)
+		if err != nil {
+			return "", err
+		}
+		if _, exists := files[rel]; exists {
+			return "", fmt.Errorf("input declared both required and optional: %s", rel)
+		}
+		info, err := os.Lstat(p)
+		if os.IsNotExist(err) {
+			optional[rel] = "absent"
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("optional input is not a regular file: %s", rel)
+		}
+		sha, err := digest(p)
+		if err != nil {
+			return "", err
+		}
+		optional[rel] = sha
+	}
 	b, e := json.Marshal(struct {
 		Inputs   map[string]string `json:"inputs"`
+		Optional map[string]string `json:"optional"`
 		Command  []string          `json:"command"`
 		Identity string            `json:"identity"`
-	}{files, req.Command, req.Identity})
+	}{files, optional, req.Command, req.Identity})
 	if e != nil {
 		return "", e
 	}
@@ -104,7 +136,7 @@ func Render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 	if e != nil {
 		return false, e
 	}
-	for _, n := range req.Inputs {
+	for _, n := range append(append([]string{}, req.Inputs...), req.OptionalInputs...) {
 		p, e := root.Resolve("", n)
 		if e != nil {
 			return false, e

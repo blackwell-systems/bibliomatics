@@ -43,6 +43,27 @@ func TestRender(t *testing.T) {
 		t.Fatal(e)
 	}
 	run(true)
+	req.OptionalInputs = []string{"optional.adoc"}
+	run(true)
+	run(false)
+	optional := filepath.Join(string(root), "optional.adoc")
+	if e = os.WriteFile(optional, []byte("present"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	run(true)
+	run(false)
+	if e = os.Remove(optional); e != nil {
+		t.Fatal(e)
+	}
+	run(true)
+	run(false)
+	if e = os.Mkdir(optional, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = Render(context.Background(), root, req, io.Discard, io.Discard); e == nil {
+		t.Fatal("accepted optional directory")
+	}
+	req.OptionalInputs = nil
 	req.Output = "../outside"
 	if _, e = Render(context.Background(), root, req, io.Discard, io.Discard); e == nil {
 		t.Fatal("accepted escape")

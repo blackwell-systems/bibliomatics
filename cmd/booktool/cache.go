@@ -16,8 +16,9 @@ func renderCache(args []string, out, errOut io.Writer) int {
 	output := f.String("output", "", "root-relative output")
 	identity := f.String("identity", "", "toolchain identity")
 	force := f.Bool("force", false, "ignore cache")
-	var inputs values
+	var inputs, optional values
 	f.Var(&inputs, "input", "root-relative input (repeatable)")
+	f.Var(&optional, "optional-input", "root-relative optional regular file (repeatable)")
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
@@ -32,7 +33,7 @@ func renderCache(args []string, out, errOut io.Writer) int {
 	if e != nil {
 		return fail(errOut, "render-cache", e)
 	}
-	changed, e := cache.Render(context.Background(), root, cache.Request{Inputs: inputs, Output: *output, Command: f.Args(), Identity: *identity, Force: *force}, out, errOut)
+	changed, e := cache.Render(context.Background(), root, cache.Request{Inputs: inputs, OptionalInputs: optional, Output: *output, Command: f.Args(), Identity: *identity, Force: *force}, out, errOut)
 	if e != nil {
 		return fail(errOut, "render-cache", e)
 	}

@@ -32,6 +32,7 @@ module BooktoolIncludes
     relative = candidate.cleanpath.relative_path_from(BOOKTOOL_ROOT).to_s
     raise 'include escapes book root' if relative == '..' || relative.start_with?('../')
     if candidate.exist?
+      raise 'include target is not a regular file: ' + relative unless candidate.file?
       resolved = candidate.realpath.relative_path_from(BOOKTOOL_ROOT).to_s
       raise 'include escapes book root' if resolved == '..' || resolved.start_with?('../')
     elsif attributes['optional-option']
