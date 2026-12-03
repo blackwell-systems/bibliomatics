@@ -116,3 +116,10 @@ jobs:
           export BOOKTOOL_TEST_HOST_ENVELOPE=1
           export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
           go test -race -run '^TestAggregateHostEnvelope$' -v ./internal/operations
+
+      - name: Verify actual daemon outage and same-engine restart recovery
+        run: |
+          export BOOKTOOL_TEST_DAEMON_OUTAGE=1
+          export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
+          trap 'sudo -n systemctl kill --signal=CONT --kill-whom=main docker.service || true' EXIT
+          go test -race -run '^TestDaemonOutageRecovery$' -v ./internal/operations
