@@ -27,7 +27,7 @@ jobs:
           gem install asciidoctor -v 2.0.23 --no-document --user-install
           npm --prefix examples/acceptance install --no-audit --no-fund
           docker build --tag booktool-parser:local - <<'DOCKERFILE'
-          FROM ruby:3.3-slim
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
           DOCKERFILE
       - name: Build toolkit and run actual publication

@@ -2,6 +2,7 @@
 # Trusted public fixture only. No release approval is generated.
 set -euo pipefail
 export LC_ALL=C TZ=UTC
+export PATH="$(ruby -r rubygems -e 'print Gem.user_dir')/bin:$PATH"
 export SOURCE_DATE_EPOCH=1767225600
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tool=$(realpath "${1:?booktool binary required}")
