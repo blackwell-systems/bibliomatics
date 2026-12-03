@@ -19,7 +19,7 @@ type opener func(context.Context, operations.OperatorConfig) (*operations.Operat
 
 // RunFilesystem retains the default operator's existing command semantics.
 func RunFilesystem(args []string, out, errOut io.Writer) int {
-	return run(args, out, errOut, false, operations.InitOperator, func(_ context.Context, c operations.OperatorConfig) (*operations.OperatorSession, error) {
+	return run(args, out, errOut, "", operations.InitOperator, func(_ context.Context, c operations.OperatorConfig) (*operations.OperatorSession, error) {
 		return operations.OpenOperator(c)
 	})
 }
@@ -30,24 +30,48 @@ func RunSQLite(args []string, out, errOut io.Writer, factory operations.LocalSta
 	if factory == nil {
 		return fail(errOut, "jobs", operations.ErrInvalid)
 	}
-	return run(args, out, errOut, true, func(ctx context.Context, c operations.OperatorConfig) (operations.StoreInfo, error) {
+	return run(args, out, errOut, "sqlite", func(ctx context.Context, c operations.OperatorConfig) (operations.StoreInfo, error) {
 		return operations.InitExperimentalBoundedLocalProvider(ctx, c, factory)
 	}, func(ctx context.Context, c operations.OperatorConfig) (*operations.OperatorSession, error) {
 		return operations.OpenExperimentalBoundedLocalProvider(ctx, c, factory)
 	})
 }
 
-func run(args []string, out, errOut io.Writer, sqlite bool, init initializer, open opener) (code int) {
+// PostgresLauncher supplies trusted connection configuration only after the
+// shared CLI has validated an explicit provider and action. No agent input
+// selects a factory, endpoint, or database credential.
+type PostgresLauncher func() (string, operations.LocalStateProviderFactory, error)
+
+func RunPostgres(args []string, out, errOut io.Writer, load PostgresLauncher) int {
+	if load == nil {
+		return fail(errOut, "jobs", operations.ErrInvalid)
+	}
+	return run(args, out, errOut, "postgres", func(ctx context.Context, c operations.OperatorConfig) (operations.StoreInfo, error) {
+		deployment, factory, err := load()
+		if err != nil {
+			return operations.StoreInfo{}, err
+		}
+		return operations.InitExperimentalPostgresProvider(ctx, c, deployment, factory)
+	}, func(ctx context.Context, c operations.OperatorConfig) (*operations.OperatorSession, error) {
+		deployment, factory, err := load()
+		if err != nil {
+			return nil, err
+		}
+		return operations.OpenExperimentalPostgresProvider(ctx, c, deployment, factory)
+	})
+}
+
+func run(args []string, out, errOut io.Writer, providerKind string, init initializer, open opener) (code int) {
 	if len(args) > 0 && args[0] == "preflight" {
-		if sqlite {
-			fmt.Fprintln(errOut, "jobs: SQLite preview supports only the dedicated-mount Docker profile")
+		if providerKind != "" {
+			fmt.Fprintln(errOut, "jobs: experimental database previews support only Docker")
 			return 2
 		}
 		return jobsPodmanPreflight(args[1:], out, errOut)
 	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		if sqlite {
-			fmt.Fprintln(out, "Usage: bibliomatics-sqlite jobs <init|input|run|list|status|result|reconcile> --state-provider sqlite [options]\nExperimental Linux/CGO preview; dedicated ext4 manager mount, Docker only.")
+		if providerKind != "" {
+			fmt.Fprintf(out, "Usage: bibliomatics-%s jobs <init|input|run|list|status|result|reconcile> --state-provider %s [options]\nExperimental Linux preview; Docker only.\n", providerKind, providerKind)
 		} else {
 			fmt.Fprintln(out, "Usage: bibliomatics jobs <init|input|run|list|status|result|reconcile|preflight> [options]\nLinux-only operator preview; fixed parser profile, exclusive foreground store.")
 		}
@@ -67,8 +91,8 @@ func run(args []string, out, errOut io.Writer, sqlite bool, init initializer, op
 	f.SetOutput(errOut)
 	opts := bindJobsFlags(f, action)
 	var provider string
-	if sqlite {
-		f.StringVar(&provider, "state-provider", "", "explicit experimental state provider: sqlite")
+	if providerKind != "" {
+		f.StringVar(&provider, "state-provider", "", "explicit experimental state provider: "+providerKind)
 	}
 	if err := f.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
@@ -84,8 +108,8 @@ func run(args []string, out, errOut io.Writer, sqlite bool, init initializer, op
 		fmt.Fprintln(errOut, "jobs: explicit root, store, image-id, entry, input and --allow parse required; supply action-specific options")
 		return 2
 	}
-	if sqlite && (provider != "sqlite" || (cfg.Backend != "" && cfg.Backend != "docker")) {
-		fmt.Fprintln(errOut, "jobs: SQLite preview requires --state-provider sqlite and Docker")
+	if providerKind != "" && (provider != providerKind || (cfg.Backend != "" && cfg.Backend != "docker")) {
+		fmt.Fprintf(errOut, "jobs: experimental preview requires --state-provider %s and Docker\n", providerKind)
 		return 2
 	}
 	if cfg.Backend == "podman" {
