@@ -163,6 +163,7 @@ jobs:
             build/studio-readiness.png
             build/studio-editions.png
             build/studio-concepts.png
+            build/studio-knowledge.png
             build/studio-coverage.png
             build/studio-impact.png
             examples/acceptance/package-lock.json

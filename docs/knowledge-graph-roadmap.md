@@ -1,6 +1,6 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: K0–K3 merged; K4 dedicated acceptance/packaging passed; K5 sealed publication acceptance passed; K6 dispatcher and MCP candidate (integrated gates pending).** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0–K4 merged; K5 integrated publishing/native/packaging passed; K6 Linux/macOS MCP passed, other integrated gates pending; K7 Studio candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
@@ -85,3 +85,8 @@ The shared Inspection service now has typed graph overview, canonical ID paging,
 ## K5 evidence and K6 candidate
 
 [Sealed publishing acceptance 47194823268](https://github.com/blackwell-systems/bibliomatics/actions/runs/47194823268) passed actual service projection and impact (25 nodes, 49 edges; test duration 0.08s); native formatting failed at that checkpoint and was corrected. K6 adds four flat read-only dispatcher operations and CLI flags, plus four explicitly allowlisted MCP tools. Existing graph component capabilities are required together, and graph tools do not register any extra tools when specifically allowed. Graph requests use the existing strict request decoder and transport result limits. Overview obtains receipt and graph digests; paging, neighborhood and impact require both. CLI and MCP parity exercises the real quickstart receipt. The transport currently exposes one predicate and one changed label per call; native methods remain more general. No historical comparison exposure, write access or execution authority. CI and generated CLI reference refresh pending.
+
+
+## K7 candidate
+
+Studio uses the same authenticated local dispatcher without additional HTTP endpoints or permissions. Knowledge overview, canonical ID paging, bounded directed adjacency visualization, node navigation, predicate/direction selection, evidence references and file impact. UI limits are 20 nodes/40 edges/two hops/256 KiB per walk and ten IDs per page. Native labels rendered through textContent and no graph data becomes executable code or paths. Real-browser acceptance checks paging, neighborhood selection, relationship filters, narrow viewport and stale data withholding, captures a graph screenshot. No general layout engine, historical comparison, graph persistence or execution. Acceptance pending. K4 full gates passed and merged at 6ce6947; K5 integrated [47195415031](https://github.com/blackwell-systems/bibliomatics/actions/runs/47195415031) passed; K6 Linux/macOS adapter checks passed at checkpoint.

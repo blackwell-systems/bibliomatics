@@ -9,3 +9,5 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,san
 .edition-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin-top:.75rem}.edition-pair .record{background:var(--bg);margin-bottom:0}@media(max-width:680px){.edition-pair{grid-template-columns:1fr}}
 
 .page-raster{display:block;width:100%;height:auto;border:1px solid var(--line);margin-top:1rem}
+
+.graph-relationship .edge{margin-bottom:.7rem}#results button{max-width:100%;overflow-wrap:anywhere}#results #graph-predicate{max-width:100%;margin:.5rem}#results .record>button{margin:.25rem}

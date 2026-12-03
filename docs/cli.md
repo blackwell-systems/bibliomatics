@@ -203,3 +203,8 @@ See [operator jobs](operator-jobs.md) for explicit image/root/allowlist binding,
 ## Optional database operator builds
 
 This reference describes the default binary and its generated catalog. The separately built [SQLite jobs-only preview](../storage/sqlite/CLI-PREVIEW.md) shares the foreground handler but adds explicit `--state-provider sqlite`; that flag is intentionally absent from the default catalog. PostgreSQL has accepted internal local-owner integration and the [separate jobs-only executable](../storage/postgres/CLI-PREVIEW.md). See [provider status](persistence-roadmap.md). Runtime `--backend` does not select persistence. No default driver dependency, implicit fallback or supported migration.
+
+
+### Native knowledge graph preview (K6 candidate)
+
+Use `inspect --operation knowledge-overview` with the usual trusted plan/run binding. Copy the receipt SHA-256 and graph digest from the result into `--snapshot` and `--graph-digest` for `knowledge-nodes`, `knowledge-neighborhood` or `knowledge-impact`. Nodes accept `--offset` and `--limit`; neighborhood requires `--start-kind`, `--start-key`, `--direction`, with `--start-namespace` for entry-scoped identities and optional `--predicate`, `--max-edges`, `--max-hops`, `--max-bytes` and `--limit`. Impact uses `--filter` for one canonical dependency label. These are read-only, bounded projections. No historical snapshot comparison, complete semantic graph or release approval is implied. See [knowledge graph roadmap](knowledge-graph-roadmap.md).

@@ -4,7 +4,7 @@
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence"};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact"};
   const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
@@ -45,7 +45,7 @@
     $("view-title").textContent=titles[req.operation]||req.operation;
     $("view-title").focus();
     document.querySelectorAll("nav button").forEach(b=>{
-      if(b.dataset.view===req.operation)b.setAttribute("aria-current","page");
+      if(b.dataset.view===req.operation||(b.dataset.view==="knowledge-overview"&&req.operation.startsWith("knowledge-")))b.setAttribute("aria-current","page");
       else b.removeAttribute("aria-current");
     });
     $("filter-form").hidden=!(req.operation in filters);
@@ -97,6 +97,81 @@
     edge.append(left,arrow,right);item.append(edge);
     return item;
   }
+  function graphLabel(id) {
+    return id.kind+" · "+(id.namespace?id.namespace+" / ":"")+id.key;
+  }
+  function graphIdentity(envelope,d) {
+    return {snapshot:envelope.evidence.receipt_sha256,graph_digest:d.graph_digest};
+  }
+  function walkRequest(identity,id,direction="both",predicate="") {
+    return {operation:"knowledge-neighborhood",...identity,start_kind:id.kind,start_namespace:id.namespace||"",start_key:id.key,direction,predicate,limit:20,max_edges:40,max_hops:2,max_bytes:262144};
+  }
+  function graphNodeActions(parent,identity,id) {
+    action(parent,"Explore "+graphLabel(id),walkRequest(identity,id));
+    if(id.kind==="file"&&id.key.length<=256)action(parent,"Affected entries",{operation:"knowledge-impact",...identity,filter:id.key});
+  }
+  function graphView(root,envelope,d) {
+    const identity=graphIdentity(envelope,d);
+    const op=envelope.operation;
+    if(op==="knowledge-overview"){
+      root.append(record("Recorded knowledge graph",{entry:d.entry,nodes:d.nodes,relationships:d.edges,coverage:d.coverage,graph_digest:d.graph_digest,concept_findings:d.concept_findings,document_findings:d.document_findings,include_evidence:d.include_evidence_available?"Available":"Not recorded",unresolved_definitions:d.unresolved_definitions,unresolved_prerequisites:d.unresolved_prerequisites,unprojected_references:d.unprojected_references,unprojected_concept_events:d.unprojected_concept_events}));
+      root.append(element("p","Single-entry projection with configured dependency relations. Not a complete account of publication knowledge or release approval.","muted"));
+      action(root,"Browse graph nodes",{operation:"knowledge-nodes",...identity,offset:0,limit:10});
+      return;
+    }
+    action(root,"Graph overview",{operation:"knowledge-overview"});
+    action(root,"Browse graph nodes",{operation:"knowledge-nodes",...identity,offset:0,limit:10});
+    if(op==="knowledge-nodes"){
+      const offset=state.request.offset||0;
+      root.append(element("p","Node labels "+(d.ids.length?offset+1:0)+"–"+(offset+d.ids.length)+" of "+d.total+". Identity is scoped to this graph.","muted"));
+      const paging=element("div",undefined,"actions");
+      if(offset>0)action(paging,"Previous graph nodes",{operation:op,...identity,offset:Math.max(0,offset-10),limit:10});
+      if(d.next_offset!==null&&d.next_offset!==undefined)action(paging,"Next graph nodes",{operation:op,...identity,offset:d.next_offset,limit:10});
+      root.append(paging);
+      for(const id of d.ids){const item=record(graphLabel(id),{});graphNodeActions(item,identity,id);root.append(item);}
+      return;
+    }
+    if(op==="knowledge-impact"){
+      root.append(record("Configured entries affected",{label:state.request.filter,global_match:d.global_match,entries:d.entries}));
+      root.append(element("p","Matches recorded dependency rules, not every possible render or semantic effect.","muted"));
+      return;
+    }
+    const req=state.request;
+    const start={kind:req.start_kind,namespace:req.start_namespace||"",key:req.start_key};
+    const controls=record("Explore "+graphLabel(start),{direction:req.direction,predicate:req.predicate||"All recorded relationships",coverage:"Bounded walk, not an induced subgraph"});
+    for(const dir of ["incoming","outgoing","both"])action(controls,"Walk "+dir,walkRequest(identity,start,dir,req.predicate||""));
+    const label=element("label","Relationship filter");label.htmlFor="graph-predicate";
+    const input=element("input");input.id="graph-predicate";input.maxLength=64;input.value=req.predicate||"";
+    const apply=element("button","Apply relationship filter");
+    apply.addEventListener("click",()=>show(walkRequest(identity,start,req.direction,input.value)));
+    controls.append(label,input,apply);
+    root.append(controls);
+    root.append(element("p",d.truncated?"Truncated: "+d.boundary.join(", ")+". More matching relationships may exist.":"Walk complete within the selected recorded graph and filter.","muted"));
+    // An accessible adjacency view: directed edges and navigable endpoints.
+    // All report labels are text nodes, not HTML, URLs or executable actions.
+    for(const e of d.edges){
+      const item=element("article",undefined,"record graph-relationship");
+      item.append(element("h3",e.predicate));
+      const edge=element("div",undefined,"edge");
+      const left=element("div",undefined,"edge-node");
+      left.append(element("div","Source","muted"));
+      graphNodeActions(left,identity,e.source);
+      const right=element("div",undefined,"edge-node");
+      right.append(element("div","Target","muted"));
+      graphNodeActions(right,identity,e.target);
+      const arrow=element("span","→","edge-arrow");arrow.setAttribute("aria-label","directed relationship to");
+      edge.append(left,arrow,right);item.append(edge);
+      for(const evidence of e.references)info(item,"Recorded source",evidence);
+      root.append(item);
+    }
+    const nodes=element("section");nodes.setAttribute("aria-label","Visited nodes");
+    nodes.append(element("h3","Visited nodes ("+d.nodes.length+")"));
+    for(const v of d.nodes){
+      const item=record(graphLabel(v.node.id),{depth:v.depth,references:v.node.references});
+      graphNodeActions(item,identity,v.node.id);nodes.append(item);
+    }
+    root.append(nodes);
+  }
   function render(envelope) {
     const p=envelope.payload||{};
     const root=$("results");
@@ -106,6 +181,10 @@
     if(envelope.status!=="current"){
       for(const finding of envelope.evidence.findings||[])root.append(element("p",finding,"record"));
       if(envelope.evidence.findings_omitted)root.append(element("p",envelope.evidence.findings_omitted+" additional findings omitted."));
+      return;
+    }
+    if(envelope.operation.startsWith("knowledge-")&&p.data){
+      graphView(root,envelope,p.data);
       return;
     }
     if(envelope.operation==="overview"&&p.data){
