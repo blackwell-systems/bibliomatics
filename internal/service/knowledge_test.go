@@ -133,6 +133,7 @@ func TestKnowledgeDispatch(t *testing.T) {
 	for _, req := range []QueryRequest{
 		{Operation: "knowledge-overview"},
 		{Operation: "knowledge-nodes", Snapshot: sha, GraphDigest: graph},
+		{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph},
 		{Operation: "knowledge-neighborhood", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "first", Direction: "outgoing"},
 		{Operation: "knowledge-impact", Snapshot: sha, GraphDigest: graph, Filter: "shared.adoc"},
 	} {

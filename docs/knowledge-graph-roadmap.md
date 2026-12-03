@@ -90,3 +90,18 @@ The shared Inspection service now has typed graph overview, canonical ID paging,
 ## K7 candidate
 
 Studio uses the same authenticated local dispatcher without additional HTTP endpoints or permissions. Knowledge overview, canonical ID paging, bounded directed adjacency visualization, node navigation, predicate/direction selection, evidence references and file impact. UI limits are 20 nodes/40 edges/two hops/256 KiB per walk and ten IDs per page. Native labels rendered through textContent and no graph data becomes executable code or paths. Real-browser acceptance checks paging, neighborhood selection, relationship filters, narrow viewport and stale data withholding, captures a graph screenshot. No general layout engine, historical comparison, graph persistence or execution. Acceptance pending. K4 full gates passed and merged at 6ce6947; K5 integrated [47195415031](https://github.com/blackwell-systems/bibliomatics/actions/runs/47195415031) passed; K6 Linux/macOS adapter checks passed at checkpoint.
+
+
+## Visual design extension
+
+K5/K6 integrated gates passed together and merged at f36426a. K7 adjacency browser acceptance remains pending at this checkpoint. The atlas is a first-class Studio visual workstream, not a different source of semantic authority.
+
+| Phase | Scope |
+| --- | --- |
+| K7.1 | Bounded native SVG concept atlas, deterministic layers, ink/paper and presentation mode (candidate) |
+| K7.2 | Search, pan/zoom, selected-concept neighborhood and prerequisite/impact highlighting |
+| K7.3 | Constellation focus and cycle/validation overlays |
+| K7.4 | Manuscript-order map with explicit definition provenance and authoring diagnostics |
+| K7.5 | Theme/format controls and safe standalone SVG/PNG export preserving truncation/coverage |
+
+The initial atlas is a bounded induced selection of concept labels and prerequisite edges, with explicit total/returned counts and missing coverage. Unordered residual nodes may be cyclic or downstream of a cycle. Layers are computed only from displayed relations; they are not chapter order or a verified learning sequence. Native and browser acceptance pending.

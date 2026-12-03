@@ -4,7 +4,7 @@
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact"};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-atlas":"Knowledge Atlas","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact"};
   const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
@@ -27,6 +27,7 @@
   const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","coverage-search","dependency-edges","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
   function show(req, remember=true) {
     if(state.busy)return;
+    document.body.classList.remove("atlas-presentation");
     if(remember) {
       const previous={...state.request};delete previous.cursor;
       state.history.push(previous);
@@ -110,17 +111,126 @@
     action(parent,"Explore "+graphLabel(id),walkRequest(identity,id));
     if(id.kind==="file"&&id.key.length<=256)action(parent,"Affected entries",{operation:"knowledge-impact",...identity,filter:id.key});
   }
+  // Deterministic longest-path layers of the returned concept subgraph.
+  // Unordered residual nodes may be cyclic or downstream of a cycle.
+  function atlasLayout(d) {
+    const keys=d.nodes.map(n=>n.key);
+    const indegree=new Map(keys.map(k=>[k,0]));
+    const level=new Map(keys.map(k=>[k,0]));
+    const outgoing=new Map(keys.map(k=>[k,[]]));
+    for(const e of d.edges){
+      outgoing.get(e.source.key).push(e.target.key);
+      indegree.set(e.target.key,indegree.get(e.target.key)+1);
+    }
+    const queue=keys.filter(k=>indegree.get(k)===0),ordered=new Set();
+    while(queue.length){
+      const k=queue.shift();ordered.add(k);
+      for(const t of outgoing.get(k)){
+        level.set(t,Math.max(level.get(t),level.get(k)+1));
+        indegree.set(t,indegree.get(t)-1);
+        if(indegree.get(t)===0)queue.push(t);
+      }
+    }
+    const columns=[];
+    for(const k of keys){
+      if(!ordered.has(k))continue;
+      const i=level.get(k);
+      (columns[i]??=[]).push(k);
+    }
+    const residual=keys.filter(k=>!ordered.has(k));
+    if(residual.length)columns.push(residual);
+    return {columns,residual};
+  }
+  function svgElement(tag,attrs={},text) {
+    const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [key,value] of Object.entries(attrs))n.setAttribute(key,String(value));
+    if(text!==undefined)n.textContent=text;
+    return n;
+  }
+  function renderAtlas(root,envelope,d,identity) {
+    const {columns,residual}=atlasLayout(d);
+    const frame=element("div",undefined,"atlas-frame");
+    const tools=element("div",undefined,"actions atlas-tools");
+    const theme=element("button","Paper theme");
+    theme.addEventListener("click",()=>{
+      const paper=frame.classList.toggle("atlas-paper");
+      theme.textContent=paper?"Ink theme":"Paper theme";
+    });
+    const presentation=element("button","Presentation mode");
+    presentation.addEventListener("click",()=>{
+      const active=document.body.classList.toggle("atlas-presentation");
+      presentation.textContent=active?"Exit presentation":"Presentation mode";
+      presentation.setAttribute("aria-pressed",String(active));
+    });
+    tools.append(theme,presentation);
+    root.append(tools);
+    const W=Math.max(960,columns.length*212+64);
+    const H=Math.max(540,Math.max(1,...columns.map(c=>c.length))*64+208);
+    const svg=svgElement("svg",{viewBox:"0 0 "+W+" "+H,role:"group","aria-label":"Concept prerequisites, directed from prerequisite to dependent",class:"atlas-svg"});
+    const add=(tag,attrs,text)=>{const n=svgElement(tag,attrs,text);svg.append(n);return n;};
+    const defs=svgElement("defs");
+    const marker=svgElement("marker",{id:"atlas-arrow",markerWidth:7,markerHeight:7,refX:6,refY:3,orient:"auto"});
+    marker.append(svgElement("path",{d:"M0 0 L6 3 L0 6",class:"atlas-arrowhead"}));defs.append(marker);svg.append(defs);
+    add("rect",{width:W,height:H,class:"atlas-bg"});
+    add("text",{x:32,y:31,class:"atlas-kicker"},"BIBLIOMATICS  /  KNOWLEDGE ATLAS");
+    add("text",{x:32,y:71,class:"atlas-title"},"The structure of knowledge.");
+    add("text",{x:34,y:96,class:"atlas-subtitle"},"Recorded concept prerequisites · "+envelope.evidence.edition);
+    add("text",{x:W-32,y:33,"text-anchor":"end",class:"atlas-kicker"},d.nodes.length+" / "+d.total_nodes+" CONCEPTS");
+    add("line",{x1:32,y1:112,x2:W-32,y2:112,class:"atlas-rule"});
+    const positions=new Map(),step=(W-64)/Math.max(1,columns.length);
+    for(let i=0;i<columns.length;i++){
+      const x=32+step*(i+.5),list=columns[i];
+      const unresolved=residual.length&&i===columns.length-1;
+      add("text",{x,y:139,"text-anchor":"middle",class:"atlas-layer"},unresolved?"UNORDERED":"LAYER "+String(i+1).padStart(2,"0"));
+      add("line",{x1:x,y1:151,x2:x,y2:H-74,class:"atlas-guide"});
+      for(let j=0;j<list.length;j++)positions.set(list[j],{x,y:182+j*64});
+    }
+    for(const e of d.edges){
+      const a=positions.get(e.source.key),b=positions.get(e.target.key);
+      const forward=b.x>a.x;
+      const start=a.x+(forward?84:-84),end=b.x+(forward?-86:86);
+      const bend=Math.max(22,Math.abs(end-start)*.45);
+      const path=a.x===b.x
+        ? "M"+(a.x+84)+" "+a.y+" C"+(a.x+106)+" "+(a.y+22)+","+(b.x+106)+" "+(b.y-22)+","+(b.x+84)+" "+b.y
+        : "M"+start+" "+a.y+" C"+(start+(forward?bend:-bend))+" "+a.y+","+(end+(forward?-bend:bend))+" "+b.y+","+end+" "+b.y;
+      add("path",{d:path,class:"atlas-edge","marker-end":"url(#atlas-arrow)"});
+    }
+    for(const id of d.nodes){
+      const p=positions.get(id.key);
+      const group=svgElement("g",{class:"atlas-node",tabindex:0,role:"button","aria-label":"Inspect concept "+id.key});
+      group.append(svgElement("title",{},id.key),svgElement("rect",{x:p.x-84,y:p.y-21,width:168,height:42,rx:5,class:"atlas-node-box"}));
+      const label=Array.from(id.key);
+      group.append(svgElement("text",{x:p.x,y:p.y+4,"text-anchor":"middle",class:"atlas-node-label"},label.length>20?label.slice(0,19).join("")+"…":id.key));
+      const inspect=()=>{if(!state.busy){document.body.classList.remove("atlas-presentation");show(walkRequest(identity,id,"both","prerequisite_of"));}};
+      group.addEventListener("click",inspect);
+      group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();inspect();}});
+      svg.append(group);
+    }
+    if(!d.nodes.length)add("text",{x:W/2,y:H/2,"text-anchor":"middle",class:"atlas-subtitle"},"No recorded concepts");
+    add("line",{x1:32,y1:H-62,x2:W-32,y2:H-62,class:"atlas-rule"});
+    add("text",{x:32,y:H-36,class:"atlas-subtitle"},d.edges.length+" / "+d.total_edges+" directed relationships · prerequisite → dependent");
+    add("text",{x:W-32,y:H-36,"text-anchor":"end",class:"atlas-kicker"},d.truncated?"PARTIAL PROJECTION":"RECORDED CONCEPT SUBGRAPH");
+    if(residual.length)add("text",{x:32,y:H-15,class:"atlas-warning"},"Unordered nodes: a cycle or a dependency on one in this projection.");
+    frame.append(svg);root.append(frame);
+    if(d.truncated)root.append(element("p","Partial projection: omitted concepts or edges can change apparent layers. Browse graph nodes for further inspection.","muted"));
+    root.append(element("p","Layer order is derived from displayed prerequisite edges, not manuscript chapter order. Recorded evidence is not release approval.","muted"));
+  }
   function graphView(root,envelope,d) {
     const identity=graphIdentity(envelope,d);
     const op=envelope.operation;
     if(op==="knowledge-overview"){
       root.append(record("Recorded knowledge graph",{entry:d.entry,nodes:d.nodes,relationships:d.edges,coverage:d.coverage,graph_digest:d.graph_digest,concept_findings:d.concept_findings,document_findings:d.document_findings,include_evidence:d.include_evidence_available?"Available":"Not recorded",unresolved_definitions:d.unresolved_definitions,unresolved_prerequisites:d.unresolved_prerequisites,unprojected_references:d.unprojected_references,unprojected_concept_events:d.unprojected_concept_events}));
       root.append(element("p","Single-entry projection with configured dependency relations. Not a complete account of publication knowledge or release approval.","muted"));
+      action(root,"Open Knowledge Atlas",{operation:"knowledge-atlas",...identity});
       action(root,"Browse graph nodes",{operation:"knowledge-nodes",...identity,offset:0,limit:10});
       return;
     }
     action(root,"Graph overview",{operation:"knowledge-overview"});
     action(root,"Browse graph nodes",{operation:"knowledge-nodes",...identity,offset:0,limit:10});
+    if(op==="knowledge-atlas"){
+      renderAtlas(root,envelope,d,identity);
+      return;
+    }
     if(op==="knowledge-nodes"){
       const offset=state.request.offset||0;
       root.append(element("p","Node labels "+(d.ids.length?offset+1:0)+"–"+(offset+d.ids.length)+" of "+d.total+". Identity is scoped to this graph.","muted"));
@@ -281,6 +391,7 @@
   async function load(req) {
     if(state.busy)return;
     state.busy=true;
+    document.body.classList.remove("atlas-presentation");
     state.next="";
     $("next").hidden=true;
     $("previous").hidden=true;

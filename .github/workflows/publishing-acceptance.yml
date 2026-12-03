@@ -164,6 +164,8 @@ jobs:
             build/studio-editions.png
             build/studio-concepts.png
             build/studio-knowledge.png
+            build/studio-atlas.png
+            build/studio-atlas-paper.png
             build/studio-coverage.png
             build/studio-impact.png
             examples/acceptance/package-lock.json

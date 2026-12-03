@@ -9,7 +9,7 @@ import (
 
 func isGraphOperation(op string) bool {
 	switch op {
-	case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact":
+	case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact", "knowledge-atlas":
 		return true
 	}
 	return false
@@ -38,6 +38,18 @@ func (s *Inspection) dispatchKnowledge(ctx context.Context, req QueryRequest) (a
 			return nil, "", ErrInvalidPage
 		}
 		r, err := s.KnowledgeOverview(ctx)
+		return r, r.Status, err
+	case "knowledge-atlas":
+		if req.Offset != 0 || req.Filter != "" || traversal || req.Limit != 0 || len(req.Snapshot) != 64 || len(req.GraphDigest) != 64 {
+			return nil, "", ErrInvalidPage
+		}
+		r, err := graphQuery(ctx, s, req.Snapshot, func(ctx context.Context, p *knowledge.Projection) (knowledge.Atlas, error) {
+			if req.GraphDigest != p.Graph.Digest() {
+				return knowledge.Atlas{}, ErrStaleCursor
+			}
+			a, err := p.Graph.ConceptAtlas(ctx, req.GraphDigest)
+			return a, graphRequestError(err)
+		})
 		return r, r.Status, err
 	case "knowledge-nodes":
 		if req.Filter != "" || traversal {
