@@ -65,6 +65,15 @@ go build -o build/booktool ./cmd/booktool
 ./build/booktool --help
 ```
 
+Prepare the local parser image (Docker is required for manuscript checks):
+
+```bash
+docker build -t booktool-parser:local - <<'DOCKERFILE'
+FROM ruby:3.3-slim
+RUN gem install asciidoctor -v 2.0.23 --no-document
+DOCKERFILE
+```
+
 Run the included [minimal technical book](examples/quickstart/). It contains a manuscript, a tagged Go listing, a golden output file and editorial registries.
 
 ```bash
@@ -93,7 +102,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 
 | Area | What is implemented |
 | --- | --- |
-| Manuscript verification | Source-only checks, plus explicit parser-backed structure, active includes, effective listings, local image inputs and semantic reference checks. |
+| Manuscript verification | Parser-authoritative structure, active includes, effective listings, local image inputs and semantic reference checks. |
 | Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
 | Editorial verification | Explicit concept prerequisites, claim/evidence records, review findings and release-mode checks. |
 | Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
@@ -147,7 +156,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Parser-backed checks and dependency discovery are available explicitly with `--parser-image`. Retirement of the source-only scanner, complete inline/source provenance, language-neutral API inventory providers and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, interdocument reference resolution, language-neutral API inventory providers and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

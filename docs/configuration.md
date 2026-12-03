@@ -16,7 +16,8 @@ See the [runnable quickstart](quickstart.md) for an entire example repository la
 | `profile` | string | `strict-v1` (default), `standard-v1`, or `compatibility-v1`. |
 | `rules` | object | Editorial rule severity overrides; hard integrity rules cannot be weakened. |
 | `entries` | string array | Required nonempty list of root-relative manuscript entries. |
-| `attributes` | object | Configured root-relative path attributes used by the source scanner. |
+| `parser_image` | string | Trusted local Docker image containing Asciidoctor; required for manuscript checks unless overridden by `--parser-image`. |
+| `attributes` | object | Asciidoctor document attributes. |
 | `listing` | object | Positive line and column limits; defaults to 30 and 72. |
 | `prose` | object | Optional `no_em_dash` and `forbidden` terms. |
 | `concepts` | string | Root-relative concept registry path. |
@@ -37,6 +38,7 @@ Unknown configuration fields are rejected. The strict profile requires all four 
 {
   "schema_version": 1,
   "profile": "strict-v1",
+  "parser_image": "booktool-parser:local",
   "entries": ["book/book.adoc"],
   "attributes": {"codedir": "examples"},
   "concepts": "metadata/concepts.json",
@@ -76,11 +78,11 @@ In the manuscript, add the explicit definition marker at its anchor:
 
 ```asciidoc
 [#reader-interface]
+[booktool-defines=reader]
 == Reader
-// defines: reader
 ```
 
-Use `// requires: reader` in passages that depend on it. The checker validates explicit declarations, definition order and prerequisite cycles; it does not infer concepts from prose.
+Attach `[booktool-requires=reader]` to blocks that depend on the concept. The checker validates explicit declarations, definition order and prerequisite cycles; it does not infer concepts from prose.
 
 ### Claims
 
@@ -134,10 +136,10 @@ Coverage reconciliation, rendering, security review and editorial approval remai
 
 ## Parser-backed validation
 
-Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--attribute NAME[=VALUE]` flags. In this explicitly selected mode, config attributes are passed to Asciidoctor as document attributes; CLI attributes override the corresponding config values. Editorial declarations use `booktool-defines` and `booktool-requires` block attributes instead of comment markers. See [parser-backed validation](parser-validation.md) for the exact contract. The source-only mode described above remains available during the transition.
+Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--attribute NAME[=VALUE]` flags. Config attributes are passed to Asciidoctor as document attributes; CLI attributes override the corresponding config values. Editorial declarations use `booktool-defines` and `booktool-requires` block attributes instead of comment markers. See [parser-backed validation](parser-validation.md) for the exact contract. Asciidoctor is the only manuscript parser.
 
 ## Supported syntax and limits
 
-The source scanner supports explicit [#id] and [[id]] anchors, internal cross-references, block comments, literal/listing blocks and single-tag includes. Conditional includes, multi-tag or line-range listings, dynamic attributes, inline images and full document AST semantics are not fully implemented by the scanner. The real [Asciidoctor integration](document-model.md) covers additional parser behavior and remains a separate mandatory verification layer.
+The [Asciidoctor integration](document-model.md) handles conditional editions, tagged and line-range includes, anchors and effective listing source. The validator rejects missing optional includes and recorded interdocument references until their dependency and target contracts are implemented. See [parser validation](parser-validation.md) for remaining coverage limits.
 
 Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. Figure alt-text presence does not certify its quality. Use [rendering verification](rendering.md) to compare actual output, and maintain independent technical and editorial review.

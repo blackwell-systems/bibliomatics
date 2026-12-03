@@ -95,3 +95,36 @@ jobs:
           /tmp/booktool check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/missing-marker.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "concepts" and (.message | contains("missing definition marker")))' /tmp/missing-marker.json
+      - name: Verify canonical parser negative cases
+        run: |
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          cp -R examples/quickstart/. "$root/"
+          sed -i 's/booktool-parser:local/booktool-audit:local/' "$root/bookcheck.json"
+          /tmp/booktool check --root "$root" --run-examples --release
+          cp "$root/book.adoc" "$root/original.txt"
+          fail_check() {
+            status=0
+            /tmp/booktool check --root "$root" --report /tmp/canonical-failure.json || status=$?
+            test "$status" = 1
+            jq -e --arg message "$1" 'any(.diagnostics[]; .disposition == "blocking" and (.message | contains($message)))' /tmp/canonical-failure.json
+            cp "$root/original.txt" "$root/book.adoc"
+          }
+          printf '\ninclude::absent.adoc[opts=optional]\n' >> "$root/book.adoc"
+          fail_check 'missing optional include'
+          printf '\nSee xref:other.adoc#anchor[another document].\n' >> "$root/book.adoc"
+          fail_check 'interdocument cross-reference not yet verifiable'
+          printf '\nSee <<absent-anchor>>.\n' >> "$root/book.adoc"
+          fail_check 'absent-anchor'
+          printf '\n[source,text]\n----\ninclude::hello.go[tag=absent-tag]\n----\n' >> "$root/book.adoc"
+          fail_check 'absent-tag'
+          printf '\n////\nUnclosed comment\n' >> "$root/book.adoc"
+          fail_check 'unterminated'
+          jq '.prose={"forbidden":["forbiddenword"]}' "$root/bookcheck.json" > "$root/config.tmp"
+          mv "$root/config.tmp" "$root/bookcheck.json"
+          printf '\n* forbiddenword in a list item\n' >> "$root/book.adoc"
+          fail_check 'forbidden prose term: forbiddenword'
+          printf '\n|===\n|forbiddenword in a table\n|===\n' >> "$root/book.adoc"
+          fail_check 'forbidden prose term: forbiddenword'
+          printf '\n== forbiddenword in a title\n' >> "$root/book.adoc"
+          fail_check 'forbidden prose term: forbiddenword'

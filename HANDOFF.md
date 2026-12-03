@@ -9,11 +9,11 @@
 
 - Semantic snapshot integration at 82493ce passed [native verification](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47006067953) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47006067812). The final formatting checkpoint commits canonical source and restores the strict formatting gate.
 
-- Parser-backed validation at 02c9086 passed [Docker end-to-end verification](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47006890848): conditional editions, local images, affected entries, parser absence, strict editorial declarations and example execution. Native verification is tracked separately. The source-only scanner remains the default pending complete parity.
+- Parser-backed validation at 02c9086 passed [Docker end-to-end verification](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47006890848): conditional editions, local images, affected entries, parser absence, strict editorial declarations and example execution. Native verification is tracked separately. That checkpoint established the parser-backed path.
 
 ## Next work
 
-1. Finish parser-authoritative validation: close editorial/prose provenance gaps, establish renderer asset-base contracts, cover missing optional inputs and interdocument references, migrate the public quickstart, then delete overlapping source-only parsing. No silent fallback.
+1. Expand semantic verification for nested contexts, renderer asset-base contracts, optional inputs and interdocument targets. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
 2. Establish a language-neutral API inventory contract.
 3. Expand isolated audit and publishing integration coverage with representative public fixtures.
 4. Verify the native binary release workflow and redistribution rights before the first stable release.

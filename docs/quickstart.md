@@ -1,6 +1,6 @@
 # Quickstart: verify a small technical book
 
-This walkthrough uses the synthetic [example book](../examples/quickstart/) checked into this repository. It requires Go 1.27 for the example and build, plus Ruby with Asciidoctor 2.0.23 for the optional document/index steps. Run commands from the toolkit repository root.
+This walkthrough uses the synthetic [example book](../examples/quickstart/) checked into this repository. It requires Go 1.27 and Docker for manuscript verification. The optional direct Ruby extraction path requires Ruby with Asciidoctor 2.0.23. Run commands from the toolkit repository root.
 
 ## 1. Build the toolkit
 
@@ -8,6 +8,17 @@ This walkthrough uses the synthetic [example book](../examples/quickstart/) chec
 mkdir -p build
 go build -o build/booktool ./cmd/booktool
 ```
+
+Prepare the trusted local parser image configured by the fixture:
+
+```bash
+docker build -t booktool-parser:local - <<'DOCKERFILE'
+FROM ruby:3.3-slim
+RUN gem install asciidoctor -v 2.0.23 --no-document
+DOCKERFILE
+```
+
+The tag is a local development example, not an immutable production pin.
 
 ## 2. Inspect the book
 
@@ -65,7 +76,7 @@ ruby build/quickstart/assets/asciidoc_ast.rb \
   --report build/quickstart/document-check.json
 ```
 
-The source scanner and Asciidoctor checks are separate gates. Parser output may contain manuscript text, so keep private-book output in appropriately restricted locations.
+The checker and document export share the Asciidoctor parser. The document command additionally validates exported registry anchors. Parser output may contain manuscript text, so keep private-book output in appropriately restricted locations.
 
 ## 5. Generate indexes
 

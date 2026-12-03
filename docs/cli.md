@@ -27,7 +27,7 @@ booktool check --changed book/chapter.adoc --changed examples/demo.go
 
 `--config` is root-relative (default `bookcheck.json`). Examples execute only with `--run-examples`; release checks require execution. Repeat `--changed` for multiple paths; affected entries are emitted as JSON in addition to validation. `--baseline` selects an approved root-relative baseline. `--write-baseline` writes a new candidate, never overwrites one, and cannot be combined with release checking.
 
-Use `--parser-image IMAGE` with `check` or `dependencies` to select parser-backed validation, and repeat `--attribute NAME[=VALUE]` for edition selection. This requires a trusted local Docker image containing Asciidoctor. Failure to parse is blocking; there is no fallback. See [parser-backed validation](parser-validation.md) for the marker convention, image base and limitations.
+Both `check` and `dependencies` require `parser_image` in the configuration or a `--parser-image IMAGE` override. Repeat `--attribute NAME[=VALUE]` for edition selection. This requires a trusted local Docker image containing Asciidoctor. Failure to parse is blocking; there is no fallback. See [parser-backed validation](parser-validation.md) for the marker convention, image base and limitations.
 
 See [configuration](configuration.md) and [policies](policies.md).
 

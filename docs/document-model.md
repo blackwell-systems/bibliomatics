@@ -56,8 +56,8 @@ This returns the entry and consumed include paths as JSON. It is **not a complet
 
 ## Authority and remaining work
 
-Asciidoctor owns parsed block structure, effective listing text, consumed include paths and registered anchors. The `check` and `dependencies` commands can select the semantic model explicitly using `--parser-image`. No fallback is permitted when that option is selected. The source-only scanner remains the default during the transition. See [parser-backed validation](parser-validation.md) for the distinct editorial declaration contract and current verification limits.
+Asciidoctor owns parsed block structure, effective listing text, consumed include paths and registered anchors. The `check` and `dependencies` commands use this model exclusively. Configure `parser_image` or pass `--parser-image`. No fallback is permitted. See [parser-backed validation](parser-validation.md) for the distinct editorial declaration contract and current verification limits.
 
 URI reads are disabled. The extractor is for trusted sources and is not a host filesystem sandbox; use the isolated Docker path for inspection. The parser instrumentation rejects successfully consumed include paths outside the selected book root, but this does not constitute a guarantee that no outside data was read before rejection.
 
-The public [semantic fixture](../tests/fixtures/asciidoc/semantic/) exercises conditional editions, multi-tag includes, inline anchors, references, images, index terms and footnotes. Complete inline capture, exact source provenance, asset resolution and scanner retirement remain in development.
+The public [semantic fixture](../tests/fixtures/asciidoc/semantic/) exercises conditional editions, multi-tag includes, inline anchors, references, images, index terms and footnotes. Complete inline capture, exact source provenance, and complete asset resolution remain in development.

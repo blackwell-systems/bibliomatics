@@ -10,11 +10,11 @@
 - Trusted command, Go, Python, Node.js and Cargo/Rust example adapters.
 - Versioned semantic document model, embedded Asciidoctor extractor and native isolated parse command.
 - Edition-specific consumed include paths, parser-registered anchors, inline conversion events and local inline reference validation.
-- Explicit parser-backed check and dependency commands with local image inputs, effective listing checks and parser-native editorial block metadata.
+- Canonical parser-backed check and dependency commands with local image inputs, effective listing checks and parser-native editorial block metadata. Removed redundant Go source parser and migrated the public quickstart.
 - Curated glossary, subject, package and API indexes; inline paged-media print-index anchors and CSS page counters.
 - JSON/HTML quality reports, content-addressed render cache and PDF raster comparison.
 - Read-only isolated Docker audit and native binary release workflow.
 - Verified native CI, real Asciidoctor integration, isolated Docker audits and the public synthetic quickstart.
 - Public quickstart, CLI and architecture guides with a runnable synthetic book.
 
-No stable release has been tagged. Complete inline/source provenance, migration of the remaining scanner checks to parser authority, language-neutral API inventory providers and real legacy adoption remain open. See [roadmap](ROADMAP.md).
+No stable release has been tagged. Complete inline/source provenance, language-neutral API inventory providers and real legacy adoption remain open. See [roadmap](ROADMAP.md).
