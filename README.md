@@ -1,4 +1,7 @@
-# Bibliomatics
+<h1 align="center">
+  <img src="assets/branding/bibliomatics.png" alt="Bibliomatics" width="780">
+</h1>
+
 
 **Agent-native publication engineering.**
 
