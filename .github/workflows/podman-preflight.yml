@@ -72,12 +72,12 @@ jobs:
               /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
               --storage-driver=vfs --cgroup-manager=systemd --events-backend=file "$@"
           }
-          docker build --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
+          docker build --provenance=false --sbom=false --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
           FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
           COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
           DOCKERFILE
-          docker build --tag booktool-isolation-probe:ci -f - . <<'DOCKERFILE'
+          docker build --provenance=false --sbom=false --tag booktool-isolation-probe:ci -f - . <<'DOCKERFILE'
           FROM booktool-isolated-parser:ci
           RUN cp /opt/booktool/asciidoc_ast.rb /opt/booktool/real_asciidoc_ast.rb
           COPY internal/operations/testdata/isolation_probe.rb /opt/booktool/asciidoc_ast.rb
@@ -98,6 +98,7 @@ jobs:
           bench="$RUNNER_TEMP/bibliomatics-backend-benchmark"
           mkdir -m 0700 "$bench"
           docker_image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
+          printf 'Docker image ID: %s\nPodman image ID: %s\n' "$docker_image" "$BOOKTOOL_PODMAN_PARSER_IMAGE" | tee "$bench/image-identities.txt"
           test "$docker_image" = "$BOOKTOOL_PODMAN_PARSER_IMAGE"
           uname -a > "$bench/host.txt"
           docker version >> "$bench/host.txt"

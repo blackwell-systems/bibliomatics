@@ -231,3 +231,5 @@ E5 compiled executable acceptance candidate: real jobs preflight/init/run/result
 E4 smoke benchmark candidate: three fresh compiled CLI jobs each on Docker and v7 rootless Podman, same runner/binary/image ID/input, strict current receipts and cross-backend document/input digest equality. Raw run/result wall times and metadata retained as workflow artifact; no timing gate or cold/peak/throughput claim. Pending actual CI.
 
 Operator API actual acceptance 47130335225 passed. E5 security parity candidate rejects nested runtime roots and user-session overlap, adds actual foreign container/occupied lock denial and non-owner CLI preflight denial. No broad cleanup; denied initialization must create no state. Compiled CLI, comparison and packaging gates pending.
+
+E4 run 47131439783 stopped at exact local image equality before samples; Docker built attested manifest lists, possible identity representation mismatch. Candidate disables automatic attestations only for disposable CI fixture builds and prints/preserves both IDs. Keep exact equality gate; no measurements claimed. Await rerun.
