@@ -55,7 +55,8 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 	}
 	binding := bytesDigest([]byte("booktool-parser-workspace-v1\x00" + string(root)))
 	return binding, Registration{Operation: operation, Capability: Parse,
-		PlanSHA256: bytesDigest(raw), ToolchainSHA256: strings.TrimPrefix(p.imageID, "sha256:")}, nil
+		PlanSHA256: bytesDigest(raw), ToolchainSHA256: strings.TrimPrefix(p.imageID, "sha256:"),
+		BackendKind: p.backend.Kind, RuntimeScope: p.backend.RuntimeScopeSHA256}, nil
 }
 
 // managedParser is an internal synchronous parser integration. It owns

@@ -42,6 +42,9 @@ func (s *durableStore) bindDaemon(id, identity string) error {
 			j.ContainerID != "" || !digestPattern.MatchString(identity) {
 			return Job{}, ErrTransition
 		}
+		if j.BackendKind != "" && identity != l.registrations[j.Operation].RuntimeScope {
+			return Job{}, ErrQuarantined
+		}
 		for _, prior := range l.jobs {
 			if prior.DaemonSHA256 != "" && prior.DaemonSHA256 != identity {
 				return Job{}, ErrQuarantined

@@ -78,7 +78,7 @@ func reconcileKnown(ctx context.Context, d daemonControl, j Job, image string) (
 }
 
 func (b dockerParserBackend) reconcile(ctx context.Context, dir string, j Job, p parserProfile) (recoveryObservation, error) {
-	if b.identity != p.backend || (b.identity != (backendIdentity{}) && j.DaemonSHA256 != b.identity.RuntimeScopeSHA256) {
+	if b.identity != p.backend || j.BackendKind != p.backend.Kind || (b.identity != (backendIdentity{}) && j.DaemonSHA256 != b.identity.RuntimeScopeSHA256) {
 		return recoveryObservation{}, ErrQuarantined
 	}
 	if err := b.available(); err != nil {

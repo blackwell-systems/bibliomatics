@@ -109,10 +109,12 @@ type Registration struct {
 	Capability      Capability
 	PlanSHA256      string
 	ToolchainSHA256 string
+	BackendKind     string `json:",omitempty"`
+	RuntimeScope    string `json:",omitempty"`
 }
 
 func (r Registration) valid() bool {
-	return labelPattern.MatchString(r.Operation) && r.Capability == Parse && digestPattern.MatchString(r.PlanSHA256) && digestPattern.MatchString(r.ToolchainSHA256)
+	return validRegisteredRuntime(r.BackendKind, r.RuntimeScope) && labelPattern.MatchString(r.Operation) && r.Capability == Parse && digestPattern.MatchString(r.PlanSHA256) && digestPattern.MatchString(r.ToolchainSHA256)
 }
 
 // storageEnvelope is an internal operator-owned filesystem identity and capacity.

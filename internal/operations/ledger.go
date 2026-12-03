@@ -41,6 +41,7 @@ type Job struct {
 	Recovery        *RecoveryRecord `json:"recovery,omitempty"`
 	Reservation     *resourceVector `json:"reservation,omitempty"`
 	DependsOn       []string        `json:"depends_on,omitempty"`
+	BackendKind     string          `json:"backend_kind,omitempty"`
 }
 
 // Ledger is a bounded in-memory state model. No job in this ledger grants
@@ -152,7 +153,7 @@ func (l *Ledger) admitAfter(req StartRequest, currentInput string, dependencies 
 	}
 	j := Job{SchemaVersion: 1, ID: id, Operation: reg.Operation, BindingSHA256: l.binding,
 		PlanSHA256: reg.PlanSHA256, ToolchainSHA256: reg.ToolchainSHA256,
-		InputSHA256: req.InputSHA256, State: Queued, DependsOn: ids}
+		InputSHA256: req.InputSHA256, State: Queued, DependsOn: ids, BackendKind: reg.BackendKind}
 	for _, id := range ids {
 		p, ok := l.jobs[id]
 		if !ok || !sameParserIdentity(j, p) {
@@ -308,7 +309,8 @@ func (l *Ledger) recordContainer(id, containerID string) (Job, error) {
 		return Job{}, ErrNotFound
 	}
 	if j.State != Running || j.ExecutionName != "booktool-job-"+j.ID ||
-		j.ContainerID != "" || !digestPattern.MatchString(containerID) {
+		j.ContainerID != "" || !digestPattern.MatchString(containerID) ||
+		(j.BackendKind != "" && j.DaemonSHA256 != l.registrations[j.Operation].RuntimeScope) {
 		return Job{}, ErrTransition
 	}
 	j.ContainerID = containerID

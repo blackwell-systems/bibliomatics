@@ -81,6 +81,7 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 			!jobIDPattern.MatchString(j.ID) || j.ID <= last || j.SchemaVersion != 1 ||
 			j.BindingSHA256 != l.binding || j.PlanSHA256 != r.PlanSHA256 ||
 			j.ToolchainSHA256 != r.ToolchainSHA256 || !digestPattern.MatchString(j.InputSHA256) ||
+			!runtimeMatchesRegistration(j, r) ||
 			!validStoredJob(j, s.Quarantined) || !validHistory(j, s.Revision) {
 			return nil, ErrInvalid
 		}
@@ -116,6 +117,12 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 }
 
 func validStoredJob(j Job, quarantined bool) bool {
+	if j.BackendKind != "" && j.BackendKind != "docker" {
+		return false
+	}
+	if j.BackendKind != "" && j.ContainerID != "" && j.DaemonSHA256 == "" {
+		return false
+	}
 	if j.DaemonSHA256 != "" && (!digestPattern.MatchString(j.DaemonSHA256) || j.ExecutionName == "") {
 		return false
 	}

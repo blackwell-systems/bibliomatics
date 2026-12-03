@@ -42,7 +42,12 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	if err != nil {
 		return recoveryObservation{}, err
 	}
-	if j.Operation != m.operation || j.State != Interrupted || j.ContainerID == "" || j.DaemonSHA256 == "" {
+	handle, err := j.runtimeHandle()
+	if err != nil || j.Operation != m.operation || j.State != Interrupted || handle.Kind != effectiveBackendKind(m.profile.backend.Kind) {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	backend := selectedParserBackend(m.profile)
+	if backend == nil {
 		return recoveryObservation{}, ErrQuarantined
 	}
 	dir := filepath.Join(m.store.dir, "recovery-"+j.ID)
@@ -51,10 +56,6 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	}
 	// Leave no recovery credentials or config. This path is not manuscript
 	// controlled; if removal fails, report uncertainty rather than success.
-	backend := selectedParserBackend(m.profile)
-	if backend == nil {
-		return recoveryObservation{}, ErrQuarantined
-	}
 	observation, err := backend.reconcile(ctx, dir, j, m.profile)
 	if cleanupErr := os.RemoveAll(dir); cleanupErr != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err, cleanupErr)
