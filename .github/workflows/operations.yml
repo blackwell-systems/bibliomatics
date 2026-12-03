@@ -125,7 +125,7 @@ jobs:
           mkdir "$mountpoint"
           trap 'if mountpoint -q "$mountpoint"; then sudo umount "$mountpoint" || exit 1; fi; rm -rf "$fixture"' EXIT
           dd if=/dev/zero of="$image" bs=1M count=64 status=none conv=fsync
-          mkfs.ext4 -F -m 0 -N 128 "$image"
+          mkfs.ext4 -F -b 4096 -m 0 -N 128 "$image"
           sudo mount -o loop,nosuid,nodev "$image" "$mountpoint"
           sudo chown "$(id -u):$(id -g)" "$mountpoint"
           chmod 0700 "$mountpoint"

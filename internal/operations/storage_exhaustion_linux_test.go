@@ -58,7 +58,7 @@ func TestDedicatedStorageExhaustion(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				err = syscall.Fallocate(int(f.Fd()), 0, 0, int64(initial.Bytes)+1<<20)
+				err = syscall.Fallocate(int(f.Fd()), 0, 0, int64(initial.Bytes)+(1<<20))
 				if !errors.Is(err, syscall.ENOSPC) {
 					f.Close()
 					t.Fatal("expected physical allocation refusal", err)
@@ -103,7 +103,7 @@ func TestDedicatedStorageExhaustion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if mode == "blocks" && got.AvailableBytes >= maxStateBytes || mode == "inodes" && got.AvailableInodes != 0 {
+			if mode == "blocks" && got.AvailableBytes != 0 || mode == "inodes" && got.AvailableInodes != 0 {
 				t.Fatal("expected exhausted resource", got)
 			}
 			other := request("storage-refused-0001")

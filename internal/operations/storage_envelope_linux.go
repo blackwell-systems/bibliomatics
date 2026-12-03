@@ -26,7 +26,7 @@ func verifyStoreStorage(dir string, want *storageEnvelope, admission bool) error
 		return err
 	}
 	if admission {
-		return checkStorageHeadroom(*want, got, maxStateBytes+1<<20, 32)
+		return checkStorageHeadroom(*want, got, maxStateBytes+(1<<20), 32)
 	}
 	return checkStorageHeadroom(*want, got, 0, 0)
 }
