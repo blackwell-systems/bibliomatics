@@ -4,10 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"path/filepath"
-	"strings"
 )
 
 // The first durable parser-result format is not a publication receipt.
@@ -59,73 +55,31 @@ func decodeArtifact(j Job, raw []byte) (parserArtifact, error) {
 	return a, nil
 }
 
-func resultFilename(id string) string { return "result-" + id + ".json" }
-
-func readPrivateBounded(path string, limit int64) ([]byte, error) {
-	st, err := os.Lstat(path)
-	if err != nil || !privateFile(st) || st.Size() > limit {
-		return nil, ErrInvalid
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil || !os.SameFile(st, opened) {
-		return nil, ErrInvalid
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || int64(len(raw)) > limit || int64(len(raw)) != st.Size() {
-		return nil, ErrInvalid
-	}
-	return raw, nil
-}
-
 // inspectArtifacts is called under exclusive store ownership. It validates
 // every committed result and accounts for orphans; it never promotes an
 // orphan to success. A partial next file may be removed on recovery only.
 func (s *durableStore) inspectArtifacts(recovering bool) (int64, error) {
-	entries, err := os.ReadDir(s.dir)
+	entries, err := s.artifactIO.inventory()
 	if err != nil {
 		return 0, err
 	}
 	var used int64
 	seen := map[string]bool{}
 	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasPrefix(name, "result-") {
-			continue
-		}
-		id := strings.TrimPrefix(name, "result-")
-		next := strings.HasSuffix(id, ".next")
-		if next {
-			id = strings.TrimSuffix(id, ".next")
-		} else {
-			id = strings.TrimSuffix(id, ".json")
-			if name != resultFilename(id) {
-				return 0, ErrQuarantined
-			}
-		}
-		if !jobIDPattern.MatchString(id) {
-			return 0, ErrQuarantined
-		}
+		id := entry.id
 		j, err := s.ledger.Status(id)
 		if err != nil {
 			return 0, ErrQuarantined
 		}
-		st, err := os.Lstat(filepath.Join(s.dir, name))
-		if err != nil || !privateFile(st) || st.Size() > maxResultBytes {
+		size, err := s.artifactIO.size(entry)
+		if err != nil {
 			return 0, ErrQuarantined
 		}
-		if next {
+		if entry.staging {
 			if !recovering || (j.State != Running && j.State != Interrupted) {
 				return 0, ErrQuarantined
 			}
-			if err := os.Remove(filepath.Join(s.dir, name)); err != nil {
-				return 0, errors.Join(ErrQuarantined, err)
-			}
-			if err := syncDirectory(s.dir); err != nil {
+			if err := s.artifactIO.discard(entry); err != nil {
 				return 0, errors.Join(ErrQuarantined, err)
 			}
 			continue
@@ -133,11 +87,11 @@ func (s *durableStore) inspectArtifacts(recovering bool) (int64, error) {
 		if j.State != Succeeded && j.State != Running && j.State != Interrupted {
 			return 0, ErrQuarantined
 		}
-		used += st.Size()
+		used += size
 		if used > maxStoredResultBytes {
 			return 0, ErrCapacity
 		}
-		raw, err := readPrivateBounded(filepath.Join(s.dir, name), maxResultBytes)
+		raw, err := s.artifactIO.read(id)
 		if err != nil {
 			return 0, ErrQuarantined
 		}
@@ -172,50 +126,17 @@ func (s *durableStore) publishArtifact(j Job, document []byte) (digest string, e
 	if used+int64(len(raw)) > maxStoredResultBytes {
 		return "", ErrCapacity
 	}
-	final := filepath.Join(s.dir, resultFilename(j.ID))
-	if _, err := os.Lstat(final); !os.IsNotExist(err) {
-		return "", ErrQuarantined
+	if err := s.artifactIO.requireAbsent(j.ID); err != nil {
+		return "", err
 	}
-	next := filepath.Join(s.dir, "result-"+j.ID+".next")
 	defer func() {
 		if err != nil {
 			s.poisoned = true
 			err = errors.Join(ErrQuarantined, err)
 		}
 	}()
-	f, err := os.OpenFile(next, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
+	if err := s.artifactIO.commit(j.ID, raw, s.testHook); err != nil {
 		return "", err
-	}
-	n, err := f.Write(raw)
-	if err == nil && n != len(raw) {
-		err = io.ErrShortWrite
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err != nil {
-		return "", err
-	}
-	if closeErr != nil {
-		return "", closeErr
-	}
-	if s.testHook != nil {
-		if err := s.testHook("artifact-before-rename"); err != nil {
-			return "", err
-		}
-	}
-	if err := os.Rename(next, final); err != nil {
-		return "", err
-	}
-	if err := syncDirectory(s.dir); err != nil {
-		return "", err
-	}
-	if s.testHook != nil {
-		if err := s.testHook("artifact-after-sync"); err != nil {
-			return "", err
-		}
 	}
 	return bytesDigest(raw), nil
 }
@@ -277,7 +198,7 @@ func (s *durableStore) readResult(id string) (parserArtifact, error) {
 	if j.State != Succeeded {
 		return parserArtifact{}, ErrTransition
 	}
-	raw, err := readPrivateBounded(filepath.Join(s.dir, resultFilename(j.ID)), maxResultBytes)
+	raw, err := s.artifactIO.read(j.ID)
 	if err != nil || bytesDigest(raw) != j.EvidenceSHA256 {
 		s.poisoned = true
 		return parserArtifact{}, ErrQuarantined

@@ -73,3 +73,5 @@ Existing baseline: TestDurableStoreReplayAndOwnership, TestDurableStoreRecovery,
 See [persistence roadmap](persistence-roadmap.md), [execution backends](execution-backends.md) and [operator jobs](operator-jobs.md).
 
 P1a candidate extracts filesystemStateGeneration under the existing owner. The original byte encoding, candidate path, write/sync/rename order, hook names and exclusive lock remain unchanged. Core rejects non-successor revisions before I/O. No adapter injection from a transport. Actual regression acceptance pending.
+
+P1b candidate: the private artifactStorageIO seam separates physical inventory, exact job-ID paths, bounded reads, staging discard and publication from core canonical encoding, ledger checks, retained-byte accounting, orphan policy, poisoning and terminal success. It preserves the existing job-addressed filenames, no-overwrite behavior and fault hooks. Inventory rejects malformed names before cleanup; no final artifact deletion is exposed. This is a stacked development candidate pending P1a and independent P1b acceptance, not an external object-store API.
