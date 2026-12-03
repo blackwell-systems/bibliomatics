@@ -225,6 +225,11 @@ func (s *durableStore) persist(l *Ledger, revision uint64) (err error) {
 	if err := syncDirectory(s.dir); err != nil {
 		return err
 	}
+	if s.testHook != nil {
+		if err := s.testHook("after-directory-sync"); err != nil {
+			return err
+		}
+	}
 	s.ledger, s.revision = l, revision
 	return nil
 }

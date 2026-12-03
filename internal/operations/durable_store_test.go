@@ -5,7 +5,9 @@ package operations
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -173,5 +175,113 @@ func TestDurableStoreRejectsCorruptionAndRebinding(t *testing.T) {
 	if other, err := createStore(dir, cfg); err == nil {
 		other.Close()
 		t.Fatal("reinitialized existing directory")
+	}
+}
+
+func TestDurableStoreConcurrentReplay(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "jobs")
+	s, err := createStore(dir, config(Parse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	req := request("0123456789abcdef")
+	var wg sync.WaitGroup
+	ids := make(chan string, 16)
+	for i := 0; i < cap(ids); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			j, _, err := s.Admit(req, req.InputSHA256)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			ids <- j.ID
+		}()
+	}
+	wg.Wait()
+	close(ids)
+	first := ""
+	for id := range ids {
+		if first == "" {
+			first = id
+		}
+		if id != first {
+			t.Fatal("duplicate durable admission")
+		}
+	}
+	if s.revision != 2 {
+		t.Fatal("replays created new state generations", s.revision)
+	}
+}
+
+// This helper is launched as a separate test process. Exit bypasses defers
+// and simulates process death, not a graceful Close or power failure.
+func TestDurableStoreCrashHelper(t *testing.T) {
+	dir := os.Getenv("BOOKTOOL_TEST_CRASH_DIR")
+	if dir == "" {
+		t.Skip("subprocess helper")
+	}
+	s, err := openStore(dir, config(Parse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	point := os.Getenv("BOOKTOOL_TEST_CRASH_POINT")
+	s.testHook = func(stage string) error {
+		if stage == point {
+			os.Exit(73)
+		}
+		return nil
+	}
+	req := request("0123456789abcdef")
+	j, _, err := s.Admit(req, req.InputSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if point == "running" {
+		if _, err := s.begin(j.ID, req.InputSHA256); err != nil {
+			t.Fatal(err)
+		}
+		os.Exit(73)
+	}
+	t.Fatal("expected process death was not reached")
+}
+
+func TestDurableStoreProcessDeath(t *testing.T) {
+	for _, point := range []string{"before-rename", "after-rename", "after-directory-sync", "running"} {
+		t.Run(point, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "jobs")
+			s, err := createStore(dir, config(Parse))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestDurableStoreCrashHelper$")
+			cmd.Env = append(os.Environ(), "BOOKTOOL_TEST_CRASH_DIR="+dir, "BOOKTOOL_TEST_CRASH_POINT="+point)
+			raw, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 73 {
+				t.Fatal("crash helper did not reach boundary", err, string(raw))
+			}
+			s2, err := openStore(dir, config(Parse))
+			if err != nil {
+				t.Fatal("kernel lock not released or state unreadable", err)
+			}
+			defer s2.Close()
+			req := request("0123456789abcdef")
+			j, replay, err := s2.Admit(req, req.InputSHA256)
+			if err != nil || replay != (point != "before-rename") {
+				t.Fatal(j, replay, err)
+			}
+			if replay && j.State != Interrupted {
+				t.Fatal("uncertain work not interrupted", j)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, "state.next")); !os.IsNotExist(err) {
+				t.Fatal("uncommitted candidate left behind", err)
+			}
+		})
 	}
 }
