@@ -131,4 +131,5 @@ type Config struct {
 	MaxRetained   int
 	Resources     *ResourcePolicy  `json:",omitempty"`
 	Storage       *storageEnvelope `json:",omitempty"`
+	StorageNodes  uint64           `json:",omitempty"`
 }

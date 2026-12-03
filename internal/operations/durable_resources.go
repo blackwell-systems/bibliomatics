@@ -96,6 +96,15 @@ func (s *durableStore) reserveExecution(id, input string) (Job, error) {
 	if uint64(retained)+used[resourceResult]+p.Demand[resourceResult] > maxStoredResultBytes {
 		return Job{}, ErrCapacity
 	}
+	if s.cfg.Storage != nil {
+		bytes, inodes, err := storagePeakHeadroom(used, p.Demand, s.cfg.StorageNodes)
+		if err != nil {
+			return Job{}, err
+		}
+		if err := verifyStorageDemand(s.dir, s.cfg.Storage, bytes, inodes); err != nil {
+			return Job{}, err
+		}
+	}
 	j, err := l.prepareExecution(id, input)
 	if err != nil {
 		return Job{}, err

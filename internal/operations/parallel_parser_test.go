@@ -911,6 +911,18 @@ func TestParallelAgentContention(t *testing.T) {
 }
 
 func TestParallelSuccessfulArtifacts(t *testing.T) {
+	testParallelSuccessfulArtifacts(t, "")
+}
+
+func TestParallelBoundedStorageArtifacts(t *testing.T) {
+	mount := os.Getenv("BOOKTOOL_TEST_STORAGE_MOUNT")
+	if mount == "" {
+		t.Skip("requires disposable dedicated ext4 mount")
+	}
+	testParallelSuccessfulArtifacts(t, mount)
+}
+
+func testParallelSuccessfulArtifacts(t *testing.T, mount string) {
 	image := os.Getenv("BOOKTOOL_ISOLATED_PARSER_IMAGE")
 	if image == "" {
 		t.Skip("requires reviewed parser fixture image")
@@ -933,7 +945,20 @@ func TestParallelSuccessfulArtifacts(t *testing.T) {
 	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
 		MaxQueued: 2, MaxRunning: 2, MaxRetained: 4,
 		Resources: &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}}
-	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	var dir string
+	if mount == "" {
+		dir = filepath.Join(t.TempDir(), "jobs")
+	} else {
+		obs, err := inspectStorageEnvelope(mount)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Storage = &obs.storageEnvelope
+		cfg.StorageNodes = storageInputNodes(names)
+		dir = filepath.Join(mount, "jobs-parallel-success")
+		defer os.RemoveAll(dir)
+	}
+	s, err := createStore(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

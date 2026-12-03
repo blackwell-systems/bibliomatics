@@ -130,7 +130,8 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$mountpoint"
           chmod 0700 "$mountpoint"
           export BOOKTOOL_TEST_STORAGE_MOUNT="$mountpoint"
-          go test -race -run '^TestDedicatedStorageExhaustion$' -v ./internal/operations
+          export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"
+          go test -race -run '^(TestDedicatedStorageExhaustion|TestParallelBoundedStorageArtifacts)$' -v ./internal/operations
 
       - name: Verify actual daemon outage and same-engine restart recovery
         run: |

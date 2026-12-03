@@ -93,6 +93,9 @@ func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserPro
 	if s.cfg.Resources != nil && s.cfg.Resources.Demand != parserDemand(limits) {
 		return nil, ErrDenied
 	}
+	if s.cfg.Storage != nil && (s.cfg.Resources == nil || s.cfg.StorageNodes != storageInputNodes(names)) {
+		return nil, ErrDenied
+	}
 	if slots > 1 && s.cfg.Resources == nil {
 		return nil, ErrDenied
 	}

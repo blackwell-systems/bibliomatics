@@ -18,6 +18,13 @@ import (
 // Headroom is checked only for new admissions; recovery must remain possible
 // after space is reclaimed. It is not a physical allocation.
 func verifyStoreStorage(dir string, want *storageEnvelope, admission bool) error {
+	if admission {
+		return verifyStorageDemand(dir, want, maxStateBytes+(1<<20), 32)
+	}
+	return verifyStorageDemand(dir, want, 0, 0)
+}
+
+func verifyStorageDemand(dir string, want *storageEnvelope, bytes, inodes uint64) error {
 	if want == nil {
 		return nil
 	}
@@ -25,10 +32,7 @@ func verifyStoreStorage(dir string, want *storageEnvelope, admission bool) error
 	if err != nil {
 		return err
 	}
-	if admission {
-		return checkStorageHeadroom(*want, got, maxStateBytes+(1<<20), 32)
-	}
-	return checkStorageHeadroom(*want, got, 0, 0)
+	return checkStorageHeadroom(*want, got, bytes, inodes)
 }
 
 type storageObservation struct {
@@ -197,7 +201,7 @@ func inspectStorageEnvelope(path string) (storageObservation, error) {
 	if err := syscall.Fstatfs(fd, &fs); err != nil {
 		return storageObservation{}, err
 	}
-	if fs.Type != 0xef53 || fs.Frsize <= 0 || fs.Blocks == 0 || fs.Files == 0 ||
+	if fs.Type != 0xef53 || fs.Frsize != 4096 || fs.Blocks == 0 || fs.Files == 0 ||
 		fs.Bavail > fs.Blocks || fs.Ffree > fs.Files {
 		return storageObservation{}, ErrBackendUnavailable
 	}
