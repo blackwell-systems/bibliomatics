@@ -381,3 +381,117 @@ func TestPodmanOwnerDeath(t *testing.T) {
 	}
 	t.Log("owner killed; exact same-scope cleanup verified; interrupted scratch retained")
 }
+
+// This tests the actual registered manager, not just the standalone probe.
+func TestPodmanManagedIntegration(t *testing.T) {
+	fixture := os.Getenv("BOOKTOOL_PODMAN_LIFECYCLE_SCOPE")
+	if fixture == "" {
+		t.Skip("requires disposable local Podman images")
+	}
+	ctx := context.Background()
+	scope := podmanScope{Home: filepath.Join(fixture, "home"), GraphRoot: filepath.Join(fixture, "graph"), RunRoot: filepath.Join(fixture, "run")}
+	executable, err := runtimeExecutableDigest(podmanExecutable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := observePodmanScope(ctx, scope, executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, cfg := managedFixture(t, os.Getenv("BOOKTOOL_PODMAN_PARSER_IMAGE"))
+	p := legacy.profile
+	p.backend = backendIdentity{Kind: "podman", PolicyVersion: 1, ExecutableSHA256: executable, RuntimeScopeSHA256: identity}
+	p.podman = scope
+	_, reg, err := parserRegistration(legacy.root, p, legacy.names, legacy.limits, legacy.operation)
+	if err != nil || reg.PlanSHA256 == cfg.Registrations[0].PlanSHA256 {
+		t.Fatal("Podman inherited Docker plan identity", err)
+	}
+	if _, err := newManagedParser(legacy.store, legacy.root, p, legacy.names, legacy.limits, legacy.operation); !errors.Is(err, ErrDenied) {
+		t.Fatal("Podman inherited Docker store authority", err)
+	}
+	cfg.Registrations[0] = reg
+	dir := filepath.Join(t.TempDir(), "podman-jobs")
+	s, err := createStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := newManagedParser(s, legacy.root, p, legacy.names, legacy.limits, legacy.operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newManagedParserWithSlots(s, m.root, p, m.names, m.limits, m.operation, 2); !errors.Is(err, ErrDenied) {
+		t.Fatal("accepted unsupported parallel Podman", err)
+	}
+	input, err := CaptureInputs(ctx, m.root, m.names, m.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request("podman-managed-0001")
+	req.InputSHA256 = input.Digest()
+	j, replay, err := m.admit(ctx, req)
+	if err != nil || replay || j.BackendKind != "podman" {
+		t.Fatal(j, replay, err)
+	}
+	done, err := m.run(ctx, j.ID)
+	if err != nil || done.State != Succeeded || done.Reservation != nil {
+		t.Fatal(done, err)
+	}
+	h, err := done.runtimeHandle()
+	if err != nil || h.Kind != "podman" || h.ScopeSHA256 != identity || h.ID != done.ContainerID {
+		t.Fatal(h, err)
+	}
+	first, err := m.inspectResult(ctx, j.ID)
+	if err != nil || first.Status != "current" {
+		t.Fatal(first.Status, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	prior, replay, err := reopened.Admit(req, "")
+	if err != nil || !replay || prior.ID != j.ID {
+		t.Fatal(prior, replay, err)
+	}
+	if restored, err := prior.runtimeHandle(); err != nil || restored != h {
+		t.Fatal(restored, err)
+	}
+	m, err = newManagedParser(reopened, legacy.root, p, legacy.names, legacy.limits, legacy.operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.inspectResult(ctx, j.ID)
+	if err != nil || second.ReceiptSHA256 != first.ReceiptSHA256 {
+		t.Fatal("receipt changed", err)
+	}
+	b := selectedParserBackend(p).(podmanParserExperiment)
+	if current, err := b.list(ctx); err != nil || current != "" {
+		t.Fatal("runtime not empty", current, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "work-"+j.ID)); !os.IsNotExist(err) {
+		t.Fatal("scratch remained", err)
+	}
+}
+
+func TestPodmanOwnedIdentity(t *testing.T) {
+	id, job, binding, image := digest("a"), "0123456789abcdef0123456789abcdef", digest("b"), "sha256:"+digest("c")
+	valid := id + " booktool-job-" + job + " " + image + ` {"org.booktool.restricted-parser":"true","org.booktool.job":"` + job + `","org.booktool.binding":"` + binding + `"}`
+	if !podmanOwned([]byte(valid), id, job, binding, image) {
+		t.Fatal("valid identity rejected")
+	}
+	for _, bad := range []string{
+		strings.Replace(valid, id, digest("d"), 1),
+		strings.Replace(valid, "booktool-job-", "other-job-", 1),
+		strings.Replace(valid, image, "sha256:"+digest("d"), 1),
+		strings.Replace(valid, binding, digest("d"), 1),
+		strings.Replace(valid, `"true"`, `"false"`, 1),
+	} {
+		if podmanOwned([]byte(bad), id, job, binding, image) {
+			t.Fatal("accepted changed runtime ownership")
+		}
+	}
+}

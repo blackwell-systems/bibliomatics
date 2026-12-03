@@ -6,6 +6,8 @@ on:
       - 'internal/operations/podman_preflight*'
       - 'internal/operations/podman_scope*'
       - 'internal/operations/podman_lifecycle*'
+      - 'internal/operations/podman_profile.go'
+      - 'internal/operations/podman_backend_other.go'
       - '.github/workflows/podman-preflight.yml'
   workflow_dispatch:
 permissions:
@@ -75,5 +77,5 @@ jobs:
             echo "Docker remains active" >&2
             exit 1
           fi
-          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation|ExitObservation|OwnerDeath)$' -v ./internal/operations
+          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation|ExitObservation|OwnerDeath|ManagedIntegration|OwnedIdentity)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
