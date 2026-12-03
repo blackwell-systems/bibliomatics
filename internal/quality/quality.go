@@ -2,6 +2,7 @@
 package quality
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -210,7 +211,17 @@ func RenderHTML(w io.Writer, r Report) error { return page.Execute(w, r) }
 // SummarizeBound refuses to interpret report contents from a noncurrent run.
 // Check again after reading the reports to detect intervening modifications.
 func SummarizeBound(root workspace.Root, plan, run string) (Report, error) {
-	first, err := evidence.Verify(root, plan, run)
+	return SummarizeBoundContext(context.Background(), root, plan, run)
+}
+
+// SummarizeBoundContext rechecks evidence before and after report inspection.
+func SummarizeBoundContext(ctx context.Context, root workspace.Root, plan, run string) (report Report, err error) {
+	defer func() {
+		if canceled := ctx.Err(); canceled != nil {
+			report, err = Report{}, canceled
+		}
+	}()
+	first, err := evidence.VerifyContext(ctx, root, plan, run)
 	if err != nil {
 		return Report{}, err
 	}
@@ -233,7 +244,7 @@ func SummarizeBound(root workspace.Root, plan, run string) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	second, err := evidence.Verify(root, plan, run)
+	second, err := evidence.VerifyContext(ctx, root, plan, run)
 	if err != nil {
 		return Report{}, err
 	}
