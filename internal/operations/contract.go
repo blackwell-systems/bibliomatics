@@ -136,4 +136,5 @@ type Config struct {
 	StorageNodes  uint64           `json:",omitempty"`
 	Supervisor    bool             `json:",omitempty"`
 	SQLiteBounded bool             `json:",omitempty"`
+	PostgresBinding string        `json:",omitempty"`
 }

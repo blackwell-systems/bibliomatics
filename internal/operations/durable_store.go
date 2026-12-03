@@ -222,6 +222,16 @@ func (s *durableStore) ready() error {
 	if s.lock == nil || s.poisoned {
 		return ErrQuarantined
 	}
+	if s.cfg.PostgresBinding != "" {
+		if s.provider == nil {
+			s.poisoned = true
+			return ErrQuarantined
+		}
+		if err := s.provider.sync(); err != nil {
+			s.poisoned = true
+			return errors.Join(ErrQuarantined, err)
+		}
+	}
 	if err := verifySupervisor(s.cfg.Supervisor); err != nil {
 		s.poisoned = true
 		return errors.Join(ErrQuarantined, err)

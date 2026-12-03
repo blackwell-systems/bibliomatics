@@ -21,6 +21,7 @@ type OperatorConfig struct {
 	Backend      string
 	RuntimeMount string
 	PodmanReport *PodmanPreflightReport
+	postgresBinding string // trusted internal launcher only
 }
 
 const operatorOperation = "refresh_snapshot"
@@ -73,6 +74,9 @@ func bindOperator(c OperatorConfig) (operatorBinding, error) {
 	default:
 		return b, ErrInvalid
 	}
+	if c.postgresBinding != "" && (c.Backend != "" && c.Backend != "docker") {
+		return b, ErrDenied
+	}
 	limits := SnapshotLimits{Files: 1024, FileBytes: 16 << 20, Bytes: 128 << 20}
 	names, err := snapshotPaths(c.Inputs, limits)
 	if err != nil {
@@ -83,7 +87,7 @@ func bindOperator(c OperatorConfig) (operatorBinding, error) {
 		return b, err
 	}
 	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
-		MaxQueued: 1, MaxRunning: 1, MaxRetained: 128,
+		MaxQueued: 1, MaxRunning: 1, MaxRetained: 128, PostgresBinding: c.postgresBinding,
 		Resources: &ResourcePolicy{Budget: parserDemand(limits), Demand: parserDemand(limits)}}
 	return operatorBinding{root: root, dir: c.Store, profile: p, names: names, limits: limits, config: cfg}, nil
 }

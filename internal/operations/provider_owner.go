@@ -16,6 +16,7 @@ import (
 type LocalStateProviderFactory func(context.Context, string, bool) (persistence.Session, error)
 
 const localProviderDirectory = "state-provider-sqlite-v1"
+const postgresProviderDirectory = "state-provider-postgres-v1"
 
 // InitExperimentalLocalProvider and OpenExperimentalLocalProvider are
 // internal-package entry points used only by optional module acceptance.
@@ -45,14 +46,50 @@ var _ stateGenerationIO = (*providerStateIO)(nil)
 func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, factory LocalStateProviderFactory) error {
 	dir := filepath.Join(s.dir, localProviderDirectory)
 	if factory == nil {
-		if s.cfg.SQLiteBounded {
+		if s.cfg.SQLiteBounded || s.cfg.PostgresBinding != "" {
 			return ErrDenied
 		}
 		// A mixed or alternate store is never interpreted as the default.
-		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
-			return ErrDenied
+		for _, name := range []string{localProviderDirectory, postgresProviderDirectory} {
+			if _, err := os.Lstat(filepath.Join(s.dir, name)); !os.IsNotExist(err) {
+				return ErrDenied
+			}
 		}
 		return nil
+	}
+	if s.cfg.PostgresBinding != "" {
+		if s.cfg.Storage != nil || s.cfg.SQLiteBounded || s.cfg.MaxRunning != 1 {
+			return ErrDenied
+		}
+		for _, name := range []string{localProviderDirectory, "state.json", "state.next"} {
+			if _, err := os.Lstat(filepath.Join(s.dir, name)); !os.IsNotExist(err) {
+				return ErrDenied
+			}
+		}
+		bound, err := bindPostgresLocalOwner(s.dir, s.lock, s.cfg.PostgresBinding)
+		if err != nil {
+			return err
+		}
+		s.cfg.PostgresBinding = bound
+		dir = filepath.Join(s.dir, postgresProviderDirectory)
+		if create {
+			if err := os.Mkdir(dir, 0700); err != nil {
+				return err
+			}
+			if err := syncDirectory(s.dir); err != nil {
+				return err
+			}
+			if err := syncDirectory(filepath.Dir(s.dir)); err != nil {
+				return err
+			}
+		} else {
+			st, err := os.Lstat(dir)
+			if err != nil || !privateDirectory(st) {
+				return ErrDenied
+			}
+		}
+	} else if _, err := os.Lstat(filepath.Join(s.dir, postgresProviderDirectory)); !os.IsNotExist(err) {
+		return ErrDenied
 	}
 	// The bounded candidate uses an explicit configuration identity and
 	// a separate conservative headroom policy, never the filesystem formula alone.
@@ -113,6 +150,7 @@ func (p *providerStateIO) sync() error {
 		return err
 	}
 	if p.observed != want {
+		p.observed = want
 		return ErrQuarantined
 	}
 	return nil
