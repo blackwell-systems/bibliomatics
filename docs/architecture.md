@@ -153,4 +153,4 @@ The in-memory operation ledger already has a durable filesystem-backed owner; st
 
 The [P0 persistence contract](persistence-contract.md) inventories the current ownership, commit, artifact and scratch paths and fixes the P1 extraction order. The first state-generation I/O seam retains filesystem ownership in the core; it is not a transferable database lease.
 
-P1a is accepted: the state-generation seam is internal and preserves the canonical filesystem protocol. Artifact and scratch interfaces are still candidates, not externally selectable adapters.
+P1a is accepted: the state-generation seam is internal and preserves the canonical filesystem protocol. P1b immutable artifact I/O is also accepted; scratch extraction is a candidate. None is an externally selectable adapter.

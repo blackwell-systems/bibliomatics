@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Extracted private immutable artifact storage I/O; preserve exact job-bound result bytes, no-overwrite semantics, staging recovery and artifact-before-success ordering.
+
 - Extracted private filesystem state-generation I/O with canonical byte, revision, exact replay, and crash-boundary regression coverage. Existing state format and owner-lock semantics remain unchanged.
 
 - Coordinated Bibliomatics name migration: repository, Go modules, CLI and optional MCP binary names, packaging and branding.

@@ -13,16 +13,17 @@ import (
 // transport. All writers cooperate through a stable, never-unlinked flock.
 // The parent and private directory must be operator-owned local storage.
 type durableStore struct {
-	mu       sync.Mutex
-	dir      string
-	lock     *os.File
-	stateIO  stateGenerationIO
-	cfg      Config
-	ledger   *Ledger
-	revision uint64
-	poisoned bool
-	leases   int
-	recovery bool
+	mu         sync.Mutex
+	dir        string
+	lock       *os.File
+	stateIO    stateGenerationIO
+	artifactIO artifactStorageIO
+	cfg        Config
+	ledger     *Ledger
+	revision   uint64
+	poisoned   bool
+	leases     int
+	recovery   bool
 	// Only tests set this hook to model failure at a commit boundary.
 	testHook func(string) error
 }
@@ -110,7 +111,7 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 		return nil, err
 	}
 	cfg = cloneConfig(cfg)
-	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}}, nil
+	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}}, nil
 }
 
 func openStore(dir string, cfg Config) (*durableStore, error) {
