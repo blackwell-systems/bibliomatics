@@ -89,8 +89,21 @@ func Events(d document.Document, offset int) []Event {
 }
 
 func Analyze(registry map[string]Concept, anchors map[string]string, events []Event, release bool) Report {
-	r := Report{SchemaVersion: 1, Vertices: []Vertex{}, Edges: []Edge{}, Events: append([]Event{}, events...), Topological: []string{}, Layers: [][]string{}, Findings: []Finding{}}
+	r := Report{SchemaVersion: 1, Vertices: []Vertex{}, Edges: []Edge{}, Events: []Event{}, Topological: []string{}, Layers: [][]string{}, Findings: []Finding{}}
 	add := func(where, message string) { r.Findings = append(r.Findings, Finding{where, message}) }
+	if len(registry) > 100000 || len(events) > 1000000 {
+		add("concepts", "concept vertex or event limit exceeded")
+		return r
+	}
+	edgeCount := 0
+	for _, concept := range registry {
+		if len(concept.Requires) > 500000-edgeCount {
+			add("concepts", "concept prerequisite limit exceeded")
+			return r
+		}
+		edgeCount += len(concept.Requires)
+	}
+	r.Events = append(r.Events, events...)
 	ids := make([]string, 0, len(registry))
 	for id := range registry {
 		ids = append(ids, id)

@@ -26,11 +26,23 @@ abort 'entry escapes root' unless entry.to_s.start_with?(root.to_s + '/')
 # Observe successful includes at the point where the parser consumes them.
 # Unlike catalog[:includes], this also records non-AsciiDoc source files.
 module BooktoolIncludes
+  # Reject aliases before the parser reads an include. This also checks the
+  # existing ancestors of an absent optional target.
+  def booktool_no_symlinks(relative)
+    current = BOOKTOOL_ROOT
+    relative.split('/').each do |part|
+      current += part
+      raise 'symlink include unsupported: ' + relative if current.symlink?
+    end
+  end
+
   def resolve_include_path(target, attrlist, attributes)
     raise 'remote include unsupported' if Asciidoctor::Helpers.uriish?(target)
     candidate = Pathname.new(@document.normalize_system_path(target, @dir, nil, target_name: 'include file'))
     relative = candidate.cleanpath.relative_path_from(BOOKTOOL_ROOT).to_s
     raise 'include escapes book root' if relative == '..' || relative.start_with?('../')
+    booktool_no_symlinks(relative)
+    raise 'include event limit exceeded' if BOOKTOOL_INCLUDE_EVENTS.length >= 250_000
     origin_path, origin_line = relative_location(BOOKTOOL_ROOT, cursor)
     event = { path: relative, from_path: origin_path, from_line: origin_line, selection: attributes.select { |k, _| %w[tag tags lines indent leveloffset].include?(k) } }
     if candidate.exist?
@@ -60,6 +72,7 @@ end
 # Conversion can visit a title more than once. Events are not occurrence counts.
 module BooktoolInline
   def booktool_record(node, kind, attrs = {})
+    raise 'inline event limit exceeded' if BOOKTOOL_INLINE.length >= 1_000_000
     BOOKTOOL_INLINE << {
       kind: kind,
       parent_node: node.parent,
@@ -136,6 +149,7 @@ indices[doc.object_id] = 0
 # find_by walks the compound block tree, including nested block containers.
 # Inline nodes are not represented as independent block nodes.
 all_nodes = doc.find_by(traverse_documents: true)
+raise 'document node limit exceeded' if all_nodes.length > 250_000
 # Nested AsciiDoc table documents are logically owned by their cell.
 inner_owners = {}
 all_nodes.each do |node|

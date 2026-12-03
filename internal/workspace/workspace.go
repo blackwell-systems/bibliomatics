@@ -42,8 +42,11 @@ func (r Root) Resolve(base, name string) (string, error) {
 	if base == "" {
 		base = string(r)
 	}
-	if name == "" || filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+	if name == "" || strings.ContainsAny(name, "\\\x00:") || filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
 		return "", fmt.Errorf("invalid relative book path: %s", name)
+	}
+	if _, e := r.Relative(base); e != nil {
+		return "", e
 	}
 	p := filepath.Join(base, filepath.FromSlash(name))
 	rel, e := r.Relative(p)

@@ -39,6 +39,20 @@ func (d Document) validateSemantic() error {
 		}
 		seen[name] = true
 	}
+	// Every claimed source location must belong to the observed source set.
+	sources := map[string]bool{d.Entry: true}
+	for _, name := range d.Includes {
+		sources[name] = true
+	}
+	missing := map[string]bool{}
+	for _, name := range d.MissingOptional {
+		missing[name] = true
+	}
+	for i, n := range d.Nodes {
+		if n.Path != "" && (!localPath(n.Path) || !sources[n.Path]) {
+			return fmt.Errorf("node %d: source path not in consumed sources: %q", i, n.Path)
+		}
+	}
 	clear(seen)
 	for _, id := range d.Catalog {
 		if id == "" || seen[id] {
@@ -47,11 +61,22 @@ func (d Document) validateSemantic() error {
 		seen[id] = true
 	}
 	for _, e := range d.IncludeEvents {
-		if !localPath(e.Path) || (e.FromPath != "" && !localPath(e.FromPath)) || (e.FromLine != nil && *e.FromLine < 1) || e.Selection == nil {
+		if !localPath(e.Path) || (e.FromPath != "" && (!localPath(e.FromPath) || !sources[e.FromPath])) || (e.FromLine != nil && *e.FromLine < 1) || e.Selection == nil {
 			return fmt.Errorf("invalid include provenance for %q", e.Path)
 		}
 		switch e.State {
-		case "present", "missing_optional", "missing_required":
+		case "present":
+			if missing[e.Path] {
+				return fmt.Errorf("present include conflicts with missing optional: %q", e.Path)
+			}
+		case "missing_optional":
+			if !missing[e.Path] {
+				return fmt.Errorf("missing optional include lacks dependency record: %q", e.Path)
+			}
+		case "missing_required":
+			if sources[e.Path] {
+				return fmt.Errorf("missing required include conflicts with consumed source: %q", e.Path)
+			}
 		default:
 			return fmt.Errorf("invalid include state %q", e.State)
 		}
@@ -64,6 +89,12 @@ func (d Document) validateSemantic() error {
 	for i, n := range d.Inline {
 		if n.Owner < 0 || n.Owner >= len(d.Nodes) || n.Attributes == nil {
 			return fmt.Errorf("inline event %d: invalid owner or attributes", i)
+		}
+		if n.SourcePath != "" && (!localPath(n.SourcePath) || !sources[n.SourcePath] || n.SourcePath != d.Nodes[n.Owner].Path) {
+			return fmt.Errorf("inline event %d: invalid source path", i)
+		}
+		if n.SourceLine != nil && (*n.SourceLine < 1 || d.Nodes[n.Owner].Line == nil || *n.SourceLine != *d.Nodes[n.Owner].Line) {
+			return fmt.Errorf("inline event %d: invalid source line", i)
 		}
 		if n.SourcePrecision != "" {
 			owner := d.Nodes[n.Owner]

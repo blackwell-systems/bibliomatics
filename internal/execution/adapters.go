@@ -184,11 +184,20 @@ func (l Language) VerifyRuntime(ctx context.Context, cwd string) error {
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = cwd
-	out, err := cmd.Output()
+	cmd.WaitDelay = 2 * time.Second
+	var stdout, stderr capped
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if stdout.overflow || stderr.overflow {
+		return fmt.Errorf("runtime probe output exceeds 16 MiB limit")
+	}
 	if err != nil {
 		return fmt.Errorf("runtime probe: %w", err)
 	}
-	text := strings.TrimSpace(string(out))
+	text := strings.TrimSpace(stdout.b.String())
 	m := pattern.FindStringSubmatch(text)
 	if m == nil {
 		return fmt.Errorf("unsupported runtime version output: %s", text)

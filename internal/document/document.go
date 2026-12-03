@@ -4,6 +4,7 @@ package document
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -77,8 +78,15 @@ type Report struct {
 	Findings []string `json:"findings"`
 }
 
+const MaxSnapshotBytes = 64 << 20
+const maxNodes = 250000
+const maxSemanticEvents = 1000000
+
 func Decode(data []byte) (Document, error) {
 	var d Document
+	if len(data) > MaxSnapshotBytes {
+		return d, fmt.Errorf("document exceeds 64 MiB snapshot limit")
+	}
 	if err := json.Unmarshal(data, &d); err != nil {
 		return d, err
 	}
@@ -87,6 +95,9 @@ func Decode(data []byte) (Document, error) {
 	}
 	if d.Format == "" || d.Entry == "" || d.Nodes == nil {
 		return d, fmt.Errorf("document format, entry and node array required")
+	}
+	if len(d.Nodes) > maxNodes || len(d.Inline) > maxSemanticEvents || len(d.IncludeEvents) > maxSemanticEvents || len(d.Catalog) > maxSemanticEvents || len(d.Diagnostics) > maxSemanticEvents || len(d.Includes) > maxSemanticEvents || len(d.MissingOptional) > maxSemanticEvents {
+		return d, fmt.Errorf("document exceeds structural limits")
 	}
 	for i, n := range d.Nodes {
 		if n.Kind == "" {
@@ -115,7 +126,12 @@ func Decode(data []byte) (Document, error) {
 	return d, nil
 }
 func Read(path string) (Document, error) {
-	b, e := os.ReadFile(path)
+	f, e := os.Open(path)
+	if e != nil {
+		return Document{}, e
+	}
+	defer f.Close()
+	b, e := io.ReadAll(io.LimitReader(f, MaxSnapshotBytes+1))
 	if e != nil {
 		return Document{}, e
 	}
