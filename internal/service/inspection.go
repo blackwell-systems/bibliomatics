@@ -1,0 +1,50 @@
+// Package service exposes operator-configured application operations for
+// the CLI and future read-only adapters. It does not execute or write.
+package service
+
+import (
+	"context"
+	"fmt"
+	"path"
+	"strings"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+)
+
+// Inspection is bound to a trusted workspace and one declared evidence run.
+// The plan supplies the edition. Callers cannot select paths per request.
+type Inspection struct {
+	root workspace.Root
+	plan string
+	run  string
+}
+
+// NewInspection is for trusted operator configuration, not protocol requests.
+func NewInspection(root workspace.Root, plan, run string) (*Inspection, error) {
+	if root == "" {
+		return nil, fmt.Errorf("workspace required")
+	}
+	for _, name := range []string{plan, run} {
+		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "../") || path.IsAbs(name) || path.Clean(name) != name {
+			return nil, fmt.Errorf("invalid inspection path %q", name)
+		}
+		if _, err := root.Resolve("", name); err != nil {
+			return nil, err
+		}
+	}
+	return &Inspection{root: root, plan: plan, run: run}, nil
+}
+
+// EvidenceStatus checks the declared plan, inputs and sealed artifacts.
+// Non-current evidence is a result, not an infrastructure error.
+func (s *Inspection) EvidenceStatus(ctx context.Context) (evidence.Result, error) {
+	return evidence.VerifyContext(ctx, s.root, s.plan, s.run)
+}
+
+// QualitySummary returns only evidence-bound report semantics and never
+// grants approval. Non-current receipts suppress individual stage results.
+func (s *Inspection) QualitySummary(ctx context.Context) (quality.Report, error) {
+	return quality.SummarizeBoundContext(ctx, s.root, s.plan, s.run)
+}
