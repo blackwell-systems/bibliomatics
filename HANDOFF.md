@@ -7,7 +7,7 @@ This is a pre-release development checkpoint, not release approval. [Historical 
 | Workstream | State |
 | --- | --- |
 | Native core | Accepted public synthetic verification and packaging |
-| CLI | Registry, shared flags, help, Bash and generated reference accepted (47153007775) |
+| CLI | Registry, shared flags, help, four shell adapters and generated reference accepted (47156816879); combined main 47158046069 passed |
 | Documentation | Tutorials and link checks passed; Hugo local preview verified (47153512035, 47153511776); no deployment |
 | MCP / Studio | Verified read-only previews; named-client and accessibility gates remain |
 | Controlled execution | Restricted Linux foreground Docker/rootless Podman; internal parallel envelope accepted, public scheduling not enabled |
@@ -17,7 +17,7 @@ This is a pre-release development checkpoint, not release approval. [Historical 
 ## Next engineering steps
 
 1. Complete combined-main verification and review pending CLI multi-shell and documentation self-check candidates.
-2. Finish SQLite page/journal and local runtime storage accounting, then explicit separately built provider selection. Do not silently switch existing stores.
+2. Accept the separate SQLite-enabled operator candidate; review broader physical accounting and distribution. Do not silently switch existing stores.
 3. Integrate PostgreSQL under the authoritative owner lifecycle; verify connection/server death, role isolation and TLS.
 4. Verify actual AWS conditional storage behavior, IAM and accounting before integrating the remote transports; no automatic cloud provisioning.
 5. Finish offline migration import, source retirement and explicit activation. Preserve exact history, replay and artifacts; no dual execution authority.
@@ -34,4 +34,6 @@ This is a pre-release development checkpoint, not release approval. [Historical 
 
 See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md) and [documentation](docs/documentation-roadmap.md). Keep root stdlib-only, optional adapters isolated, authority explicit, historical identifiers stable and private manuscripts out of public fixtures. No release tags or website deployment without authorization.
 
-SQLite candidate 8063684: first page-budget workflow 47156533327 passed, observed combined DB/journal allocated peak 16,826,368 bytes across three runs (fixture, not universal bound). Subsequent candidate adds exact-generation sync and dedicated-mount Docker headroom profile with pressure denial/replay; latest gates pending. No public provider selection. Earlier provider formatting failure corrected. Main PostgreSQL 47156261811, AWS 47156261794, controlled 47156261826, SQLite 47156261797 passed; MCP 47156261791 pending at recording.
+SQLite candidate 8063684: first page-budget workflow 47156533327 passed, observed combined DB/journal allocated peak 16,826,368 bytes across three runs (fixture, not universal bound). Subsequent candidate adds exact-generation sync and dedicated-mount Docker headroom profile with pressure denial/replay; all five exact candidate gates passed; merged at restricted internal scope. No public provider selection. Earlier provider formatting failure corrected. Main PostgreSQL 47156261811, AWS 47156261794, controlled 47156261826, SQLite 47156261797 passed; MCP 47156261791 passed.
+
+SQLite CLI candidate 4829537 remains separate pending actual executable and combined regression checks. PostgreSQL next: durable table/role validation and native connection loss tests before manager integration. Do not permit remote ownership transfer solely because an advisory lock becomes available.

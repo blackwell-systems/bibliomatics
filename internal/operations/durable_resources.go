@@ -1,5 +1,7 @@
 package operations
 
+import "math"
+
 // ResourcePolicy is operator-owned configuration. The demand is derived from
 // the fixed parser profile, not a client request. Resource accounting is
 // logical capacity, not a guarantee about physical disk or daemon overhead.
@@ -100,6 +102,13 @@ func (s *durableStore) reserveExecution(id, input string) (Job, error) {
 		bytes, inodes, err := storagePeakHeadroom(used, p.Demand, s.cfg.StorageNodes)
 		if err != nil {
 			return Job{}, err
+		}
+		if s.cfg.SQLiteBounded {
+			if bytes > math.MaxUint64-sqliteStateHeadroom || inodes > math.MaxUint64-sqliteStateInodes {
+				return Job{}, ErrCapacity
+			}
+			bytes += sqliteStateHeadroom
+			inodes += sqliteStateInodes
 		}
 		if err := verifyStorageDemand(s.dir, s.cfg.Storage, bytes, inodes); err != nil {
 			return Job{}, err

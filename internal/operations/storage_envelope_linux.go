@@ -219,3 +219,11 @@ func inspectStorageEnvelope(path string) (storageObservation, error) {
 		AvailableBytes:  available, AvailableInodes: fs.Ffree,
 	}, nil
 }
+
+func dedicatedStoreEnvelope(path string) (*storageEnvelope, error) {
+	obs, err := inspectStorageEnvelope(path)
+	if err != nil {
+		return nil, err
+	}
+	return &obs.storageEnvelope, nil
+}

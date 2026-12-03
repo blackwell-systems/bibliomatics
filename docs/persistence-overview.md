@@ -19,3 +19,5 @@ State records what was admitted and what happened. Artifacts retain verified res
 SQLite has passed experimental internal manager tests with Docker and rootless Podman. It is not a public backend choice. PostgreSQL storage-only and DynamoDB/S3 request-contract implementations are merged as experimental modules; no cross-host ownership or cloud deployment is accepted. Offline export and inert migration staging are merged; activation and public selection require explicit safe cutover.
 
 For exact contracts and evidence: [persistence contract](persistence-contract.md), [provider design](persistence-providers.md), [roadmap](persistence-roadmap.md), [operator recovery](operator-jobs.md).
+
+A separate internal SQLite Docker profile has passed dedicated ext4 pressure tests. Its page ceiling and conservative headroom diagnostics do not constitute a universal physical storage guarantee. No default CLI selection is enabled.

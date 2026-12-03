@@ -1,7 +1,7 @@
 //go:build linux && cgo
 
-// Package sqlite is an experimental, storage-only SQLite adapter.
-// It does not select a job backend or integrate with the runtime manager.
+// Package sqlite provides the experimental SQLite state session.
+// It is integrated into the restricted internal manager, not a public selector.
 package sqlite
 
 import (
@@ -19,6 +19,14 @@ import (
 
 	"github.com/blackwell-systems/bibliomatics/internal/persistence"
 	_ "github.com/mattn/go-sqlite3"
+)
+
+// Fixed logical page budget for the reviewed single-row DELETE-journal
+// format. This is not a physical filesystem or journal reservation.
+const (
+	statePageBytes = 4096
+	stateMaxPages  = 8192
+	stateMaxDB     = statePageBytes * stateMaxPages
 )
 
 const schema = `CREATE TABLE generation (
@@ -157,6 +165,10 @@ func open(ctx context.Context, dir string, create bool) (*Session, error) {
 	if err := checkPrivate(path, false); err != nil {
 		return nil, err
 	}
+	info, err := os.Lstat(path)
+	if err != nil || info.Size() > stateMaxDB {
+		return nil, errors.Join(persistence.ErrInvalid, err)
+	}
 	for _, suffix := range []string{"-wal", "-shm"} {
 		if _, err := os.Lstat(path + suffix); !os.IsNotExist(err) {
 			return nil, persistence.ErrInvalid
@@ -192,11 +204,22 @@ func open(ctx context.Context, dir string, create bool) (*Session, error) {
 		return nil, persistence.ErrInvalid
 	}
 	if create {
+		if _, err := s.db.ExecContext(ctx, "PRAGMA page_size = 4096"); err != nil {
+			return nil, err
+		}
+	}
+	if err := enforcePageBudget(ctx, s.db); err != nil {
+		return nil, err
+	}
+	if create {
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return nil, err
 		}
 		defer tx.Rollback()
+		if err := enforcePageBudget(ctx, tx); err != nil {
+			return nil, err
+		}
 		if _, err := tx.ExecContext(ctx, schema); err != nil {
 			return nil, err
 		}
@@ -232,6 +255,28 @@ func open(ctx context.Context, dir string, create bool) (*Session, error) {
 
 type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// The setting is connection-local. Reapply and verify on the actual
+// transaction connection before mutation, not only at session open.
+func enforcePageBudget(ctx context.Context, q queryer) error {
+	var pageSize, count, limit int
+	if err := q.QueryRowContext(ctx, "PRAGMA page_size").Scan(&pageSize); err != nil {
+		return err
+	}
+	if err := q.QueryRowContext(ctx, "PRAGMA page_count").Scan(&count); err != nil {
+		return err
+	}
+	if pageSize != statePageBytes || count < 0 || count > stateMaxPages {
+		return persistence.ErrInvalid
+	}
+	if err := q.QueryRowContext(ctx, "PRAGMA max_page_count = 8192").Scan(&limit); err != nil {
+		return err
+	}
+	if limit != stateMaxPages {
+		return persistence.ErrInvalid
+	}
+	return nil
 }
 
 func revisionBytes(revision uint64) []byte {
@@ -312,6 +357,10 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 		return persistence.Refused, err
 	}
 	defer tx.Rollback()
+	if err := enforcePageBudget(ctx, tx); err != nil {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
 	current, err := read(ctx, tx)
 	if err != nil && !errors.Is(err, persistence.ErrAbsent) {
 		if s.initialized && errors.Is(err, persistence.ErrInvalid) {

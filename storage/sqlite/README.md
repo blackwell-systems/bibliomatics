@@ -1,26 +1,21 @@
-# Experimental SQLite storage adapter
+# Experimental SQLite state provider
 
-This optional Linux/CGO module exercises native SQLite conditional generation transactions. It is storage-only and not selectable by Bibliomatics CLI, MCP or Studio. It does not authorize runtime execution, migration or ownership transfer. The root module remains standard-library-only.
-
-The candidate pins go-sqlite3 v1.14.32 and requires a C compiler. Build/test with extension loading disabled:
+The optional Linux/CGO module pins go-sqlite3 v1.14.32 and is integrated with the internal foreground parser manager. The root module remains standard-library-only. No public selector or distribution approval.
 
 ```bash
 cd storage/sqlite
 CGO_ENABLED=1 go test -mod=readonly -tags sqlite_omit_load_extension -race ./...
 ```
 
-Use only disposable test directories. The prototype requires a private new directory for creation, a stable exclusive local owner lock, a bounded canonical envelope BLOB, DELETE rollback journaling and synchronous=EXTRA. Revision is encoded as a fixed-width unsigned BLOB. No network filesystem or multi-host owner support. Native transaction errors after mutation dispatch poison the session; close and reopen to obtain an authoritative observation. The tests use opaque fixture bytes; the core must independently validate canonical ledger state before any runtime integration.
+The manager owns a stable parent lock and a distinct provider session in the reserved state-provider-sqlite-v1 directory. The default filesystem opener refuses this namespace. Native SQLite transactions use DELETE rollback journaling, synchronous=EXTRA, fixed unsigned revision encoding, bounded canonical generation bytes and exact conditional commit. Uncertain mutation poisons the owner. Never automatically replay uncertain execution; use explicit reconciliation.
 
-Acceptance still requires real driver/CI results, process ownership and pressure testing, dependency/security and redistribution review, bounded filesystem accounting for database/journal growth, and a reviewed integration bridge with the existing durable owner. No release or public API guarantee.
+Native tests cover subprocess death, stale identity, corruption, exclusive ownership, ENOSPC and exact reopen. Internal manager tests cover Docker and explicit rootless Podman execution, replay and restart-stable receipts. No network filesystem, multi-host owner transfer or migration activation.
 
-Upstream: https://github.com/mattn/go-sqlite3/tree/v1.14.32 (MIT; bundled SQLite public domain). Module checksums are pinned and must be verified by Go's normal checksum database and CI before acceptance.
+The dedicated-mount Docker candidate uses 4096-byte pages, 8192-page logical ceiling and additional 128 MiB conservative admission headroom. A repeated 8 MiB generation replacement fixture observed 16,826,368 allocated bytes for DB plus journal at sampled boundaries. That observation is not a universal VFS bound. The mount supplies the physical ceiling; the diagnostic does not reserve capacity.
 
-Additional negatives exercise a separate competing process, cancellation before dispatch, missing rows after initialization and corrupt payloads. The session refuses in-place reinitialization and poisons on an observed missing or corrupt initialized generation.
+Upstream: https://github.com/mattn/go-sqlite3/tree/v1.14.32 (MIT; bundled SQLite public domain). Dependency/security and redistribution review remain required.
 
-The core-side candidate bridge validates separately stored revision and configuration metadata against the canonical envelope and restores only through the existing ledger validator. This is not yet wired into a durable manager; the independent SQLite session and the manager must not acquire the same owner lock twice. The next integration checkpoint must assign a single explicit lifecycle owner and keep the local runtime-scope and physical storage checks.
 
-Experimental manager integration candidate: the manager holds its existing parent owner lock, opens a distinct provider session in the reserved state-provider-sqlite-v1 directory, and closes the provider before releasing the parent lock. Default filesystem opens refuse this namespace; provider opens refuse filesystem state. SQLite is not selectable from CLI/MCP/Studio. The existing physical bounded-store profile is refused because its demand formula does not yet include database/journal allocations. The Docker CI fixture exercises actual parser execution, exact replay, wrong-provider denial, exclusive manager ownership and restart-stable receipt. Rootless Podman integrated acceptance remains separate.
+### SQLite dedicated-mount checkpoint
 
-The rootless acceptance workflow now compiles the optional SQLite test binary and runs the same manager/replay/receipt checks inside the existing verified user-systemd owner service, with Docker stopped and an empty runtime inventory required afterward. CI evidence is pending; no public Podman/SQLite deployment claim.
-
-A separate disposable 32 MiB ext4 acceptance job consumes actual blocks until ENOSPC, verifies a maximum-generation transaction cannot acknowledge success, reclaims the fixture allocation and reopens to verify exact old bytes. A fresh transaction is tested only after review of the old generation. This does not establish a bounded manager storage formula or automatic retry permission.
+[8063684](https://github.com/blackwell-systems/bibliomatics/commit/80636844749b8019dbba98f0a7d055a41a33347f) passed [SQLite and actual ext4 pressure](https://github.com/blackwell-systems/bibliomatics/actions/runs/47157857604), [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47157857618), [rootless Podman regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47157857655), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47157857621) and [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47157857607). The separate internal Docker profile binds a dedicated ext4 mount, 32 MiB logical database page ceiling and conservative additional 128 MiB admission headroom. The pressure fixture checks refusal, exact replay and fresh admission after space is reclaimed. This is not a physical reservation, universal journal bound, or whole-host capacity guarantee. The previous unbounded internal Podman profile remains unchanged. Public selection and distribution review remain gated.

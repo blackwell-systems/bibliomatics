@@ -36,7 +36,8 @@ func OpenExperimentalLocalProvider(ctx context.Context, c OperatorConfig, factor
 }
 
 type providerStateIO struct {
-	session persistence.Session
+	session  persistence.Session
+	observed persistence.Identity
 }
 
 var _ stateGenerationIO = (*providerStateIO)(nil)
@@ -44,15 +45,18 @@ var _ stateGenerationIO = (*providerStateIO)(nil)
 func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, factory LocalStateProviderFactory) error {
 	dir := filepath.Join(s.dir, localProviderDirectory)
 	if factory == nil {
+		if s.cfg.SQLiteBounded {
+			return ErrDenied
+		}
 		// A mixed or alternate store is never interpreted as the default.
 		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 			return ErrDenied
 		}
 		return nil
 	}
-	// The existing physical storage-demand formula does not cover SQLite
-	// page and journal allocations. Do not claim that envelope.
-	if s.cfg.Storage != nil {
+	// The bounded candidate uses an explicit configuration identity and
+	// a separate conservative headroom policy, never the filesystem formula alone.
+	if (s.cfg.Storage != nil) != s.cfg.SQLiteBounded || (s.cfg.SQLiteBounded && s.cfg.MaxRunning != 1) {
 		return ErrDenied
 	}
 	for _, name := range []string{"state.json", "state.next"} {
@@ -88,6 +92,7 @@ func (p *providerStateIO) load() ([]byte, error) {
 	if err != nil || canonical.Identity != g.Identity {
 		return nil, errors.Join(ErrInvalid, err)
 	}
+	p.observed = canonical.Identity
 	return canonical.Bytes, nil
 }
 
@@ -100,8 +105,17 @@ func (p *providerStateIO) discardCandidate() error {
 func (p *providerStateIO) sync() error {
 	// The provider acknowledges durable transactions; reopen must return
 	// a valid authoritative generation before the manager can proceed.
-	_, err := p.load()
-	return err
+	want := p.observed
+	if want == (persistence.Identity{}) {
+		return ErrInvalid
+	}
+	if _, err := p.load(); err != nil {
+		return err
+	}
+	if p.observed != want {
+		return ErrQuarantined
+	}
+	return nil
 }
 
 func (p *providerStateIO) compareAndCommit(expected generationIdentity, raw []byte, hook func(string) error) (commitOutcome, error) {
@@ -121,6 +135,7 @@ func (p *providerStateIO) compareAndCommit(expected generationIdentity, raw []by
 		if err != nil {
 			return commitUnknown, err
 		}
+		p.observed = g.Identity
 		return commitCommitted, nil
 	case persistence.Refused:
 		if err == nil {
@@ -130,4 +145,50 @@ func (p *providerStateIO) compareAndCommit(expected generationIdentity, raw []by
 	default:
 		return commitUnknown, errors.Join(ErrQuarantined, err)
 	}
+}
+
+const sqliteStateHeadroom uint64 = 128 << 20
+const sqliteStateInodes uint64 = 16
+
+// This is a conservative admission diagnostic, not a physical reservation or
+// proven universal journal bound. The dedicated ext4 mount supplies the
+// physical ceiling; native ENOSPC still stops uncertain mutations.
+func (s *durableStore) verifyAdmissionStorage() error {
+	if s.cfg.SQLiteBounded {
+		return verifyStorageDemand(s.dir, s.cfg.Storage, sqliteStateHeadroom, sqliteStateInodes)
+	}
+	return verifyStoreStorage(s.dir, s.cfg.Storage, true)
+}
+
+// These experimental entry points select a separate, mount-bound Docker
+// profile for acceptance. They are not exposed by the public CLI.
+func InitExperimentalBoundedLocalProvider(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory) (StoreInfo, error) {
+	if factory == nil {
+		return StoreInfo{}, ErrInvalid
+	}
+	return initOperatorWithStorage(ctx, c, factory, true)
+}
+
+func OpenExperimentalBoundedLocalProvider(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory) (*OperatorSession, error) {
+	if factory == nil {
+		return nil, ErrInvalid
+	}
+	return openOperatorWithStorage(ctx, c, factory, true)
+}
+
+func bindBoundedLocalProvider(b *operatorBinding, c OperatorConfig, bounded bool) error {
+	if !bounded {
+		return nil
+	}
+	if c.Backend != "" && c.Backend != "docker" {
+		return ErrDenied
+	}
+	envelope, err := dedicatedStoreEnvelope(filepath.Dir(b.dir))
+	if err != nil {
+		return err
+	}
+	b.config.Storage = envelope
+	b.config.StorageNodes = storageInputNodes(b.names)
+	b.config.SQLiteBounded = true
+	return nil
 }

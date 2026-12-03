@@ -2,8 +2,11 @@ package operations
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"testing"
+
+	"github.com/blackwell-systems/bibliomatics/internal/persistence"
 )
 
 func TestProviderGenerationCanonicalRoundTrip(t *testing.T) {
@@ -46,5 +49,71 @@ func TestProviderGenerationCanonicalRoundTrip(t *testing.T) {
 	g.Bytes[0] ^= 1
 	if _, _, err := restoreProviderGeneration(cfg, g); !errors.Is(err, ErrInvalid) {
 		t.Fatal("corrupt provider bytes accepted", err)
+	}
+}
+
+type generationSessionFixture struct {
+	g persistence.Generation
+}
+
+func (s *generationSessionFixture) Load(context.Context) (persistence.Generation, error) {
+	return s.g, nil
+}
+
+func (s *generationSessionFixture) CompareAndCommit(_ context.Context, _ persistence.Identity, next persistence.Generation) (persistence.Outcome, error) {
+	s.g = next
+	return persistence.Committed, nil
+}
+
+func (s *generationSessionFixture) Close() error { return nil }
+
+func TestProviderSyncRequiresExactObservedGeneration(t *testing.T) {
+	cfg := config(Parse)
+	l, err := NewLedger(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeGeneration := func(rev uint64) persistence.Generation {
+		t.Helper()
+		raw, err := encodeState(snapshotLedger(l, configIdentity(cfg), rev))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := providerGeneration(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	first, next := makeGeneration(1), makeGeneration(2)
+	session := &generationSessionFixture{g: first}
+	p := &providerStateIO{session: session}
+	if _, err := p.load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.sync(); err != nil {
+		t.Fatal(err)
+	}
+	session.g = next
+	if err := p.sync(); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("unexpected generation accepted", err)
+	}
+	session.g = first
+	if _, err := p.load(); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := identifyGeneration(first.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := p.compareAndCommit(expected, next.Bytes, nil); out != commitCommitted || err != nil {
+		t.Fatal(out, err)
+	}
+	if err := p.sync(); err != nil {
+		t.Fatal(err)
+	}
+	session.g = first
+	if err := p.sync(); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("rollback accepted after commit", err)
 	}
 }

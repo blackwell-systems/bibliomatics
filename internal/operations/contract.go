@@ -135,4 +135,5 @@ type Config struct {
 	Storage       *storageEnvelope `json:",omitempty"`
 	StorageNodes  uint64           `json:",omitempty"`
 	Supervisor    bool             `json:",omitempty"`
+	SQLiteBounded bool             `json:",omitempty"`
 }
