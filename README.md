@@ -1,59 +1,152 @@
 # Technical Book Toolkit
 
-**Build technical books with the same engineering discipline as software.**
+**Publication engineering for humans and AI agents.**
 
 [![Release rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml)
-![Go standard library](https://img.shields.io/badge/Go-standard%20library-00ADD8?logo=go&logoColor=white)
+![Go standard library](https://img.shields.io/badge/core-Go%20standard%20library-00ADD8?logo=go&logoColor=white)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
 
-Technical Book Toolkit (**`booktool`**) is a native Go command-line application for maintaining technical publications as code. It connects manuscript structure, executable examples, editorial evidence, indexes, and rendering verification in a single, auditable workflow.
+Software has compilers, test suites, dependency graphs, static analysis, coverage reports, reproducible builds, and continuous integration. Technical publications deserve the same engineering discipline.
 
-A book is more than a collection of prose files. Its code must run, references must resolve, prerequisites must appear in the right order, API coverage must be accounted for, and changes must not silently damage the rendered publication. The toolkit makes those obligations explicit and machine-checkable.
+A technical book is more than a collection of prose. It is a complex artifact containing executable programs, structured knowledge, interdependent concepts, technical claims, references, and generated outputs.
 
-**[Start here](docs/README.md) · [Quickstart](#quickstart) · [Adopt an existing book](docs/adoption.md) · [Architecture](#architecture) · [Roadmap](ROADMAP.md)**
+Technical Book Toolkit (`booktool`) brings software engineering practices to the development and maintenance of technical publications. It provides a native Go foundation for manuscript analysis, executable examples, concept dependency graphs, API coverage, editorial evidence, rendering verification, and reproducible publication workflows. Authors, CI pipelines, a visual workbench, and AI agents can inspect the same structured verification evidence.
 
-## Start here
+**Build technical publications with the same engineering discipline as software.**
 
-- **Writing a book?** Run the [small example](docs/quickstart.md), then adapt its configuration to your own AsciiDoc manuscript.
-- **Building a publishing pipeline?** Follow the [adoption guide](docs/adoption.md) and [real publishing example](examples/acceptance/README.md).
-- **Inspecting existing verification evidence?** Try the [read-only inspection quickstart](docs/inspection-quickstart.md). No renderer is needed for this example.
-- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). The optional [MCP adapter](mcp/README.md) and [Studio workbench](docs/studio.md) are verified read-only development previews. The [controlled parser operation manager](docs/controlled-verification.md) has passed internal Linux execution and recovery tests; the Linux [operator CLI](docs/operator-jobs.md) is a verified preview. None is released.
+[Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
-## Why booktool?
+## The problem
 
-| Publishing problem | Engineering approach |
+Conventional publishing tools primarily transform source documents into formatted outputs. Formatting and rendering are necessary, but a successful render does not establish that a program still runs, a prerequisite is introduced before use, a reference resolves, or a changed API has been reviewed.
+
+These are engineering obligations that recur throughout the lifetime of a publication. They should be represented explicitly, tested repeatedly, and supported by evidence rather than reconstructed by hand before every edition.
+
+AI-assisted development makes this need more acute. An agent can change prose and examples rapidly, but generating a plausible change is not the same as verifying its consequences. Authors and agents need a common, inspectable model of a publication and its verification state.
+
+## Core principles
+
+- **Determinism:** use explicit inputs, bounded operations, stable identifiers, and reproducible analysis where supported.
+- **Evidence:** record what was actually checked, which inputs and artifacts it covered, and whether it remains current.
+- **Reproducibility:** bind dependencies, edition configuration, and toolchain identity; verify independently generated outputs when required.
+- **Correctness within declared scope:** expose failures, coverage gaps, unsupported cases, and checks that did not run. Never turn missing evidence into a passing result.
+- **Human authority:** automated verification supports review; it does not establish factual truth or authorize publication. Inspection, execution, editing, and approval have distinct authority boundaries.
+
+## The publication engineering model
+
+| Software engineering practice | Publication engineering counterpart |
 | --- | --- |
-| Printed code drifts from working examples | Include tagged source files; execute registered examples against expected output. |
-| References and definitions break during editing | Validate anchors, cross-references, concept prerequisites and registries. |
-| Editorial requirements are scattered across notes | Track claims, evidence, review findings and explicit coverage dispositions in versioned data. |
-| A small change triggers expensive rendering | Discover declared dependencies and cache render outputs by input content and toolchain identity. |
-| Layout regressions escape review | Compare rasterized PDF pages against approved baselines. |
-| Indexes become stale | Generate glossary and reference indexes from editorial metadata; use actual paged-media anchor targets for print indexes. |
-| A passing build hides unfinished work | Aggregate supplied evidence, expose missing stages and distinguish verification from approval. |
-
-## Architecture
-
-The available native CLI and shared services have zero third-party Go module dependencies. Adapters reuse the same read-only service; the optional MCP executable uses the official Go SDK in an isolated module.
+| Compilation and static analysis | Parser-backed semantic manuscript validation |
+| Unit and integration testing | Executable examples, expected output, and publication pipeline tests |
+| Dependency analysis | Includes, assets, cross-references, and affected publication entries |
+| Type and interface contracts | Explicit concept, editorial, and API inventory registries |
+| Coverage analysis | Reconciliation of declared API scope with reviewed manuscript evidence |
+| Build artifacts and provenance | Input-bound verification receipts and generated outputs |
+| Regression testing | PDF content, destination, index, and raster comparison |
+| Continuous integration | Repeatable verification, quality reporting, and release gates |
+| Code review and release approval | Author and editor review of recorded evidence |
 
 ```mermaid
 flowchart TD
-    CLI[Booktool CLI: available] --> S[Shared inspection service: available]
-    MCP[Optional MCP SDK adapter: preview] --> S
-    UI[Local Studio: preview] --> S
-    S --> R[Current receipt and sealed reports]
-    CLI --> V[Explicit trusted verification]
-    B[Book workspace] --> V
-    T[Selected parser, runtimes, renderer] --> V
-    V --> R
-    R --> H[Human review and release decision]
+    A[Manuscript and source examples] --> B[Semantic document model]
+    B --> C[Structure and references]
+    B --> D[Concept dependencies]
+    B --> E[API coverage and editorial evidence]
+    A --> F[Executable examples]
+    C --> G[Verification reports]
+    D --> G
+    E --> G
+    F --> G
+    A --> H[External rendering pipeline]
+    H --> I[PDF and index verification]
+    I --> G
+    G --> J[Run receipt and quality summary]
+    J --> K[CLI, Studio and read-only MCP]
+    J --> L[Human review and release decision]
+    K -. future agent-assisted proposals .-> M[Review and controlled application]
+    M -. planned transactional authoring .-> A
+    L -->|revise| A
 ```
 
-Solid arrows show implemented and integration-tested paths; preview status does not imply public release or all-client support. Verification is explicit; inspection does not execute the parser, examples or renderer.
+The solid paths represent available or verified preview workflows. Dashed paths show planned agent-assisted authoring; they are not current execution or editing capabilities.
 
-Asciidoctor's native Ruby extensions and print-index CSS are embedded in the binary. They are extracted only when needed. External language runtimes and rendering tools are selected by the consumer; a Python environment is not required to run the core toolkit.
+## Platform architecture
 
-[Architecture and trust boundaries →](docs/architecture.md) · [Parser-backed validation →](docs/parser-validation.md)
+The core is a native Go application with no third-party Go module dependencies. Its shared inspection service provides the same typed evidence model to the CLI, Booktool Studio, and optional MCP adapter.
+
+```mermaid
+flowchart TD
+    CLI[CLI and CI] --> S[Shared inspection services]
+    UI[Local Studio preview] --> S
+    MCP[Read-only MCP preview] --> S
+    S --> R[Receipt-bound reports and snapshots]
+    CLI --> V[Explicit trusted verification]
+    W[Publication workspace] --> V
+    T[Selected parser, runtimes and renderer] --> V
+    V --> R
+    O[Linux operator CLI preview] --> J[Durable restricted parser manager]
+    J --> P[Isolated parser]
+    MCP -. planned execution authority .-> J
+    UI -. planned execution authority .-> J
+```
+
+The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiDoc is the implemented manuscript format; the semantic document model is format-neutral. Parsing, example execution, rendering, and PDF inspection use the appropriate external tools. The optional MCP adapter uses the official Go SDK in a separate module.
+
+[Architecture and trust boundaries](docs/architecture.md) · [Shared services](docs/shared-services.md) · [Security](docs/security.md)
+
+## Capabilities
+
+| Subsystem | Available functionality |
+| --- | --- |
+| Semantic manuscript analysis | Parser-authoritative structure, includes, anchors, listings, assets, cross-references, edition attributes, and bounded source provenance |
+| Executable examples | Tagged source, registered trusted commands, timeouts, bounded output, expected exit status, golden stdout, and runtime version checks |
+| Structured knowledge | Explicit concept definitions, prerequisites, topological layers, graph export, and ordering diagnostics |
+| Editorial evidence and coverage | Claim/evidence registries, review findings, versioned API inventories, coverage dispositions, explicit exclusions, and release-mode checks |
+| Publication pipelines | Transitive dependencies, affected-entry reporting, content-addressed render caching, glossary and reference indexes |
+| Rendered artifact verification | PDF preflight, internal links, numeric print-index reconciliation, edition comparison, raster regression, and exact-byte comparison |
+| Verification evidence | Run receipts, freshness checks, deterministic diagnostics, policy profiles, and JSON/HTML quality summaries |
+| Application interfaces | Native CLI, read-only Studio and MCP previews, and a restricted Linux operator parser-job preview |
+
+The implementation language is independent of the language taught by a publication. Registered examples can use Go, Python, Node.js, Cargo/Rust, or other trusted argv-based commands. The installed Go export-data inventory provider is one implementation of the generic API inventory contract, not a restriction on the subject of a book.
+
+[CLI reference](docs/cli.md) · [Concept graphs](docs/concepts.md) · [Inventory and coverage](docs/inventory.md) · [PDF verification](docs/pdf-verification.md)
+
+## Agent-native publication workflows
+
+The toolkit is infrastructure for agents, not an agent runtime or model host. Agents should consume the same structured publication evidence as humans and CI rather than infer verification status from raw prose.
+
+The optional MCP adapter currently provides bounded, read-only inspection of an explicitly configured workspace: manuscript sections, search, concept relationships, API coverage, dependencies, diagnostics, editorial findings, evidence freshness, and readiness.
+
+A controlled Linux parser-job manager provides durable job identity, idempotent admission, immutable input staging, bounded execution, cancellation, artifact persistence, and fail-closed recovery. Its public operator interface is a single-slot foreground preview. Internal parallel parser tests and kernel resource-envelope tests do not establish unrestricted agent execution.
+
+Future work includes explicitly authorized execution requests through MCP and Studio, coordinated parallel operations, structured workflow orchestration, transactional manuscript proposals, review, and agent evaluations. Agents do not inherit execution or publication authority from read access.
+
+[MCP adapter](mcp/README.md) · [Agent roadmap](docs/agent-roadmap.md) · [Controlled verification](docs/controlled-verification.md) · [Parallel execution](docs/parallel-execution.md)
+
+## Booktool Studio
+
+Studio is an embedded, local, read-only browser workbench for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
+
+It uses the same shared inspection contracts as the CLI and MCP. It neither reruns verification silently nor serves arbitrary workspace files.
+
+[Launch Studio](docs/studio.md) · [Inspection quickstart](docs/inspection-quickstart.md) · [Studio roadmap](docs/studio-roadmap.md)
+
+The public publishing acceptance workflow captures real Studio browser screenshots as CI artifacts. See the [Studio acceptance record](docs/studio-acceptance.md) for recorded verification; the visual workbench is a development preview, not a released desktop application.
+
+## Example workflow
+
+Consider a technical publication with multiple chapters, executable examples, concept prerequisites, and light and dark editions.
+
+1. Change a source listing and the section that explains it.
+2. Discover affected manuscript entries and validate the semantic document model.
+3. Execute registered examples and reconcile API and concept coverage.
+4. Generate indexes and render the affected editions with the selected external renderer.
+5. Verify PDF links, printed index references, edition consistency, and visual regressions.
+6. Seal the results in a verification receipt and inspect quality and readiness in the CLI or Studio.
+7. Review the evidence and decide whether the change or publication is ready.
+
+The [public publishing example](examples/acceptance/README.md) demonstrates an actual multi-chapter workflow, including light/dark PDFs, repeat-build comparisons, and deliberately failing verification cases.
 
 ## Quickstart
 
@@ -101,98 +194,42 @@ Open `build/quickstart/quality.html` in a browser. Only the checks actually repr
 
 Continue with [real Asciidoctor parsing, generated indexes and a deliberate failure](docs/quickstart.md). The quickstart is exercised by CI.
 
-## Capabilities
+## Project status
 
-| Area | What is implemented |
+**Pre-release.** Technical acceptance of a subsystem is not release approval.
+
+| Area | Status |
 | --- | --- |
-| Manuscript verification | Parser-authoritative structure, active includes, effective listings, local image inputs and semantic reference checks. |
-| Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
-| Editorial verification | Explicit concept graphs, prerequisite-first ordering, claim/evidence records, review findings and release-mode checks. |
-| API inventory | Language-neutral declarations, version-bound review fingerprints, coverage reconciliation, explicit exclusions and an installed Go standard-library export-data provider. |
-| Policies | Strict by default; standard and compatibility profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
-| Parsed document model | Versioned format-neutral JSON, actual consumed includes, parser-registered anchors, nested document traversal, semantic inline events with block attribution, include-directive provenance, edition attributes and parser diagnostics. |
-| Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
-| Incremental builds | Transitive document dependencies, missing optional inputs, affected-entry reporting and content-addressed render caching. |
-| PDF preflight | Page count, named-destination page expectations, extracted text and word geometry, optional font embedding, explicit Unicode maps, internal-link annotation checks and numeric print-index reconciliation. |
-| Edition and repeat-build comparison | Per-page extracted text, dimensions and named destinations, or strict SHA-256 byte identity. |
-| Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
-| Evidence integrity | Run receipts bind declared inputs and generated artifacts; bound summaries reject stale evidence. |
-| Read-only inspection | Receipt-bound overview, section navigation and search, diagnostics, concepts, API coverage, dependencies and impact, editorial registries and readiness. |
-| Quality reporting | JSON and standalone HTML reports that preserve missing and incomplete verification stages. |
-| Isolated audits | Read-only Docker inspection of trusted, prepared manuscript checkouts with network disabled and image pulling prohibited. |
+| Native core and shared inspection | Technically accepted; CI-verified public fixtures |
+| Read-only MCP | Verified development preview; named-client and redistribution review remain |
+| Studio | Verified read-only development preview; wider browser/accessibility review remains |
+| Controlled parser operations | Verified restricted Linux operator preview |
+| Coordinated parallel execution | Internal implementation and runtime evidence; physical storage, supervisor and public transport gates remain |
+| Agent-controlled execution and transactional authoring | Planned |
+| Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
+| Stable release | Not yet published |
 
-## Command reference
+A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility, or author-approved layout. Example and renderer commands execute trusted code. Do not use this toolkit as a sandbox for untrusted projects. The restricted parser backend has a separate, explicitly bounded trust model.
 
-| Command | Purpose |
-| --- | --- |
-| `booktool check` | Validate the manuscript, editorial registries and registered examples. |
-| `booktool parse` | Extract a semantic document snapshot using isolated Asciidoctor. |
-| `booktool document` | Validate parser output and registry anchors; report consumed include paths. |
-| `booktool dependencies` | Discover declared inputs for a standalone manuscript entry. |
-| `booktool concepts` | Analyze concept prerequisites and export JSON/Graphviz graphs. |
-| `booktool inventory` | Validate an API inventory or generate one for explicit Go standard packages. |
-| `booktool coverage` | Reconcile inventory declarations with editorial evidence and enforce release completeness. |
-| `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
-| `booktool serve` | Launch the local read-only Studio workbench (development preview). |
-| `booktool jobs` | Explicit Linux-only operator parser jobs, durable state and result inspection (verified preview). |
-| `booktool inspect` | Inspect current evidence, manuscript sections, reports, dependency impact and readiness. |
-| `booktool evidence` | Run trusted verification plans and recheck recorded input/artifact identity. |
-| `booktool quality` | Consolidate verification reports into JSON and HTML. |
-| `booktool render-cache` | Execute a trusted render command with content-addressed caching. |
-| `booktool pdf-verify` | Verify declared PDF page, font, text and destination expectations. |
-| `booktool pdf-compare` | Compare theme content or exact bytes of two independent PDF artifacts. |
-| `booktool visual` | Compare two PDFs using page rasterization. |
-| `booktool audit` | Inspect a disposable checkout using an isolated Asciidoctor container. |
-| `booktool assets` | Extract embedded Ruby extensions and CSS into a new directory. |
-
-Run `booktool <command> --help` for command-specific flags. See the [CLI guide](docs/cli.md) for examples, inputs, outputs and exit status.
-
-## Built for technical publications, not just Go books
-
-The implementation language and the language taught by a book are independent. The toolkit can execute examples in multiple languages, and the generic command adapter integrates trusted compilers, test runners and other tools. The document model is format-neutral, although AsciiDoc is the currently implemented manuscript integration.
-
-The toolkit is independent of any particular book, authoring project, publisher or rendering pipeline. Its public examples and integration tests use self-contained synthetic manuscripts. Authors can adopt individual commands or combine them into a publication workflow suited to their own requirements.
+See the [roadmap](ROADMAP.md), [core acceptance](docs/core-acceptance.md), [release policy](docs/releases.md), and [security boundaries](docs/security.md) for exact scope and outstanding gates.
 
 ## Documentation
 
-| Guide | Start here for |
+| Start here | Purpose |
 | --- | --- |
-| [Public publishing example](examples/acceptance/README.md) | Real multi-chapter light/dark PDF rendering, index checks and repeat-build verification |
-| [Core acceptance](docs/core-acceptance.md) | Current acceptance evidence, scope and maintainer gates |
-| [A0 acceptance](docs/a0-acceptance.md) | Verified shared-service contract and adapter security gates |
-| [Evidence integrity](docs/evidence.md) | Trusted verification receipts and freshness checks |
-| [Documentation home](docs/README.md) | Choose a learning or integration path |
-| [Quickstart](docs/quickstart.md) | A complete, reproducible first verification run |
-| [Inspection quickstart](docs/inspection-quickstart.md) | Create and inspect a small sealed run without PDF rendering |
-| [Adoption guide](docs/adoption.md) | Integrate an existing manuscript incrementally |
-| [Troubleshooting](docs/troubleshooting.md) | Common failures and safe recovery |
-| [CLI reference](docs/cli.md) | Commands, flags, report files and failure behavior |
-| [Configuration](docs/configuration.md) | Book configuration and editorial registries |
-| [Parser-backed validation](docs/parser-validation.md) | Edition-aware checks, dependencies and editorial metadata |
-| [Enforcement policies](docs/policies.md) | Severity profiles, release checks and debt ratchets |
-| [Concept graphs](docs/concepts.md) | Prerequisite ordering and explicit definitions/uses |
-| [API inventory and coverage](docs/inventory.md) | Declaration providers, evidence fingerprints and release reconciliation |
-| [Language adapters](docs/adapters.md) | Runnable examples and runtime requirements |
-| [Document model](docs/document-model.md) | Parser integration and structural contract |
-| [Indexes and quality reports](docs/quality.md) | Generated references and verification summaries |
-| [Print indexing](docs/print-index.md) | Inline markers, actual printed page references |
-| [PDF preflight](docs/pdf-verification.md) | Rendered artifact checks and limitations |
-| [Rendering](docs/rendering.md) | Dependency-aware caching and PDF comparisons |
-| [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
-| [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
-| [MCP adapter (development)](mcp/README.md) | Source build, operator configuration, current limits |
-| [MCP roadmap](docs/agent-roadmap.md) | Agent integration milestones and acceptance gates |
-| [Controlled verification](docs/controlled-verification.md) | Verified internal Linux parser, durable jobs, recovery and remaining interface gates |
-| [Application services](docs/services.md) | Verified read-only shared service foundation (A0) |
-| [Studio roadmap](docs/studio-roadmap.md) | Local web workbench, optional desktop shell and agent supervision |
-| [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
+| [Documentation home](docs/README.md) | Find the right learning or integration path |
+| [Quickstart](docs/quickstart.md) | First verified manuscript and executable example |
+| [Adoption guide](docs/adoption.md) | Introduce checks incrementally to an existing publication |
+| [Public publishing example](examples/acceptance/README.md) | Complete rendered publication pipeline |
+| [CLI reference](docs/cli.md) and [configuration](docs/configuration.md) | Commands, policies, registries, inputs and outputs |
+| [Evidence integrity](docs/evidence.md) and [quality reports](docs/quality.md) | Receipts, freshness, and verification summaries |
+| [Architecture](docs/architecture.md) and [document model](docs/document-model.md) | Implementation and integration contracts |
+| [MCP](mcp/README.md) and [Studio](docs/studio.md) | Agent and visual inspection interfaces |
+| [Roadmap](ROADMAP.md) and [handoff](HANDOFF.md) | Acceptance evidence and development checkpoints |
+| [Contributing](CONTRIBUTING.md) and [troubleshooting](docs/troubleshooting.md) | Development, adoption, and recovery |
 
-## Project status and boundaries
+## License
 
-**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. A1 (23 read-only MCP tools) and G0/G1 (Studio inspection, dependency navigation and sealed PDF page previews) are verified development previews. A2.0–A2.2 have passed the internal parser-only operation, isolation, durable state, artifact and actual manager-crash recovery tests. The Linux operator jobs CLI is a verified single-slot foreground preview; MCP and Studio remain read-only. [Coordinated parallel execution](docs/parallel-execution.md) is an explicit upcoming milestone. Named MCP client tests, redistribution review, broader browser accessibility/performance and daemon-outage recovery remain outstanding. The optional desktop application is planned. The existing standalone HTML quality dashboard is not an interactive management application.
+Technical Book Toolkit is independent of any particular publication, author, publisher, or rendering pipeline. Its public examples and tests use self-contained synthetic manuscripts.
 
-A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
-
-The toolkit is open source under the [Apache License, Version 2.0](LICENSE). No stable release has been tagged. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).
-
-See [trust and safety boundaries](docs/security.md) before executing registered examples or verification plans. Agent-facing execution remains a later milestone.
+Open source under the [Apache License, Version 2.0](LICENSE).
