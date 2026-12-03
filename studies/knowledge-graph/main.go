@@ -221,7 +221,14 @@ func run(positive,negative string,w io.Writer)error{
 func main(){
 	p:=flag.String("report","","positive concept report")
 	n:=flag.String("negative","","reversed concept report")
+	doc:=flag.String("document","","public parsed document for extended study")
+	dep:=flag.String("dependencies","","public dependency report for extended study")
 	flag.Parse()
+	if *doc!=""||*dep!=""{
+		if *p==""||*doc==""||*dep==""||*n!=""||flag.NArg()!=0{flag.Usage();os.Exit(2)}
+		if err:=runExtended(*p,*doc,*dep,os.Stdout);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
+		return
+	}
 	if *p==""||*n==""||flag.NArg()!=0{flag.Usage();os.Exit(2)}
 	if err:=run(*p,*n,os.Stdout);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
 }

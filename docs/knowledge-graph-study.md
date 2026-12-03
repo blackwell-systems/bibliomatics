@@ -78,3 +78,9 @@ See [study harness](../studies/knowledge-graph/README.md). Only public synthetic
 ## Decision boundary
 
 Do not delay unrelated security fixes or release acceptance (#1/#2). Before execution-enabled MCP/Studio graph-driven workflow design, conclude KG5 with a written integrate/defer/reject decision. No new provider or durable graph persistence, vector database, agent execution policy, public API or production GCF import until separately approved.
+
+## Initial measured checkpoint and extended experiment
+
+[Initial CI](https://github.com/blackwell-systems/bibliomatics/actions/runs/47183750806) passed on faaa3a3. Both positive and reversed fixtures had 4 nodes, 3 edges, 623-byte object JSON topology and 324-byte GCF graph. The valid case had zero findings; reversed had two. Valid full exact-report JSON 2395 bytes, generic 2140, graph plus exact-report sidecar 2120; negative 2667/2412/2392. These are byte counts, not model tokens, and repeated object keys plus raw report strings are not the strongest semantic baseline.
+
+Extended study: public acceptance manuscript, parser blocks and local cross-reference targets, dependency relations, exact source digests and structured report metadata, graph/object JSON/positional JSON/generic GCF comparisons. Synthetic deterministic prerequisite DAGs at 32, 256 and 1024 nodes with fanouts 1 and 8 stress topology only. Positional JSON uses zero-based endpoint references and checks exact reconstruction. Token counts use tiktoken 0.12.0 cl100k_base and o200k_base with format instructions and common prompt, not API framing, real model billing or model evaluation. Global dependencies remain explicit source metadata; local cross-reference edges collapse duplicate conversion callbacks and are not occurrence counts. Cross-document references, snapshot binding and production graph queries remain out of scope. Extended CI pending; no adoption decision.
