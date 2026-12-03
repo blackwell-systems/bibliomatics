@@ -214,3 +214,225 @@ func TestTwoSlotLeaseExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func parallelFixture(t *testing.T, constrained bool) (*managedParser, Config, StartRequest) {
+	t.Helper()
+	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
+	if image == "" {
+		t.Skip("requires disposable isolation probe image")
+	}
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(string(root), "cancel.adoc"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, names, limits, cfg, err := recoveryFixture(root, image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxRunning, cfg.MaxRetained = 2, 6
+	budget := parserDemand(limits)
+	for i := range budget {
+		budget[i] *= 2
+	}
+	if constrained {
+		budget[resourceMemory] = parserDemand(limits)[resourceMemory]
+	}
+	cfg.Resources = &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	m, err := newManagedParserWithSlots(s, root, p, names, limits, cfg.Registrations[0].Operation, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := CaptureInputs(context.Background(), root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request("parallel-live-0001")
+	req.InputSHA256 = input.Digest()
+	return m, cfg, req
+}
+
+func TestParallelLiveDispatch(t *testing.T) {
+	for _, constrained := range []bool{false, true} {
+		name := "two-slots"
+		if constrained {
+			name = "memory-constrained"
+		}
+		t.Run(name, func(t *testing.T) {
+			m, cfg, req := parallelFixture(t, constrained)
+			live := startLiveOperator(&OperatorSession{manager: m})
+			defer live.Close()
+			a, err := live.Submit(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitLiveRunningContainer(t, live, a.Job.ID)
+			req.Idempotency = "parallel-live-0002"
+			b, err := live.Submit(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !constrained {
+				waitLiveRunningContainer(t, live, b.Job.ID)
+			}
+			req.Idempotency = "parallel-live-0003"
+			c, err := live.Submit(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Observe the queue while the first container remains active.
+			for _, id := range []string{b.Job.ID, c.Job.ID} {
+				j, err := live.Status(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (id == c.Job.ID || constrained) && (j.State != Queued || j.Reservation != nil) {
+					t.Fatal("capacity refusal did not retain queued job", j)
+				}
+			}
+			if _, err := live.Cancel(a.Job.ID); err != nil {
+				t.Fatal(err)
+			}
+			waitLive(t, live, a.Job.ID, func(j Job) bool { return j.State == Canceled })
+			waitLiveRunningContainer(t, live, b.Job.ID)
+			if !constrained {
+				waitLiveRunningContainer(t, live, c.Job.ID)
+			} else {
+				j, err := live.Status(c.Job.ID)
+				if err != nil || j.State != Queued {
+					t.Fatal(j, err)
+				}
+			}
+			if _, err := live.Cancel(b.Job.ID); err != nil {
+				t.Fatal(err)
+			}
+			waitLive(t, live, b.Job.ID, func(j Job) bool { return j.State == Canceled })
+			waitLiveRunningContainer(t, live, c.Job.ID)
+			bj, err := live.Status(b.Job.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cj, err := live.Status(c.Job.ID)
+			if err != nil || len(bj.History) < 2 || len(cj.History) < 2 || bj.History[1].Revision >= cj.History[1].Revision {
+				t.Fatal("FIFO preparation order violated", bj.History, cj.History, err)
+			}
+			if err := live.Close(); err != nil {
+				t.Fatal(err)
+			}
+			s, err := openStore(m.store.dir, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			for _, id := range []string{a.Job.ID, b.Job.ID, c.Job.ID} {
+				j, err := s.Status(id)
+				if err != nil || j.State != Canceled || j.Reservation != nil {
+					t.Fatal(j, err)
+				}
+			}
+			if s.ledger.quarantined {
+				t.Fatal("confirmed shutdown quarantined store")
+			}
+		})
+	}
+}
+
+func TestParallelUncertainAttemptStopsPeer(t *testing.T) {
+	m, cfg, req := parallelFixture(t, false)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	a, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Idempotency = "parallel-live-0002"
+	b, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := m.prepare(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan dispatchOutcome, 1)
+	go func() {
+		j, err := m.complete(first)
+		done <- dispatchOutcome{job: j, err: err}
+	}()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	var running Job
+wait:
+	for {
+		select {
+		case out := <-done:
+			t.Fatal("peer ended before fault", out)
+		case <-ctx.Done():
+			t.Fatal("peer not observed running")
+		case <-ticker.C:
+			running, err = m.store.Status(a.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if running.ContainerID == "" {
+				continue
+			}
+			raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "id="+running.ContainerID, "--format", "{{.ID}}").Output()
+			if err == nil && strings.TrimSpace(string(raw)) == running.ContainerID {
+				break wait
+			}
+		}
+	}
+	second, err := m.prepare(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An unexpected existing attempt directory is an uncertainty fault.
+	// Preserve it and retain the reservation, never overwrite it.
+	if err := os.Mkdir(filepath.Join(m.store.dir, "work-"+b.ID), 0700); err != nil {
+		t.Fatal(err)
+	}
+	fault, err := m.complete(second)
+	if !errors.Is(err, ErrQuarantined) || fault.State != Interrupted || fault.Reservation == nil {
+		t.Fatal(fault, err)
+	}
+	select {
+	case peer := <-done:
+		if peer.job.ID != a.ID || peer.job.State != Canceled || peer.job.Reservation != nil || errors.Is(peer.err, ErrQuarantined) {
+			t.Fatal("peer cleanup failed", peer)
+		}
+	case <-ctx.Done():
+		t.Fatal("peer was not stopped")
+	}
+	req.Idempotency = "parallel-live-0003"
+	if _, _, err := m.admit(ctx, req); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("fresh admission allowed after uncertainty", err)
+	}
+	req.Idempotency = "parallel-live-0002"
+	if j, replay, err := m.admit(ctx, req); err != nil || !replay || j.ID != b.ID || j.State != Interrupted {
+		t.Fatal("interrupted replay lost", j, replay, err)
+	}
+	raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "-a", "--no-trunc", "--filter", "id="+running.ContainerID, "--format", "{{.ID}}").Output()
+	if err != nil || len(raw) != 0 {
+		t.Fatal("peer container remained", err)
+	}
+	if err := m.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(m.store.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	used, err := reservedResources(cfg, s.ledger.jobs)
+	if err != nil || used != cfg.Resources.Demand || !s.ledger.quarantined {
+		t.Fatal("uncertain reservation lost", used, err)
+	}
+}

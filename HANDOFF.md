@@ -123,3 +123,5 @@ P1 follow-up adds real managed-parser resource assertions (confirmed terminal re
 Two-slot candidate bd34446 failed compile/vet because holdAttempt retained the old Boolean lease field. Corrected counted acquisition and added a two-slot lease/recovery exclusion unit test. No runtime overlap claim until actual gate passes.
 
 Merged c604231 after all three exact workflows succeeded. Refactored live manager into synchronous durable FIFO prepare and independent bounded execution, temporary capacity waiting, permanent unstartable cancellation, stop-dispatch/peer cancellation on uncertain outcomes, all-attempt drain on close. Public profile unchanged. Await actual two-slot and scheduler acceptance.
+
+Expanded actual Docker acceptance: three jobs with FIFO dispatch at two slots and memory-constrained one-slot behavior; shutdown drains; injected unexpected scratch directory on one prepared attempt while peer runs requires persistent quarantine, peer cancellation/cleanup and retained reservation after reopen. Await exact CI.
