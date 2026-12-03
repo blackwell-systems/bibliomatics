@@ -1,8 +1,8 @@
 // Package operations defines the controlled-verification admission and job
-// state contract and bounded local input preparation. It has no executor or
-// transport adapter.
-// The in-memory ledger is a model, not durable admission or authorization
-// to launch work. A later backend must satisfy the separate isolation gates.
+// state contract, bounded input preparation, restricted parser backend and
+// internal durable state. It has no execution-enabled transport adapter.
+// The ledger alone is an in-memory model; durable state does not itself
+// authorize launching work.
 package operations
 
 import (
