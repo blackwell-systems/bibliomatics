@@ -97,7 +97,7 @@ try {
   await graphClick("Open Knowledge Atlas");
   await waitText("#view-title","Knowledge Atlas");
   await page.waitForSelector(".atlas-svg .atlas-node");
-  assert.equal(await page.$eval(".atlas-svg .atlas-node",n=>n.length),2);
+  assert.equal(await page.evaluate(()=>document.querySelectorAll(".atlas-svg .atlas-node").length),2);
   await page.screenshot({path:"build/studio-atlas.png"});
   await graphClick("Paper theme");
   await page.waitForSelector(".atlas-paper");

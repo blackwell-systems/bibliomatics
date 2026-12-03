@@ -192,7 +192,7 @@
     const summary=element("p",undefined,"atlas-selection-summary");summary.setAttribute("aria-live","polite");
     selection.append(searchLabel,search,selectLabel,select,modeLabel,mode,inspectButton,summary);
     root.append(selection);
-    let selected="";
+    let selected="", focusCaption;
     const nodeElements=new Map(),edgeElements=[];
     function reachable(start,reverse){
       const seen=new Set([start]),queue=[start];
@@ -222,6 +222,10 @@
         n.classList.toggle("atlas-muted",!!focus&&!onPath);
         n.classList.toggle("atlas-highlight",onPath);
         n.classList.toggle("atlas-downstream-edge",onPath&&mode.value==="downstream");
+      }
+      if(focusCaption){
+        const short=Array.from(selected).slice(0,32).join("")+(Array.from(selected).length>32?"…":"");
+        focusCaption.textContent=selected?(mode.value==="upstream"?"Prerequisites of ":mode.value==="downstream"?"Dependents of ":"Selected: ")+short+" · displayed graph":"All recorded relationships in view";
       }
       inspectButton.hidden=!selected;
       summary.textContent=selected?selected+" · "+upstream.size+" prerequisites · "+downstream.size+" dependents in displayed graph.":"Select a concept to trace displayed prerequisite relationships.";
@@ -293,7 +297,8 @@
     add("line",{x1:32,y1:H-62,x2:W-32,y2:H-62,class:"atlas-rule"});
     add("text",{x:32,y:H-36,class:"atlas-subtitle"},d.edges.length+" / "+d.total_edges+" directed relationships · prerequisite → dependent");
     add("text",{x:W-32,y:H-36,"text-anchor":"end",class:"atlas-kicker"},d.truncated?"PARTIAL PROJECTION":"RECORDED CONCEPT SUBGRAPH");
-    if(residual.length)add("text",{x:32,y:H-15,class:"atlas-warning"},"Unordered nodes: a cycle or a dependency on one in this projection.");
+    focusCaption=add("text",{x:32,y:H-15,class:"atlas-subtitle"},"All recorded relationships in view");
+    if(residual.length)add("text",{x:W-32,y:H-15,"text-anchor":"end",class:"atlas-warning"},"Unordered nodes: cycle or dependent on cycle.");
     frame.append(svg);root.append(frame);
     refreshSelection();
     if(d.truncated)root.append(element("p","Partial projection: omitted concepts or edges can change apparent layers. Browse graph nodes for further inspection.","muted"));
