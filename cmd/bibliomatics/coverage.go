@@ -17,17 +17,18 @@ import (
 func coverageBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("coverage", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	input := f.String("inventory", "", "versioned API inventory JSON")
-	plan := f.String("plan", "", "editorial coverage plan JSON")
-	doc := f.String("document", "", "parsed document JSON")
-	report := f.String("report", "", "coverage report JSON")
-	release := f.Bool("release", false, "require every API complete or excluded")
+	opts := bindCoverageFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	input := opts.input
+	plan := opts.plan
+	doc := opts.doc
+	report := opts.report
+	release := opts.release
 	if *input == "" || *plan == "" || *doc == "" || *report == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "coverage: --inventory, --plan, --document and --report required")
 		return 2
@@ -61,16 +62,16 @@ func coverageBook(args []string, out, errOut io.Writer) int {
 func inventoryBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("inventory", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	input := f.String("input", "", "versioned API inventory JSON")
-	output := f.String("output", "", "generated inventory destination")
-	var packages values
-	f.Var(&packages, "go-package", "explicit installed standard-library package (repeatable)")
+	opts := bindInventoryFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	input := opts.input
+	output := opts.output
+	packages := *opts.packages
 	if f.NArg() != 0 || (*input == "" && len(packages) == 0) || (*input != "" && (len(packages) != 0 || *output != "")) {
 		fmt.Fprintln(errOut, "inventory: use --input or --go-package (repeatable) with optional --output")
 		return 2
@@ -118,4 +119,45 @@ func inventoryBook(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "inventory", err)
 	}
 	return 0
+}
+
+type cliInventoryOptions struct {
+	input    *string
+	output   *string
+	packages *values
+}
+
+func bindInventoryFlags(f *flag.FlagSet) cliInventoryOptions {
+	input := f.String("input", "", "versioned API inventory JSON")
+	output := f.String("output", "", "generated inventory destination")
+	var packages values
+	f.Var(&packages, "go-package", "explicit installed standard-library package (repeatable)")
+	return cliInventoryOptions{
+		input:    input,
+		output:   output,
+		packages: &packages,
+	}
+}
+
+type cliCoverageOptions struct {
+	input   *string
+	plan    *string
+	doc     *string
+	report  *string
+	release *bool
+}
+
+func bindCoverageFlags(f *flag.FlagSet) cliCoverageOptions {
+	input := f.String("inventory", "", "versioned API inventory JSON")
+	plan := f.String("plan", "", "editorial coverage plan JSON")
+	doc := f.String("document", "", "parsed document JSON")
+	report := f.String("report", "", "coverage report JSON")
+	release := f.Bool("release", false, "require every API complete or excluded")
+	return cliCoverageOptions{
+		input:   input,
+		plan:    plan,
+		doc:     doc,
+		report:  report,
+		release: release,
+	}
 }

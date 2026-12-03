@@ -15,26 +15,25 @@ import (
 func checkBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("check", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	rootName := f.String("root", ".", "book root")
-	configName := f.String("config", "bookcheck.json", "root-relative config")
-	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image (overrides config)")
-	var parserAttrs values
-	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable)")
-	execute := f.Bool("run-examples", false, "execute trusted example commands")
-	release := f.Bool("release", false, "apply release validation gates")
-	report := f.String("report", "", "diagnostic JSON output")
-	editorialReport := f.String("editorial-report", "", "optional recorded editorial registry JSON output")
-	dependencyReport := f.String("dependency-report", "", "optional recorded entry dependency graph JSON output")
-	baseline := f.String("baseline", "", "root-relative approved baseline")
-	writeBaseline := f.String("write-baseline", "", "explicit new baseline candidate")
-	var changed values
-	f.Var(&changed, "changed", "root-relative changed path (repeatable)")
+	opts := bindCheckFlags(f)
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	rootName := opts.rootName
+	configName := opts.configName
+	parserImage := opts.parserImage
+	parserAttrs := *opts.parserAttrs
+	execute := opts.execute
+	release := opts.release
+	report := opts.report
+	editorialReport := opts.editorialReport
+	dependencyReport := opts.dependencyReport
+	baseline := opts.baseline
+	writeBaseline := opts.writeBaseline
+	changed := *opts.changed
 	if f.NArg() != 0 || (*baseline != "" && *writeBaseline != "") || (*release && *writeBaseline != "") {
 		fmt.Fprintln(errOut, "check: conflicting or unexpected arguments")
 		return 2
@@ -129,4 +128,50 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliCheckOptions struct {
+	rootName         *string
+	configName       *string
+	parserImage      *string
+	parserAttrs      *values
+	execute          *bool
+	release          *bool
+	report           *string
+	editorialReport  *string
+	dependencyReport *string
+	baseline         *string
+	writeBaseline    *string
+	changed          *values
+}
+
+func bindCheckFlags(f *flag.FlagSet) cliCheckOptions {
+	rootName := f.String("root", ".", "book root")
+	configName := f.String("config", "bookcheck.json", "root-relative config")
+	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image (overrides config)")
+	var parserAttrs values
+	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable)")
+	execute := f.Bool("run-examples", false, "execute trusted example commands")
+	release := f.Bool("release", false, "apply release validation gates")
+	report := f.String("report", "", "diagnostic JSON output")
+	editorialReport := f.String("editorial-report", "", "optional recorded editorial registry JSON output")
+	dependencyReport := f.String("dependency-report", "", "optional recorded entry dependency graph JSON output")
+	baseline := f.String("baseline", "", "root-relative approved baseline")
+	writeBaseline := f.String("write-baseline", "", "explicit new baseline candidate")
+	var changed values
+	f.Var(&changed, "changed", "root-relative changed path (repeatable)")
+	return cliCheckOptions{
+		rootName:         rootName,
+		configName:       configName,
+		parserImage:      parserImage,
+		parserAttrs:      &parserAttrs,
+		execute:          execute,
+		release:          release,
+		report:           report,
+		editorialReport:  editorialReport,
+		dependencyReport: dependencyReport,
+		baseline:         baseline,
+		writeBaseline:    writeBaseline,
+		changed:          &changed,
+	}
 }

@@ -14,25 +14,26 @@ import (
 func inspectBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("inspect", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	root := f.String("root", ".", "trusted workspace root")
-	plan := f.String("plan", "", "root-relative evidence plan")
-	dir := f.String("run-dir", "", "root-relative evidence run")
-	edition := f.String("edition", "", "expected operator-selected edition")
-	snapshot := f.String("snapshot", "", "receipt digest for pagination or reference resolution")
-	offset := f.Int("offset", 0, "section offset")
-	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality")
-	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
-	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
-	filter := f.String("filter", "", "exact report filter")
-	query := f.String("query", "", "literal manuscript search")
-	node := f.Int("node-index", -1, "section node index, or physical page for pdf-preview")
+	opts := bindInspectFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	root := opts.root
+	plan := opts.plan
+	dir := opts.dir
+	edition := opts.edition
+	snapshot := opts.snapshot
+	offset := opts.offset
+	limit := opts.limit
+	operation := opts.operation
+	envelope := opts.envelope
+	cursor := opts.cursor
+	filter := opts.filter
+	query := opts.query
+	node := opts.node
 	if *plan == "" || *dir == "" || *limit < 1 || *limit > service.MaxSectionPage || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "inspect: --plan and --run-dir required")
 		return 2
@@ -72,4 +73,51 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliInspectOptions struct {
+	root      *string
+	plan      *string
+	dir       *string
+	edition   *string
+	snapshot  *string
+	offset    *int
+	limit     *int
+	operation *string
+	envelope  *bool
+	cursor    *string
+	filter    *string
+	query     *string
+	node      *int
+}
+
+func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
+	root := f.String("root", ".", "trusted workspace root")
+	plan := f.String("plan", "", "root-relative evidence plan")
+	dir := f.String("run-dir", "", "root-relative evidence run")
+	edition := f.String("edition", "", "expected operator-selected edition")
+	snapshot := f.String("snapshot", "", "receipt digest for pagination or reference resolution")
+	offset := f.Int("offset", 0, "section offset")
+	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
+	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality")
+	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
+	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
+	filter := f.String("filter", "", "exact report filter")
+	query := f.String("query", "", "literal manuscript search")
+	node := f.Int("node-index", -1, "section node index, or physical page for pdf-preview")
+	return cliInspectOptions{
+		root:      root,
+		plan:      plan,
+		dir:       dir,
+		edition:   edition,
+		snapshot:  snapshot,
+		offset:    offset,
+		limit:     limit,
+		operation: operation,
+		envelope:  envelope,
+		cursor:    cursor,
+		filter:    filter,
+		query:     query,
+		node:      node,
+	}
 }

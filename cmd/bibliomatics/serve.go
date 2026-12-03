@@ -19,17 +19,18 @@ import (
 func serveStudio(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("serve", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	root := f.String("root", "", "trusted workspace root")
-	plan := f.String("plan", "", "root-relative evidence plan")
-	runDir := f.String("run-dir", "", "root-relative evidence run")
-	edition := f.String("edition", "", "expected receipt edition")
-	allow := f.String("allow", "", "explicit read-only authorization: all-read")
+	opts := bindServeFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	root := opts.root
+	plan := opts.plan
+	runDir := opts.runDir
+	edition := opts.edition
+	allow := opts.allow
 	if f.NArg() != 0 || *root == "" || *plan == "" || *runDir == "" || *edition == "" || *allow != "all-read" {
 		fmt.Fprintln(errOut, "serve: --root, --plan, --run-dir, --edition and --allow all-read required")
 		return 2
@@ -74,4 +75,27 @@ func serveStudio(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "serve", err)
 	}
 	return 0
+}
+
+type cliServeOptions struct {
+	root    *string
+	plan    *string
+	runDir  *string
+	edition *string
+	allow   *string
+}
+
+func bindServeFlags(f *flag.FlagSet) cliServeOptions {
+	root := f.String("root", "", "trusted workspace root")
+	plan := f.String("plan", "", "root-relative evidence plan")
+	runDir := f.String("run-dir", "", "root-relative evidence run")
+	edition := f.String("edition", "", "expected receipt edition")
+	allow := f.String("allow", "", "explicit read-only authorization: all-read")
+	return cliServeOptions{
+		root:    root,
+		plan:    plan,
+		runDir:  runDir,
+		edition: edition,
+		allow:   allow,
+	}
 }

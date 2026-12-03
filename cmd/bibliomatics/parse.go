@@ -14,18 +14,18 @@ import (
 func parseBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("parse", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	root := f.String("root", ".", "trusted book checkout")
-	entry := f.String("entry", "", "root-relative manuscript entry")
-	image := f.String("image", "", "trusted local parser image")
-	report := f.String("output", "", "optional document JSON file")
-	var attrs values
-	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
+	opts := bindParseFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	root := opts.root
+	entry := opts.entry
+	image := opts.image
+	report := opts.report
+	attrs := *opts.attrs
 	if *entry == "" || *image == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "parse: --entry and --image required")
 		return 2
@@ -51,4 +51,28 @@ func parseBook(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliParseOptions struct {
+	root   *string
+	entry  *string
+	image  *string
+	report *string
+	attrs  *values
+}
+
+func bindParseFlags(f *flag.FlagSet) cliParseOptions {
+	root := f.String("root", ".", "trusted book checkout")
+	entry := f.String("entry", "", "root-relative manuscript entry")
+	image := f.String("image", "", "trusted local parser image")
+	report := f.String("output", "", "optional document JSON file")
+	var attrs values
+	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
+	return cliParseOptions{
+		root:   root,
+		entry:  entry,
+		image:  image,
+		report: report,
+		attrs:  &attrs,
+	}
 }

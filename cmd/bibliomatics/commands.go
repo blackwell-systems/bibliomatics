@@ -13,30 +13,33 @@ type commandHandler func([]string, io.Writer, io.Writer) int
 // Command descriptions are discovery metadata, not permission checks.
 // A command can have multiple effects; the category is conservative.
 type commandDescription struct {
-	Name      string               `json:"name"`
-	Summary   string               `json:"summary"`
-	Group     string               `json:"group"`
-	Authority string               `json:"authority"`
-	Children  []commandDescription `json:"children,omitempty"`
+	Name          string               `json:"name"`
+	Summary       string               `json:"summary"`
+	Group         string               `json:"group"`
+	Authority     string               `json:"authority"`
+	Children      []commandDescription `json:"children,omitempty"`
+	FlagsComplete bool                 `json:"flags_complete"`
+	Flags         []flagDescription    `json:"flags,omitempty"`
 }
 
 type commandEntry struct {
 	description commandDescription
 	run         commandHandler
+	bind        func(*flag.FlagSet, string)
 }
 
 // The registry owns top-level routing and metadata. Existing handlers
 // still own flag parsing, validation, permission checks and exit codes.
 func commandRegistry() []commandEntry {
 	return []commandEntry{
-		{description: commandDescription{Name: "document", Summary: "validate parser output and registry anchors", Group: "analysis", Authority: "local-read-write"}, run: checkDocument},
-		{description: commandDescription{Name: "assets", Summary: "extract embedded Asciidoctor resources", Group: "setup", Authority: "local-write"}, run: assets},
+		{description: commandDescription{Name: "document", Summary: "validate parser output and registry anchors", Group: "analysis", Authority: "local-read-write"}, run: checkDocument, bind: func(f *flag.FlagSet, _ string) { bindDocumentFlags(f) }},
+		{description: commandDescription{Name: "assets", Summary: "extract embedded Asciidoctor resources", Group: "setup", Authority: "local-write"}, run: assets, bind: func(f *flag.FlagSet, _ string) { bindAssetsFlags(f) }},
 		{description: commandDescription{Name: "index", Summary: "build curated reference indexes", Group: "analysis", Authority: "local-read-write"}, run: buildIndex},
 		{description: commandDescription{Name: "concepts", Summary: "analyze explicit concept prerequisites", Group: "analysis", Authority: "local-read-write"}, run: conceptGraph},
-		{description: commandDescription{Name: "inventory", Summary: "validate API inventory and emit declaration fingerprints", Group: "analysis", Authority: "trusted-toolchain"}, run: inventoryBook},
-		{description: commandDescription{Name: "coverage", Summary: "reconcile API coverage with editorial evidence", Group: "analysis", Authority: "local-read-write"}, run: coverageBook},
-		{description: commandDescription{Name: "inspect", Summary: "query current sealed evidence and reports", Group: "inspection", Authority: "read-only"}, run: inspectBook},
-		{description: commandDescription{Name: "serve", Summary: "open local read-only Studio workbench", Group: "inspection", Authority: "local-service"}, run: serveStudio},
+		{description: commandDescription{Name: "inventory", Summary: "validate API inventory and emit declaration fingerprints", Group: "analysis", Authority: "trusted-toolchain"}, run: inventoryBook, bind: func(f *flag.FlagSet, _ string) { bindInventoryFlags(f) }},
+		{description: commandDescription{Name: "coverage", Summary: "reconcile API coverage with editorial evidence", Group: "analysis", Authority: "local-read-write"}, run: coverageBook, bind: func(f *flag.FlagSet, _ string) { bindCoverageFlags(f) }},
+		{description: commandDescription{Name: "inspect", Summary: "query current sealed evidence and reports", Group: "inspection", Authority: "read-only"}, run: inspectBook, bind: func(f *flag.FlagSet, _ string) { bindInspectFlags(f) }},
+		{description: commandDescription{Name: "serve", Summary: "open local read-only Studio workbench", Group: "inspection", Authority: "local-service"}, run: serveStudio, bind: func(f *flag.FlagSet, _ string) { bindServeFlags(f) }},
 		{description: commandDescription{Name: "jobs", Summary: "manage explicitly authorized foreground parser jobs (Linux preview)", Group: "operations", Authority: "operator-controlled", Children: []commandDescription{
 			{Name: "init", Summary: "initialize a private job store", Group: "operations", Authority: "operator-controlled"},
 			{Name: "input", Summary: "measure the bound input", Group: "operations", Authority: "operator-controlled"},
@@ -52,15 +55,15 @@ func commandRegistry() []commandEntry {
 			{Name: "verify", Summary: "recheck recorded evidence", Group: "verification", Authority: "read-only"},
 		}}, run: evidenceCommand},
 		{description: commandDescription{Name: "quality", Summary: "summarize supplied reports", Group: "verification", Authority: "local-read-write"}, run: summarizeQuality},
-		{description: commandDescription{Name: "check", Summary: "validate manuscript and trusted examples", Group: "verification", Authority: "trusted-execution"}, run: checkBook},
+		{description: commandDescription{Name: "check", Summary: "validate manuscript and trusted examples", Group: "verification", Authority: "trusted-execution"}, run: checkBook, bind: func(f *flag.FlagSet, _ string) { bindCheckFlags(f) }},
 		{description: commandDescription{Name: "render-cache", Summary: "run cached trusted rendering", Group: "rendering", Authority: "trusted-execution"}, run: renderCache},
 		{description: commandDescription{Name: "pdf-verify", Summary: "preflight PDF pages, text, fonts and named destinations", Group: "rendering", Authority: "trusted-toolchain"}, run: verifyPDF},
 		{description: commandDescription{Name: "pdf-compare", Summary: "compare edition content or exact PDF bytes", Group: "rendering", Authority: "trusted-toolchain"}, run: comparePDF},
 		{description: commandDescription{Name: "visual", Summary: "compare rasterized PDF pages", Group: "rendering", Authority: "trusted-toolchain"}, run: compareVisual},
-		{description: commandDescription{Name: "parse", Summary: "extract a semantic document snapshot in Docker", Group: "analysis", Authority: "trusted-toolchain"}, run: parseBook},
+		{description: commandDescription{Name: "parse", Summary: "extract a semantic document snapshot in Docker", Group: "analysis", Authority: "trusted-toolchain"}, run: parseBook, bind: func(f *flag.FlagSet, _ string) { bindParseFlags(f) }},
 		{description: commandDescription{Name: "audit", Summary: "inspect a disposable checkout in Docker", Group: "analysis", Authority: "trusted-toolchain"}, run: auditBook},
 		{description: commandDescription{Name: "dependencies", Summary: "report validated entry inputs", Group: "analysis", Authority: "trusted-toolchain"}, run: dependencies},
-		{description: commandDescription{Name: "commands", Summary: "emit static command discovery metadata", Group: "discovery", Authority: "metadata-only"}, run: describeCommands},
+		{description: commandDescription{Name: "commands", Summary: "emit static command discovery metadata", Group: "discovery", Authority: "metadata-only"}, run: describeCommands, bind: func(f *flag.FlagSet, _ string) { bindCommandsFlags(f) }},
 	}
 }
 
@@ -104,7 +107,12 @@ type commandCatalog struct {
 func catalog() commandCatalog {
 	c := commandCatalog{SchemaVersion: 1, Commands: []commandDescription{}}
 	for _, entry := range commandRegistry() {
-		c.Commands = append(c.Commands, entry.description)
+		d := entry.description
+		if entry.bind != nil {
+			d.FlagsComplete = true
+			d.Flags = describeFlags(entry, "")
+		}
+		c.Commands = append(c.Commands, d)
 	}
 	return c
 }
@@ -126,13 +134,14 @@ func catalogMarkdown() string {
 func describeCommands(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("commands", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	format := f.String("format", "json", "output format: json or markdown")
+	opts := bindCommandsFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	format := opts.format
 	if f.NArg() != 0 {
 		fmt.Fprintln(errOut, "commands: unexpected positional arguments")
 		return 2
@@ -153,4 +162,49 @@ func describeCommands(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	return 0
+}
+
+type cliCommandsOptions struct {
+	format *string
+}
+
+func bindCommandsFlags(f *flag.FlagSet) cliCommandsOptions {
+	format := f.String("format", "json", "output format: json or markdown")
+	return cliCommandsOptions{
+		format: format,
+	}
+}
+
+type flagDescription struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Default    string `json:"default"`
+	Usage      string `json:"usage"`
+	Repeatable bool   `json:"repeatable"`
+}
+
+func describeFlags(entry commandEntry, action string) []flagDescription {
+	f := flag.NewFlagSet(entry.description.Name, flag.ContinueOnError)
+	f.SetOutput(io.Discard)
+	entry.bind(f, action)
+	flags := []flagDescription{}
+	f.VisitAll(func(v *flag.Flag) {
+		kind, repeatable := "value", false
+		if _, ok := v.Value.(*values); ok {
+			kind, repeatable = "string", true
+		} else if getter, ok := v.Value.(flag.Getter); ok {
+			switch getter.Get().(type) {
+			case string:
+				kind = "string"
+			case bool:
+				kind = "bool"
+			case int:
+				kind = "int"
+			case float64:
+				kind = "float64"
+			}
+		}
+		flags = append(flags, flagDescription{Name: v.Name, Type: kind, Default: v.DefValue, Usage: v.Usage, Repeatable: repeatable})
+	})
+	return flags
 }

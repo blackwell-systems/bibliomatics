@@ -21,17 +21,17 @@ func main()                          { os.Exit(run(os.Args[1:], os.Stdout, os.St
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	input := f.String("input", "", "document JSON")
-	report := f.String("report", "", "optional JSON report")
-	includes := f.Bool("includes", false, "emit only entry and consumed local includes as JSON")
-	var registries values
-	f.Var(&registries, "registry", "registry JSON array (repeatable)")
+	opts := bindDocumentFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	input := opts.input
+	report := opts.report
+	includes := opts.includes
+	registries := *opts.registries
 	if *input == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "document: --input required; unexpected positional arguments are not allowed")
 		return 2
@@ -100,13 +100,14 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 func assets(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("assets", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	dir := f.String("dir", "", "new output directory")
+	opts := bindAssetsFlags(f)
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	dir := opts.dir
 	if *dir == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "assets: --dir required")
 		return 2
@@ -118,3 +119,35 @@ func assets(args []string, out, errOut io.Writer) int {
 	return 0
 }
 func fail(w io.Writer, cmd string, e error) int { fmt.Fprintf(w, "%s: %v\n", cmd, e); return 1 }
+
+type cliAssetsOptions struct {
+	dir *string
+}
+
+func bindAssetsFlags(f *flag.FlagSet) cliAssetsOptions {
+	dir := f.String("dir", "", "new output directory")
+	return cliAssetsOptions{
+		dir: dir,
+	}
+}
+
+type cliDocumentOptions struct {
+	input      *string
+	report     *string
+	includes   *bool
+	registries *values
+}
+
+func bindDocumentFlags(f *flag.FlagSet) cliDocumentOptions {
+	input := f.String("input", "", "document JSON")
+	report := f.String("report", "", "optional JSON report")
+	includes := f.Bool("includes", false, "emit only entry and consumed local includes as JSON")
+	var registries values
+	f.Var(&registries, "registry", "registry JSON array (repeatable)")
+	return cliDocumentOptions{
+		input:      input,
+		report:     report,
+		includes:   includes,
+		registries: &registries,
+	}
+}
