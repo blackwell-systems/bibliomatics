@@ -183,3 +183,19 @@ E1a f05b729 passed all exact gates and merged. E1b fde8b5f real scope/UID/GID ob
 E1c 945cebd real Podman lifecycle and Docker regression passed; final packaging pending. Follow-up candidate adds private scope flock through cleanup, live cancellation of running fork probe and explicit Docker service/socket shutdown in CI after image provisioning. No durable selection or recovery yet. Await exact gates.
 
 945cebd all four workflows passed and main promoted. e4f0a19 live cancellation and scope lock passed with Docker stopped; isolation probe failed final exit-status check. Candidate adds bounded wait then exact terminal tuple validation and unit negative tests. Cause of failure not proven; retain all kernel/isolation gates and await rerun.
+
+E1e preparation candidate: actual subprocess owner death during running rootless Podman workload, lock reacquisition, exact observed ID/scope verification, wrong-scope denial, exact cleanup and retained scratch. Test only, no durable journal or recovery authority; CI runs after Docker shutdown. Exact gates pending.
+
+E1e durable internal integration candidate: v3 Podman plan binds explicit private paths and runtime identity; tagged existing persisted scope/ID fields, single-slot registered manager, pre-create scope binding, exact labeled/name/image ownership and pre-start ID publication, same-scope recovery observation only. No public selector; Docker-specific aggregate profiles rejected. Await exact CI and real durable integration test; physical runtime storage and monitor limits still outstanding.
+
+Added real registered Podman manager success/reopen/replay receipt acceptance and ownership-negative tests, on the internal durable candidate. Standalone owner death at 4d7ca6f passed actual rootless runtime CI 47116753358, with Docker stopped; package gates pending. Durable manager owner-death acceptance remains open.
+
+Added durable rootless Podman process-death acceptance using the existing durable manager crash fixture pattern. Requires persisted reservation/kind/scope/ID before killing the actual owner; exact same-scope recovery records absence, retains interrupted scratch and charge, rejects fresh admission and result reads, replays idempotently, and survives restart. Await real Podman and packaging gates.
+
+E2a candidate: optional v4 Podman plan binds private dedicated ext4 runtime-root mount and exact capacity/identity. Require three immediate child roots, conservative free bytes/inodes before creation, reobserve mount identity at runtime scope checks and recovery; no automatic fallback. v3 remains experimental unbounded. Not a bound on XDG runtime, helpers or monitor processes. Await physical pressure fixture and exact CI.
+
+E2a physical runtime storage test candidate: real 3 GiB non-sparse ext4 runtime mount, bounded roots, block ENOSPC, independent block/inode headroom rejection before create and no leaked charge/scratch, success after reclaim and restart-stable receipt; mount identity mismatch and profile downgrade refusal. Keep store separate. Exact CI pending; XDG runtime and monitor bounds outstanding.
+
+E2b monitor attribution candidate extends actual live cancellation with rootless host UID, payload/conmon PID generation and cgroup observation; validates payload kernel controller files and both recorded generations ended after cleanup. Monitor cgroup is logged, not assumed bounded. Await CI; aggregate monitor/helper containment remains outstanding.
+
+E2a 2a240cb native contract passed, actual 3 GiB fixture failed creates and reported 5,801 free inodes (below 8,192 minimum). Increase disposable ext4 fixture only to 6 GiB/196608 requested inodes and add actual usage diagnostics. No change to policy thresholds. E2b monitor observation is still a candidate. Await actual rerun.
