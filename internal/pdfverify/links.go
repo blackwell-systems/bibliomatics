@@ -63,7 +63,10 @@ func targetPage(v any, objects map[string]pdfObject, pages map[string]int, named
 	}
 	switch dest := v.(type) {
 	case string:
-		name := strings.TrimPrefix(strings.TrimPrefix(dest, "u:"), "/")
+		name := strings.TrimPrefix(dest, "u:")
+		if strings.HasPrefix(dest, "/") {
+			name = strings.TrimPrefix(dest, "/")
+		}
 		if (!strings.HasPrefix(dest, "u:") && !strings.HasPrefix(dest, "/")) || named[name] == 0 {
 			return 0, fmt.Errorf("missing or unsupported named destination %q", dest)
 		}

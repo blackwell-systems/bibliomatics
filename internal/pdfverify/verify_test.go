@@ -24,6 +24,11 @@ func fixture(t *testing.T) string {
 	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET"} {
 		objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
 	}
+	return writePDF(t, objects)
+}
+
+func writePDF(t *testing.T, objects []string) string {
+	t.Helper()
 	var b strings.Builder
 	b.WriteString("%PDF-1.4\n")
 	offsets := []int{}
