@@ -13,12 +13,15 @@ import (
 // OperatorConfig is trusted local launcher configuration, not an agent
 // request. The first CLI supports one fixed parser profile per private store.
 type OperatorConfig struct {
-	Root       string
-	Store      string
-	ImageID    string
-	Entry      string
-	Inputs     []string
-	AllowParse bool
+	Root         string
+	Store        string
+	ImageID      string
+	Entry        string
+	Inputs       []string
+	AllowParse   bool
+	Backend      string
+	RuntimeMount string
+	PodmanReport *PodmanPreflightReport
 }
 
 const operatorOperation = "refresh_snapshot"
@@ -58,6 +61,19 @@ func bindOperator(c OperatorConfig) (operatorBinding, error) {
 		return b, ErrInvalid
 	}
 	p := parserProfile{imageID: c.ImageID, entry: c.Entry}
+	switch c.Backend {
+	case "", "docker":
+		if c.RuntimeMount != "" || c.PodmanReport != nil {
+			return b, ErrInvalid
+		}
+	case "podman":
+		p, err = bindPodmanOperator(c, root)
+		if err != nil {
+			return b, err
+		}
+	default:
+		return b, ErrInvalid
+	}
 	limits := SnapshotLimits{Files: 1024, FileBytes: 16 << 20, Bytes: 128 << 20}
 	names, err := snapshotPaths(c.Inputs, limits)
 	if err != nil {
@@ -83,6 +99,15 @@ func InitOperator(ctx context.Context, c OperatorConfig) (StoreInfo, error) {
 	b, err := bindOperator(c)
 	if err != nil {
 		return StoreInfo{}, err
+	}
+	if b.profile.backend.Kind == "podman" {
+		actual, err := InspectPodmanOperator(ctx, PodmanPreflightConfig{Mount: c.RuntimeMount, ImageID: c.ImageID})
+		if err != nil {
+			return StoreInfo{}, err
+		}
+		if !samePodmanPreflight(*c.PodmanReport, actual) {
+			return StoreInfo{}, ErrDenied
+		}
 	}
 	input, err := CaptureInputs(ctx, b.root, b.names, b.limits)
 	if err != nil {

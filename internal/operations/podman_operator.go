@@ -3,6 +3,8 @@ package operations
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // Trusted operator inputs to a diagnostic, not an execution registration.

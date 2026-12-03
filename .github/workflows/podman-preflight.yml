@@ -140,7 +140,7 @@ jobs:
             --setenv=BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$BOOKTOOL_PODMAN_AGGREGATE_CGROUP" \
             --setenv=BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture" \
             --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-            "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
+            "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|OperatorSession|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"

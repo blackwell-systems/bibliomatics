@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -33,6 +34,9 @@ func jobsCommand(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("jobs "+action, flag.ContinueOnError)
 	f.SetOutput(errOut)
 	var cfg operations.OperatorConfig
+	f.StringVar(&cfg.Backend, "backend", "", "explicit backend: docker (default) or podman")
+	f.StringVar(&cfg.RuntimeMount, "runtime-mount", "", "Podman dedicated private runtime filesystem")
+	profile := f.String("podman-profile", "", "pinned JSON report from jobs preflight")
 	f.StringVar(&cfg.Root, "root", "", "operator-selected book root")
 	f.StringVar(&cfg.Store, "store", "", "absolute private store path outside the book")
 	f.StringVar(&cfg.ImageID, "image-id", "", "reviewed immutable local parser image ID")
@@ -58,6 +62,20 @@ func jobsCommand(args []string, out, errOut io.Writer) int {
 		((action == "status" || action == "result" || action == "reconcile") && id == "") ||
 		(action == "run" && (input == "" || key == "")) {
 		fmt.Fprintln(errOut, "jobs: explicit root, store, image-id, entry, input and --allow parse required; supply action-specific options")
+		return 2
+	}
+	if cfg.Backend == "podman" {
+		if cfg.RuntimeMount == "" || *profile == "" {
+			fmt.Fprintln(errOut, "jobs: Podman requires --runtime-mount and --podman-profile")
+			return 2
+		}
+		report, err := readPodmanProfile(*profile)
+		if err != nil {
+			return fail(errOut, "jobs profile", err)
+		}
+		cfg.PodmanReport = &report
+	} else if (cfg.Backend != "" && cfg.Backend != "docker") || cfg.RuntimeMount != "" || *profile != "" {
+		fmt.Fprintln(errOut, "jobs: unsupported backend or incompatible Podman options")
 		return 2
 	}
 	cfg.Inputs, cfg.AllowParse = []string(inputs), true
@@ -142,4 +160,41 @@ func jobsPodmanPreflight(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "jobs preflight", err)
 	}
 	return 0
+}
+
+
+// Bound local operator configuration bytes and reject unknown or trailing
+// JSON fields. This file never grants authority to remote requests.
+func readPodmanProfile(path string) (operations.PodmanPreflightReport, error) {
+	var report operations.PodmanPreflightReport
+	st, err := os.Lstat(path)
+	if err != nil {
+		return report, err
+	}
+	if !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 16<<10 {
+		return report, operations.ErrInvalid
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return report, err
+	}
+	defer f.Close()
+	actual, err := f.Stat()
+	if err != nil || !os.SameFile(st, actual) {
+		return report, operations.ErrInvalid
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, (16<<10)+1))
+	if err != nil || len(raw) > 16<<10 {
+		return report, operations.ErrInvalid
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&report); err != nil {
+		return report, err
+	}
+	var trailing any
+	if err := d.Decode(&trailing); err != io.EOF {
+		return report, operations.ErrInvalid
+	}
+	return report, nil
 }

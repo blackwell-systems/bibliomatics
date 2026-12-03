@@ -100,8 +100,8 @@ type parserBackend interface {
 	reconcile(context.Context, string, Job, parserProfile) (recoveryObservation, error)
 }
 
-// Only fixed internal operator profiles are selectable. No public Podman
-// configuration or automatic fallback is provided.
+// Only fixed operator profiles are selectable. No automatic fallback or
+// request-controlled backend selection is provided.
 func selectedParserBackend(p parserProfile) parserBackend {
 	if !p.backend.valid() || !p.validBackendScope() {
 		return nil
