@@ -1,0 +1,119 @@
+//go:build linux
+
+package operations
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+const podmanExecutable = "/usr/bin/podman"
+const podmanInfoLimit = 256 << 10
+
+// Experimental inspection only. These directories are preprovisioned by
+// the trusted operator, never selected by an operation request. No container
+// creation, image pull, backend selection or recovery authority is granted.
+type podmanScope struct {
+	Home, GraphRoot, RunRoot string
+}
+
+type podmanInfo struct {
+	Host struct {
+		OS              string `json:"os"`
+		CgroupManager   string `json:"cgroupManager"`
+		CgroupVersion   string `json:"cgroupVersion"`
+		ServiceIsRemote *bool  `json:"serviceIsRemote"`
+		Security        struct {
+			Rootless       bool `json:"rootless"`
+			SeccompEnabled bool `json:"seccompEnabled"`
+		} `json:"security"`
+	} `json:"host"`
+	Store struct {
+		GraphRoot      string `json:"graphRoot"`
+		RunRoot        string `json:"runRoot"`
+		GraphDriver    string `json:"graphDriverName"`
+		TransientStore bool   `json:"transientStore"`
+	} `json:"store"`
+	Version struct {
+		Version string `json:"Version"`
+	} `json:"version"`
+}
+
+func validatePodmanInfo(raw []byte, scope podmanScope) (podmanInfo, error) {
+	var info podmanInfo
+	if len(raw) == 0 || len(raw) > podmanInfoLimit || json.Unmarshal(raw, &info) != nil ||
+		info.Host.OS != "linux" || info.Host.CgroupManager != "systemd" || info.Host.CgroupVersion != "v2" ||
+		info.Host.ServiceIsRemote == nil || *info.Host.ServiceIsRemote ||
+		!info.Host.Security.Rootless || !info.Host.Security.SeccompEnabled ||
+		info.Store.GraphRoot != scope.GraphRoot || info.Store.RunRoot != scope.RunRoot ||
+		info.Store.GraphDriver != "vfs" || info.Store.TransientStore || info.Version.Version == "" {
+		return podmanInfo{}, ErrBackendUnavailable
+	}
+	return info, nil
+}
+
+// Require private canonical directories, including the actual user-session
+// runtime directory. The operator controls ancestors and runtime config.
+// This observation is not a proof of cgroup delegation or storage capacity.
+func privatePodmanDirectory(path string, uid int) bool {
+	if path == "/" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return false
+	}
+	canonical, err := filepath.EvalSymlinks(path)
+	if err != nil || canonical != path {
+		return false
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 {
+		return false
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	return ok && int(sys.Uid) == uid
+}
+
+func (s podmanScope) valid(uid int) bool {
+	if uid <= 0 || s.Home == s.GraphRoot || s.Home == s.RunRoot || s.GraphRoot == s.RunRoot {
+		return false
+	}
+	return privatePodmanDirectory(s.Home, uid) && privatePodmanDirectory(s.GraphRoot, uid) && privatePodmanDirectory(s.RunRoot, uid)
+}
+
+func podmanInfoArgs(s podmanScope) []string {
+	return []string{"--remote=false", "--root", s.GraphRoot, "--runroot", s.RunRoot,
+		"--storage-driver=vfs", "--cgroup-manager=systemd", "--events-backend=file",
+		"info", "--format", "json"}
+}
+
+func inspectLocalPodman(ctx context.Context, s podmanScope, executableSHA256 string) (podmanInfo, error) {
+	uid := os.Geteuid()
+	runtimeDir := "/run/user/" + strconv.Itoa(uid)
+	if !s.valid(uid) || !privatePodmanDirectory(runtimeDir, uid) {
+		return podmanInfo{}, ErrBackendUnavailable
+	}
+	if err := verifyRuntimeExecutable(podmanExecutable, executableSHA256); err != nil {
+		return podmanInfo{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	stdout := &cappedStream{limit: podmanInfoLimit, cancel: cancel}
+	stderr := &cappedStream{limit: parserLogLimit, cancel: cancel}
+	cmd := exec.CommandContext(ctx, podmanExecutable, podmanInfoArgs(s)...)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + s.Home, "LANG=C", "LC_ALL=C",
+		"XDG_RUNTIME_DIR=" + runtimeDir, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + runtimeDir + "/bus"}
+	cmd.WaitDelay = 2 * time.Second
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	err := cmd.Run()
+	if stdout.overflow || stderr.overflow {
+		return podmanInfo{}, ErrCapacity
+	}
+	if err != nil || ctx.Err() != nil {
+		return podmanInfo{}, ErrBackendUnavailable
+	}
+	return validatePodmanInfo(stdout.buffer.Bytes(), s)
+}

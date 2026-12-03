@@ -1,0 +1,32 @@
+name: Experimental rootless Podman preflight
+on:
+  push:
+    branches: ['execution/**']
+    paths:
+      - 'internal/operations/podman_preflight*'
+      - '.github/workflows/podman-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Install disposable rootless runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman uidmap
+          id
+          /usr/bin/podman --version
+          sudo loginctl enable-linger "$(id -un)"
+          sudo systemctl start "user@$(id -u).service"
+      - name: Observe local rootless runtime with private storage roots
+        run: |
+          export BOOKTOOL_TEST_PODMAN_PREFLIGHT=1
+          go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight)$' -v ./internal/operations
