@@ -224,7 +224,13 @@ func main(){
 	doc:=flag.String("document","","public parsed document for extended study")
 	dep:=flag.String("dependencies","","public dependency report for extended study")
 	eval:=flag.Bool("evaluation",false,"generate held-out task definitions and codec arms")
+	session:=flag.Bool("sessions",false,"generate verified multi-turn graph workloads")
 	flag.Parse()
+	if *session{
+		if *p!=""||*n!=""||*doc!=""||*dep!=""||*eval||flag.NArg()!=0{flag.Usage();os.Exit(2)}
+		if err:=runSessions(os.Stdout);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
+		return
+	}
 	if *eval{
 		if *p==""||*n==""||*doc!=""||*dep!=""||flag.NArg()!=0{flag.Usage();os.Exit(2)}
 		if err:=runEvaluation(*p,*n,os.Stdout);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
