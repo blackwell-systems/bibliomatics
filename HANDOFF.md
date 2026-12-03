@@ -29,3 +29,5 @@ Start with user-visible correctness, quickstart hierarchy, installation and navi
 ## Native CLI and documentation
 
 CLI0 introduces a native top-level registry and deterministic JSON/Markdown command discovery. Existing handlers retain flag parsing and runtime authority. Follow CLI1–CLI4 in [CLI roadmap](docs/cli-roadmap.md). D-series work continues; concept tutorial rehearsal 47149701301 and screenshot import helper rehearsal 47149811347 passed. Newer API/multi-language tutorial and expanded navigation gates must be checked; no pinned screenshot set yet.
+
+D10 candidate on documentation/hugo-preview: local Hugo static preview from canonical tracked Markdown, optional Python/Hugo tooling, project-subpath internal link check and read-only CI artifact. No deployment, no Pages settings change, no root Go dependency. Check exact candidate workflow; diagram rendering/anchors/pinned toolchain remain outstanding.

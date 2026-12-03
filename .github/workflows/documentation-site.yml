@@ -1,0 +1,46 @@
+name: Documentation site preview
+on:
+  push:
+    branches: ['main', 'documentation/**']
+    paths:
+      - 'site/**'
+      - 'scripts/build-docs-site.py'
+      - 'scripts/verify-docs-site.py'
+      - 'docs/**'
+      - 'examples/**'
+      - 'mcp/README.md'
+      - '*.md'
+      - '.github/workflows/documentation-site.yml'
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'scripts/build-docs-site.py'
+      - 'scripts/verify-docs-site.py'
+      - 'docs/**'
+      - 'examples/**'
+      - 'mcp/README.md'
+      - '*.md'
+      - '.github/workflows/documentation-site.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install preview toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y hugo
+          hugo version
+          python3 --version
+      - name: Render canonical documentation and check project-subpath links
+        run: |
+          python3 scripts/build-docs-site.py --output build/docs-site --base-url https://example.invalid/bibliomatics/
+          python3 scripts/verify-docs-site.py build/docs-site --base-url https://example.invalid/bibliomatics/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: documentation-site-preview
+          path: build/docs-site/
+          if-no-files-found: error

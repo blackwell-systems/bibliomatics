@@ -14,7 +14,7 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 | D7 | Operational and persistence navigation | Conceptual persistence guide and audience-based navigation implemented |
 | D8 | Agent discovery, recipes, capability and schema references | First workflow, llms.txt and static CLI JSON catalog implemented; service capability/schema reconciliation pending |
 | D9 | Automated documentation verification | CLI table, generated command catalog drift test, automatic docs/examples link discovery and screenshot checks implemented; full checks pending |
-| D10 | Hugo/GitHub Pages documentation site | Proposed; deployment not authorized |
+| D10 | Hugo/GitHub Pages documentation site | Local Hugo single-source preview and project-subpath CI candidate implemented; deployment not authorized |
 | D11 | Self-verification using Bibliomatics | Evaluate Markdown or separate AsciiDoc fixture; do not imply Markdown support |
 
 Keep tests and screenshots based on public synthetic inputs. Check documentation links, flags, examples, terminology, statuses, diagrams and schemas against real implementation. Historical identifiers are compatibility-sensitive; never globally rename them. Technical acceptance, previews and planned work must remain visibly distinct. Preserve the root standard-library constraint and separate user guides from implementation contracts.
