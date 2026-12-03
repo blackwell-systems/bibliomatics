@@ -8,7 +8,7 @@ Load the HTML5 converter extension:
 
     asciidoctor -r /path/to/print_index.rb -b html5 book.adoc
 
-Include technical_book_toolkit/assets/print_index.css after the consumer's layout stylesheet. Vivliostyle computes printed page numbers from the anchor targets using `target-counter(attr(href url), page)`. The extension does not estimate page numbers from manuscript line counts. In nonpaged HTML, the CSS provides an occurrence-label fallback where supported; these fallback numbers are not printed page numbers.
+Include the extracted print_index.css after the consumer's layout stylesheet. Vivliostyle computes printed page numbers from the anchor targets using `target-counter(attr(href url), page)`. The extension does not estimate page numbers from manuscript line counts. In nonpaged HTML, the CSS provides an occurrence-label fallback where supported; these fallback numbers are not printed page numbers.
 
 The stylesheet is neutral, with two columns and no fixed typeface or theme. Consumers can override typography, pagination, and layout. The earlier books' own converter and stylesheet remain untouched. Do not combine two HTML5 converter extensions that both override index-term conversion without an explicit integration test.
 

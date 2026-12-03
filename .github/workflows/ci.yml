@@ -1,29 +1,113 @@
-name: Toolkit checks
+name: Native toolkit checks
 on:
   push:
   pull_request:
 permissions:
   contents: read
 jobs:
-  test:
+  native:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
           cache: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: rustc --version && cargo --version
-      - run: python -m unittest discover -s tests -v
-      - name: Install Asciidoctor for AST integration test
-        run: gem install asciidoctor -v 2.0.23 --no-document --user-install
-      - name: Test real Asciidoctor extractor
-        env:
-          TEST_ASCIIDOCTOR: '1'
-        run: python -m unittest discover -s tests -v
+      - run: test -z "$(gofmt -l cmd internal)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build -o /tmp/booktool ./cmd/booktool
+      - run: /tmp/booktool --help
+      - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
+      - name: Extract bundled parser and validate real document
+        run: |
+          /tmp/booktool assets --dir /tmp/booktool-assets
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/book.adoc > /tmp/document.json
+          /tmp/booktool document --input /tmp/document.json --report /tmp/document-report.json
+          for edition in print screen; do
+            ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute "$edition-edition" > /tmp/"$edition".json
+            /tmp/booktool document --input /tmp/"$edition".json
+          done
+      - name: Native end-to-end manuscript, examples and indexes
+        run: |
+          root=$(mktemp -d)
+          cat > "$root/book.adoc" <<'DOC'
+          [#base]
+          == Base
+          // defines: base
+
+          See <<next>>.
+
+          include::next.adoc[]
+          DOC
+          cat > "$root/next.adoc" <<'DOC'
+          [#next]
+          == Next
+          // requires: base
+
+          [source,go]
+          ----
+          include::demo.go[tag=main]
+          ----
+          DOC
+          cat > "$root/demo.go" <<'GO'
+          package main
+          import "fmt"
+          // tag::main[]
+          func main(){fmt.Println("hello")}
+          // end::main[]
+          GO
+          printf 'hello\n' > "$root/stdout.txt"
+          printf '%s\n' '{"base":{"defined_at":"base","requires":[]}}' > "$root/concepts.json"
+          printf '%s\n' '[{"id":"demo","sources":["demo.go"],"language":"go","args":["demo.go"],"stdout":"stdout.txt"}]' > "$root/examples.json"
+          printf '[]\n' > "$root/claims.json"
+          printf '[]\n' > "$root/findings.json"
+          printf '[]\n' > "$root/subjects.json"
+          printf '%s\n' '{"schema_version":1,"profile":"strict-v1","entries":["book.adoc"],"concepts":"concepts.json","claims":"claims.json","findings":"findings.json","examples":"examples.json","languages":{"go":{"adapter":"go","version":"1.27"}}}' > "$root/bookcheck.json"
+          /tmp/booktool check --root "$root" --run-examples --release --report "$root/diagnostics.json"
+          /tmp/booktool dependencies --root "$root" --entry book.adoc | jq -e '. == ["book.adoc","demo.go","next.adoc"]'
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > "$root/document.json"
+          /tmp/booktool document --input "$root/document.json" --report "$root/document-check.json"
+          /tmp/booktool index --input "$root/document.json" --concepts "$root/concepts.json" --subjects "$root/subjects.json" --json "$root/indexes.json" --adoc "$root/indexes.adoc"
+          /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
+          jq -e '.release_approved == false and .stages[0].status == "pass"' "$root/quality.json"
+          printf 'wrong\n' > "$root/stdout.txt"
+          if /tmp/booktool check --root "$root" --run-examples --report "$root/diagnostics.json"; then
+            echo "incorrect golden output passed"; exit 1
+          fi
+          jq -e '.blocking > 0 and any(.diagnostics[]; .rule == "example-execution")' "$root/diagnostics.json"
+      - name: Verify exact parser preprocessing
+        run: |
+          jq -e 'any(.nodes[]; .id == "sample-section") and any(.nodes[]; .id == "example-listing")' /tmp/document.json
+          for edition in print screen; do
+            jq -e --arg edition "$edition" 'any(.nodes[]; .id == ($edition + "-section")) and any(.nodes[]; .id == "tag-listing" and .attributes.source == "first()\nthird()") and any(.nodes[]; .id == "range-listing" and .attributes.source == "second\nthird") and any(.nodes[]; .kind == "image" and .attributes.imagesdir == "artwork" and .attributes.target == ($edition + ".svg"))' /tmp/"$edition".json
+          done
+          if ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute allow-uri-read; then
+            echo "URI reads enabled"; exit 1
+          fi
+      - name: Verify native Asciidoctor print-index extension
+        run: |
+          cat > /tmp/print-index.adoc <<'DOC'
+          = Example
+
+          == First
+
+          A ((String)) is text.
+          Another ((string)) in this section.
+
+          == Second
+
+          A ((string)) elsewhere. (((Separator)))
+          DOC
+          ruby -I /tmp/booktool-assets -r print_index -e 'puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)' /tmp/print-index.adoc > /tmp/print-index.html
+          test "$(grep -o 'class="tbk-index-entry"' /tmp/print-index.html | wc -l)" = 2
+          test "$(grep -o 'class="tbk-index-anchor"' /tmp/print-index.html | wc -l)" = 4
+          test "$(grep -o 'class="tbk-index-page"' /tmp/print-index.html | wc -l)" = 3
+          ruby -I /tmp/booktool-assets -r print_index -e 'Asciidoctor.convert("((First))"); puts Asciidoctor.convert("((Second))")' > /tmp/independent.html
+          grep -q Second /tmp/independent.html
+          ! grep -q First /tmp/independent.html
+      - name: Cross-compile standalone binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/booktool-linux-arm64 ./cmd/booktool
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /tmp/booktool-darwin-arm64 ./cmd/booktool
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/booktool-windows-amd64.exe ./cmd/booktool

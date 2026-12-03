@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/config"
@@ -55,7 +56,9 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		if e != nil {
 			return fail(errOut, "check", e)
 		}
-		fmt.Fprintln(out, entries)
+		if e = json.NewEncoder(out).Encode(map[string][]string{"affected_entries": entries}); e != nil {
+			return fail(errOut, "check", e)
+		}
 	}
 	if *writeBaseline != "" {
 		path, e := root.Resolve("", *writeBaseline)
