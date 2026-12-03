@@ -30,7 +30,7 @@ func payloadRef(scope string, g Generation) (ObjectRef, error) {
 
 // PublishGenerationPointer publishes verified immutable bytes before a
 // conditional pointer update. A failed pointer transaction leaves an
-// accounted orphan; this layer neither deletes nor promotes it.
+// potential orphan; this layer neither accounts for, deletes nor promotes it.
 func PublishGenerationPointer(ctx context.Context, objects ObjectIO, pointers PointerIO, scope string, expected Identity, next Generation) (Outcome, error) {
 	if objects == nil || pointers == nil {
 		return Refused, ErrInvalid
