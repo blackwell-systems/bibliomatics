@@ -1,6 +1,6 @@
 # MCP and agent-native publishing roadmap
 
-**Status: A0 accepted; A1 in development.** The fixed-workspace shared service has passed integrated CI (see [A0 acceptance](a0-acceptance.md)). A candidate stdio executable and SDK-client tests are in the [optional module](../mcp/README.md). No accepted or released client integration yet.
+**Status: A0 accepted; A1 verified development preview.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
 
 ## Product boundary
 
@@ -11,8 +11,8 @@ The toolkit gives agents a structured, deterministic environment for authoring a
 ```mermaid
 flowchart TD
   CLI[CLI: available] --> S[Shared typed inspection service: available]
-  MCP[Optional official SDK adapter: candidate] -.-> S
-  UI[Local workbench: planned] -.-> S
+  MCP[Optional official SDK adapter: preview] --> S
+  UI[Local workbench: preview] --> S
   S --> P[Fixed workspace and read capability policy]
   P --> Q[Bounded snapshot queries]
   Q --> R[Receipt and sealed artifact identity]

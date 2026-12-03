@@ -1,6 +1,6 @@
 # Booktool Studio
 
-**Development preview; G0 acceptance pending.** Studio is a local, read-only browser workbench embedded in the core Go executable. It adds no Go module or frontend runtime dependencies. It displays the same receipt-bound service data as the CLI and MCP.
+**Development preview; initial integrated browser tests passed, final G0 acceptance pending.** Studio is a local, read-only browser workbench embedded in the core Go executable. It adds no Go module or frontend runtime dependencies. It displays the same receipt-bound service data as the CLI and MCP.
 
 Build the core from the reviewed source checkout and prepare a current verification run using the [inspection quickstart](inspection-quickstart.md), before the tampering exercise. From the repository root:
 
@@ -25,3 +25,5 @@ Native handler tests cover origin/host authorization, path traversal, request li
 The page-size selector is limited to 1, 10, 25 or 50 records. Page navigation and previous-view navigation requery evidence rather than retaining old rendered data. The large-publication baseline uses `go test ./internal/service -run '^$' -bench '^BenchmarkLargeInspection$' -benchtime=3x -benchmem` on a 5,000-section / 20,000-node synthetic sealed snapshot. It reports service time and allocations, not browser heap or peak RSS. Browser acceptance additionally exercises keyboard navigation, pagination, filtering and a narrow viewport.
 
 Additional browser security tests use disposable synthetic sealed runs containing literal script/image markup, missing evidence and malformed semantic snapshots. The shared JSON request decoder rejects duplicate fields, null values and noncanonical field names as well as unknown fields. Neither browser nor transport error output is an authorization mechanism.
+
+See the [G0 acceptance record](studio-acceptance.md) for verified revisions and outstanding scope.

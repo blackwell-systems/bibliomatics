@@ -1,6 +1,6 @@
 # Architecture and repository layout
 
-The available toolkit is a single standard-library-only Go CLI with a shared read-only application layer, not a publishing engine. The optional MCP adapter candidate uses an isolated official-SDK module; Studio is planned to reuse the core. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
+The available toolkit is a single standard-library-only Go CLI with a shared read-only application layer, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
 
     cmd/booktool/       unified CLI
     internal/
@@ -35,8 +35,8 @@ The release version, policy profile, document schema, and consumer rendering des
 ```mermaid
 flowchart TD
   CLI[CLI: available] --> Q[Shared service Query: available]
-  MCP[Optional MCP adapter: candidate] -.-> Q
-  WEB[Local HTTP workbench: candidate] -.-> Q
+  MCP[Optional MCP adapter: preview] --> Q
+  WEB[Local HTTP workbench: preview] --> Q
   DESK[Desktop shell: planned] -.-> WEB
   Q --> P[Fixed operator binding and read permissions]
   P --> E[Receipt verification and bounded artifact reads]
@@ -46,7 +46,7 @@ flowchart TD
   T --> E
 ```
 
-Solid paths are verified core paths; dashed paths are candidate or planned adapters. The diagram separates explicit CLI execution from read-only service authority. MCP and Studio must not route reads through CLI subprocesses or create a second parser or validator.
+Solid paths are implemented and integration-tested; dashed paths are planned. Preview adapters retain their independent acceptance gates. The diagram separates explicit CLI execution from read-only service authority. MCP and Studio must not route reads through CLI subprocesses or create a second parser or validator.
 
 ## Evidence and inspection lifecycle
 
@@ -81,13 +81,13 @@ flowchart LR
     E[Publishing verification core]
     CLI --> S --> E
   end
-  subgraph Optional[Optional nested MCP module: candidate]
+  subgraph Optional[Optional nested MCP module: preview]
     M[booktool-mcp executable]
     SDK[Official Go MCP SDK]
     M --> SDK
   end
-  M -.-> S
-  W[Studio HTTP adapter: candidate] -.-> S
+  M --> S
+  W[Studio HTTP adapter: preview] --> S
 ```
 
 The root module remains independently buildable and testable. The nested module pins the official SDK and checksums and resolves the core from the same checkout. See the [MCP adapter guide](../mcp/README.md). An optional compiled MCP executable avoids requiring a language runtime at installation; it does not remove the consumer's external verification toolchain requirements. See [SDK decision](decisions/0001-mcp-sdk.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md) and [security](security.md).

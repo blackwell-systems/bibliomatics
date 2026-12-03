@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: G0 development candidate.** The initial embedded browser workbench is implemented, pending integrated and browser acceptance. The technical core and A0 shared inspection service are accepted; G0 may begin. The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Navigation polish, larger synthetic performance and final acceptance remain outstanding. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 
@@ -20,8 +20,8 @@ The desktop shell is not a prerequisite for the browser interface, and the GUI i
 ```mermaid
 flowchart TD
   CLI[CLI: available] --> S[Shared typed application services: available]
-  MCP[Optional official SDK module: candidate] -.-> S
-  Web[Local HTTP adapter: candidate] -.-> S
+  MCP[Optional official SDK module: preview] --> S
+  Web[Local HTTP adapter: preview] --> S
   Desktop[Optional desktop shell: planned] -.-> Web
   S --> P[Workspace and capability policy]
   P --> Q[Bounded snapshot queries]

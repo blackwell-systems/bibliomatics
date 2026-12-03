@@ -25,7 +25,7 @@ The published release workflow rehearses Linux, macOS and Windows builds; curren
 - [Parser validation](parser-validation.md) and [document model](document-model.md): semantic contract.
 - [Troubleshooting](troubleshooting.md): safe recovery from common failures.
 - [Roadmap](../ROADMAP.md), [core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md): verified scope.
-- [MCP adapter](../mcp/README.md), [MCP roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md): development candidate and planned workbench, not released.
+- [MCP adapter](../mcp/README.md), [MCP roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md): verified development previews, not released.
 - [Architecture decisions](decisions/0001-mcp-sdk.md): official SDK decision.
 
 Return to the [project README](../README.md) for the complete capability list. Automated results never grant publication approval.
@@ -35,3 +35,5 @@ For agent integration status and the distinction between stdio tests and officia
 [Configure an MCP client](mcp-clients.md) for the development-preview stdio adapter.
 
 [Studio development preview](studio.md): local browser inspection of a sealed run.
+
+[Studio acceptance record](studio-acceptance.md): browser verification, performance scope and outstanding gates.
