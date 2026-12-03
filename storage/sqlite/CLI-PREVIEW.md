@@ -1,6 +1,8 @@
 # Experimental SQLite-enabled foreground operator
 
-This separately built executable is a verified experimental preview, not a distributed release or a supported production backend selector. It deliberately exposes only the foreground jobs subcommands, reusing the standard CLI's argument parsing, authority checks, and manager lifecycle. The ordinary Bibliomatics binary remains standard-library-only and rejects SQLite stores.
+**Current scope:** The optional SQLite Linux/CGO executable and filesystem-to-SQLite cutover/resume are implemented and verified with native SQLite and real Docker on dedicated ext4. See [persistence profiles](../../docs/persistence-profiles.md) and [release acceptance #2](https://github.com/blackwell-systems/bibliomatics/issues/2). Historical checkpoint descriptions below are retained as evidence, not current blockers.
+
+This separately built executable is a verified experimental preview, not a distributed release or a supported production backend selector. It exposes foreground jobs and explicit offline migration subcommands, reusing the standard CLI's argument parsing, authority checks, and manager lifecycle. The ordinary Bibliomatics binary remains standard-library-only and rejects SQLite stores.
 
 Build on reviewed Linux with a C compiler:
 
@@ -20,3 +22,8 @@ A 128 MiB additional headroom check and the logical page ceiling are conservativ
 Use `bibliomatics-sqlite migrate filesystem-to-sqlite` with the original Docker registration, `--store SOURCE --stage STAGE --destination STAGE.sqlite --confirm retire-filesystem-source`. The source must be quiescent, the stage and destination must be new, and the destination must be on a dedicated ext4 mount. Stop all source operators first. This is irreversible activation, not a backup. Preserve all three directories if interrupted; never retry, remove locks or recreate them. See [migration](../../docs/persistence-migration.md). CLI acceptance pending.
 
 The restricted resume candidate permits `migrate resume-filesystem-to-sqlite` with the same paths and registration plus `--confirm activate-retired-sqlite-destination`, only when the source is already fully retired and the destination has no owner lock. Do not use it to retry other failure phases. An existing or ambiguous activation must be reviewed without removing any file. Native acceptance pending.
+
+
+## Current migration usage
+
+`bibliomatics-sqlite migrate filesystem-to-sqlite` takes the original Docker registration and `--store SOURCE --stage STAGE --destination STAGE.sqlite --confirm retire-filesystem-source`. The distinct `migrate resume-filesystem-to-sqlite` command requires `--confirm activate-retired-sqlite-destination` and the same paths/registration. Only a fully retired source and exact inert destination may resume. Stop all source managers; preserve directories and scopes; never remove locks or retry an uncertain cutover. The destination is on a dedicated ext4 mount.

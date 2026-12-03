@@ -1,6 +1,8 @@
 # Experimental PostgreSQL foreground operator preview
 
-The optional Linux executable shares the standard job CLI and accepts only its foreground jobs actions. It requires explicit `--state-provider postgres` on every operation, with no implicit selection, fallback or migration.
+**Current scope:** The optional PostgreSQL Linux executable and filesystem-to-PostgreSQL cutover/resume are implemented and verified with native PostgreSQL TLS and real Docker. Native server restart remains a release gate. See [persistence profiles](../../docs/persistence-profiles.md) and [release acceptance #2](https://github.com/blackwell-systems/bibliomatics/issues/2). Historical checkpoint descriptions below are retained as evidence, not current blockers.
+
+The optional Linux executable shares the standard job CLI and accepts foreground jobs and explicit offline migration. Jobs require `--state-provider postgres` on every action, with no implicit selection or fallback.
 
 Build from this module:
 
@@ -23,3 +25,8 @@ AWS opt-in actual service acceptance harness 0ebdd12 compiled and passed ordinar
 Remote migration/resume candidate: optional PostgreSQL and AWS executables expose explicit filesystem-to-provider cutover and resume-filesystem-to-provider, requiring original registration, exact paths and distinct confirmation tokens. Resume never seeds or resets state; only fully retired source plus exact pending-only destination, with no active owner name. The two-hardlink intermediate state is deliberately refused for manual review. AWS migration is local-result only. Native PostgreSQL and real Docker/SDK-double recovery fixtures inject failure after retirement; candidate CI pending. No cloud resources or live AWS acceptance.
 
 See [persistence profile and migration scope](../../docs/persistence-profiles.md) for the current compatibility matrix, evidence and explicit exclusions. Remote migration and activation-resume passed primary AWS SDK-double Docker and native PostgreSQL tests on d4b7133 ([AWS](https://github.com/blackwell-systems/bibliomatics/actions/runs/47179439846), [PostgreSQL](https://github.com/blackwell-systems/bibliomatics/actions/runs/47179439717)); strict Go formatting regressions were corrected on c68c379. A separate built PostgreSQL CLI cutover acceptance step now verifies actual source retirement, exact replay/result and fresh execution. Combined regression and new executable acceptance remain pending.
+
+
+## Current migration usage
+
+`bibliomatics-postgres migrate filesystem-to-postgres` takes the original Docker registration and `--store SOURCE --stage STAGE --destination STAGE.postgres --confirm retire-filesystem-source`. The distinct `migrate resume-filesystem-to-postgres` command requires `--confirm activate-retired-postgres-destination` and the same paths/registration. Only a fully retired source and exact inert destination may resume. Stop all source managers; preserve directories and scopes; never remove locks or retry an uncertain cutover. The destination uses a fresh restricted TLS scope.

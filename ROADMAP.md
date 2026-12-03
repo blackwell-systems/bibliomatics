@@ -2,11 +2,15 @@
 
 The publication engineering core and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
-## Current priority: pluggable durable persistence
+## Current priority: production readiness and agent integration
 
-The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted and merged. Docker remains the default; Podman is an explicit Linux single-slot foreground option. Direct OCI feasibility and broader benchmarks are conditional follow-ups, not blockers for persistence extraction.
+The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted. Docker remains the default; Podman is an explicit Linux single-slot foreground option.
 
-[Persistence roadmap P0–P5](docs/persistence-roadmap.md) separates durable state, immutable artifacts and local scratch from runtime selection. P0–P2 are accepted. SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage, internal local-owner Docker manager, active-attempt disconnect recovery and separate jobs-only executable are accepted experimentally. AWS SDK transports and inert migration staging are merged at tested scope only. The bounded AWS session and internal filesystem-to-SQLite cutover passed all seven combined regression gates and are merged at restricted experimental scope. AWS local-owner state, simulated active-loss recovery and the separately bound S3-result profile are merged experimentally; next: optional executable, operator migration commands, actual AWS acceptance, physical accounting, additional migration routes and distribution review. Preserve the standard-library-only default, local runtime ownership and explicit provider selection.
+**P0–P5 persistence engineering: complete at bounded experimental scope.** Default filesystem state/artifacts, optional SQLite and PostgreSQL local-result profiles, AWS DynamoDB/S3 generations with explicit local or S3 result profiles, and one-way offline onboarding from filesystem into fresh SQLite, PostgreSQL or AWS local-result destinations. Restricted activation resume is available only for a durably retired source and exactly verified inert destination. The default module remains standard-library-only. Scratch and execution ownership remain local. No universal migration matrix, reverse migration, automatic takeover or distributed runtime fencing. See [persistence profiles](docs/persistence-profiles.md), [persistence roadmap](docs/persistence-roadmap.md) and [migration](docs/persistence-migration.md).
+
+Outstanding production acceptance is tracked in [#2](https://github.com/blackwell-systems/bibliomatics/issues/2): actual PostgreSQL server restart, authorized live AWS and IAM evidence, version/physical accounting, dependency/security/notices, supported distribution and explicit release approval. Whole-host resource envelope remains [#1](https://github.com/blackwell-systems/bibliomatics/issues/1). These are release gates, not additional P0–P5 features. No resources or credentials are requested or provisioned.
+
+Prioritize release/security review, named-client MCP acceptance and shared execution authority, documentation quality and then planned Studio supervision. Do not expand provider or migration scope without demonstrated demand.
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
@@ -20,7 +24,7 @@ The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed nat
 
 ## Current implementation checkpoint
 
-Current accepted PostgreSQL local-owner source: [e8e39e8](https://github.com/blackwell-systems/bibliomatics/commit/e8e39e81e55b048a9467dff42b71a6af04f4bd95). Earlier filesystem, Docker/Podman and SQLite gates remain recorded in their respective contracts. See [handoff](HANDOFF.md) for exact candidate blockers and evidence. This is not a release tag.
+Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-systems/bibliomatics/commit/c68c3797f144b83078d255016fd5141a88708f95), with native PostgreSQL CLI acceptance on [837f778](https://github.com/blackwell-systems/bibliomatics/commit/837f7780b7bb644c1ab59175103bf582131d1703). See [handoff](HANDOFF.md) for exact evidence. This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -36,7 +40,7 @@ Current accepted PostgreSQL local-owner source: [e8e39e8](https://github.com/bla
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
 | E0–E5 | [Execution backends](docs/execution-backends.md): primary foreground phase accepted | E3 conditional OCI feasibility; broader E4 characterization; public multi-slot control remains gated |
-| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | Filesystem, SQLite executable, PostgreSQL local-owner, active disconnect and separate executable accepted at restricted scope; AWS live service and optional executable, public migration tooling, other routes and distribution gated |
+| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): engineering complete (experimental) | [Deployment and release acceptance #2](https://github.com/blackwell-systems/bibliomatics/issues/2); broader migrations explicitly deferred |
 | CLI0–CLI4 | [Native CLI](docs/cli-roadmap.md): registry, flags, help, four shell adapters, generated reference accepted | Wider platform and compatibility checks |
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
@@ -117,6 +121,10 @@ See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, accepta
 Before calling an interface publicly supported, provide tested installation instructions, a runnable example, version/OS compatibility information, troubleshooting, and documented security boundaries. A1 must prioritize interoperable client configurations and independent protocol/conformance tests over zero dependencies in the optional adapter. Build and test native packages on the target hosts before claiming platform support. Keep diagrams, CLI reference, changelog and acceptance records updated in the same changeset as behavior changes. See [documentation maintenance](docs/documentation.md) and [MCP SDK decision](docs/decisions/0001-mcp-sdk.md).
 
 See [handoff](HANDOFF.md) for the precise development checkpoint.
+
+## Historical persistence checkpoints
+
+The following entries preserve evidence at the time of each checkpoint. The status above supersedes older candidate language.
 
 ### AWS local-owner and active-loss acceptance
 

@@ -1,6 +1,6 @@
 # Persistence providers: P3–P5 implementation decisions
 
-Status: implementation decisions and experimental acceptance evidence, not a supported production API. SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage, internal local-owner Docker manager, active-attempt disconnect recovery and separate jobs-only executable are accepted experimentally. AWS transports and inert migration staging are accepted only at their tested scopes. See the [current roadmap](persistence-roadmap.md).
+Status: bounded experimental P0–P5 engineering complete. Default filesystem state/artifacts, optional SQLite and PostgreSQL local-result profiles, AWS DynamoDB/S3 generations with explicit local or S3 result profiles, and one-way offline onboarding from filesystem into fresh SQLite, PostgreSQL or AWS local-result destinations. Restricted activation resume is available only for a durably retired source and exactly verified inert destination. The default module remains standard-library-only. Scratch and execution ownership remain local. No universal migration matrix, reverse migration, automatic takeover or distributed runtime fencing. See [profiles](persistence-profiles.md) and [roadmap](persistence-roadmap.md).
 
 ## Selection and delivery order
 
@@ -8,9 +8,9 @@ Status: implementation decisions and experimental acceptance evidence, not a sup
 | --- | --- | --- |
 | Filesystem | Default state/artifacts | Preserve existing format and exclusive local ownership |
 | SQLite | Optional local state | Accepted experimental local adapter and separate Docker jobs-only executable |
-| PostgreSQL | Optional shared state | Accepted experimental local-owner state manager; separate launcher and active disconnect blocked |
-| DynamoDB | Optional AWS state | Separate generation-pointer design required; do not claim drop-in support |
-| S3 | Optional immutable artifacts | First remote artifact candidate, independently of state provider |
+| PostgreSQL | Optional shared state | Accepted experimental local-owner state manager, launcher and active disconnect |
+| DynamoDB | Optional AWS state | Accepted bounded generation-pointer protocol and local-owner manager; SDK doubles only |
+| S3 | Optional immutable artifacts | Accepted separate immutable S3-result profile; SDK doubles only |
 
 Select a driver only after the provider-facing context-aware transaction/session interface and conformance requirements are reviewed. Optional modules pin driver/SDK versions, checksums, redistribution notices and independent packaging. No driver or SDK in the root module. No transport can choose a backend, credentials or an endpoint.
 

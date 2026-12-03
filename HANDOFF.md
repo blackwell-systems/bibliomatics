@@ -1,6 +1,6 @@
 # Development handoff
 
-This is a pre-release development checkpoint, not release approval. For earlier checkpoints see [historical handoff](HANDOFF-HISTORY.md), Git history and the linked acceptance records. Current accepted source includes e8e39e8; documentation synchronization is subsequent. 
+This is a pre-release development checkpoint, not release approval. For earlier checkpoints see [historical handoff](HANDOFF-HISTORY.md), Git history and the linked acceptance records. Persistence implementation acceptance is recorded below. This is not a release tag.
 
 ## Current state
 
@@ -14,21 +14,25 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | P0–P2 | Filesystem state/artifact/scratch boundaries, conditional generations | Maintain regression parity |
 | P3 SQLite | Internal Docker/Podman, dedicated ext4 Docker, separate explicit jobs-only executable | Distribution review, broader accounting; no SQLite CLI Podman |
 | P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Server restart and production deployment/distribution review |
-| P4 AWS | Immutable payload/pointer protocol and SDK request contracts | Real AWS service acceptance, IAM, accounting and manager integration |
-| P5 migration | Canonical export and inert staging | Import, retirement, activation, no dual authority |
+| P4 AWS | Optional explicit Linux jobs executable, bounded state and S3-result profile; real Docker and stateful SDK doubles | Live AWS and IAM, version/physical accounting (#2) |
+| P5 migration | Three one-way offline routes and restricted activation resume; native SQLite/PostgreSQL, AWS SDK-double Docker | Live AWS acceptance (#2); other routes deferred |
 | A3–A5/G2–G5 | Planned | Workflow, authoring, evaluation and supervision acceptance |
 | R0 | No release | Explicit approval and distribution review |
 
-## Current blockers
+## Persistence closure
 
-PostgreSQL active disconnect and launcher acceptance passed. AWS live testing needs approved preprovisioned disposable resources and short-lived credentials. SQLite cutover candidate pending native and regression gates; no automatic migration.
+The bounded P0–P5 engineering scope is complete at **experimental local-owner scope**. Implementation source [c68c379](https://github.com/blackwell-systems/bibliomatics/commit/c68c3797f144b83078d255016fd5141a88708f95) passed [AWS](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180323830), [native SQLite](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180323754), [native PostgreSQL](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180323773), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180323716) and [core packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180324128). [Controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47179297265) passed on the same core migration implementation before the AWS pointer and CLI formatting fixes; [rootless Podman](https://github.com/blackwell-systems/bibliomatics/actions/runs/47178369152) passed on the integrated predecessor. The later [837f778](https://github.com/blackwell-systems/bibliomatics/commit/837f7780b7bb644c1ab59175103bf582131d1703) changes documentation and the PostgreSQL acceptance workflow only, not Go implementation source. Its [separately compiled PostgreSQL migration CLI](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180565020) and [AWS](https://github.com/blackwell-systems/bibliomatics/actions/runs/47180565338) passed. These are linked acceptance results across exact source checkpoints, not a claim that every job ran on one commit. The redundant older MCP run and repeat packaging on 837f778 were still pending at closure preparation. No release or production deployment is approved.
+
+Default filesystem state/artifacts, optional SQLite and PostgreSQL local-result profiles, AWS DynamoDB/S3 generations with explicit local or S3 result profiles, and one-way offline onboarding from filesystem into fresh SQLite, PostgreSQL or AWS local-result destinations. Restricted activation resume is available only for a durably retired source and exactly verified inert destination. The default module remains standard-library-only. Scratch and execution ownership remain local. No universal migration matrix, reverse migration, automatic takeover or distributed runtime fencing.
+
+Outstanding production acceptance is tracked in [#2](https://github.com/blackwell-systems/bibliomatics/issues/2): actual PostgreSQL server restart, authorized live AWS and IAM evidence, version/physical accounting, dependency/security/notices, supported distribution and explicit release approval. Whole-host resource envelope remains [#1](https://github.com/blackwell-systems/bibliomatics/issues/1). These are release gates, not additional P0–P5 features. No resources or credentials are requested or provisioned.
 
 ## Next work in order
 
-1. Verify actual AWS service acceptance with a reviewed disposable deployment; implement conservative retained/orphan accounting before manager integration.
-2. Review AWS deployment identity and IAM, then local-owner integration; no automatic provisioning or cross-host execution.
-3. Implement safe migration import, source retirement and explicit activation, preserving exact history and artifacts.
-4. Finish documentation visual/anchor/accessibility gates and named-client MCP acceptance; then A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision.
+1. Release-readiness review and security/dependency/distribution audit; track deployment evidence in #2 and whole-host boundaries in #1.
+2. Verify named-client MCP parity and plan execution-enabled transport with explicit shared owner and authority.
+3. Finish documentation visual/anchor/accessibility gates and the installation/operator guides.
+4. Proceed with A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision only at their own acceptance gates.
 
 ## Exact acceptance references
 
@@ -39,6 +43,10 @@ PostgreSQL active disconnect and launcher acceptance passed. AWS live testing ne
 - Documentation: [Hugo](https://github.com/blackwell-systems/bibliomatics/actions/runs/47153512035), [self-verification](https://github.com/blackwell-systems/bibliomatics/actions/runs/47155137009).
 
 See [master roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md), [documentation](docs/documentation-roadmap.md), [agent roadmap](docs/agent-roadmap.md) and [Studio](docs/studio-roadmap.md). Preserve root stdlib-only, explicit authority, historical identifiers and public synthetic fixtures. No new release, external deployment or distributed takeover is authorized.
+
+## Historical persistence checkpoints
+
+The entries below retain contemporaneous evidence; the closure above supersedes historical candidate status.
 
 The interrupted-result assertion was traced to the existing inspectResult contract: an interrupted job returns an unavailable projection without a receipt, document or success digest, not an error. The combined PostgreSQL CLI/recovery candidate now checks those exact fields, durable interrupted history and exact reconciliation. No promotion until real native and regression acceptance passes.
 

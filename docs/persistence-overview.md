@@ -11,25 +11,23 @@ flowchart TD
   S --> F[Filesystem default]
   S -. Accepted experimental .-> Q[SQLite]
   S -. Accepted local owner .-> P[PostgreSQL]
-  S -. Transport contract only .-> Y[DynamoDB]
+  S -. Experimental local owner .-> Y[DynamoDB + S3 generations]
   A --> R[Local result files]
-  A -. Transport contract only .-> Z[S3]
+  A -. Experimental result profile .-> Z[S3 results]
   W --> D[Work and recovery directories]
 ```
 
 State records what was admitted and what happened. Artifacts retain verified result bytes. Scratch supports temporary execution and recovery; uncertain scratch must not be removed speculatively. Durable acknowledgment must precede a successful response. An uncertain transaction stops dispatch until authoritative state and runtime effects are reconciled.
 
-SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage, internal local-owner Docker manager, active-attempt disconnect recovery and separate jobs-only executable are accepted experimentally. AWS DynamoDB/S3 request contracts and offline export/inert staging are merged; the bounded AWS session and internal one-way filesystem-to-SQLite cutover passed combined regression and are merged at restricted experimental scope; AWS local-owner Docker state, simulated active-loss recovery and an explicit separate S3-result profile are merged; scratch remains local. No live AWS acceptance, cross-host ownership or public migration command.
+Default filesystem state/artifacts, optional SQLite and PostgreSQL local-result profiles, AWS DynamoDB/S3 generations with explicit local or S3 result profiles, and one-way offline onboarding from filesystem into fresh SQLite, PostgreSQL or AWS local-result destinations. Restricted activation resume is available only for a durably retired source and exactly verified inert destination. The default module remains standard-library-only. Scratch and execution ownership remain local. No universal migration matrix, reverse migration, automatic takeover or distributed runtime fencing.
 
-For exact contracts and evidence: [persistence contract](persistence-contract.md), [provider design](persistence-providers.md), [roadmap](persistence-roadmap.md), [operator recovery](operator-jobs.md).
+See the [current compatibility matrix](persistence-profiles.md), [persistence contract](persistence-contract.md), [provider design](persistence-providers.md), [roadmap](persistence-roadmap.md), [offline migration](persistence-migration.md) and [operator recovery](operator-jobs.md). Optional executable guides: [SQLite](../storage/sqlite/CLI-PREVIEW.md), [PostgreSQL](../storage/postgres/CLI-PREVIEW.md), [AWS](../storage/aws/CLI-PREVIEW.md).
 
-The separate SQLite Docker profile has passed dedicated ext4 pressure tests. Its page ceiling and conservative headroom diagnostics do not constitute a universal physical storage guarantee. No default CLI selection is enabled.
+Outstanding production acceptance is tracked in [#2](https://github.com/blackwell-systems/bibliomatics/issues/2): actual PostgreSQL server restart, authorized live AWS and IAM evidence, version/physical accounting, dependency/security/notices, supported distribution and explicit release approval. Whole-host resource envelope remains [#1](https://github.com/blackwell-systems/bibliomatics/issues/1). These are release gates, not additional P0–P5 features. No resources or credentials are requested or provisioned.
 
-The optional [SQLite jobs-only executable](../storage/sqlite/CLI-PREVIEW.md) has passed its restricted experimental build and real execution checks. The default CLI still uses filesystem state only. No supported distribution or migration is approved.
+## Historical acceptance evidence
 
-PostgreSQL has passed native connection termination, permanent-relation, restricted-role, TLS, local owner-marker and active parser disconnect recovery; see [roadmap](persistence-roadmap.md). The database advisory lock is not distributed runtime fencing.
-
-The [separate PostgreSQL operator](../storage/postgres/CLI-PREVIEW.md) is now a verified experimental jobs-only executable. The default CLI remains filesystem-only; no supported production deployment or migration command.
+The checkpoints below retain contemporaneous evidence; the current profile matrix supersedes earlier candidate descriptions.
 
 ### AWS local-owner and active-loss acceptance
 

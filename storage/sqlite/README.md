@@ -1,5 +1,7 @@
 # Experimental SQLite state provider
 
+**Current scope:** The optional SQLite Linux/CGO executable and filesystem-to-SQLite cutover/resume are implemented and verified with native SQLite and real Docker on dedicated ext4. See [persistence profiles](../../docs/persistence-profiles.md) and [release acceptance #2](https://github.com/blackwell-systems/bibliomatics/issues/2). Historical checkpoint descriptions below are retained as evidence, not current blockers.
+
 The optional Linux/CGO module pins go-sqlite3 v1.14.32 and is integrated with the internal foreground parser manager. The root module remains standard-library-only. No public selector or distribution approval.
 
 ```bash

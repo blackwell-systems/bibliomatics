@@ -1,4 +1,14 @@
-# Offline persistence migration (P5): export and inert staging
+# Offline persistence migration (P5)
+
+**Current scope:** one-way filesystem-to-SQLite, filesystem-to-PostgreSQL and filesystem-to-AWS local-result cutover, with restricted post-retirement activation resume. Native SQLite/PostgreSQL and real Docker with stateful AWS SDK doubles passed. See [profiles](persistence-profiles.md) for evidence and limits.
+
+## Operator commands
+
+Use the original Docker registration and exact source `--store`, `--stage` and `--destination` paths, with destination equal to `stage.PROVIDER` (sqlite, postgres or aws). A fresh cutover uses the optional provider binary's `migrate filesystem-to-PROVIDER` and `--confirm retire-filesystem-source`. A narrow resume uses `migrate resume-filesystem-to-PROVIDER` and `--confirm activate-retired-PROVIDER-destination`. SQLite requires a dedicated ext4 mount, PostgreSQL a fresh restricted TLS scope, and AWS a fresh independently provisioned scope and local-result profile. No live AWS acceptance. Never retry an uncertain cutover, reseed, restore the source, or remove any lock; an active or two-link destination is refused. See each provider's CLI preview for its environment and prerequisites.
+
+## Historical implementation evidence
+
+The following records describe earlier implementation stages; the current scope above supersedes their candidate descriptions.
 
 The initial private export implementation reads only from an already exclusively owned, quiescent filesystem store. It refuses queued, running or interrupted jobs, quarantine, unknown directory entries, staging and scratch. It verifies exact canonical state and all committed artifacts, builds a deterministic bounded manifest with configuration identity, revision, sizes and digests, and checks the result through the existing ledger validator.
 
