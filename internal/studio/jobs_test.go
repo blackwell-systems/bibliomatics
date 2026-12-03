@@ -48,7 +48,7 @@ func TestJobEndpointAuthority(t *testing.T) {
 	}}
 	for _, tc := range []struct {
 		method, path, token, origin, mime, body string
-		want                                   int
+		want                                    int
 	}{
 		{"POST", "/api/jobs", h.token, origin, "application/json", `{"action":"list"}`, 403},
 		{"POST", "/api/jobs", h.jobs.token, "", "application/json", `{"action":"list"}`, 403},

@@ -51,7 +51,7 @@ func TestJobDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := `{"action":"submit","start":{"schema_version":1,"operation":"refresh_snapshot","input_sha256":"`+digest+`","idempotency_key":"fixture-key-0001"}}`
+	raw := `{"action":"submit","start":{"schema_version":1,"operation":"refresh_snapshot","input_sha256":"` + digest + `","idempotency_key":"fixture-key-0001"}}`
 	res, err = writer.DispatchJobs(ctx, []byte(raw))
 	if err != nil || res.Action != "submit" || !strings.Contains(string(res.Payload), `"replay":true`) {
 		t.Fatal(res, err)

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -187,7 +188,22 @@ func TestSharedJobsLiveCancel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitSharedJob(t, s, a.Job.ID, func(j JobView) bool { return j.State == operations.Running })
+	// Running is persisted before the container exists. Exercise ordinary
+	// cancellation only after a live container is observable, as in the
+	// underlying LiveOperator cancellation acceptance test.
+	waitSharedJob(t, s, a.Job.ID, func(j JobView) bool {
+		if j.State != operations.Running {
+			return false
+		}
+		full, err := owner.Status(j.ID)
+		if err != nil || full.ContainerID == "" || full.Reservation == nil {
+			return false
+		}
+		probe, stop := context.WithTimeout(ctx, 2*time.Second)
+		defer stop()
+		raw, err := exec.CommandContext(probe, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "id="+full.ContainerID, "--format", "{{.ID}}").Output()
+		return err == nil && string(raw) == full.ContainerID+"\n"
+	})
 	b, err := s.Submit(ctx, sharedAdmission(t, info, "shared-cancel-0002"))
 	if err != nil || b.Job.State != operations.Queued {
 		t.Fatal(b, err)
