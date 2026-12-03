@@ -68,6 +68,9 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 		s.Jobs == nil || len(s.Jobs) > cfg.MaxRetained {
 		return nil, ErrInvalid
 	}
+	if cfg.Resources != nil && !cfg.Resources.valid(cfg.MaxRunning) {
+		return nil, ErrInvalid
+	}
 	l.quarantined = s.Quarantined
 	last := ""
 	for _, row := range s.Jobs {
@@ -95,6 +98,9 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 	}
 	if l.queued > cfg.MaxQueued || l.running > cfg.MaxRunning {
 		return nil, ErrInvalid
+	}
+	if _, err := reservedResources(cfg, l.jobs); err != nil {
+		return nil, err
 	}
 	return l, nil
 }

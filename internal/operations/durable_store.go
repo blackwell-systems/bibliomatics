@@ -44,6 +44,9 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, ErrInvalid
 	}
+	if cfg.Resources != nil && !cfg.Resources.valid(cfg.MaxRunning) {
+		return nil, ErrInvalid
+	}
 	if cfg.MaxRetained > maxDurableJobs {
 		return nil, ErrCapacity
 	}
@@ -70,6 +73,9 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 }
 
 func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
+	if cfg.Resources != nil && !cfg.Resources.valid(cfg.MaxRunning) {
+		return nil, ErrInvalid
+	}
 	if cfg.MaxRetained > maxDurableJobs {
 		return nil, ErrCapacity
 	}
@@ -90,7 +96,7 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg.Registrations = append([]Registration(nil), cfg.Registrations...)
+	cfg = cloneConfig(cfg)
 	return &durableStore{dir: dir, lock: lock, cfg: cfg}, nil
 }
 
@@ -204,6 +210,9 @@ func (s *durableStore) persist(l *Ledger, revision uint64) (err error) {
 		return ErrCapacity
 	}
 	if err := addHistory(s.ledger, l, revision); err != nil {
+		return err
+	}
+	if _, err := reservedResources(s.cfg, l.jobs); err != nil {
 		return err
 	}
 	raw, err := encodeState(snapshotLedger(l, configIdentity(s.cfg), revision))
@@ -335,6 +344,9 @@ func (s *durableStore) finish(id string, c completion) (Job, error) {
 }
 
 func (s *durableStore) prepareExecution(id, input string) (Job, error) {
+	if s.cfg.Resources != nil {
+		return s.reserveExecution(id, input)
+	}
 	return s.transition(func(l *Ledger) (Job, error) { return l.prepareExecution(id, input) })
 }
 

@@ -1,0 +1,104 @@
+//go:build linux
+
+package operations
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+)
+
+func resourceStoreFixture(t *testing.T) (*durableStore, Config) {
+	t.Helper()
+	cfg := config(Parse)
+	budget, limits := reservationFixture(t, uint64(cfg.MaxRunning))
+	cfg.Resources = &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, cfg
+}
+
+func TestDurableResourceReservation(t *testing.T) {
+	s, cfg := resourceStoreFixture(t)
+	req := request("0123456789abcdef")
+	j, _, err := s.Admit(req, req.InputSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err = s.prepareExecution(j.ID, j.InputSHA256)
+	if err != nil || j.Reservation == nil || *j.Reservation != cfg.Resources.Demand {
+		t.Fatal(j, err)
+	}
+	j.Reservation[resourceMemory] = 1
+	got, err := s.Status(j.ID)
+	if err != nil || *got.Reservation != cfg.Resources.Demand {
+		t.Fatal("mutable reservation escaped", got, err)
+	}
+	if _, err := s.Cancel(j.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Status(j.ID)
+	if err != nil || got.Reservation == nil {
+		t.Fatal("cancel request released reservation", got, err)
+	}
+	got, err = s.finish(j.ID, completion{exitCode: -1, cleanupProven: true})
+	if err != nil || got.State != Canceled || got.Reservation != nil {
+		t.Fatal(got, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(s.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, err = reopened.Status(j.ID)
+	if err != nil || got.Reservation != nil || got.State != Canceled {
+		t.Fatal(got, err)
+	}
+}
+
+func TestDurableResourceRecovery(t *testing.T) {
+	s, cfg := resourceStoreFixture(t)
+	req := request("0123456789abcdef")
+	j, _, err := s.Admit(req, req.InputSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err = s.prepareExecution(j.ID, j.InputSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err = s.recordContainer(j.ID, digest("c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(s.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, err := reopened.Status(j.ID)
+	if err != nil || got.State != Interrupted || got.Reservation == nil || *got.Reservation != cfg.Resources.Demand {
+		t.Fatal(got, err)
+	}
+	if err := reopened.recordRecovery(j.ID, recoveryObservation{ContainerID: j.ContainerID, Absent: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = reopened.Status(j.ID)
+	if err != nil || got.Reservation == nil {
+		t.Fatal("observation released uncertain reservation", got, err)
+	}
+	state := snapshotLedger(reopened.ledger, configIdentity(cfg), reopened.revision)
+	state.Jobs[0].Job.Reservation = nil
+	if _, err := restoreLedger(cfg, state); !errors.Is(err, ErrInvalid) {
+		t.Fatal("missing interrupted charge accepted", err)
+	}
+}

@@ -113,3 +113,5 @@ P0 candidate: internal LiveOperator owns one fixed existing store and a single F
 P0 follow-up keeps exact durable replay available after a scheduler failure (no fresh admission) and requires observed real running Docker identity before cancellation/shutdown probes, rather than merely a persisted container ID.
 
 P1 nonexecuting reservation model candidate: fixed parser demand, atomic all-dimension reservation, independent limits and contention tests, uncertain cleanup/storage retains resources and blocks starts. No actual multi-slot scheduling, durable reservations or aggregate host enforcement yet. P0 still one slot.
+
+P0 initial live owner 5511882 passed all workflows and merged. P1 candidate binds fixed resource policy in operator configuration and reserves in the same durable commit as running/attempt name, checks worst-case retained output capacity, releases only confirmed terminal charge and retains interrupted charge across reopen and reconciliation. Operator configuration identity changes; prior private development stores rejected, not reset. Dedicated tests added; no extra execution slots or transport. Await CI.

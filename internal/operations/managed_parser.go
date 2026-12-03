@@ -83,6 +83,9 @@ func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, nam
 	if _, err := root.Relative(s.dir); err == nil {
 		return nil, ErrInvalid
 	}
+	if s.cfg.Resources != nil && s.cfg.Resources.Demand != parserDemand(limits) {
+		return nil, ErrDenied
+	}
 	if s.cfg.BindingSHA256 != binding || s.cfg.MaxRunning != 1 || s.cfg.Allowed&Parse == 0 ||
 		len(s.cfg.Registrations) != 1 || s.cfg.Registrations[0] != registration {
 		return nil, ErrDenied

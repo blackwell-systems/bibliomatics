@@ -68,7 +68,8 @@ func bindOperator(c OperatorConfig) (operatorBinding, error) {
 		return b, err
 	}
 	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
-		MaxQueued: 1, MaxRunning: 1, MaxRetained: 128}
+		MaxQueued: 1, MaxRunning: 1, MaxRetained: 128,
+		Resources: &ResourcePolicy{Budget: parserDemand(limits), Demand: parserDemand(limits)}}
 	return operatorBinding{root: root, dir: c.Store, profile: p, names: names, limits: limits, config: cfg}, nil
 }
 

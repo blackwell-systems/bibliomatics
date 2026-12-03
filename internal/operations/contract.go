@@ -122,4 +122,5 @@ type Config struct {
 	MaxQueued     int
 	MaxRunning    int
 	MaxRetained   int
+	Resources     *ResourcePolicy `json:",omitempty"`
 }
