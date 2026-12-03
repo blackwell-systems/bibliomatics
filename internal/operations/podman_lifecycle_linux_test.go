@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -257,4 +258,126 @@ func TestPodmanExitObservation(t *testing.T) {
 			t.Fatal("accepted invalid exit observation", bad, err)
 		}
 	}
+}
+
+// TestPodmanOwnerDeath is an experimental process-death observation, not a
+// durable reconciliation API. The trusted parent observes the exact running
+// ID before killing the owner. Never discover authority from a name alone.
+func TestPodmanOwnerDeath(t *testing.T) {
+	fixture := os.Getenv("BOOKTOOL_PODMAN_LIFECYCLE_SCOPE")
+	if fixture == "" {
+		t.Skip("requires disposable local Podman images")
+	}
+	ctx := context.Background()
+	scope := podmanScope{Home: filepath.Join(fixture, "home"), GraphRoot: filepath.Join(fixture, "graph"), RunRoot: filepath.Join(fixture, "run")}
+	executable, err := runtimeExecutableDigest(podmanExecutable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := observePodmanScope(ctx, scope, executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := podmanParserExperiment{scope: scope, executable: executable, identity: identity}
+	names := []string{"cancel.adoc"}
+	limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
+	p := parserProfile{imageID: os.Getenv("BOOKTOOL_PODMAN_PROBE_IMAGE"), entry: names[0]}
+	if os.Getenv("BOOKTOOL_PODMAN_OWNER_CHILD") == "1" {
+		root, err := workspace.Open(os.Getenv("BOOKTOOL_PODMAN_OWNER_INPUT"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent, err := workspace.Open(os.Getenv("BOOKTOOL_PODMAN_OWNER_SCRATCH"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		input, err := CaptureInputs(ctx, root, names, limits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = runParserAttemptWithBackend(ctx, b, p, root, parent, names, limits, input.Digest(), nil)
+		t.Fatal("owner returned instead of being killed", err)
+	}
+	root := t.TempDir()
+	parent := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, names[0]), []byte("= Owner death\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "-test.run=^TestPodmanOwnerDeath$", "-test.v")
+	cmd.Env = append(os.Environ(), "BOOKTOOL_PODMAN_OWNER_CHILD=1",
+		"BOOKTOOL_PODMAN_OWNER_INPUT="+root, "BOOKTOOL_PODMAN_OWNER_SCRATCH="+parent)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waited := false
+	id := ""
+	defer func() {
+		if !waited {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+		// Disposable test cleanup, only for the exact observed container.
+		if id != "" {
+			if lock, err := b.lockScope(); err == nil {
+				_ = b.remove(id)
+				lock.Close()
+			}
+		}
+	}()
+	deadline, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	for id == "" && deadline.Err() == nil {
+		raw, err := b.command(deadline, controlLimit, "ps", "--filter", "status=running", "--no-trunc", "--format", "{{.ID}}")
+		if candidate := strings.TrimSpace(string(raw)); err == nil && digestPattern.MatchString(candidate) {
+			id = candidate
+		} else {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if id == "" {
+		t.Fatal("no running owner workload observed")
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	err = cmd.Wait()
+	waited = true
+	if err == nil {
+		t.Fatal("owner unexpectedly exited successfully")
+	}
+	lock, err := b.lockScope()
+	if err != nil {
+		t.Fatal("owner death did not release scope lock", err)
+	}
+	defer lock.Close()
+	if err := b.verifyScope(ctx); err != nil {
+		t.Fatal("scope changed after owner death", err)
+	}
+	if current, err := b.list(ctx); err != nil || current != id {
+		t.Fatal("lost exact interrupted container", current, err)
+	}
+	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 1 {
+		t.Fatal("owner death did not retain staged scratch", entries, err)
+	}
+	wrong := b
+	wrong.identity = digest("0")
+	if err := wrong.remove(id); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("wrong scope accepted cleanup", err)
+	}
+	if current, err := b.list(ctx); err != nil || current != id {
+		t.Fatal("wrong scope changed runtime", current, err)
+	}
+	if err := b.remove(id); err != nil {
+		t.Fatal("exact interrupted container cleanup failed", err)
+	}
+	id = ""
+	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 1 {
+		t.Fatal("cleanup silently removed uncommitted scratch", entries, err)
+	}
+	t.Log("owner killed; exact same-scope cleanup verified; interrupted scratch retained")
 }

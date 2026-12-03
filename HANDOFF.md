@@ -183,3 +183,5 @@ E1a f05b729 passed all exact gates and merged. E1b fde8b5f real scope/UID/GID ob
 E1c 945cebd real Podman lifecycle and Docker regression passed; final packaging pending. Follow-up candidate adds private scope flock through cleanup, live cancellation of running fork probe and explicit Docker service/socket shutdown in CI after image provisioning. No durable selection or recovery yet. Await exact gates.
 
 945cebd all four workflows passed and main promoted. e4f0a19 live cancellation and scope lock passed with Docker stopped; isolation probe failed final exit-status check. Candidate adds bounded wait then exact terminal tuple validation and unit negative tests. Cause of failure not proven; retain all kernel/isolation gates and await rerun.
+
+E1e preparation candidate: actual subprocess owner death during running rootless Podman workload, lock reacquisition, exact observed ID/scope verification, wrong-scope denial, exact cleanup and retained scratch. Test only, no durable journal or recovery authority; CI runs after Docker shutdown. Exact gates pending.

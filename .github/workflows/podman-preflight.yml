@@ -75,5 +75,5 @@ jobs:
             echo "Docker remains active" >&2
             exit 1
           fi
-          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation)$' -v ./internal/operations
+          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation|ExitObservation|OwnerDeath)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
