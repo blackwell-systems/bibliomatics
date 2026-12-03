@@ -5,6 +5,7 @@ package operations
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,13 +48,24 @@ type podmanInfo struct {
 
 func validatePodmanInfo(raw []byte, scope podmanScope) (podmanInfo, error) {
 	var info podmanInfo
-	if len(raw) == 0 || len(raw) > podmanInfoLimit || json.Unmarshal(raw, &info) != nil ||
-		info.Host.OS != "linux" || info.Host.CgroupManager != "systemd" || info.Host.CgroupVersion != "v2" ||
-		info.Host.ServiceIsRemote == nil || *info.Host.ServiceIsRemote ||
-		!info.Host.Security.Rootless || !info.Host.Security.SeccompEnabled ||
-		info.Store.GraphRoot != scope.GraphRoot || info.Store.RunRoot != scope.RunRoot ||
-		info.Store.GraphDriver != "vfs" || info.Store.TransientStore || info.Version.Version == "" {
-		return podmanInfo{}, ErrBackendUnavailable
+	if len(raw) == 0 || len(raw) > podmanInfoLimit || json.Unmarshal(raw, &info) != nil {
+		return podmanInfo{}, fmt.Errorf("%w: malformed Podman info", ErrBackendUnavailable)
+	}
+	switch {
+	case info.Host.OS != "linux":
+		return podmanInfo{}, fmt.Errorf("%w: Podman host OS", ErrBackendUnavailable)
+	case info.Host.CgroupManager != "systemd" || info.Host.CgroupVersion != "v2":
+		return podmanInfo{}, fmt.Errorf("%w: Podman cgroup manager/version", ErrBackendUnavailable)
+	case info.Host.ServiceIsRemote == nil || *info.Host.ServiceIsRemote:
+		return podmanInfo{}, fmt.Errorf("%w: Podman remote service state", ErrBackendUnavailable)
+	case !info.Host.Security.Rootless || !info.Host.Security.SeccompEnabled:
+		return podmanInfo{}, fmt.Errorf("%w: Podman rootless/seccomp state", ErrBackendUnavailable)
+	case info.Store.GraphRoot != scope.GraphRoot || info.Store.RunRoot != scope.RunRoot:
+		return podmanInfo{}, fmt.Errorf("%w: Podman storage scope mismatch", ErrBackendUnavailable)
+	case info.Store.GraphDriver != "vfs" || info.Store.TransientStore:
+		return podmanInfo{}, fmt.Errorf("%w: Podman storage driver/mode", ErrBackendUnavailable)
+	case info.Version.Version == "":
+		return podmanInfo{}, fmt.Errorf("%w: Podman version missing", ErrBackendUnavailable)
 	}
 	return info, nil
 }
@@ -93,8 +105,11 @@ func podmanInfoArgs(s podmanScope) []string {
 func inspectLocalPodman(ctx context.Context, s podmanScope, executableSHA256 string) (podmanInfo, error) {
 	uid := os.Geteuid()
 	runtimeDir := "/run/user/" + strconv.Itoa(uid)
-	if !s.valid(uid) || !privatePodmanDirectory(runtimeDir, uid) {
-		return podmanInfo{}, ErrBackendUnavailable
+	if !s.valid(uid) {
+		return podmanInfo{}, fmt.Errorf("%w: nonprivate Podman scope", ErrBackendUnavailable)
+	}
+	if !privatePodmanDirectory(runtimeDir, uid) {
+		return podmanInfo{}, fmt.Errorf("%w: nonprivate user-session runtime directory", ErrBackendUnavailable)
 	}
 	if err := verifyRuntimeExecutable(podmanExecutable, executableSHA256); err != nil {
 		return podmanInfo{}, err
@@ -113,7 +128,7 @@ func inspectLocalPodman(ctx context.Context, s podmanScope, executableSHA256 str
 		return podmanInfo{}, ErrCapacity
 	}
 	if err != nil || ctx.Err() != nil {
-		return podmanInfo{}, ErrBackendUnavailable
+		return podmanInfo{}, fmt.Errorf("%w: Podman info command failed", ErrBackendUnavailable)
 	}
 	return validatePodmanInfo(stdout.buffer.Bytes(), s)
 }

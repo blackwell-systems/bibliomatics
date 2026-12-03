@@ -28,5 +28,14 @@ jobs:
           sudo systemctl start "user@$(id -u).service"
       - name: Observe local rootless runtime with private storage roots
         run: |
+          # Disposable runner only: record actual info and errors for diagnosis.
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          mkdir -m 0700 "$fixture/home" "$fixture/graph" "$fixture/run"
+          uid=$(id -u)
+          env -i PATH=/usr/bin:/bin HOME="$fixture/home" LANG=C LC_ALL=C \
+            XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+            /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
+            --storage-driver=vfs --cgroup-manager=systemd --events-backend=file info --format json
           export BOOKTOOL_TEST_PODMAN_PREFLIGHT=1
           go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight)$' -v ./internal/operations

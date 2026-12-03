@@ -42,11 +42,26 @@ func TestPodmanInfoContract(t *testing.T) {
 	}
 }
 
+func podmanTestScope(t *testing.T) podmanScope {
+	t.Helper()
+	parent := t.TempDir()
+	scope := podmanScope{Home: filepath.Join(parent, "home"), GraphRoot: filepath.Join(parent, "graph"), RunRoot: filepath.Join(parent, "run")}
+	for _, dir := range []string{scope.Home, scope.GraphRoot, scope.RunRoot} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return scope
+}
+
 func TestPodmanPrivateScope(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("requires nonroot owner")
 	}
-	scope := podmanScope{Home: t.TempDir(), GraphRoot: t.TempDir(), RunRoot: t.TempDir()}
+	scope := podmanTestScope(t)
 	if !scope.valid(os.Geteuid()) {
 		t.Fatal("private scope rejected")
 	}
@@ -69,7 +84,7 @@ func TestLocalPodmanPreflight(t *testing.T) {
 	if os.Getenv("BOOKTOOL_TEST_PODMAN_PREFLIGHT") != "1" {
 		t.Skip("requires disposable Linux rootless Podman installation")
 	}
-	scope := podmanScope{Home: t.TempDir(), GraphRoot: t.TempDir(), RunRoot: t.TempDir()}
+	scope := podmanTestScope(t)
 	digest, err := runtimeExecutableDigest(podmanExecutable)
 	if err != nil {
 		t.Fatal(err)
