@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ const maxExcerptBytes = 2048
 
 type ContentRequest struct {
 	Snapshot  string `json:"snapshot"`
-	NodeIndex  int    `json:"node_index"`
+	NodeIndex int    `json:"node_index"`
 	Limit     int    `json:"limit"`
 	Cursor    string `json:"cursor,omitempty"`
 }
@@ -218,6 +219,13 @@ func textPage(ctx context.Context, d document.Document, limit int, key, cursor s
 		block, err := projectText(i, d.Nodes[i], field, value, pos)
 		if err != nil {
 			return ContentPage{}, err
+		}
+		encoded, err := json.Marshal(block)
+		if err != nil {
+			return ContentPage{}, err
+		}
+		if len(encoded) > maxRowBytes {
+			return ContentPage{}, fmt.Errorf("block exceeds response byte limit")
 		}
 		page.Blocks = append(page.Blocks, block)
 	}

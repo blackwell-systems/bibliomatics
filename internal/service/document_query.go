@@ -75,12 +75,12 @@ func documentQuery[T any](ctx context.Context, s *Inspection, cap Capability, sn
 
 type Overview struct {
 	Entry           string          `json:"entry"`
-	Format          string           `json:"format"`
+	Format          string          `json:"format"`
 	Parser          document.Parser `json:"parser"`
 	Nodes           int             `json:"nodes"`
-	Sections        int              `json:"sections"`
-	Includes        int              `json:"includes"`
-	MissingOptional int              `json:"missing_optional"`
+	Sections        int             `json:"sections"`
+	Includes        int             `json:"includes"`
+	MissingOptional int             `json:"missing_optional"`
 	Capabilities    []string        `json:"capabilities"`
 }
 
