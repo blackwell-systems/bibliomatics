@@ -66,6 +66,9 @@ func parseSectionCursor(cursor string) (string, int, error) {
 // ListSections returns parser-order metadata from the fixed document.json
 // artifact. It never parses a manuscript or returns raw manuscript content.
 func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page SectionPage, err error) {
+	if err := s.require(ReadSections); err != nil {
+		return SectionPage{}, err
+	}
 	ctx = evidence.WithReadBudget(ctx, MaxInspectionBytes)
 	defer func() {
 		if canceled := ctx.Err(); canceled != nil {
