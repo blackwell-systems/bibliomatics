@@ -1,0 +1,49 @@
+package main
+import(
+ "context"
+ "flag"
+ "fmt"
+ "io"
+ "github.com/blackwell-systems/technical-book-toolkit/internal/config"
+ "github.com/blackwell-systems/technical-book-toolkit/internal/policy"
+ "github.com/blackwell-systems/technical-book-toolkit/internal/validation"
+ "github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+)
+func checkBook(args []string,out,errOut io.Writer)int{
+ f:=flag.NewFlagSet("check",flag.ContinueOnError);f.SetOutput(errOut)
+ rootName:=f.String("root",".","book root")
+ configName:=f.String("config","bookcheck.json","root-relative config")
+ execute:=f.Bool("run-examples",false,"execute trusted example commands")
+ release:=f.Bool("release",false,"apply release validation gates")
+ report:=f.String("report","","diagnostic JSON output")
+ baseline:=f.String("baseline","","root-relative approved baseline")
+ writeBaseline:=f.String("write-baseline","","explicit new baseline candidate")
+ var changed values;f.Var(&changed,"changed","root-relative changed path (repeatable)")
+ if e:=f.Parse(args);e!=nil{if e==flag.ErrHelp{return 0};return 2}
+ if f.NArg()!=0||(*baseline!=""&&*writeBaseline!="")||(*release&&*writeBaseline!=""){fmt.Fprintln(errOut,"check: conflicting or unexpected arguments");return 2}
+ root,e:=workspace.Open(*rootName);if e!=nil{return fail(errOut,"check",e)}
+ path,e:=root.Resolve("",*configName);if e!=nil{return fail(errOut,"check",e)}
+ c,p,e:=config.Read(path);if e!=nil{return fail(errOut,"check",e)}
+ v:=validation.New(root,c,p)
+ v.Manuscript();v.Concepts(*release);v.Editorial(*release);v.Examples(context.Background(),*execute,*release)
+ if len(changed)>0{
+  entries,e:=v.Affected(changed);if e!=nil{return fail(errOut,"check",e)}
+  fmt.Fprintln(out,entries)
+ }
+ if *writeBaseline!=""{
+  path,e:=root.Resolve("",*writeBaseline);if e!=nil{return fail(errOut,"check",e)}
+  if e=policy.WriteBaseline(path,p,v.Diagnostics);e!=nil{return fail(errOut,"check",e)}
+ }
+ var b *policy.Baseline
+ name:=*baseline;if name==""{name=c.Baseline}
+ if name!=""&&*writeBaseline==""{
+  path,e:=root.Resolve("",name);if e!=nil{return fail(errOut,"check",e)}
+  loaded,e:=policy.ReadBaseline(path,p);if e!=nil{return fail(errOut,"check",e)};b=&loaded
+ }
+ result,e:=policy.Evaluate(p,v.Diagnostics,b);if e!=nil{return fail(errOut,"check",e)}
+ for _,d:=range result.Diagnostics{fmt.Fprintf(errOut,"%s [%s] %s: %s (%s)\n",d.Severity,d.Rule,d.Where,d.Message,d.Disposition)}
+ for _,s:=range result.StaleBaseline{fmt.Fprintf(errOut,"stale baseline entry: %s; remove fixed debt\n",s)}
+ if *report!=""{if e=writeJSON(*report,result);e!=nil{return fail(errOut,"check",e)}}
+ fmt.Fprintf(errOut,"check: %d IDs, %d references, %d blocking findings\n",len(v.IDs),v.ReferenceCount(),result.Blocking)
+ if result.Blocking>0{return 1};return 0
+}
