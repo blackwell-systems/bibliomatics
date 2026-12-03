@@ -197,3 +197,5 @@ E2a candidate: optional v4 Podman plan binds private dedicated ext4 runtime-root
 E2a physical runtime storage test candidate: real 3 GiB non-sparse ext4 runtime mount, bounded roots, block ENOSPC, independent block/inode headroom rejection before create and no leaked charge/scratch, success after reclaim and restart-stable receipt; mount identity mismatch and profile downgrade refusal. Keep store separate. Exact CI pending; XDG runtime and monitor bounds outstanding.
 
 E2b monitor attribution candidate extends actual live cancellation with rootless host UID, payload/conmon PID generation and cgroup observation; validates payload kernel controller files and both recorded generations ended after cleanup. Monitor cgroup is logged, not assumed bounded. Await CI; aggregate monitor/helper containment remains outstanding.
+
+E2a 2a240cb native contract passed, actual 3 GiB fixture failed creates and reported 5,801 free inodes (below 8,192 minimum). Increase disposable ext4 fixture only to 6 GiB/196608 requested inodes and add actual usage diagnostics. No change to policy thresholds. E2b monitor observation is still a candidate. Await actual rerun.

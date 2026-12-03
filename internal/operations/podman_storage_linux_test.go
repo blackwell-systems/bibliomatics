@@ -50,7 +50,7 @@ func TestPodmanPhysicalStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if initial.Bytes > 4<<30 || initial.Inodes > 131072 ||
+	if initial.Bytes > 7<<30 || initial.Inodes > 200000 ||
 		initial.AvailableBytes < 2*podmanStorageHeadroomBytes ||
 		initial.AvailableInodes < 2*podmanStorageHeadroomInodes {
 		t.Fatal("unexpected disposable mount capacity", initial)
