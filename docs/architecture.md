@@ -1,6 +1,6 @@
 # Architecture and repository layout
 
-The toolkit is a single standard-library-first Go executable, not a publishing engine. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
+The available toolkit is a single standard-library-only Go CLI with a shared read-only application layer, not a publishing engine. The optional MCP adapter will use an isolated official-SDK module; Studio is planned to reuse the core. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
 
     cmd/booktool/       unified CLI
     internal/
@@ -14,6 +14,7 @@ The toolkit is a single standard-library-first Go executable, not a publishing e
       inventory/       language-independent inventory and evidence reconciliation
       goinventory/     installed Go standard-package export-data provider
       indexing/        curated glossary and reference indexes
+      service/         typed read-only queries, capabilities, pagination and dispatch
       evidence/        trusted run receipts and artifact freshness
       quality/         JSON and HTML quality reports
       cache/           content-addressed render cache
@@ -29,6 +30,64 @@ The parser-backed validation path uses Asciidoctor for structure, active include
 
 The release version, policy profile, document schema, and consumer rendering design evolve independently. Before the first stable release, optimize interfaces directly without preserving development-era shims. Consumers choose their own adoption schedule and immutable toolkit pins. Execute only trusted manifests; root-path checks and isolated audits do not constitute a sandbox for arbitrary example commands.
 
-## Planned interface architecture
+## Interface architecture
 
-After core acceptance, A0 will extract shared typed application services for CLI, optional MCP and the visual workbench. The local HTTP adapter and optional desktop shell will reuse a single frontend and the same service contracts. No additional UI or protocol dependencies are required by the current core. See [agent roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md). These interfaces do not exist yet.
+```mermaid
+flowchart TD
+  CLI[CLI: available] --> Q[Shared service Query: available]
+  MCP[Optional MCP adapter: planned] -.-> Q
+  WEB[Local HTTP workbench: planned] -.-> Q
+  DESK[Desktop shell: planned] -.-> WEB
+  Q --> P[Fixed operator binding and read permissions]
+  P --> E[Receipt verification and bounded artifact reads]
+  E --> D[Semantic model and report validators]
+  CLI --> X[Explicit trusted execution]
+  X --> T[Parser, examples and renderer]
+  T --> E
+```
+
+Solid paths are implemented; dashed paths are planned. The diagram separates explicit CLI execution from read-only service authority. MCP and Studio must not route reads through CLI subprocesses or create a second parser or validator.
+
+## Evidence and inspection lifecycle
+
+```mermaid
+sequenceDiagram
+  participant O as Operator / CI
+  participant V as Trusted verification
+  participant R as Receipt and sealed artifacts
+  participant S as Inspection service
+  O->>V: Run reviewed plan in new run directory
+  V->>R: Record inputs, command, artifacts and outcome
+  O->>S: Request section or report
+  S->>R: Recheck declared inputs and artifact digests
+  alt current evidence
+    S->>R: Read exact bounded artifact bytes
+    S->>R: Recheck freshness
+    S-->>O: Versioned result and receipt identity
+  else stale, failed or incomplete
+    S-->>O: Status and findings, no stale projection
+  end
+```
+
+The service is bound to a trusted workspace, plan, run and optionally an explicitly expected edition in CLI use (required for future adapter bindings). A capability allowlist gates each operation. It returns recorded semantics, not approval. Section IDs and cursors are scoped to the receipt. Multi-entry dependency impact uses a sealed graph; manuscript content selection remains one document per binding. See [shared services](shared-services.md) and [A0 acceptance](a0-acceptance.md).
+
+## Module and distribution boundary
+
+```mermaid
+flowchart LR
+  subgraph Core[Root Go module: stdlib only]
+    CLI[booktool executable]
+    S[internal/service]
+    E[Publishing verification core]
+    CLI --> S --> E
+  end
+  subgraph Optional[Future nested MCP module]
+    M[booktool-mcp executable]
+    SDK[Official Go MCP SDK]
+    M --> SDK
+  end
+  M -.-> S
+  W[Future Studio HTTP adapter] -.-> S
+```
+
+The root module remains independently buildable and testable. The planned nested module will pin the SDK and checksums and test against the same core revision. An optional compiled MCP executable avoids requiring a language runtime at installation; it does not remove the consumer's external verification toolchain requirements. See [SDK decision](decisions/0001-mcp-sdk.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md) and [security](security.md).

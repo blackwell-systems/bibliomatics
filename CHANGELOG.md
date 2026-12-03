@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Shared read-only application service with fixed operator binding, capability gates, receipt-bound pagination, bounded document/report queries and typed error/envelope contracts. Added CLI inspection for overview, sections, search, diagnostics, concepts, API coverage, dependency impact, editorial registry and readiness.
+- A0 integrated acceptance and public onboarding, architecture and SDK decision documentation. MCP and Studio remain planned.
+
 - Parser container CPU/memory/process/temporary-filesystem limits, bounded snapshots and diagnostics, bounded cross-document traversal and concept graph sizes, stricter source provenance and symlink include rejection.
 
 - Run-scoped evidence plans, sealed artifact receipts, content freshness verification, and evidence-bound quality summaries; real publication mutation and cancellation regressions.
@@ -38,4 +41,4 @@
 - Verified native CI, real Asciidoctor integration, isolated Docker audits and the public synthetic quickstart.
 - Public quickstart, CLI and architecture guides with a runnable synthetic book.
 
-No stable release has been tagged. Complete inline/source provenance, additional inventory providers, full publishing demonstrations and representative adoption remain open. See [roadmap](ROADMAP.md).
+No stable release has been tagged. Complete inline/source provenance, additional inventory providers, additional publishing integrations and representative external adoption remain open. See [roadmap](ROADMAP.md).

@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: planned.** Studio is a proposed working name, not an available application. Core acceptance C4 remains a prerequisite. The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: planned.** Studio is a proposed working name, not an available application. The technical core and A0 shared inspection service are accepted; G0 may begin. The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 
@@ -19,13 +19,13 @@ The desktop shell is not a prerequisite for the browser interface, and the GUI i
 
 ```mermaid
 flowchart TD
-  CLI[CLI] --> S[Shared typed application services]
-  MCP[Optional MCP module] --> S
-  Web[Local HTTP adapter] --> S
-  Desktop[Optional desktop shell] --> Web
+  CLI[CLI: available] --> S[Shared typed application services: available]
+  MCP[Optional official SDK module: planned] -.-> S
+  Web[Local HTTP adapter: planned] -.-> S
+  Desktop[Optional desktop shell: planned] -.-> Web
   S --> P[Workspace and capability policy]
   P --> Q[Bounded snapshot queries]
-  P --> V[Authorized operations]
+  P -.-> V[Authorized operations: A2 planned]
   Q --> E[Semantic model and evidence]
   V --> E
   V --> T[Approved toolchains]
@@ -43,9 +43,9 @@ Proposed launcher: `booktool serve --root /path/to/book --evidence-plan verifica
 
 | View | Initial capabilities |
 | --- | --- |
-| Overview | Publication metadata, entry/edition selection, freshness and release blockers |
+| Overview | Fixed publication entry/edition, freshness and release blockers; multi-entry selection is deferred |
 | Manuscript | Section tree, bounded section previews, source paths and provenance precision |
-| Diagnostics | Filter by rule, disposition, section and location; copy source location |
+| Diagnostics | Filter by supported disposition; show rule, section and location; richer filters may follow |
 | Concepts | Definitions, prerequisite/dependent lists, graph layers and unresolved findings |
 | API coverage | Search and filter by declaration, state, version, section and evidence |
 | Evidence | Run identity, input and artifact digests, stale/missing/failed/incomplete states |

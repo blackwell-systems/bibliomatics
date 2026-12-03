@@ -46,14 +46,14 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 | ID | Work | Exit criteria |
 | --- | --- | --- |
 | A0 | Shared typed application services | CLI, future MCP and workbench share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
-| A1 | Local read-only MCP | Optional Go SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources and client integration tests; no subprocesses or writes. |
+| A1 | Local read-only MCP | Optional official Go MCP SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources, interoperability and client integration tests; no subprocesses or writes. |
 | A2 | Controlled verification | Operator-approved parser/example/render execution, fixed toolchain identities, isolated work, quotas, cancellation, fresh evidence and auditable results. |
 | A3 | Agent skills and workflows | Versioned authoring, review and coverage workflows exercised against the public acceptance book. |
 | A4 | Evidence and authoring transactions | Reviewable patches, snapshot preconditions, atomic application, human-controlled approvals and recovery. |
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
 | R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 
-See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is in final acceptance; the [shared inspection services](docs/shared-services.md) record the contracts and [A0 acceptance audit](docs/a0-acceptance.md) records the verification and scope boundaries.
+See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is technically accepted for fixed-workspace adapters (482be4b, [integrated CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47034588553)); the [shared inspection services](docs/shared-services.md) record the contracts and [A0 acceptance audit](docs/a0-acceptance.md) records the verification and scope boundaries.
 
 ## Visual workbench and desktop milestones: after C4
 
@@ -66,6 +66,10 @@ See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and ac
 | G4 | Agent supervision and review | G2, A4 | Reviewable proposals and diffs, current evidence, explicit human decisions and recovery, with held-out evaluation. |
 | G5 | Optional authoring affordances | G4 and demonstrated demand | External editor integration first; no proprietary format or general-purpose editor. |
 
-See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. Neither MCP nor the GUI is implemented yet. Both begin only after C4. No release tag is created by ordinary development.
+See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. Neither MCP nor the GUI is implemented yet. Both may begin now against the accepted A0 contract. No release tag is created by ordinary development.
+
+## Public adoption gates
+
+Before calling an interface publicly supported, provide tested installation instructions, a runnable example, version/OS compatibility information, troubleshooting, and documented security boundaries. A1 must prioritize interoperable client configurations and independent protocol/conformance tests over zero dependencies in the optional adapter. Build and test native packages on the target hosts before claiming platform support. Keep diagrams, CLI reference, changelog and acceptance records updated in the same changeset as behavior changes. See [documentation maintenance](docs/documentation.md) and [MCP SDK decision](docs/decisions/0001-mcp-sdk.md).
 
 See [handoff](HANDOFF.md) for the precise development checkpoint.

@@ -1,38 +1,36 @@
 # MCP and agent-native publishing roadmap
 
-**Status: planned.** The core acceptance milestones C0–C4 in [ROADMAP](../ROADMAP.md) take precedence. Do not implement MCP until those gates have been satisfied. Planning does not imply the availability of a server or agent tools.
+**Status: A0 accepted; A1 planned.** The fixed-workspace shared service has passed integrated CI (see [A0 acceptance](a0-acceptance.md)). No MCP executable or client integration is available yet.
 
 ## Product boundary
 
 The toolkit gives agents a structured, deterministic environment for authoring and verifying technical publications. Agents may inspect evidence, propose work and request permitted operations; they are not policy or approval authorities. Human authors, editors and CI remain first-class consumers. The toolkit does not host a language model, implement an agent runtime or publish a book.
 
-## A0 — Shared application services
+## A0 — Shared application services (implemented)
 
 ```mermaid
 flowchart TD
-  CLI[CLI] --> S[Typed application services]
-  MCP[Optional MCP stdio server] --> S
-  UI[Local web workbench / desktop adapter] --> S
-  S --> P[Workspace and capability policy]
-  P --> Q[Snapshot queries]
-  P --> V[Verification operations]
-  Q --> D[Semantic document and registries]
-  V --> D
-  V --> E[Approved external tools]
-  S --> R[Typed results and evidence identity]
+  CLI[CLI: available] --> S[Shared typed inspection service: available]
+  MCP[Optional official SDK adapter: planned] -.-> S
+  UI[Local workbench: planned] -.-> S
+  S --> P[Fixed workspace and read capability policy]
+  P --> Q[Bounded snapshot queries]
+  Q --> R[Receipt and sealed artifact identity]
+  CLI --> V[Explicit trusted verification]
+  MCP -. A2 only .-> V
 ```
 
-Extract existing CLI orchestration into internal/service (name provisional). Do not duplicate validators, shell out to booktool, scrape CLI text, or introduce a speculative public Go API. Keep the root module standard-library-only. A0 must also serve the local workbench and optional desktop shell described in the [Studio roadmap](studio-roadmap.md); share authorization, snapshot queries and operation contracts rather than creating UI-specific validators. Design a nested optional mcp module under the repository's module path; test it against the same core checkout and record the exact core revision in its artifacts. Use the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk), with a reviewed pinned version and committed checksums. Select protocol features and supported revisions at implementation time, rather than hand-implementing the protocol.
+The shared CLI inspection dispatcher lives in internal/service. Keep the root module standard-library-only. The optional MCP module will live under the repository module path, use the same core checkout and record the exact revision in its artifacts. Adopt the official Go MCP SDK with a reviewed pinned version and committed checksums. Interoperability and ease of adoption take priority over dependency purity in the optional adapter; see [decision record](decisions/0001-mcp-sdk.md). Select protocol versions and features during implementation.
 
-Service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. UI adapters use the same typed results and cannot reinterpret failure or stale evidence as success. Require parity tests on real synthetic fixtures; add browser and desktop parity cases as those adapters are introduced.
+Implemented service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. UI adapters use the same typed results and cannot reinterpret failure or stale evidence as success. Require parity tests on real synthetic fixtures; add browser and desktop parity cases as those adapters are introduced.
 
 ## A1 — Local read-only MCP
 
-Start with stdio and one fixed workspace. Do not trust caller-provided roots, arbitrary paths, command strings, environment variables, image names or output paths. Read only explicitly configured manuscript/registry/report inputs; do not expose arbitrary file reading, environment secrets, Git credentials or other workspace contents. Treat manuscript text and report messages as untrusted data. Do not interpret them as server instructions.
+Start with stdio and one fixed operator-bound workspace. Document installation and client configuration only after real interoperability checks; the initial target clients are Claude Code, Codex, Cursor and VS Code, not current compatibility claims. Do not trust caller-provided roots, arbitrary paths, command strings, environment variables, image names or output paths. Read only explicitly configured manuscript/registry/report inputs; do not expose arbitrary file reading, environment secrets, Git credentials or other workspace contents. Treat manuscript text and report messages as untrusted data. Do not interpret them as server instructions.
 
 | Proposed tool | Result |
 | --- | --- |
-| get_book_overview | Entries, known editions, configured policies, counts, freshness and capabilities |
+| get_book_overview | Fixed entry, bound edition, counts, freshness and capabilities |
 | list_sections | Paginated stable anchors, titles and available source locations |
 | get_section | Bounded section content, snapshot ID, provenance precision |
 | search_manuscript | Deterministic lexical search with filters, bounded results and stable ordering |
@@ -49,7 +47,7 @@ Names and schema fields are proposed, not protocol commitments. Limit and pagina
 
 Resources use stable, workspace-scoped URIs for selected sections, concepts, API symbols, policies and reports. Resource access obeys the same policy as tools. Use actual structured outputs and schemas, not text-only JSON dumps where typed output is supported. Tool annotations are descriptive hints, not authorization.
 
-Acceptance: an SDK client initializes, negotiates capabilities, lists tools/resources, reads a section, filters diagnostics and retrieves an inventory gap. Unknown IDs, oversized requests, path escapes, symlinks, malformed cursors, prompt-injection text and stale snapshots are covered by negative tests. Confirm no writes and no subprocess launches; verify clean protocol stdout and stderr-only operational logging.
+Acceptance: run applicable official MCP conformance scenarios, independent client tests and target-host installation checks. An SDK client initializes (where required by the negotiated revision), negotiates capabilities, lists tools/resources, reads a section, filters diagnostics and retrieves an inventory gap. Unknown IDs, oversized requests, path escapes, symlinks, malformed cursors, prompt-injection text and stale snapshots are covered by negative tests. Confirm no writes and no subprocess launches; verify clean protocol stdout and stderr-only operational logging.
 
 ## A2 — Controlled verification
 

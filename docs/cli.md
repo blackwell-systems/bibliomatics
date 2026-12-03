@@ -160,3 +160,5 @@ Additional operations: `diagnostics` (disposition), `concepts` (concept ID), `co
 Use `--edition LABEL` to require the expected receipt edition. The `concept-layers` and `concept-findings` operations inspect graph layers and recorded findings. `editorial-registry` reads the sealed projection from `check --editorial-report PATH`; include that artifact in the trusted evidence plan. `readiness` lists blockers from the current quality report but never grants approval or certifies full release scope.
 
 Use `check --dependency-report PATH` to record the entry dependency graph during verification. Include the report as `dependency-graph.json` in the sealed run. `inspect --operation dependency-impact --filter chapters/example.adoc` matches the label against that graph (not the filesystem). `inspect --envelope` emits the common versioned service envelope instead of the legacy projection. No changed-file query executes a parser or checks arbitrary files.
+
+Use `--operation evidence` or `--operation quality` for read-only inspection of bound evidence and quality results. For a runnable first sealed run, see the [inspection quickstart](inspection-quickstart.md).
