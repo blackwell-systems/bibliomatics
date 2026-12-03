@@ -69,5 +69,11 @@ jobs:
           export BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture"
           export BOOKTOOL_PODMAN_PARSER_IMAGE="sha256:${parser#sha256:}"
           export BOOKTOOL_PODMAN_PROBE_IMAGE="sha256:${probe#sha256:}"
-          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle)$' -v ./internal/operations
+          # Images are already local. Verify the workload with Docker stopped.
+          sudo systemctl stop docker.socket docker.service
+          if systemctl is-active --quiet docker.socket || systemctl is-active --quiet docker.service; then
+            echo "Docker remains active" >&2
+            exit 1
+          fi
+          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle|ScopeLock|LiveCancellation)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
