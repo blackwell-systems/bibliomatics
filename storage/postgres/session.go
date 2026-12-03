@@ -31,6 +31,7 @@ type Session struct {
 	scope       string
 	pid         uint32
 	initialized bool
+	restricted  bool
 	poisoned    bool
 	testHook    func(string) error
 }
@@ -41,6 +42,21 @@ var _ persistence.Session = (*Session)(nil)
 // connection holds the advisory lock for its lifetime; no pool/reconnect,
 // lease expiry, or runtime ownership transfer is implemented.
 func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool) (*Session, error) {
+	return connect(ctx, cfg, scope, create, false)
+}
+
+// ConnectRestricted is the storage-only candidate for a reviewed deployment.
+// It requires a single TLS endpoint with hostname verification, a permanent
+// relation and a non-owner execution role. It grants no runtime authority.
+func ConnectRestricted(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool) (*Session, error) {
+	if cfg == nil || cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify ||
+		cfg.TLSConfig.ServerName == "" || len(cfg.Fallbacks) != 0 {
+		return nil, persistence.ErrInvalid
+	}
+	return connect(ctx, cfg, scope, create, true)
+}
+
+func connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create, restricted bool) (*Session, error) {
 	if cfg == nil || !scopePattern.MatchString(scope) {
 		return nil, persistence.ErrInvalid
 	}
@@ -50,7 +66,7 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{conn: conn, scope: scope, pid: conn.PgConn().PID()}
+	s := &Session{conn: conn, scope: scope, pid: conn.PgConn().PID(), restricted: restricted}
 	ok := false
 	defer func() {
 		if !ok {
@@ -66,6 +82,11 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 	}
 	if err := verifyRelation(ctx, conn); err != nil {
 		return nil, err
+	}
+	if restricted {
+		if err := verifyRestrictedConnection(ctx, conn); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := conn.Exec(ctx, "SET synchronous_commit = on"); err != nil {
 		return nil, err
@@ -204,6 +225,12 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 		s.poisoned = true
 		return persistence.Refused, err
 	}
+	if s.restricted {
+		if err := verifyRestrictedConnection(ctx, tx); err != nil {
+			s.poisoned = true
+			return persistence.Refused, err
+		}
+	}
 	current, err := read(ctx, tx, s.scope)
 	if err != nil && !errors.Is(err, persistence.ErrAbsent) {
 		s.poisoned = true
@@ -274,8 +301,8 @@ func (s *Session) Close() error {
 // verifyRestrictedRole checks minimum direct deployment prerequisites. It is
 // not a proof of database-wide privilege isolation: administrators, grants,
 // triggers, role memberships and the wider deployment remain trusted inputs.
-// The storage-only Connect prototype still accepts the disposable admin role;
-// a future manager integration must enforce this check, TLS and owner binding.
+// ConnectRestricted enforces this diagnostic, but the storage-only Connect
+// prototype still accepts a disposable admin role. Runtime owner binding is separate.
 func verifyRestrictedRole(ctx context.Context, q queryer) error {
 	var acceptable bool
 	err := q.QueryRow(ctx, `SELECT
@@ -297,4 +324,12 @@ func verifyRestrictedRole(ctx context.Context, q queryer) error {
 		return errors.Join(persistence.ErrInvalid, err)
 	}
 	return nil
+}
+
+func verifyRestrictedConnection(ctx context.Context, q queryer) error {
+	var encrypted bool
+	if err := q.QueryRow(ctx, "SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()").Scan(&encrypted); err != nil || !encrypted {
+		return errors.Join(persistence.ErrInvalid, err)
+	}
+	return verifyRestrictedRole(ctx, q)
 }
