@@ -21,7 +21,7 @@ The entry name is an example; use your configured manuscript path. These command
 
 ## 3. Introduce enforcement gradually
 
-For an existing book, choose the documented adoption policy when appropriate. Review its findings and baseline workflow rather than disabling integrity rules. Record existing editorial debt with a reviewed, count-aware baseline, and fix or explicitly review findings as you go. See [policies](policies.md).
+For an existing book, choose the documented compatibility-v1 policy when appropriate. Review its findings and baseline workflow rather than disabling integrity rules. Record existing editorial debt with a reviewed, count-aware baseline, and fix or explicitly review findings as you go. See [policies](policies.md).
 
 When the example commands are reviewed and their runtimes are installed, run `check --run-examples`. Link printed listings to tagged executable sources. Review expected exit codes and golden output before enabling release checks. See [adapters](adapters.md).
 

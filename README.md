@@ -109,7 +109,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
 | Editorial verification | Explicit concept graphs, prerequisite-first ordering, claim/evidence records, review findings and release-mode checks. |
 | API inventory | Language-neutral declarations, version-bound review fingerprints, coverage reconciliation, explicit exclusions and an installed Go standard-library export-data provider. |
-| Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
+| Policies | Strict by default; standard and compatibility profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
 | Parsed document model | Versioned format-neutral JSON, actual consumed includes, parser-registered anchors, nested document traversal, semantic inline events with block attribution, include-directive provenance, edition attributes and parser diagnostics. |
 | Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
 | Incremental builds | Transitive document dependencies, missing optional inputs, affected-entry reporting and content-addressed render caching. |

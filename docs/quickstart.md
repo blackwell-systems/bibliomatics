@@ -116,4 +116,6 @@ Expect exit status 1 and a blocking `example-execution` finding containing `stdo
 
 ## Next
 
+Try the [read-only inspection quickstart](inspection-quickstart.md) to seal this small book into an evidence run and query its sections, text and dependency impact without a renderer.
+
 Use the [configuration guide](configuration.md) to set up your own book, [CLI reference](cli.md) for command behavior, and [rendering guide](rendering.md) to integrate a pinned renderer and reviewed PDF baselines. Work only with trusted checkouts and manifests.

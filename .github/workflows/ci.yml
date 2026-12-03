@@ -207,6 +207,25 @@ jobs:
           ./build/booktool check --root build/quickstart/broken-book --run-examples --report build/quickstart/failure.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "example-execution" and .message == "stdout differs from golden" and .disposition == "blocking")' build/quickstart/failure.json
+      - name: Verify documented inspection quickstart
+        run: |
+          {
+            go version
+            docker image inspect --format '{{.Id}}' booktool-parser:local
+          } > build/quickstart-toolchain.txt
+          build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
+          inspect() { build/booktool inspect --plan examples/quickstart/verification.json --run-dir build/inspection-demo "$@"; }
+          inspect --edition quickstart --operation overview | jq -e '.status=="current" and .data.sections==1'
+          inspect --operation sections | jq -e '.status=="current" and .sections[0].anchor=="hello"'
+          inspect --operation search --query greeting | jq -e '.status=="current" and (.data.blocks|length)>0'
+          inspect --operation dependency-impact --filter hello.go | jq -e '.status=="current" and .rows==[{"entry":"book.adoc"}]'
+          inspect --operation readiness | jq -e '.status=="current" and .manual_review_required and .release_approved==false'
+          inspect --operation overview --envelope | jq -e '.schema_version==1 and .operation=="overview" and .payload.status=="current"'
+          printf '\\n' >> build/inspection-demo/artifacts/diagnostics.json
+          status=0
+          inspect --operation sections > build/inspection-stale.json || status=$?
+          test "$status" = 1
+          jq -e '.status=="stale" and .sections==[]' build/inspection-stale.json
       - uses: actions/upload-artifact@v4
         with:
           name: quickstart-reports
@@ -217,6 +236,7 @@ jobs:
             build/quickstart/indexes.adoc
             build/quickstart/quality.json
             build/quickstart/quality.html
+            build/inspection-stale.json
           if-no-files-found: error
       - name: Cross-compile standalone binary
         run: |
