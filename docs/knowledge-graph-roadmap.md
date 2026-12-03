@@ -1,6 +1,6 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: authorized development; K0 next.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0 internal model candidate; acceptance pending.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
@@ -30,3 +30,10 @@ flowchart TD
 ```
 
 K0 should not introduce a public command, persisted graph, model runtime, or new authority. Keep A2.3 execution integration a separate workstream, using a single authoritative job owner. Security/release acceptance in #1 and #2 continues independently. No release authorized.
+
+
+## K0 candidate contract
+
+`internal/knowledge` defines the first internal graph model: typed IDs (kind, entry namespace where required, key) within publication/edition/snapshot scope; lowercase SHA-256 snapshot and report labels; typed directed predicates; multiple structurally validated source references per node/edge; deterministic canonical JSON and digest; owned copies; explicit record/byte limits and cancellation. IDs are meaningful only within their graph scope. A block index is canonical decimal and snapshot-local. Local references cannot silently cross entry namespaces. Cycles remain representable: the existing validators determine manuscript correctness.
+
+No artifact reading, sealed-snapshot joins, query/traversal, decoder, graph persistence, public command, MCP or Studio changes in K0. The caller is responsible for trusted scope and actual source identity; structural references are not authenticated or verified claims. K1/K2 must validate those joins and retain missing/unknown/negative evidence; K3 adds traversal and result-budget behavior. The constructor has a bounded synchronous sort/encode stage with cancellation checks around it, not preemptible sorting. No production-support claim until gates pass.
