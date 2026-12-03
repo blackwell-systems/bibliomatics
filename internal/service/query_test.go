@@ -100,6 +100,10 @@ func TestQueryBoundary(t *testing.T) {
 		`{"operation":"sections"}{}`,
 		`null`,
 		`{"operation":1}`,
+		`{"operation":"sections","operation":"overview"}`,
+		`{"Operation":"sections"}`,
+		`{"operation":"sections","limit":null}`,
+		`{"operation":"sections","limit":1,"limit":2}`,
 	} {
 		if _, err := DecodeQueryRequest([]byte(raw)); ErrorCode(err) != InvalidInput {
 			t.Fatal(raw, err)

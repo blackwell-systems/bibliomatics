@@ -92,6 +92,7 @@ func TestStudioSecurity(t *testing.T) {
 		{"arbitrary-file", "GET", "/book.adoc", "", "", "", "", 404},
 		{"query-token", "GET", "/?token=secret", "", "", "", "", 404},
 		{"oversized", "POST", "/api/query", "http://" + host, "Bearer " + h.token, "application/json", strings.Repeat(" ", service.MaxQueryRequestBytes+1), 413},
+		{"duplicate-field", "POST", "/api/query", "http://" + host, "Bearer " + h.token, "application/json", `{"operation":"overview","operation":"sections"}`, 400},
 		{"unknown-field", "POST", "/api/query", "http://" + host, "Bearer " + h.token, "application/json", `{"operation":"overview","root":"/outside"}`, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

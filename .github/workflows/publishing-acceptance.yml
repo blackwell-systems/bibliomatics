@@ -90,6 +90,7 @@ jobs:
           export STUDIO_BROWSER="$(command -v google-chrome || command -v chromium)"
           test -x "$STUDIO_BROWSER"
           node examples/acceptance/studio-browser.mjs
+          node examples/acceptance/studio-boundaries.mjs
           build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
 
       - name: Verify publication evidence rejects changed source and reports

@@ -25,7 +25,7 @@ type QueryRequest struct {
 const MaxQueryResponseBytes = 8 << 20
 const MaxQueryRequestBytes = 8 << 10
 
-// DecodeQueryRequest rejects unknown fields, trailing JSON and oversized
+// DecodeQueryRequest rejects unknown/duplicate fields, null values, trailing JSON and oversized
 // requests before they reach the shared dispatcher.
 func DecodeQueryRequest(data []byte) (QueryRequest, error) {
 	var req QueryRequest
@@ -33,11 +33,34 @@ func DecodeQueryRequest(data []byte) (QueryRequest, error) {
 		return req, ErrRequestLimit
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
 		return QueryRequest{}, ErrInvalidPage
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF || req.Operation == "" {
+	fields := map[string]json.RawMessage{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || fields[key] != nil {
+			return QueryRequest{}, ErrInvalidPage
+		}
+		switch key {
+		case "operation", "snapshot", "offset", "limit", "cursor", "filter", "query", "node_index":
+		default:
+			return QueryRequest{}, ErrInvalidPage
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil || bytes.Equal(value, []byte("null")) {
+			return QueryRequest{}, ErrInvalidPage
+		}
+		fields[key] = value
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return QueryRequest{}, ErrInvalidPage
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return QueryRequest{}, ErrInvalidPage
+	}
+	if err := json.Unmarshal(data, &req); err != nil || req.Operation == "" {
 		return QueryRequest{}, ErrInvalidPage
 	}
 	return req, nil
