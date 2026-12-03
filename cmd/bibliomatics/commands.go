@@ -49,11 +49,21 @@ func commandRegistry() []commandEntry {
 			{Name: "result", Summary: "read a committed job result", Group: "operations", Authority: "operator-controlled"},
 			{Name: "reconcile", Summary: "reconcile interrupted work", Group: "operations", Authority: "operator-controlled"},
 			{Name: "preflight", Summary: "inspect the explicit rootless Podman profile", Group: "operations", Authority: "operator-controlled"},
-		}}, run: jobsCommand},
+		}}, run: jobsCommand, bind: func(f *flag.FlagSet, action string) {
+			if action == "preflight" {
+				bindPreflightFlags(f)
+			} else if action != "" {
+				bindJobsFlags(f, action)
+			}
+		}},
 		{description: commandDescription{Name: "evidence", Summary: "run trusted verification and recheck artifact integrity", Group: "verification", Authority: "trusted-execution", Children: []commandDescription{
 			{Name: "run", Summary: "execute a trusted verification plan", Group: "verification", Authority: "trusted-execution"},
 			{Name: "verify", Summary: "recheck recorded evidence", Group: "verification", Authority: "read-only"},
-		}}, run: evidenceCommand},
+		}}, run: evidenceCommand, bind: func(f *flag.FlagSet, action string) {
+			if action != "" {
+				bindEvidenceFlags(f)
+			}
+		}},
 		{description: commandDescription{Name: "quality", Summary: "summarize supplied reports", Group: "verification", Authority: "local-read-write"}, run: summarizeQuality, bind: func(f *flag.FlagSet, _ string) { bindQualityFlags(f) }},
 		{description: commandDescription{Name: "check", Summary: "validate manuscript and trusted examples", Group: "verification", Authority: "trusted-execution"}, run: checkBook, bind: func(f *flag.FlagSet, _ string) { bindCheckFlags(f) }},
 		{description: commandDescription{Name: "render-cache", Summary: "run cached trusted rendering", Group: "rendering", Authority: "trusted-execution"}, run: renderCache, bind: func(f *flag.FlagSet, _ string) { bindRenderCacheFlags(f) }},
@@ -73,7 +83,13 @@ func run(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	switch args[0] {
-	case "help", "-h", "--help":
+	case "help":
+		if len(args) > 1 {
+			return commandHelp(args[1:], out, errOut)
+		}
+		usage(out)
+		return 0
+	case "-h", "--help":
 		usage(out)
 		return 0
 	}
@@ -111,6 +127,10 @@ func catalog() commandCatalog {
 		if entry.bind != nil {
 			d.FlagsComplete = true
 			d.Flags = describeFlags(entry, "")
+			for i := range d.Children {
+				d.Children[i].FlagsComplete = true
+				d.Children[i].Flags = describeFlags(entry, d.Children[i].Name)
+			}
 		}
 		c.Commands = append(c.Commands, d)
 	}
@@ -207,4 +227,39 @@ func describeFlags(entry commandEntry, action string) []flagDescription {
 		flags = append(flags, flagDescription{Name: v.Name, Type: kind, Default: v.DefValue, Usage: v.Usage, Repeatable: repeatable})
 	})
 	return flags
+}
+
+func commandHelp(path []string, out, errOut io.Writer) int {
+	for _, entry := range commandRegistry() {
+		d := entry.description
+		if d.Name != path[0] {
+			continue
+		}
+		if len(path) == 1 && len(d.Children) > 0 {
+			fmt.Fprintf(out, "%s: %s\n\nSubcommands:\n", d.Name, d.Summary)
+			for _, child := range d.Children {
+				fmt.Fprintf(out, "  %-12s %s\n", child.Name, child.Summary)
+			}
+			return 0
+		}
+		action := ""
+		if len(path) == 2 {
+			for _, child := range d.Children {
+				if child.Name == path[1] {
+					action = child.Name
+				}
+			}
+		}
+		if len(path) > 2 || (len(path) == 2 && action == "") || entry.bind == nil {
+			break
+		}
+		f := flag.NewFlagSet(strings.Join(path, " "), flag.ContinueOnError)
+		f.SetOutput(out)
+		entry.bind(f, action)
+		fmt.Fprintf(out, "Usage: bibliomatics %s [options]\n", strings.Join(path, " "))
+		f.PrintDefaults()
+		return 0
+	}
+	fmt.Fprintln(errOut, "help: unknown command path")
+	return 2
 }

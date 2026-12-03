@@ -34,7 +34,7 @@ bibliomatics commands
 bibliomatics commands --format markdown
 ```
 
-The version-1 JSON catalog lists command names, summaries, groups, conservative authority categories and known subcommands. Discovery performs no workspace reads, execution, or capability grants. Flags and action-specific validation remain owned by the existing handlers; use `--help` on the exact command. The [generated command catalog](command-catalog.md) is checked for drift in CI.
+The version-1 JSON catalog lists command names, summaries, groups, conservative authority categories and known subcommands. Discovery performs no workspace reads, execution, or capability grants. Flag metadata is derived from the same standard-library registrations used during execution, including type, default text, usage and repeatability. Action-specific validation remains owned by the handlers; metadata does not infer conditional requirements, accepted combinations or runtime permissions. Use `bibliomatics help jobs run` for hierarchical help or the existing `bibliomatics jobs run --help` path. The [generated command catalog](command-catalog.md) is checked for drift in CI.
 
 ## Check a manuscript
 

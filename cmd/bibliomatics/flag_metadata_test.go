@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
 
 func TestNativeFlagMetadata(t *testing.T) {
 	var check commandDescription
@@ -24,5 +28,47 @@ func TestNativeFlagMetadata(t *testing.T) {
 	}
 	if f := flags["attribute"]; !f.Repeatable || f.Type != "string" {
 		t.Fatal(f)
+	}
+}
+
+func TestNestedFlagMetadata(t *testing.T) {
+	for _, d := range catalog().Commands {
+		if !d.FlagsComplete {
+			t.Fatalf("missing flag binding: %s", d.Name)
+		}
+		for _, child := range d.Children {
+			if !child.FlagsComplete || len(child.Flags) == 0 {
+				t.Fatalf("missing subcommand flags: %s %s", d.Name, child.Name)
+			}
+			flags := map[string]bool{}
+			for _, f := range child.Flags {
+				flags[f.Name] = true
+			}
+			if d.Name == "jobs" {
+				if flags["key"] != (child.Name == "run") || flags["input-sha256"] != (child.Name == "run") {
+					t.Fatalf("run-only flags leaked: %s", child.Name)
+				}
+				wantID := child.Name == "status" || child.Name == "result" || child.Name == "reconcile"
+				if flags["id"] != wantID || flags["allow"] == (child.Name == "preflight") {
+					t.Fatalf("incorrect action flags: %s", child.Name)
+				}
+			}
+		}
+	}
+}
+
+func TestHierarchicalHelp(t *testing.T) {
+	for _, path := range [][]string{{"jobs"}, {"jobs", "run"}, {"evidence", "verify"}, {"inspect"}, {"commands"}} {
+		var out, errs bytes.Buffer
+		args := append([]string{"help"}, path...)
+		if code := run(args, &out, &errs); code != 0 || !strings.Contains(out.String(), strings.Join(path, " ")) || errs.Len() != 0 {
+			t.Fatalf("help %v failed: %d %s %s", path, code, out.String(), errs.String())
+		}
+	}
+	for _, path := range [][]string{{"help", "unknown"}, {"help", "jobs", "unknown"}, {"help", "check", "extra"}, {"help", "jobs", "run", "extra"}} {
+		var out, errs bytes.Buffer
+		if code := run(path, &out, &errs); code != 2 || out.Len() != 0 {
+			t.Fatalf("unknown help path accepted: %v", path)
+		}
 	}
 }

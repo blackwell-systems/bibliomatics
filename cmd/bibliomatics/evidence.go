@@ -28,15 +28,14 @@ func evidenceCommand(args []string, out, errOut io.Writer) int {
 	}
 	f := flag.NewFlagSet("evidence "+mode, flag.ContinueOnError)
 	f.SetOutput(errOut)
-	rootName := f.String("root", ".", "trusted workspace root")
-	plan := f.String("plan", "", "root-relative evidence plan")
-	dir := f.String("run-dir", "", "root-relative run directory")
+	opts := bindEvidenceFlags(f)
 	if err := f.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	rootName, plan, dir := opts.rootName, opts.plan, opts.dir
 	if *plan == "" || *dir == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "evidence: plan and run-dir required; command is defined by the trusted plan")
 		return 2
@@ -69,4 +68,17 @@ func evidenceCommand(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type cliEvidenceOptions struct {
+	rootName *string
+	plan     *string
+	dir      *string
+}
+
+func bindEvidenceFlags(f *flag.FlagSet) cliEvidenceOptions {
+	rootName := f.String("root", ".", "trusted workspace root")
+	plan := f.String("plan", "", "root-relative evidence plan")
+	dir := f.String("run-dir", "", "root-relative run directory")
+	return cliEvidenceOptions{rootName: rootName, plan: plan, dir: dir}
 }
