@@ -17,12 +17,12 @@ import (
 )
 
 type Request struct {
-	Inputs   []string
+	Inputs         []string
 	OptionalInputs []string
-	Output   string
-	Command  []string
-	Identity string
-	Force    bool
+	Output         string
+	Command        []string
+	Identity       string
+	Force          bool
 }
 type record struct {
 	Key          string `json:"key"`

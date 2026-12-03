@@ -40,16 +40,16 @@ type Inline struct {
 }
 
 type Document struct {
-	SchemaVersion int          `json:"schema_version"`
-	Format        string       `json:"format"`
-	Entry         string       `json:"entry"`
-	Nodes         []Node       `json:"nodes"`
-	Diagnostics   []Diagnostic `json:"diagnostics"`
-	Parser        *Parser      `json:"parser"`
-	Includes      []string     `json:"includes"`
-	MissingOptional []string   `json:"missing_optional_includes"`
-	Catalog       []string     `json:"anchors"`
-	Inline        []Inline     `json:"inline"`
+	SchemaVersion   int          `json:"schema_version"`
+	Format          string       `json:"format"`
+	Entry           string       `json:"entry"`
+	Nodes           []Node       `json:"nodes"`
+	Diagnostics     []Diagnostic `json:"diagnostics"`
+	Parser          *Parser      `json:"parser"`
+	Includes        []string     `json:"includes"`
+	MissingOptional []string     `json:"missing_optional_includes"`
+	Catalog         []string     `json:"anchors"`
+	Inline          []Inline     `json:"inline"`
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`

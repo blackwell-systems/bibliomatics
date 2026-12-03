@@ -13,9 +13,11 @@
 
 - Canonical parser migration at 54953e9 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47007445830) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47007445779). The redundant source scanner and its tests are removed. The public quickstart uses parser-native metadata and a local parser image. Expanded negative tests are tracked in the subsequent checkpoint.
 
+- Dependency closure and optional-input caching at b35436e passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47008312175) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47008312200). Conventional interdocument anchors, cyclic/transitive references, absent optional inputs, affected-entry analysis and cache invalidation are verified. Custom reference mappings and full nested provenance remain open.
+
 ## Next work
 
-1. Expand semantic verification for nested contexts, renderer asset-base contracts, optional inputs and interdocument targets. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
+1. Expand semantic verification for nested contexts, renderer asset-base contracts and custom reference mappings. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
 2. Establish a language-neutral API inventory contract.
 3. Expand isolated audit and publishing integration coverage with representative public fixtures.
 4. Verify the native binary release workflow and redistribution rights before the first stable release.

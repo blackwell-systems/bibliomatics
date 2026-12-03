@@ -91,7 +91,7 @@ func (c *Check) recordLocal(entry, name, where string) {
 func imagePath(entry, target, imagesdir string) (string, error) {
 	if target == "" || strings.ContainsAny(target, "\\:#?\x00") || strings.ContainsAny(imagesdir, "\\:#?\x00") ||
 		path.IsAbs(target) || path.IsAbs(imagesdir) {
-		return "", fmt.Errorf("unsupported nonlocal or ambiguous image target "+target)
+		return "", fmt.Errorf("unsupported nonlocal or ambiguous image target " + target)
 	}
 	return path.Join(path.Dir(entry), imagesdir, target), nil
 }

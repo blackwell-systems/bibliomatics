@@ -13,12 +13,7 @@ jobs:
         with:
           go-version: '1.27.x'
           cache: false
-      - name: Format dependency checkpoint
-        run: |
-          for path in $(gofmt -l cmd internal examples); do
-            gofmt -w "$path"
-            printf 'DEPENDENCY_FMT %s\n' "$(jq -c -n --arg path "$path" --rawfile content "$path" '{$path,$content}')"
-          done
+      - run: test -z "$(gofmt -l cmd internal examples)"
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build -o /tmp/booktool ./cmd/booktool
