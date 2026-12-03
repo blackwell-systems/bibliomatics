@@ -2,6 +2,8 @@ package operations
 
 import "path/filepath"
 
+const podmanAggregateSlice = "bibliomatics.slice"
+
 // Private operator-provisioned local paths, bound to the registration plan.
 // Not transport inputs. Linux observation verifies ownership and identity.
 type podmanScope struct {
@@ -10,7 +12,7 @@ type podmanScope struct {
 
 func (p parserProfile) validBackendScope() bool {
 	if p.backend.Kind != "podman" {
-		return p.podman == (podmanScope{}) && p.podmanStorage == (podmanStoragePolicy{})
+		return p.podman == (podmanScope{}) && p.podmanStorage == (podmanStoragePolicy{}) && p.podmanAggregate == (podmanAggregatePolicy{})
 	}
 	if p.hostEnvelope {
 		return false
@@ -24,7 +26,7 @@ func (p parserProfile) validBackendScope() bool {
 			return false
 		}
 	}
-	return p.podmanStorage.valid(s)
+	return p.podmanStorage.valid(s) && p.podmanAggregate.valid(p.podmanStorage)
 }
 
 // Optional v4 registration extension. The operator provisions a whole
@@ -49,4 +51,20 @@ func (p podmanStoragePolicy) valid(s podmanScope) bool {
 		}
 	}
 	return true
+}
+
+// Optional v5 policy binds the reviewed rootless user-systemd slice.
+// It requires the dedicated runtime-root storage policy as well.
+type podmanAggregatePolicy struct {
+	Cgroup   string
+	Identity string
+}
+
+func (p podmanAggregatePolicy) valid(storage podmanStoragePolicy) bool {
+	if p == (podmanAggregatePolicy{}) {
+		return true
+	}
+	return storage != (podmanStoragePolicy{}) && filepath.IsAbs(p.Cgroup) &&
+		filepath.Clean(p.Cgroup) == p.Cgroup && filepath.Base(p.Cgroup) == podmanAggregateSlice &&
+		digestPattern.MatchString(p.Identity)
 }

@@ -25,6 +25,7 @@ type podmanParserExperiment struct {
 	executable string
 	identity   string
 	storage    podmanStoragePolicy
+	aggregate  podmanAggregatePolicy
 }
 
 var _ parserBackend = podmanParserExperiment{}
@@ -33,7 +34,7 @@ func selectPodmanBackend(p parserProfile) parserBackend {
 	if !p.validBackendScope() || p.backend.Kind != "podman" {
 		return nil
 	}
-	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage}
+	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate}
 }
 
 func (b podmanParserExperiment) available() error {
@@ -44,6 +45,9 @@ func (b podmanParserExperiment) available() error {
 }
 
 func (b podmanParserExperiment) verifyScope(ctx context.Context) error {
+	if err := b.verifyAggregate(); err != nil {
+		return err
+	}
 	if err := b.verifyStorage(false); err != nil {
 		return err
 	}
@@ -65,7 +69,7 @@ func podmanCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, er
 		!filepath.IsAbs(stage) || strings.ContainsAny(stage, ",\r\n\x00") || uid <= 0 || gid <= 0 {
 		return nil, ErrInvalid
 	}
-	return []string{
+	args := []string{
 		"create", "--pull=never", "--network=none", "--ipc=none", "--pid=private",
 		"--userns=keep-id", "--user", strconv.Itoa(uid) + ":" + strconv.Itoa(gid),
 		"--read-only", "--read-only-tmpfs=false", "--image-volume=ignore",
@@ -79,7 +83,11 @@ func podmanCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, er
 		"--workdir=/input", "--env=HOME=/tmp", "--env=TMPDIR=/tmp",
 		"--entrypoint=/usr/local/bin/ruby", p.imageID,
 		"/opt/booktool/asciidoc_ast.rb", "/input", p.entry,
-	}, nil
+	}
+	if p.podmanAggregate != (podmanAggregatePolicy{}) {
+		args = append([]string{"create", "--cgroups=enabled", "--cgroup-parent=" + podmanAggregateSlice}, args[1:]...)
+	}
+	return args, nil
 }
 
 func (b podmanParserExperiment) list(ctx context.Context) (string, error) {
@@ -146,11 +154,14 @@ func (b podmanParserExperiment) lockScope() (*os.File, error) {
 func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfile, _ workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
 	if attempt != nil {
 		if p.backend.Kind != "podman" || p.backend.ExecutableSHA256 != b.executable ||
-			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope || p.podmanStorage != b.storage {
+			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate {
 			return parserResult{}, ErrDenied
 		}
 	} else if p.backend != (backendIdentity{}) {
 		return parserResult{}, ErrDenied
+	}
+	if err := b.verifyAggregate(); err != nil {
+		return parserResult{}, err
 	}
 	if err := b.verifyStorage(false); err != nil {
 		return parserResult{}, err
@@ -319,8 +330,11 @@ func (b podmanParserExperiment) reconcile(ctx context.Context, _ string, j Job, 
 	if err != nil || j.State != Interrupted || h.Kind != "podman" ||
 		h.ScopeSHA256 != b.identity || p.backend.Kind != "podman" ||
 		p.backend.RuntimeScopeSHA256 != b.identity || p.backend.ExecutableSHA256 != b.executable ||
-		p.podman != b.scope || p.podmanStorage != b.storage || p.imageID != "sha256:"+j.ToolchainSHA256 {
+		p.podman != b.scope || p.podmanStorage != b.storage || p.podmanAggregate != b.aggregate || p.imageID != "sha256:"+j.ToolchainSHA256 {
 		return recoveryObservation{}, ErrQuarantined
+	}
+	if err := b.verifyAggregate(); err != nil {
+		return recoveryObservation{}, err
 	}
 	if err := b.verifyStorage(false); err != nil {
 		return recoveryObservation{}, err

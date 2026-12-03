@@ -5,52 +5,12 @@ package operations
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
-
-const podmanAggregateSlice = "bibliomatics.slice"
-
-// This is an acceptance-only experiment, not a selectable profile. Verify
-// kernel membership and limits independently of Podman's requested flags.
-func podmanAggregateDescendant(parent, child string) bool {
-	return parent != "/" && filepath.IsAbs(parent) && filepath.Clean(parent) == parent &&
-		filepath.IsAbs(child) && filepath.Clean(child) == child &&
-		strings.HasPrefix(child, parent+"/")
-}
-
-func checkPodmanAggregateLimits(path string) error {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" ||
-		filepath.Base(path) != podmanAggregateSlice {
-		return ErrInvalid
-	}
-	dir := filepath.Join("/sys/fs/cgroup", strings.TrimPrefix(path, "/"))
-	for name, want := range map[string]string{"memory.max": "1073741824", "memory.swap.max": "0", "pids.max": "128"} {
-		raw, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || strings.TrimSpace(string(raw)) != want {
-			return fmt.Errorf("aggregate controller %s: unexpected value %q: %v", name, raw, err)
-		}
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "cpu.max"))
-	if err != nil {
-		return err
-	}
-	fields := strings.Fields(string(raw))
-	if len(fields) != 2 {
-		return ErrInvalid
-	}
-	quota, err := strconv.ParseUint(fields[0], 10, 64)
-	period, err2 := strconv.ParseUint(fields[1], 10, 64)
-	if err != nil || err2 != nil || period == 0 || quota%period != 0 || quota/period != 2 {
-		return fmt.Errorf("aggregate CPU quota mismatch: %q", raw)
-	}
-	return nil
-}
 
 func TestPodmanAggregateAncestry(t *testing.T) {
 	parent := "/user.slice/user-1000.slice/user@1000.service/bibliomatics.slice"

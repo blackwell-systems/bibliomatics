@@ -117,7 +117,7 @@ jobs:
           systemctl --user start bibliomatics.slice
           export BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$(systemctl --user show bibliomatics.slice -p ControlGroup --value)"
           test -n "$BOOKTOOL_PODMAN_AGGREGATE_CGROUP"
-          go test -race -run '^TestPodmanAggregate(Ancestry|Slice)$' -v ./internal/operations
+          go test -race -run '^TestPodman(AggregateAncestry|AggregateSlice|ManagedIntegration|DurableProcessDeath)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"

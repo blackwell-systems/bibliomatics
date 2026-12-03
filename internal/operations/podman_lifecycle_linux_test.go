@@ -416,6 +416,7 @@ func TestPodmanManagedIntegration(t *testing.T) {
 	p := legacy.profile
 	p.backend = backendIdentity{Kind: "podman", PolicyVersion: 1, ExecutableSHA256: executable, RuntimeScopeSHA256: identity}
 	p.podman = scope
+	applyPodmanAggregateFixture(t, &p)
 	_, reg, err := parserRegistration(legacy.root, p, legacy.names, legacy.limits, legacy.operation)
 	if err != nil || reg.PlanSHA256 == cfg.Registrations[0].PlanSHA256 {
 		t.Fatal("Podman inherited Docker plan identity", err)
@@ -523,6 +524,9 @@ func podmanRecoveryFixture(root workspace.Root, image string) (parserProfile, []
 		return p, nil, SnapshotLimits{}, Config{}, err
 	}
 	p.backend = backendIdentity{Kind: "podman", PolicyVersion: 1, ExecutableSHA256: executable, RuntimeScopeSHA256: identity}
+	if err := setPodmanAggregateFixture(&p); err != nil {
+		return p, nil, SnapshotLimits{}, Config{}, err
+	}
 	names := []string{"cancel.adoc"}
 	limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
 	binding, reg, err := parserRegistration(root, p, names, limits, "refresh_snapshot")
@@ -689,5 +693,31 @@ wait:
 	recovered, err = reopened.Status(job.ID)
 	if err != nil || recovered.State != Interrupted || recovered.Reservation == nil || recovered.Recovery == nil || recovered.Recovery.Revision != revision {
 		t.Fatal("recovery observation did not survive restart", err)
+	}
+}
+
+func setPodmanAggregateFixture(p *parserProfile) error {
+	path := os.Getenv("BOOKTOOL_PODMAN_AGGREGATE_CGROUP")
+	if path == "" {
+		return nil
+	}
+	mount := os.Getenv("BOOKTOOL_PODMAN_STORAGE_MOUNT")
+	got, err := inspectStorageEnvelope(mount)
+	if err != nil {
+		return err
+	}
+	aggregate, err := observePodmanAggregate(path)
+	if err != nil {
+		return err
+	}
+	p.podmanStorage = podmanStoragePolicy{Mount: mount, Envelope: got.storageEnvelope}
+	p.podmanAggregate = aggregate
+	return nil
+}
+
+func applyPodmanAggregateFixture(t *testing.T, p *parserProfile) {
+	t.Helper()
+	if err := setPodmanAggregateFixture(p); err != nil {
+		t.Fatal(err)
 	}
 }
