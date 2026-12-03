@@ -256,24 +256,8 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 	if err != nil || strings.TrimSpace(string(raw)) != "exited 0 false" {
 		return parserResult{}, fmt.Errorf("%w: container exit status rejected", ErrParserOutput)
 	}
-	doc, err := document.Decode(stdout.buffer.Bytes())
-	if err != nil || doc.Format != "asciidoc" || doc.Entry != p.entry || doc.Parser == nil ||
-		doc.Parser.Name != "asciidoctor" || doc.Parser.Version != "2.0.23" || len(doc.Findings()) != 0 {
-		return parserResult{}, fmt.Errorf("%w: semantic snapshot validation failed", ErrParserOutput)
-	}
-	allowed := map[string]bool{}
-	for _, name := range names {
-		allowed[name] = true
-	}
-	for _, name := range doc.Includes {
-		if !allowed[name] {
-			return parserResult{}, ErrParserOutput
-		}
-	}
-	for _, node := range doc.Nodes {
-		if node.Path != "" && !allowed[node.Path] {
-			return parserResult{}, ErrParserOutput
-		}
+	if err := validateParserDocument(stdout.buffer.Bytes(), p.entry, names); err != nil {
+		return parserResult{}, err
 	}
 	stagedRoot, err := workspace.Open(stage)
 	if err != nil {
@@ -289,6 +273,41 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 		}
 	}
 	return parserResult{Document: append([]byte(nil), stdout.buffer.Bytes()...)}, nil
+}
+
+// The initial profile supports only present, explicitly allowlisted
+// inputs. A missing optional include in the staged copy could otherwise
+// hide an existing source file omitted from the registration.
+func validateParserDocument(raw []byte, entry string, names []string) error {
+	doc, err := document.Decode(raw)
+	if err != nil || doc.Format != "asciidoc" || doc.Entry != entry || doc.Parser == nil ||
+		doc.Parser.Name != "asciidoctor" || doc.Parser.Version != "2.0.23" ||
+		len(doc.Nodes) == 0 || doc.Nodes[0].Kind != "document" || len(doc.Findings()) != 0 {
+		return fmt.Errorf("%w: semantic snapshot validation failed", ErrParserOutput)
+	}
+	allowed := map[string]bool{}
+	for _, name := range names {
+		allowed[name] = true
+	}
+	if !allowed[entry] || len(doc.MissingOptional) != 0 {
+		return ErrParserOutput
+	}
+	for _, name := range doc.Includes {
+		if !allowed[name] {
+			return ErrParserOutput
+		}
+	}
+	for _, event := range doc.IncludeEvents {
+		if event.State != "present" || !allowed[event.Path] {
+			return ErrParserOutput
+		}
+	}
+	for _, node := range doc.Nodes {
+		if node.Path != "" && !allowed[node.Path] {
+			return ErrParserOutput
+		}
+	}
+	return nil
 }
 
 // Keep this package's output bound explicit, even if a writer changes later.

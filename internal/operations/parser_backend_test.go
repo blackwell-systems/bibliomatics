@@ -166,7 +166,7 @@ func TestParserImageConfig(t *testing.T) {
 			t.Fatal("rejected volume-free image", config)
 		}
 	}
-	for _, config := range []string{`null`, `[]`, `{"Volumes":{"/output":{}}}`, `{"Volumes":[]}`, `{"Volumes":"none"}`, `{"volumes":{"/output":{}}}`, `{}`+"{}"} {
+	for _, config := range []string{`null`, `[]`, `{"Volumes":{"/output":{}}}`, `{"Volumes":[]}`, `{"Volumes":"none"}`, `{"volumes":{"/output":{}}}`, `{}` + "{}"} {
 		if validParserImage([]byte(id+" "+config), id) {
 			t.Fatal("accepted invalid or volume-declaring image", config)
 		}
@@ -250,5 +250,25 @@ wait:
 	entries, err := os.ReadDir(string(parent))
 	if err != nil || len(entries) != 0 {
 		t.Fatal("staging cleanup failed", entries, err)
+	}
+}
+
+// Verify the initial parser profile never mistakes an incomplete copied
+// include set for a complete source snapshot.
+func TestParserDependencyClosure(t *testing.T) {
+	base := `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"nodes":[{"kind":"document","path":"book.adoc"}],"anchors":[],"inline":[],"includes":["chapter.adoc"]}`
+	if err := validateParserDocument([]byte(base), "book.adoc", []string{"book.adoc", "chapter.adoc"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateParserDocument([]byte(base), "book.adoc", []string{"book.adoc"}); !errors.Is(err, ErrParserOutput) {
+		t.Fatal("accepted undeclared consumed include", err)
+	}
+	optional := strings.TrimSuffix(base, "}") + `,"missing_optional_includes":["optional.adoc"]}`
+	if err := validateParserDocument([]byte(optional), "book.adoc", []string{"book.adoc", "chapter.adoc"}); !errors.Is(err, ErrParserOutput) {
+		t.Fatal("accepted missing optional source", err)
+	}
+	present := strings.TrimSuffix(base, "}") + `,"include_events":[{"path":"extra.adoc","state":"present","selection":{}}]}`
+	if err := validateParserDocument([]byte(present), "book.adoc", []string{"book.adoc", "chapter.adoc"}); !errors.Is(err, ErrParserOutput) {
+		t.Fatal("accepted unregistered include event", err)
 	}
 }
