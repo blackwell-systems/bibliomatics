@@ -5,6 +5,7 @@ on:
     paths:
       - 'internal/operations/podman_preflight*'
       - 'internal/operations/podman_scope*'
+      - 'internal/operations/podman_lifecycle*'
       - '.github/workflows/podman-preflight.yml'
   workflow_dispatch:
 permissions:
@@ -12,7 +13,7 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -40,3 +41,33 @@ jobs:
             --storage-driver=vfs --cgroup-manager=systemd --events-backend=file info --format json
           export BOOKTOOL_TEST_PODMAN_PREFLIGHT=1
           go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight|PodmanIDMap|PodmanScopeObservation)$' -v ./internal/operations
+      - name: Provision reviewed local images and exercise restricted parser lifecycle
+        run: |
+          fixture=$(mktemp -d)
+          trap 'sudo rm -rf "$fixture"' EXIT
+          mkdir -m 0700 "$fixture/home" "$fixture/graph" "$fixture/run"
+          uid=$(id -u)
+          pm() {
+            env -i PATH=/usr/bin:/bin HOME="$fixture/home" LANG=C LC_ALL=C \
+              XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+              /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
+              --storage-driver=vfs --cgroup-manager=systemd --events-backend=file "$@"
+          }
+          docker build --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          docker build --tag booktool-isolation-probe:ci -f - . <<'DOCKERFILE'
+          FROM booktool-isolated-parser:ci
+          COPY internal/operations/testdata/isolation_probe.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          docker save -o "$fixture/images.tar" booktool-isolated-parser:ci booktool-isolation-probe:ci
+          pm load -i "$fixture/images.tar"
+          parser=$(pm image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
+          probe=$(pm image inspect --format '{{.Id}}' booktool-isolation-probe:ci)
+          export BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture"
+          export BOOKTOOL_PODMAN_PARSER_IMAGE="sha256:${parser#sha256:}"
+          export BOOKTOOL_PODMAN_PROBE_IMAGE="sha256:${probe#sha256:}"
+          go test -race -run '^TestPodman(CreateProfile|ParserLifecycle)$' -v ./internal/operations
+          test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
