@@ -11,20 +11,12 @@ renderer=$(realpath "${3:?Vivliostyle executable required}")
 image=${BOOKTOOL_PARSER_IMAGE:-booktool-parser:local}
 browser=${BOOKTOOL_BROWSER:-chrome@143.0.7499.192}
 mkdir "$out"
-# Record effective versions and tool identities, including the committed renderer lock.
-{
-  go version
-  ruby --version
-  asciidoctor --version
-  node --version
-  "$renderer" --version
-  printf 'browser=%s\n' "$browser"
-  docker image inspect --format '{{.Id}}' "$image"
-  pdfinfo -v 2>&1
-  qpdf --version
-  sha256sum "$tool" "$here/package-lock.json"
-  printf 'source_date_epoch=%s\n' "$SOURCE_DATE_EPOCH"
-} > "$out/toolchain.txt"
+# A bound run passes the identity measured immediately before execution.
+expected_identity=${4:-}
+bash "$here/identify.sh" "$tool" "$renderer" > "$out/toolchain.txt"
+if [ -n "$expected_identity" ]; then
+  cmp "$expected_identity" "$out/toolchain.txt"
+fi
 "$tool" assets --dir "$out/assets"
 "$tool" check --root "$here" --parser-image "$image" --run-examples --release --report "$out/diagnostics.json"
 "$tool" dependencies --root "$here" --parser-image "$image" --entry book.adoc --manifest > "$out/dependencies.json"
@@ -111,3 +103,7 @@ jq -e 'any(.findings[]; .rule == "print-index")' "$out/wrong-index-report.json"
 jq -e '.release_approved == false and .stages[2].status == "incomplete" and .stages[4].status == "not-run" and .stages[5].status == "not-run" and .stages[6].status == "pass" and .stages[7].status == "pass" and .stages[8].status == "pass" and .stages[9].status == "pass"' "$out/quality.json"
 # Final delivered PDFs must be identical, not an approved visual baseline.
 jq -e '.passed' "$out/reproducibility.json"
+# Re-measure after rendering so a changed effective environment cannot
+# produce a successful receipt. Keep the second measurement as evidence.
+bash "$here/identify.sh" "$tool" "$renderer" > "$out/toolchain-after.txt"
+cmp "$out/toolchain.txt" "$out/toolchain-after.txt"

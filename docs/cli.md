@@ -14,6 +14,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `inventory` | Inventory JSON or explicit Go standard package selection | Fingerprints or raw inventory JSON |
 | `coverage` | Inventory, plan, document snapshot and report path | Reconciliation report and release exit status |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
+| `evidence` | Trusted verification plan, workspace and fresh run directory | Completed receipt and current/stale/failed/incomplete result |
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
@@ -134,3 +135,7 @@ Requires a POSIX host with Docker and a locally available trusted Ruby/Asciidoct
 | 2 | Invalid CLI usage; for audit, also parser or execution failure. |
 
 Do not use a report's mere existence as a success condition. Check the command's exit status, preserve diagnostics, use a fresh report directory, and inspect report content. A successful cache hit does not certify rendering correctness, and a successful example execution is not proof of the prose surrounding it.
+
+## Verification evidence
+
+Use `booktool evidence run --root . --plan verification.json --run-dir build/run-001` and `booktool evidence verify` with the same options. See [evidence integrity](evidence.md) for the trusted command and snapshot contract.

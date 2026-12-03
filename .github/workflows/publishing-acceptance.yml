@@ -23,7 +23,7 @@ jobs:
       - name: Install publishing tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
           gem install asciidoctor -v 2.0.23 --no-document --user-install
           echo '5f4f703b0e738c78641f2943f0a9fce3892d5d7a9dd47137b795c21f02515414  examples/acceptance/package-lock.json' | sha256sum -c -
           npm --prefix examples/acceptance ci --no-audit --no-fund
@@ -35,12 +35,38 @@ jobs:
         run: |
           mkdir -p build
           go build -o build/booktool ./cmd/booktool
-          bash examples/acceptance/run.sh build/booktool build/acceptance examples/acceptance/node_modules/.bin/vivliostyle
+          bash examples/acceptance/identify.sh build/booktool examples/acceptance/node_modules/.bin/vivliostyle > build/acceptance-toolchain.txt
+          build/booktool evidence run --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+          build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/acceptance-evidence.json
+          jq -e '.status == "current" and .findings == []' build/acceptance-evidence.json
+      - name: Verify publication evidence rejects changed source and reports
+        run: |
+          set -euo pipefail
+          check_stale() {
+            local status=0
+            build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-evidence.json || status=$?
+            test "$status" = 1
+            jq -e '.status == "stale" and (.findings|length)>0' build/stale-evidence.json
+          }
+          source=examples/acceptance/chapters/values.adoc
+          cp "$source" "$RUNNER_TEMP/values.adoc"
+          printf '\nChanged after verification.\n' >> "$source"
+          check_stale
+          cp "$RUNNER_TEMP/values.adoc" "$source"
+          report=build/acceptance/artifacts/pdf-light.json
+          cp "$report" "$RUNNER_TEMP/pdf-light.json"
+          printf ' ' >> "$report"
+          check_stale
+          cp "$RUNNER_TEMP/pdf-light.json" "$report"
+          build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: public-publishing-acceptance
           path: |
             build/acceptance/
+            build/acceptance-toolchain.txt
+            build/acceptance-evidence.json
             examples/acceptance/package-lock.json
           if-no-files-found: error

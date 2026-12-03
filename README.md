@@ -158,6 +158,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [API inventory and coverage](docs/inventory.md) | Declaration providers, evidence fingerprints and release reconciliation |
 | [Language adapters](docs/adapters.md) | Runnable examples and runtime requirements |
 | [Document model](docs/document-model.md) | Parser integration and structural contract |
+| [Evidence integrity](docs/evidence.md) | Run receipts, input and artifact freshness checks |
 | [Indexes and quality reports](docs/quality.md) | Generated references and verification summaries |
 | [Print indexing](docs/print-index.md) | Inline markers, actual printed page references |
 | [PDF preflight](docs/pdf-verification.md) | Rendered artifact checks and limitations |
