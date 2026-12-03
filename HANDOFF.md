@@ -19,6 +19,8 @@
 
 - Installed Go export-data provider, nested extraction, concept graph and validated coverage reports at 0334b8f passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47010112987) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47010113179). The formatting checkpoint restores strict gofmt verification. The generic API inventory contract and shared concept analyzer are operational; the Go provider has explicit scope limitations documented in docs/inventory.md.
 
+- Include-directive and block-level inline provenance, PDF preflight and dashboard stages at 3ce20a8 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47011508724) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47011508685), including real Poppler positive and negative cases. The final formatting checkpoint restores strict gofmt verification. Exact inline offsets, complete hyperlink-annotation inspection, print-index mappings and visual layout verification remain open.
+
 ## Next work
 
 1. Expand semantic verification for nested contexts, renderer asset-base contracts and custom reference mappings. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.

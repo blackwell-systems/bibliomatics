@@ -31,39 +31,39 @@ type Parser struct {
 
 // IncludeEvent describes the actual parser-resolved include directive, not a source range.
 type IncludeEvent struct {
-	Path string `json:"path"`
-	FromPath string `json:"from_path"`
-	FromLine *int `json:"from_line"`
-	State string `json:"state"`
+	Path      string         `json:"path"`
+	FromPath  string         `json:"from_path"`
+	FromLine  *int           `json:"from_line"`
+	State     string         `json:"state"`
 	Selection map[string]any `json:"selection"`
 }
 
 // Inline is a semantic conversion event associated with the nearest indexed block.
 // It is not a byte range or a unique occurrence count.
 type Inline struct {
-	Kind       string         `json:"kind"`
-	Owner      int            `json:"owner"`
-	SourcePath string `json:"source_path,omitempty"`
-	SourceLine *int `json:"source_line,omitempty"`
-	SourcePrecision string `json:"source_precision,omitempty"`
-	ID         string         `json:"id"`
-	Target     string         `json:"target"`
-	Attributes map[string]any `json:"attributes"`
+	Kind            string         `json:"kind"`
+	Owner           int            `json:"owner"`
+	SourcePath      string         `json:"source_path,omitempty"`
+	SourceLine      *int           `json:"source_line,omitempty"`
+	SourcePrecision string         `json:"source_precision,omitempty"`
+	ID              string         `json:"id"`
+	Target          string         `json:"target"`
+	Attributes      map[string]any `json:"attributes"`
 }
 
 type Document struct {
-	SchemaVersion   int          `json:"schema_version"`
-	Format          string       `json:"format"`
-	Entry           string       `json:"entry"`
-	Nodes           []Node       `json:"nodes"`
-	Diagnostics     []Diagnostic `json:"diagnostics"`
-	Parser          *Parser      `json:"parser"`
-	Includes        []string     `json:"includes"`
-	MissingOptional []string     `json:"missing_optional_includes"`
-	Catalog         []string     `json:"anchors"`
-	Inline          []Inline     `json:"inline"`
-	IncludeEvents []IncludeEvent `json:"include_events,omitempty"`
-	UnownedInline map[string]int `json:"unowned_inline,omitempty"`
+	SchemaVersion   int            `json:"schema_version"`
+	Format          string         `json:"format"`
+	Entry           string         `json:"entry"`
+	Nodes           []Node         `json:"nodes"`
+	Diagnostics     []Diagnostic   `json:"diagnostics"`
+	Parser          *Parser        `json:"parser"`
+	Includes        []string       `json:"includes"`
+	MissingOptional []string       `json:"missing_optional_includes"`
+	Catalog         []string       `json:"anchors"`
+	Inline          []Inline       `json:"inline"`
+	IncludeEvents   []IncludeEvent `json:"include_events,omitempty"`
+	UnownedInline   map[string]int `json:"unowned_inline,omitempty"`
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`

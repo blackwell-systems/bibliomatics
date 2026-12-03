@@ -51,7 +51,7 @@ func TestQuality(t *testing.T) {
 func TestPDFPreflightStage(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Join(dir, "pdf-light.json")
-	report := `{"schema_version":1,"pdf_sha256":"` + strings.Repeat("a",64) + `","expectations":{"schema_version":1,"pages":1,"min_words_per_page":1,"destinations":{"intro":1}},"pages":1,"fonts":1,"destinations":{"intro":1},"words_per_page":[2],"findings":[],"passed":true}`
+	report := `{"schema_version":1,"pdf_sha256":"` + strings.Repeat("a", 64) + `","expectations":{"schema_version":1,"pages":1,"min_words_per_page":1,"destinations":{"intro":1}},"pages":1,"fonts":1,"destinations":{"intro":1},"words_per_page":[2],"findings":[],"passed":true}`
 	if err := os.WriteFile(name, []byte(report), 0600); err != nil {
 		t.Fatal(err)
 	}

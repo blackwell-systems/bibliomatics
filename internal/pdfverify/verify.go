@@ -41,8 +41,8 @@ type Finding struct {
 }
 type Report struct {
 	SchemaVersion int            `json:"schema_version"`
-	PDFSHA256 string `json:"pdf_sha256"`
-	Expectations Manifest `json:"expectations"`
+	PDFSHA256     string         `json:"pdf_sha256"`
+	Expectations  Manifest       `json:"expectations"`
 	Pages         int            `json:"pages"`
 	Fonts         int            `json:"fonts"`
 	Destinations  map[string]int `json:"destinations"`
@@ -50,6 +50,7 @@ type Report struct {
 	Findings      []Finding      `json:"findings"`
 	Passed        bool           `json:"passed"`
 }
+
 func ReadManifest(name string) (Manifest, error) {
 	var m Manifest
 	b, err := os.ReadFile(name)
@@ -87,6 +88,7 @@ type bounded struct {
 	bytes.Buffer
 	overflow bool
 }
+
 func (b *bounded) Write(p []byte) (int, error) {
 	n := len(p)
 	left := (32 << 20) - b.Len()
@@ -108,6 +110,7 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	}
 	return out.Bytes(), nil
 }
+
 var pagesPattern = regexp.MustCompile(`(?m)^Pages:\s+([0-9]+)\s*$`)
 var destinationPattern = regexp.MustCompile(`^\s*([0-9]+)\s+\[[^\]]*\]\s+"([^"]+)"\s*$`)
 
@@ -133,6 +136,7 @@ func destinations(data []byte, pages int) (map[string]int, error) {
 	}
 	return out, nil
 }
+
 type word struct {
 	XMin *float64 `xml:"xMin,attr"`
 	YMin *float64 `xml:"yMin,attr"`
@@ -148,6 +152,7 @@ type page struct {
 type bbox struct {
 	Pages []page `xml:"body>doc>page"`
 }
+
 func finite(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) }
 func (r *Report) add(rule string, page int, message string) {
 	r.Findings = append(r.Findings, Finding{rule, page, message})
@@ -204,7 +209,7 @@ func (r *Report) inspectFonts(data []byte, m Manifest) error {
 		if len(f) < 8 {
 			return fmt.Errorf("unrecognized font row")
 		}
-		flags := f[len(f)-5:len(f)-2]
+		flags := f[len(f)-5 : len(f)-2]
 		for _, flag := range flags {
 			if flag != "yes" && flag != "no" {
 				return fmt.Errorf("unrecognized font flags")
