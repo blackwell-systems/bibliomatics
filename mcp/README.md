@@ -35,3 +35,5 @@ See the [SDK decision](../docs/decisions/0001-mcp-sdk.md) and [A1 roadmap](../do
 Candidate artifacts are separate from core releases. The `booktool-mcp-candidate` workflow artifact is not a public release; verify `SHA256SUMS` and the commit in `BUILD-INFO.txt` before trying it. See [release policy](../docs/releases.md).
 
 An independent standard-library JSON-RPC client additionally checks the legacy wire handshake, tool discovery, malformed and duplicate arguments, bounded frames, clean stdout and shutdown. The [official conformance server harness](https://github.com/modelcontextprotocol/conformance) currently accepts an HTTP URL; it does not directly exercise this local stdio executable. Do not treat SDK-client or raw-wire tests as official harness certification. See [MCP interoperability](../docs/mcp-interoperability.md).
+
+For copy-and-paste configuration examples for Claude Code, Codex, Cursor and VS Code, see [client setup](../docs/mcp-clients.md). Their configuration formats have been reviewed against upstream docs; named-client runtime tests are still outstanding.

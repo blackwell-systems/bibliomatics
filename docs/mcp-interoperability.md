@@ -16,7 +16,7 @@ The relevant acceptance evidence for this stdio adapter is real transport-level 
 
 ## Named clients
 
-Target clients are Claude Code, Codex, Cursor and VS Code. These are targets, not compatibility claims. The [adapter guide](../mcp/README.md) contains the common executable/arguments object and startup requirements. Verify the exact client version, OS, config location, protocol revision if observable, tool discovery, an overview/section query, a denied operation and stale receipt behavior before recording a successful integration. Do not require an API key or upload manuscript data just to run a protocol smoke test; a client's own model usage has separate requirements.
+Target clients are Claude Code, Codex, Cursor and VS Code. These are targets, not compatibility claims. The [adapter guide](../mcp/README.md) contains startup requirements, and [client configuration examples](mcp-clients.md) cover the four target clients. These examples were checked against upstream documentation, not live client executions. Verify the exact client version, OS, config location, protocol revision if observable, tool discovery, an overview/section query, a denied operation and stale receipt behavior before recording a successful integration. Do not require an API key or upload manuscript data just to run a protocol smoke test; a client's own model usage has separate requirements.
 
 | Client | Verified version / OS | Status |
 | --- | --- | --- |
