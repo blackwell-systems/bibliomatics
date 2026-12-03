@@ -223,11 +223,11 @@ func testPostgresActiveLoss(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 	}()
 	// Observe actual daemon running state, not just the durable running row.
 	// This image is unique to the disposable acceptance workflow.
-	ticker := time.NewTicker(100*time.Millisecond)
+	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	var container, job string
 	var observationErr error
-	deadline := time.NewTimer(20*time.Second)
+	deadline := time.NewTimer(20 * time.Second)
 	defer deadline.Stop()
 observe:
 	for {
