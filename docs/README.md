@@ -42,3 +42,5 @@ For agent integration status and the distinction between stdio tests and officia
 [Controlled verification](controlled-verification.md): verified internal Linux parser execution, durable job state, receipt scope and conservative recovery. [Operator jobs](operator-jobs.md) documents the verified Linux CLI preview. [Coordinated parallel execution](parallel-execution.md) defines the upcoming shared owner and worker-pool acceptance gates.
 
 [Execution backend roadmap](execution-backends.md): next priority, including rootless local Podman and direct OCI feasibility. [Name migration](name-migration.md): the pre-release transition to Bibliomatics.
+
+[Pluggable durable persistence](persistence-roadmap.md): planned state, artifact and scratch interfaces, adapter conformance and ownership guarantees.

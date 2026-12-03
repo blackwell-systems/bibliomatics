@@ -1,0 +1,59 @@
+# Pluggable durable persistence (P0–P5)
+
+**Decision:** keep the existing filesystem-backed durable manager as the default, and separate persistence from execution backend selection before exposing public execution-enabled MCP/Studio or multi-host job ownership.
+
+**Status:** proposed roadmap, not an implemented storage interface. The current `Ledger` is an in-memory state machine; `durableStore` already persists canonical, checksummed snapshots using file sync, atomic rename and directory sync, with exclusive ownership, interruption on reopen and immutable result publication. Preserve this baseline and its accepted process-death tests. The Podman graph/run/home storage envelope is a separate physical runtime requirement, not a persistence implementation.
+
+## Architectural boundaries
+
+```mermaid
+flowchart TD
+  M[Operation manager] --> L[Ledger: transitions, authorization and invariants]
+  L --> S[StateStore: durable transaction and ownership contract]
+  M --> A[ArtifactStore: immutable verified bytes]
+  M --> W[ScratchStore: private local execution workspace]
+  S --> F[Filesystem - existing]
+  S -. optional .-> Q[SQLite or PostgreSQL]
+  S -. optional .-> D[DynamoDB]
+  A --> B[Local filesystem - existing]
+  A -. optional .-> O[Object storage or database blobs]
+  W --> K[Host-local bounded filesystem]
+  M --> R[Reviewed Docker or rootless Podman execution]
+  R --> W
+```
+
+State and artifacts need not use the same physical backend. Local scratch and runtime storage are always separately verified host resources. A remote state store cannot authenticate a local runtime or establish that its processes have stopped.
+
+## State contract
+
+Keep the ledger and transition rules in the core. Do not allow each adapter to invent its own authorization, replay or recovery semantics. Prefer a narrow transactional persistence boundary under the core, rather than a general key/value interface or independent writes to individual job fields. The exact Go signatures are a design deliverable of P0, not a stable public API yet.
+
+The baseline supports a single durable owner per scope. A replacement adapter must preserve atomicity of registered configuration, idempotency keys, job transitions/history, reservation accounting, runtime intent/identity, quarantine and evidence references. Use a monotonically advancing revision, conditional commit against the expected revision, and a current ownership/fencing token if ownership is transferable. Distinguish definite refusal from ambiguous commit outcomes; on uncertainty stop issuing runtime work, reload and reconcile, never retry an externally visible effect automatically. A conditional write or lease alone does not fence an already-running local container.
+
+Context cancellation, network timeout, or a lost response must not imply that a state commit failed. Define commit outcome resolution and bound all operations. Read-after-commit and exact replay must observe committed authority. A success receipt must never reference missing, mutable or unverified bytes.
+
+## Artifact and scratch contracts
+
+Use immutable, bounded content-addressed artifacts, integrity checks, and an idempotent put-if-absent operation. Publish verified result bytes before committing their reference in terminal state. A crash between artifact publication and state commit may leave an orphan; do not expose it as successful evidence. Garbage collection must respect committed references, concurrent publication and uncertain outcomes. No automatic deletion of interrupted scratch.
+
+Separate scratch allocation, inspection and cleanup from durable metadata. Bind host identity and exact private directory paths to execution attempts. Retain scratch after uncertainty, reject reuse and verify physical quotas independently. This permits an object storage artifact adapter without allowing a network filesystem to bypass local sandbox requirements.
+
+## Delivery order
+
+| ID | Scope | Acceptance |
+| --- | --- | --- |
+| P0 | Inventory and specify the transactional contract; identify manager and store coupling | Explicit durability, ownership, revision, error, artifact publication, and recovery invariants; design review |
+| P1 | Extract internal state/artifact/scratch boundaries around existing filesystem implementation | Preserve historical state encoding and receipts; all exact Docker and rootless Podman acceptance and fault tests pass; no public API change |
+| P2 | Extract shared adapter conformance suite | Concurrent admissions, exact replay, cancellation races, compare-and-commit conflict, ambiguous commit, partial publication, corruption, crash/reopen, quarantine and resource retention |
+| P3 | Evaluate a second local adapter (SQLite) and one shared service adapter (PostgreSQL or DynamoDB) | Choose based on actual deployment requirements; real database tests and failure injection, not mocks alone; root core remains standard-library-only |
+| P4 | Add optional remote immutable artifact adapter (e.g. S3) | Idempotent publication, verified bytes, absent or corrupted result refusal, orphan policy, independent auth and timeout handling |
+| P5 | Operator selection and migration tooling | Explicit store identity and supported guarantees; read-only export/import or reviewed migration, never silently switch backends; no remote multi-host ownership until a separate fencing and runtime reconciliation gate passes |
+
+The filesystem adapter remains the default for local installations; no database, cloud service or driver dependency is required to install the core. Use optional modules or separately built adapters for external drivers/SDKs. A concrete adapter must pass the same contract and deployment-specific tests before being described as supported. Do not promise arbitrary stores or distributed exactly-once effects.
+
+## Related contracts
+
+- [Execution backends](execution-backends.md)
+- [Parallel execution](parallel-execution.md)
+- [Operator jobs](operator-jobs.md)
+- [Architecture](architecture.md)

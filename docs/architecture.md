@@ -146,3 +146,7 @@ flowchart TD
 ```
 
 The internal manager passed actual process-death and cancellation tests; the Linux operator CLI passed its binary acceptance gate; MCP and Studio execution remain disabled. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. [Coordinated parallel execution](parallel-execution.md) defines the planned shared live owner and aggregate scheduling boundary; multiple stores are not a coordinated worker pool. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.
+
+## Planned persistence boundary
+
+The in-memory operation ledger already has a durable filesystem-backed owner; state is not memory-only. See [pluggable persistence roadmap](persistence-roadmap.md) for the planned transactional state store, immutable artifact store and host-local scratch boundaries. Execution runtime and persistence selection are independent trusted-operator decisions. A database or object store does not replace physical runtime storage limits or prove local process cleanup.
