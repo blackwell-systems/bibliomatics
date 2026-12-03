@@ -21,4 +21,4 @@ Start with the exact command and exit status. Retain the diagnostic report; do n
 
 For a reproducible bug, include the reviewed toolkit commit, operating system and architecture, tool versions, exact command, exit code and a minimal synthetic fixture. State expected and observed behavior. Remove private manuscript text, environment variables, credentials and absolute private paths. Use the repository's issue tracker for ordinary bugs, and the [security policy](../SECURITY.md) for vulnerabilities.
 
-MCP and Studio are not yet available. Do not try to configure a client against a nonexistent server. See the [roadmap](../ROADMAP.md).
+The [optional MCP adapter](../mcp/README.md) is a development candidate, not a released interface. Studio is planned. For MCP testing use the documented source-build and explicit operator binding; consult the CI results before claiming client compatibility. See the [roadmap](../ROADMAP.md).

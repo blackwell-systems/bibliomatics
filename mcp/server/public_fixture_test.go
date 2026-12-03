@@ -1,0 +1,117 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// TestPublicQuickstart exercises every registered tool on the actual sealed
+// public example, comparing each response with the CLI's shared envelope.
+// The fixture is prepared by CI before this test; no renderer is required.
+func TestPublicQuickstart(t *testing.T) {
+	root := os.Getenv("BOOKTOOL_MCP_FIXTURE_ROOT")
+	if root == "" {
+		t.Skip("set BOOKTOOL_MCP_FIXTURE_ROOT to the prepared quickstart checkout")
+	}
+	exe := binary(t)
+	const plan = "examples/quickstart/verification.json"
+	const run = "build/inspection-demo"
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--root", root, "--plan", plan, "--run-dir", run, "--edition", "quickstart", "--allow", "all-read")
+	cmd.Stderr = os.Stderr
+	client := mcp.NewClient(&mcp.Implementation{Name: "booktool-public-fixture-test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: 8 << 20}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	list, err := session.ListTools(ctx, nil)
+	if err != nil || len(list.Tools) != len(operations) {
+		t.Fatal(list, err)
+	}
+	section := struct {
+		receipt string
+		node    int
+	}{}
+	for _, op := range operations {
+		t.Run(op.query, func(t *testing.T) {
+			args := map[string]any{}
+			cli := []string{"inspect", "--root", root, "--plan", plan, "--run-dir", run, "--edition", "quickstart", "--operation", op.query, "--envelope"}
+			wantStatus := "current"
+			switch op.query {
+			case "section":
+				if section.receipt == "" {
+					t.Fatal("section metadata prerequisite missing")
+				}
+				args["snapshot"], args["node_index"] = section.receipt, section.node
+				cli = append(cli, "--snapshot", section.receipt, "--node-index", jsonNumber(section.node))
+			case "search":
+				args["query"] = "greeting"
+				cli = append(cli, "--query", "greeting")
+			case "dependency-impact":
+				args["filter"] = "hello.go"
+				cli = append(cli, "--filter", "hello.go")
+			case "coverage":
+				// This small example intentionally does not generate API coverage.
+				wantStatus = "unavailable"
+			}
+			result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: op.name, Arguments: args})
+			if err != nil || result.IsError {
+				t.Fatal(op.name, result, err)
+			}
+			raw, err := json.Marshal(result.StructuredContent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var envelope service.QueryResult
+			if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Status != wantStatus {
+				t.Fatal(envelope, err)
+			}
+			if op.query == "sections" {
+				var p service.SectionPage
+				if err := json.Unmarshal(envelope.Payload, &p); err != nil {
+					t.Fatal(err)
+				}
+				for _, row := range p.Sections {
+					if row.Anchor == "hello" {
+						section.receipt, section.node = envelope.Evidence.ReceiptSHA256, row.NodeIndex
+					}
+				}
+				if section.receipt == "" {
+					t.Fatal("Greeting anchor missing")
+				}
+			}
+			actual, err := exec.CommandContext(ctx, filepath.Join(root, "build", "booktool"), cli...).Output()
+			if wantStatus != "current" {
+				exit, ok := err.(*exec.ExitError)
+				if !ok || exit.ExitCode() != 1 {
+					t.Fatal("expected non-current CLI exit", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			var left, right any
+			if err := json.Unmarshal(raw, &left); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(actual, &right); err != nil || !reflect.DeepEqual(left, right) {
+				t.Fatal("MCP and CLI envelopes differ", op.query, err)
+			}
+		})
+	}
+}
+
+func jsonNumber(i int) string {
+	b, _ := json.Marshal(i)
+	return string(b)
+}

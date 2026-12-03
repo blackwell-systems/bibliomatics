@@ -20,7 +20,7 @@ The desktop shell is not a prerequisite for the browser interface, and the GUI i
 ```mermaid
 flowchart TD
   CLI[CLI: available] --> S[Shared typed application services: available]
-  MCP[Optional official SDK module: planned] -.-> S
+  MCP[Optional official SDK module: candidate] -.-> S
   Web[Local HTTP adapter: planned] -.-> S
   Desktop[Optional desktop shell: planned] -.-> Web
   S --> P[Workspace and capability policy]

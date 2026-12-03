@@ -24,7 +24,7 @@ Example, evidence-plan and renderer commands inherit the trusted operator's envi
 
 The release workflow packages the six native booktool binaries, project Apache-2.0 license, Go toolchain license and PATENTS notice when present, build identity, per-target dependency lists, additional Go source notices and checksums. It does not package Docker images, Ruby gems, browser binaries, Node modules, fonts, PDF utilities or generated consumer publications. The public publishing CI separately installs and records its renderer dependencies. The embedded Ruby and CSS assets are part of the project source and must be included in the source/notice review.
 
-Before any public tag, explicitly review source provenance and redistribution terms for the precise toolchain and packaged files. The existence of license files in an artifact is not a completed legal or license audit. The optional MCP SDK is not yet included. The current packaging gate must not be interpreted as legal clearance.
+Before any public tag, explicitly review source provenance and redistribution terms for the precise toolchain and packaged files. The existence of license files in an artifact is not a completed legal or license audit. The core package does not include the optional MCP adapter or SDK. The nested adapter has its own pinned module graph and must receive separate distribution and dependency-notice review. The current packaging gate must not be interpreted as legal clearance.
 
 Report security issues privately to the maintainer rather than posting credentials, private manuscript text or executable exploit material in public issue reports.
 

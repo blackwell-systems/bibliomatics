@@ -18,10 +18,15 @@ permissions:
   contents: read
 jobs:
   adapter:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: mcp
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -37,6 +42,29 @@ jobs:
           test -z "$(git ls-files --others --exclude-standard -- go.sum)"
       - run: go mod verify
       - run: go vet -mod=readonly ./...
-      - run: go build -mod=readonly -o /tmp/booktool-mcp ./cmd/booktool-mcp
-      - run: BOOKTOOL_MCP_TEST_BINARY=/tmp/booktool-mcp go test -mod=readonly -race ./...
-      - run: /tmp/booktool-mcp --help
+      - run: go test -mod=readonly -race ./...
+      - name: Build and smoke-test executable
+        run: |
+          suffix=""
+          if [ "$RUNNER_OS" = Windows ]; then suffix=".exe"; fi
+          go build -mod=readonly -o "booktool-mcp$suffix" ./cmd/booktool-mcp
+          "./booktool-mcp$suffix" --help
+      - name: Prepare real inspection quickstart
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          mkdir -p build
+          go build -o build/booktool ./cmd/booktool
+          docker build --tag booktool-parser:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+          {
+            go version
+            docker image inspect --format '{{.Id}}' booktool-parser:local
+          } > build/quickstart-toolchain.txt
+          build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
+      - name: Compare every MCP tool against CLI on public book
+        if: runner.os == 'Linux'
+        run: BOOKTOOL_MCP_FIXTURE_ROOT="$(cd .. && pwd)" BOOKTOOL_MCP_TEST_BINARY="$PWD/booktool-mcp" go test -mod=readonly -race -run '^TestPublicQuickstart
+ -v ./server
