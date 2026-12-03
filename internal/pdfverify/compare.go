@@ -54,8 +54,8 @@ func (e PDFEvidence) validate() error {
 			return fmt.Errorf("invalid PDF page comparison evidence")
 		}
 	}
-	for name, page := range e.Destinations {
-		if name == "" || page < 1 || page > len(e.Pages) {
+	for _, page := range e.Destinations {
+		if page < 1 || page > len(e.Pages) {
 			return fmt.Errorf("invalid PDF comparison destination")
 		}
 	}

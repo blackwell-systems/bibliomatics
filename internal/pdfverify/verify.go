@@ -126,7 +126,7 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 }
 
 var pagesPattern = regexp.MustCompile(`(?m)^Pages:\s+([0-9]+)\s*$`)
-var destinationPattern = regexp.MustCompile(`^\s*([0-9]+)\s+\[[^\]]*\]\s+"([^"]+)"\s*$`)
+var destinationPattern = regexp.MustCompile(`^\s*([0-9]+)\s+\[[^\]]*\]\s+"([^"]*)"\s*$`)
 
 func destinations(data []byte, pages int) (map[string]int, error) {
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")

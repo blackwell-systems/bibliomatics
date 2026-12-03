@@ -105,3 +105,13 @@ func TestMalformedExtraction(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+func TestUnnamedRootDestination(t *testing.T) {
+	d, err := destinations([]byte("Page Destination Name\n1 [ XYZ 0 596 null ] \"\"\n2 [ Fit ] \"chapter\""), 2)
+	if err != nil || d[""] != 1 || d["chapter"] != 2 {
+		t.Fatal(d, err)
+	}
+	if _, err := destinations([]byte("Page Destination Name\n1 [ Fit ] \"\"\n2 [ Fit ] \"\""), 2); err == nil {
+		t.Fatal("accepted duplicate unnamed destination")
+	}
+}

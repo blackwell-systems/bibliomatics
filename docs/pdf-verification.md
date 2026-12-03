@@ -27,7 +27,7 @@ booktool pdf-verify --input build/book.pdf \
 
 All fields except schema_version are optional. Page numbering is the 1-based physical PDF page index, not printed labels or Roman-numbered front matter. Set pages to zero to omit an exact-count expectation; min_words_per_page and text_margin_pt default to zero. An all-page word minimum or margin must be appropriate for covers, blanks, running headers and page numbers. Font embedding and explicit ToUnicode requirements are opt-in. ToUnicode is a PDF property, not a guarantee of correct extracted characters.
 
-Named destinations are read from pdfinfo -dests. The manifest names must be actual renderer-emitted PDF destinations; a source anchor is not automatically a PDF destination. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
+Named destinations are read from pdfinfo -dests, including a renderer-emitted empty document-root name when present. Expected named targets must still be nonempty. The manifest names must be actual renderer-emitted PDF destinations; a source anchor is not automatically a PDF destination. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
 
 ## Internal links
 

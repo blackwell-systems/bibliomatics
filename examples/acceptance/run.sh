@@ -9,7 +9,7 @@ tool=$(realpath "${1:?booktool binary required}")
 out=$(realpath -m "${2:?new output directory required}")
 renderer=$(realpath "${3:?Vivliostyle executable required}")
 image=${BOOKTOOL_PARSER_IMAGE:-booktool-parser:local}
-browser=${BOOKTOOL_BROWSER:-chrome@143}
+browser=${BOOKTOOL_BROWSER:-chrome@143.0.7499.192}
 mkdir "$out"
 # Record effective versions and tool identities. Renderer dependencies are not
 # fully locked until package-lock.json has been captured and reviewed.
@@ -54,11 +54,15 @@ render() {
     "$renderer" build book.html --browser "$browser" -o book.pdf
   )
   pdfinfo -dests "$dir/book.pdf" > "$dir/destinations.txt"
-  local heading indexpage
-  heading=$(jq -er '.heading' "$dir/index-targets.json")
-  indexpage=$(awk -v id="\"$heading\"" '$NF == id { print $1 }' "$dir/destinations.txt")
-  [[ "$indexpage" =~ ^[1-9][0-9]*$ ]]
-  jq --argjson page "$indexpage" '{schema_version:1,embedded_fonts:true,internal_links:true,min_internal_links:3,print_index:{first_numbered_page:1,first_label:1,entries:[.entries[]|.+{page:$page}]}}' "$dir/index-targets.json" > "$dir/expectations.json"
+  # The pinned renderer namespaces local targets using its document URL.
+  # The index heading itself is not linked, so find its unique physical page
+  # by its exact heading line rather than assuming every HTML ID is exported.
+  pdftotext -layout "$dir/book.pdf" "$dir/extracted.txt"
+  local indexpage
+  indexpage=$(awk 'BEGIN { RS="\f" } { n=split($0,lines,"\n"); for(i=1;i<=n;i++) if(lines[i] ~ /^[[:space:]]*Index[[:space:]]*$/) print NR }' "$dir/extracted.txt")
+  [[ "$indexpage" =~ ^[1-9][0-9]*$ ]] || { echo "Expected exactly one Index heading, got: $indexpage" >&2; return 1; }
+  local prefix="viv-id-http:003a:002f:002flocalhost:003a13000:002fvivliostyle:002fbook:002ehtml:0023"
+  jq --argjson page "$indexpage" --arg prefix "$prefix" '{schema_version:1,embedded_fonts:true,internal_links:true,min_internal_links:3,print_index:{first_numbered_page:1,first_label:1,entries:[.entries[]|.+{page:$page}|.destinations|=map($prefix+.)]}}' "$dir/index-targets.json" > "$dir/expectations.json"
   # A real target-counter result must differ from fallback occurrence 1.
   "$tool" pdf-verify --input "$dir/book.pdf" --manifest "$dir/expectations.json" --report "$dir/preflight.json"
   jq -e 'any(.print_index[]; .term == "Wrapping" and .expected[0] > 1 and .passed)' "$dir/preflight.json"
