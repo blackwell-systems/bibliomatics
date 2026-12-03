@@ -154,7 +154,7 @@ func (s *Inspection) KnowledgeOverview(ctx context.Context) (DocumentResult[Grap
 		n, e := p.Graph.Counts()
 		return GraphOverview{
 			Scope: p.Graph.Scope(), GraphDigest: p.Graph.Digest(), Entry: p.Entry, Nodes: n, Edges: e,
-			Coverage: "single_entry_projection_with_configured_dependencies",
+			Coverage:        "single_entry_projection_with_configured_dependencies",
 			ConceptFindings: len(p.ConceptFindings), DocumentFindings: len(p.DocumentFindings),
 			IncludeEvidenceAvailable: p.IncludeEvidenceAvailable, UnresolvedDefinitions: len(p.UnprojectedDefinitionIDs),
 			UnresolvedPrerequisites: p.UnprojectedPrerequisites, UnprojectedReferences: p.UnprojectedCrossReferences,
