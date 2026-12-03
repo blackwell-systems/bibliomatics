@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Conventional interdocument anchor resolution, transitive reference dependencies, optional include provenance, structured dependency manifests and optional-input render-cache invalidation.
+
 - Adopted Apache License 2.0 for the standalone toolkit; release artifacts include license files.
 
 - Unified native Go CLI with zero third-party module dependencies.

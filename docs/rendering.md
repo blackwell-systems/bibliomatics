@@ -13,3 +13,9 @@ Visual comparison example (requires Poppler pdftoppm):
     booktool visual --reference approved.pdf --candidate candidate.pdf --dpi 96 --report build/visual.json
 
 Comparison checks page count, dimensions and per-page RGB pixel change fraction, rasterized at the same DPI. A pixel is changed if any channel differs by more than --channel-threshold. Each page must satisfy --allowed-changed-fraction (0–1); defaults are exact comparison. Keep approved baselines under review, not automatically regenerated on CI failure. Use a consistent renderer, font and Poppler environment; do not interpret a match as proof of layout quality or accessibility. A visual change can be intentional; inspect it and explicitly approve a replacement baseline. Missing baselines must not be called a successful regression comparison.
+
+## Optional render inputs
+
+Repeat `--optional-input PATH` for explicitly optional, root-relative regular files. A missing optional file has a distinct fingerprint from a present file, and creation, deletion or modification invalidates a previous cache entry. Missing required inputs still fail. Optional directories, symlinks and conflicting required/optional declarations are rejected.
+
+Use `booktool dependencies --entry PATH --manifest` to distinguish required and currently absent optional inputs. Recompute the manifest before rendering, and add the renderer, styles, fonts and other explicit inputs separately. Avoid declaring the same file both through a required directory and as an optional input. The dependency manifest does not discover every renderer input.

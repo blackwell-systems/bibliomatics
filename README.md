@@ -108,7 +108,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
 | Parsed document model | Versioned format-neutral JSON, actual consumed includes, parser-registered anchors, semantic inline events, edition attributes and parser diagnostics. |
 | Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
-| Incremental builds | Declared dependency discovery, affected-entry reporting and content-addressed render caching. |
+| Incremental builds | Transitive document dependencies, missing optional inputs, affected-entry reporting and content-addressed render caching. |
 | Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
 | Quality reporting | JSON and standalone HTML reports that preserve missing and incomplete verification stages. |
 | Isolated audits | Read-only Docker inspection of trusted, prepared manuscript checkouts with network disabled and image pulling prohibited. |
@@ -156,7 +156,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, interdocument reference resolution, language-neutral API inventory providers and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, language-neutral API inventory providers and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

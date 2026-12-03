@@ -24,11 +24,27 @@ booktool check --root . --parser-image YOUR_LOCAL_PARSER_IMAGE \
   --attribute print-edition --changed book/artwork/diagram.svg
 ```
 
-The dependency set contains the manuscript entry, parser-consumed local includes and resolved local block/inline image paths. It does not include an inactive conditional include. Included code with a configured source suffix is subject to example-manifest coverage checks.
+The dependency set contains the manuscript entry, parser-consumed local includes, resolved local block/inline image paths, missing optional includes and the reachable interdocument reference closure. It does not include an inactive conditional include. Included code with a configured source suffix is subject to example-manifest coverage checks.
 
 Image paths are interpreted relative to the outer entry's directory plus the effective imagesdir. This matches the intended document-relative HTML asset layout. A consumer that relocates HTML, uses a different asset base, or embeds assets must account for that separately. Nonlocal or ambiguous image paths are blocking in this mode. Missing local images, paths escaping the checkout, and symbolic links are rejected by the Go workspace checks.
 
-The set is not a complete render-cache manifest. Missing optional includes are currently rejected, rather than omitted from a dependency set. External resources, font files, stylesheets, toolchain identity, example transitive dependencies and generated renderer inputs need explicit treatment. Do not infer cache validity from this command alone.
+The set is not a complete render-cache manifest. Missing optional includes are retained as absent invalidation dependencies rather than consumed source. External resources, font files, stylesheets, toolchain identity, example transitive dependencies and generated renderer inputs need explicit treatment. Do not infer cache validity from this command alone.
+
+## Interdocument references
+
+The checker resolves Asciidoctor's conventional source-to-HTML references, such as `xref:guide/next.adoc#target[Next]`, relative to the outer entry's directory. It parses the referenced source using the same parser image and supplied attributes, checks the fragment against that document's own anchor catalog, and follows its references transitively. Each source is parsed at most once per invocation; cycles terminate. A missing file, missing anchor, root escape or unsupported output mapping is blocking.
+
+Target-only documents contribute structural findings and dependency inputs, not concept declarations or example-manifest coverage to the primary manuscript. To enforce their editorial policies, configure them as primary entries. The resolver supports the default `.adoc` to `.html` mapping; custom prefixes/suffixes, arbitrary HTML targets and per-target edition attributes are not inferred. Rendered PDF/HTML destinations remain a separate publication gate.
+
+## Optional inputs
+
+```bash
+booktool dependencies --entry book/book.adoc --manifest
+```
+
+This returns two sorted arrays, `required` and `missing_optional`. The ordinary dependency array contains both. An active absent `include::file.adoc[opts=optional]` is tracked without treating it as an executed example or a consumed file. When the file appears it becomes a required input in a freshly generated manifest. Inactive conditional includes are not tracked.
+
+Use required paths with `render-cache --input` and absent optional paths with `--optional-input`; regenerate the manifest whenever source or edition attributes change. Optional paths must be root-confined regular files when present. Their absence or content is fingerprinted. See [rendering](rendering.md).
 
 ## Editorial declarations
 
@@ -62,6 +78,6 @@ Old `// defines:` and `// requires:` comment markers are blocking rather than si
 | Example execution and manifest coverage | Go |
 | Prose conventions | Extracted simple-block source and Go heuristics |
 
-Parser diagnostics are hard integrity findings. The explicit image alt-text presence rule is governed by policy, but parser-generated fallback alt text is not distinguished from author-written text. Prose extraction covers simple blocks, list items, ordinary table cells and raw titles; nested AsciiDoc table cells and other specialized contexts still need more coverage. Inline conversion events are not exact occurrence counts. Recorded interdocument references block verification until target resolution is implemented. Parser source locations are not exact byte ranges. These checks are not a publication certificate.
+Parser diagnostics are hard integrity findings. The explicit image alt-text presence rule is governed by policy, but parser-generated fallback alt text is not distinguished from author-written text. Prose extraction covers simple blocks, list items, ordinary table cells and raw titles; nested AsciiDoc table cells and other specialized contexts still need more coverage. Inline conversion events are not exact occurrence counts. Conventional local interdocument references are resolved; unsupported output mappings remain blocking. Parser source locations are not exact byte ranges. These checks are not a publication certificate.
 
 The redundant source parser has been removed. Continue expanding the semantic extractor and independent synthetic regression fixtures rather than adding a second parser.

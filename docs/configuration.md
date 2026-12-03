@@ -140,6 +140,6 @@ Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--at
 
 ## Supported syntax and limits
 
-The [Asciidoctor integration](document-model.md) handles conditional editions, tagged and line-range includes, anchors and effective listing source. The validator rejects missing optional includes and recorded interdocument references until their dependency and target contracts are implemented. See [parser validation](parser-validation.md) for remaining coverage limits.
+The [Asciidoctor integration](document-model.md) handles conditional editions, tagged and line-range includes, anchors and effective listing source. The validator tracks absent optional includes and resolves conventional local interdocument references; unsupported output mappings remain blocking. See [parser validation](parser-validation.md) for remaining coverage limits.
 
 Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. Figure alt-text presence does not certify its quality. Use [rendering verification](rendering.md) to compare actual output, and maintain independent technical and editorial review.

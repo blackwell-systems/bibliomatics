@@ -9,7 +9,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `check` | Book root containing configuration and declared sources | Diagnostics; optional JSON report |
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
-| `dependencies` | Book configuration and standalone entry | JSON array of root-relative paths |
+| `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
@@ -56,7 +56,7 @@ booktool document --input build/document.json \
 booktool dependencies --root . --entry book/sample.adoc
 ```
 
-Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Dependency discovery is not a full renderer dependency graph.
+Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
 
 ## Index and summarize
 
@@ -85,7 +85,7 @@ booktool visual --reference approved.pdf --candidate build/chapter.pdf \
   --report build/visual-light.json
 ```
 
-Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](rendering.md).
+Use repeated `--optional-input PATH` to fingerprint absent or present optional files. Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](rendering.md).
 
 ## Audit a prepared checkout
 

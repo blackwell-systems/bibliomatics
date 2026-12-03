@@ -35,14 +35,15 @@ The semantic instrumentation is tested against Asciidoctor 2.0.23. Other version
 | diagnostics | Parser severity and message |
 | parser | Name and version of semantic snapshot producer |
 | includes | Unique root-relative paths of successfully consumed local includes, including code and text files |
+| missing_optional_includes | Unique root-relative paths of active optional includes that were absent |
 | anchors | Unique IDs registered in the parser reference catalog, including inline anchors |
 | inline | Semantic conversion events attached to the nearest indexed block |
 
-The last four fields form an all-or-nothing semantic extension. A block-only model can still be used for format-independent structural checks; requesting parser include provenance from a block-only model is an error.
+Parser identity, includes, anchors and inline events form an all-or-nothing semantic extension. Missing optional include provenance is recorded by the current extractor. A block-only model can still be used for format-independent structural checks; requesting parser include provenance from a block-only model is an error.
 
 Inline events include kind, owner (block index), optional ID and target, and attributes. The extractor records local and interdocument xrefs, anchors, links, image metadata, index terms and footnotes from actual HTML5 conversion callbacks. Events may be deduplicated and do not represent exact occurrence counts, byte offsets, or a complete inline AST. Nested contexts without an indexed ancestor, title conversion timing, and other converter behaviors can limit capture.
 
-Document checks validate block IDs, catalog anchors, local inline xrefs, alt-text presence, unresolved recorded footnote references, registry anchors and parser warnings. Interdocument targets are not verified. Asciidoctor-generated alt text may still be present even when an author supplied none.
+Document checks validate block IDs, catalog anchors, local inline xrefs, alt-text presence, unresolved recorded footnote references, registry anchors and parser warnings. The standalone document command does not verify interdocument targets; the manuscript checker resolves them using additional parser snapshots. Asciidoctor-generated alt text may still be present even when an author supplied none.
 
 ## Edition-specific includes
 
@@ -52,7 +53,7 @@ Pass repeated `--attribute NAME[=VALUE]` flags to select the edition. The parser
 booktool document --input build/document.json --includes
 ```
 
-This returns the entry and consumed include paths as JSON. It is **not a complete render-cache input set**: image files, optional missing includes, styles, fonts, generated assets and external inputs require separate handling. A changed attribute set requires a fresh snapshot.
+This returns the entry and consumed include paths as JSON. It is **not a complete render-cache input set**: image files, optional missing includes, transitive reference targets, styles, fonts, generated assets and external inputs require separate handling. Use `booktool dependencies --manifest` for the manuscript dependency closure. A changed attribute set requires a fresh snapshot.
 
 ## Authority and remaining work
 
