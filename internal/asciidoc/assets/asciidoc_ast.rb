@@ -5,6 +5,7 @@ require 'asciidoctor/logging'
 require 'json'
 require 'pathname'
 require 'optparse'
+require 'asciidoctor/converter/html5'
 
 attributes = {}
 parser = OptionParser.new do |opts|
@@ -22,13 +23,84 @@ attributes['allow-uri-read!'] = ''
 root = Pathname.new(ARGV[0]).realpath
 entry = (root + ARGV[1]).realpath
 abort 'entry escapes root' unless entry.to_s.start_with?(root.to_s + '/')
+# Observe successful includes at the point where the parser consumes them.
+# Unlike catalog[:includes], this also records non-AsciiDoc source files.
+module BooktoolIncludes
+  def push_include(data, file = nil, path = nil, lineno = 1, attributes = {})
+    if file
+      raise 'non-local include is unsupported' unless file.is_a?(String)
+      target = Pathname.new(file).realpath.relative_path_from(BOOKTOOL_ROOT).to_s
+      raise 'include escapes book root' if target == '..' || target.start_with?('../')
+      BOOKTOOL_INCLUDES << target
+    end
+    super
+  end
+end
+
+# Collect semantic inline conversion events, rather than scanning macro syntax.
+# Conversion can visit a title more than once. Events are not occurrence counts.
+module BooktoolInline
+  def booktool_record(node, kind, attrs = {})
+    parent = node.parent
+    parent = parent.parent while parent && !BOOKTOOL_INDICES.key?(parent.object_id)
+    return unless parent
+    BOOKTOOL_INLINE << {
+      kind: kind,
+      owner: BOOKTOOL_INDICES.fetch(parent.object_id),
+      id: node.id,
+      target: node.target,
+      attributes: attrs
+    }
+  end
+
+  def convert_inline_anchor(node)
+    booktool_record(node, node.type.to_s, {
+      'refid' => node.attr('refid', nil, false),
+      'path' => node.attr('path', nil, false)
+    })
+    super
+  end
+
+  def convert_inline_image(node)
+    unless node.type == 'icon'
+      booktool_record(node, 'image', {
+        'alt' => node.attr('alt', nil, false),
+        'imagesdir' => node.attr('imagesdir')
+      })
+    end
+    super
+  end
+
+  def convert_inline_indexterm(node)
+    booktool_record(node, 'indexterm', {
+      'terms' => node.attr('terms', nil, false) || [node.text],
+      'visible' => node.type == :visible
+    })
+    super
+  end
+
+  def convert_inline_footnote(node)
+    booktool_record(node, 'footnote', {
+      'index' => node.attr('index', nil, false),
+      'type' => node.type.to_s
+    })
+    super
+  end
+end
+
+BOOKTOOL_ROOT = root
+BOOKTOOL_INCLUDES = []
+BOOKTOOL_INDICES = {}
+BOOKTOOL_INLINE = []
+Asciidoctor::PreprocessorReader.prepend(BooktoolIncludes)
+Asciidoctor::Converter::Html5Converter.prepend(BooktoolInline)
 logger = Asciidoctor::MemoryLogger.new
 Asciidoctor::LoggerManager.logger = logger
 
 # This is a trusted-source parser. Run in a read-only, network-isolated
 # container when inspecting a book. URI includes are not enabled.
 doc = Asciidoctor.load_file(entry.to_s, safe: :unsafe, sourcemap: true,
-                            attributes: attributes)
+                            attributes: attributes, backend: 'html5')
 
 def relative_location(root, cursor)
   return [nil, nil] unless cursor
@@ -40,7 +112,7 @@ def relative_location(root, cursor)
 end
 
 nodes = []
-indices = {}
+indices = BOOKTOOL_INDICES
 # find_by walks the compound block tree, including nested block containers.
 # Inline nodes are not represented as independent block nodes.
 doc.find_by.each do |node|
@@ -80,6 +152,9 @@ end
 
 # Conversion resolves additional Asciidoctor warnings. Do not write HTML.
 doc.convert
+# The parser catalog includes inline anchors as well as block IDs.
+# Retain unique reference IDs but keep block duplicate detection separate.
+anchors = doc.catalog[:refs].keys.sort
 diagnostics = logger.messages.map do |entry|
   { severity: entry[:severity].to_s.upcase, message: entry[:message].to_s }
 end
@@ -88,5 +163,9 @@ puts JSON.pretty_generate({
   format: 'asciidoc',
   entry: entry.relative_path_from(root).to_s,
   nodes: nodes,
-  diagnostics: diagnostics
+  diagnostics: diagnostics,
+  parser: { name: 'asciidoctor', version: Asciidoctor::VERSION },
+  includes: BOOKTOOL_INCLUDES.uniq.sort,
+  anchors: anchors,
+  inline: BOOKTOOL_INLINE.uniq
 })

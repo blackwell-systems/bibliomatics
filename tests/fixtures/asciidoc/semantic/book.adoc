@@ -1,0 +1,27 @@
+= Semantic fixture
+:imagesdir: artwork
+
+ifdef::print-edition[]
+include::print.adoc[]
+endif::[]
+
+ifndef::print-edition[]
+include::screen.adoc[]
+endif::[]
+
+[#main]
+== Main
+
+A reference to <<inline-target>> and xref:main[the main section].
+A visible ((term)) and hidden (((hidden term))).
+A footnote footnote:note[Example footnote].
+An inline image image:sample.svg[Sample graphic].
+
+[[inline-target]]This paragraph has an inline anchor.
+
+image::sample.svg[Sample graphic]
+
+[source,text]
+----
+include::snippet.txt[tags=first;last]
+----
