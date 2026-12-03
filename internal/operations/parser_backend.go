@@ -67,8 +67,9 @@ func (w *cappedStream) Write(p []byte) (int, error) {
 // dockerCLI is a local, trusted Linux operator dependency. The private config
 // directory is created outside the source tree and receives no credentials.
 type dockerCLI struct {
-	binary string
-	config string
+	binary   string
+	config   string
+	expected string
 }
 
 func (d dockerCLI) command(ctx context.Context, args ...string) *exec.Cmd {
@@ -147,12 +148,20 @@ func (d dockerCLI) remove(id string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if d.expected != "" {
+		if err := verifyDaemon(ctx, d, d.expected); err != nil {
+			return err
+		}
+	}
 	if _, err := d.control(ctx, "rm", "--force", "--volumes", id); err != nil {
 		return ErrQuarantined
 	}
 	raw, err := d.control(ctx, "ps", "-a", "--no-trunc", "--filter", "id="+id, "--format", "{{.ID}}")
 	if err != nil || strings.TrimSpace(string(raw)) != "" {
 		return ErrQuarantined
+	}
+	if d.expected != "" {
+		return verifyDaemon(ctx, d, d.expected)
 	}
 	return nil
 }
@@ -174,13 +183,14 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 // attemptBinding is supplied only by the internal durable manager. The
 // unique name is persisted before create and the exact ID before start.
 type attemptBinding struct {
-	jobID    string
-	binding  string
-	recordID func(string) error
+	jobID      string
+	binding    string
+	bindDaemon func(string) error
+	recordID   func(string) error
 }
 
 func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string, attempt *attemptBinding) (result parserResult, err error) {
-	if attempt != nil && (!jobIDPattern.MatchString(attempt.jobID) || !digestPattern.MatchString(attempt.binding) || attempt.recordID == nil) {
+	if attempt != nil && (!jobIDPattern.MatchString(attempt.jobID) || !digestPattern.MatchString(attempt.binding) || (attempt.recordID == nil || attempt.bindDaemon == nil)) {
 		return parserResult{}, ErrInvalid
 	}
 	if runtime.GOOS != "linux" || os.Getuid() <= 0 || !p.valid() {
@@ -209,6 +219,9 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 		return parserResult{}, err
 	}
 	defer func() {
+		if errors.Is(err, ErrQuarantined) {
+			return
+		}
 		if e := os.RemoveAll(stage); e != nil {
 			err = errors.Join(err, ErrQuarantined)
 			result = parserResult{}
@@ -225,6 +238,16 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 		}
 	}()
 	docker := dockerCLI{binary: binary, config: config}
+	if attempt != nil {
+		identity, err := daemonIdentity(ctx, docker)
+		if err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
+		if err := attempt.bindDaemon(identity); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
+		docker.expected = identity
+	}
 	// An image-declared volume would introduce an unbounded writable mount.
 	raw, err := docker.control(ctx, "image", "inspect", "--format", "{{.Id}} {{json .Config}}", p.imageID)
 	if err != nil {
@@ -240,6 +263,11 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 	if attempt != nil {
 		prefix := []string{"create", "--name", "booktool-job-" + attempt.jobID, "--label=org.booktool.job=" + attempt.jobID, "--label=org.booktool.binding=" + attempt.binding}
 		args = append(prefix, args[1:]...)
+	}
+	if docker.expected != "" {
+		if err := verifyDaemon(ctx, docker, docker.expected); err != nil {
+			return parserResult{}, err
+		}
 	}
 	raw, err = docker.control(ctx, args...)
 	id := strings.TrimSpace(string(raw))
@@ -261,6 +289,11 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 	}
 	if err := ctx.Err(); err != nil {
 		return parserResult{}, err
+	}
+	if docker.expected != "" {
+		if err := verifyDaemon(ctx, docker, docker.expected); err != nil {
+			return parserResult{}, err
+		}
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

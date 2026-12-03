@@ -36,6 +36,7 @@ type Job struct {
 	ExitCode        *int            `json:"exit_code,omitempty"`
 	ExecutionName   string          `json:"execution_name,omitempty"`
 	ContainerID     string          `json:"container_id,omitempty"`
+	DaemonSHA256    string          `json:"daemon_sha256,omitempty"`
 	History         []JobEvent      `json:"history,omitempty"`
 	Recovery        *RecoveryRecord `json:"recovery,omitempty"`
 	Reservation     *resourceVector `json:"reservation,omitempty"`

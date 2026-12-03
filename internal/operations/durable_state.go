@@ -73,6 +73,7 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 	}
 	l.quarantined = s.Quarantined
 	last := ""
+	engine := ""
 	for _, row := range s.Jobs {
 		j := row.Job
 		r, ok := l.registrations[j.Operation]
@@ -82,6 +83,12 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 			j.ToolchainSHA256 != r.ToolchainSHA256 || !digestPattern.MatchString(j.InputSHA256) ||
 			!validStoredJob(j, s.Quarantined) || !validHistory(j, s.Revision) {
 			return nil, ErrInvalid
+		}
+		if j.DaemonSHA256 != "" {
+			if engine != "" && engine != j.DaemonSHA256 {
+				return nil, ErrInvalid
+			}
+			engine = j.DaemonSHA256
 		}
 		key := replayKey{operation: j.Operation, key: row.Key}
 		if _, exists := l.keys[key]; exists {
@@ -109,6 +116,9 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 }
 
 func validStoredJob(j Job, quarantined bool) bool {
+	if j.DaemonSHA256 != "" && (!digestPattern.MatchString(j.DaemonSHA256) || j.ExecutionName == "") {
+		return false
+	}
 	if j.Recovery != nil && (j.State != Interrupted || j.Recovery.ContainerID != j.ContainerID || !digestPattern.MatchString(j.ContainerID) || !j.Recovery.Absent || j.Recovery.Revision == 0) {
 		return false
 	}

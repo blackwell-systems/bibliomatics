@@ -281,7 +281,9 @@ func (m *managedParser) execute(ctx context.Context, job Job) (result parserResu
 		return parserResult{}, err
 	}
 	return runParserAttempt(ctx, m.profile, m.root, parent, m.names, m.limits, job.InputSHA256,
-		&attemptBinding{jobID: job.ID, binding: job.BindingSHA256, recordID: func(containerID string) error {
+		&attemptBinding{jobID: job.ID, binding: job.BindingSHA256, bindDaemon: func(identity string) error {
+			return m.store.bindDaemon(job.ID, identity)
+		}, recordID: func(containerID string) error {
 			_, err := m.store.recordContainer(job.ID, containerID)
 			return err
 		}})

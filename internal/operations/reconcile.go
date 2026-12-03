@@ -53,6 +53,9 @@ func reconcileKnown(ctx context.Context, d daemonControl, j Job, image string) (
 		!digestPattern.MatchString(j.BindingSHA256) || image != "sha256:"+j.ToolchainSHA256 {
 		return recoveryObservation{}, ErrQuarantined
 	}
+	if err := verifyDaemon(ctx, d, j.DaemonSHA256); err != nil {
+		return recoveryObservation{}, err
+	}
 	// The exact name also must not resolve to a different container.
 	list := func() (string, error) {
 		raw, err := d.control(ctx, "ps", "-a", "--no-trunc", "--filter", "name=^/"+j.ExecutionName+"$", "--format", "{{.ID}}")
@@ -70,17 +73,26 @@ func reconcileKnown(ctx context.Context, d daemonControl, j Job, image string) (
 		return recoveryObservation{}, ErrQuarantined
 	}
 	if id == "" {
+		if err := verifyDaemon(ctx, d, j.DaemonSHA256); err != nil {
+			return recoveryObservation{}, err
+		}
 		return recoveryObservation{ContainerID: j.ContainerID, Absent: true}, nil
 	}
 	raw, err = d.control(ctx, "container", "inspect", "--format", "{{.Id}} {{.Name}} {{.Image}} {{json .Config.Labels}}", id)
 	if err != nil || !ownedContainer(raw, j, image) {
 		return recoveryObservation{}, ErrQuarantined
 	}
+	if err := verifyDaemon(ctx, d, j.DaemonSHA256); err != nil {
+		return recoveryObservation{}, err
+	}
 	if err := d.remove(id); err != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
 	}
 	if id, err := list(); err != nil || id != "" {
 		return recoveryObservation{}, ErrQuarantined
+	}
+	if err := verifyDaemon(ctx, d, j.DaemonSHA256); err != nil {
+		return recoveryObservation{}, err
 	}
 	return recoveryObservation{ContainerID: j.ContainerID, Removed: true, Absent: true}, nil
 }
@@ -102,7 +114,7 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	if err != nil {
 		return recoveryObservation{}, err
 	}
-	if j.Operation != m.operation || j.State != Interrupted || j.ContainerID == "" {
+	if j.Operation != m.operation || j.State != Interrupted || j.ContainerID == "" || j.DaemonSHA256 == "" {
 		return recoveryObservation{}, ErrQuarantined
 	}
 	dir := filepath.Join(m.store.dir, "recovery-"+j.ID)
@@ -111,7 +123,7 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	}
 	// Leave no recovery credentials or config. This path is not manuscript
 	// controlled; if removal fails, report uncertainty rather than success.
-	d := dockerCLI{binary: "/usr/bin/docker", config: dir}
+	d := dockerCLI{binary: "/usr/bin/docker", config: dir, expected: j.DaemonSHA256}
 	observation, err := reconcileKnown(ctx, d, j, m.profile.imageID)
 	if cleanupErr := os.RemoveAll(dir); cleanupErr != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err, cleanupErr)

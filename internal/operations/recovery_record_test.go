@@ -43,7 +43,7 @@ func TestDurableRecoveryRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.Status(j.ID)
-	if err != nil || got.State != Interrupted || got.Recovery == nil || len(got.History) != maxJobEvents {
+	if err != nil || got.State != Interrupted || got.Recovery == nil || len(got.History) != 6 {
 		t.Fatal(got, err)
 	}
 	rev := s.revision
