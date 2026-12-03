@@ -110,3 +110,5 @@ Stateful SDK-double conformance [75bc6f9](https://github.com/blackwell-systems/b
 AWS local manager candidate: separate provider namespace and fixed deployment identity; retain local artifacts/scratch and existing foreground Docker recovery semantics. Native Docker fixture uses stateful SDK doubles. CI pending; live services, remote result artifacts and active-loss reconciliation remain separate gates.
 
 AWS active-attempt recovery candidate tests real running Docker container plus simulated AWS transport outage, interrupted history, no successful evidence, replay and exact absence reconciliation. AWS CI now also triggers on core operation changes. Candidate acceptance pending. Live AWS, remote result artifact integration and physical accounting remain separate gates.
+
+Live acceptance harness follow-up: use the actual bounded session with a fresh 16 MiB / four-object logical budget, native byte and count ceiling refusals, retained overwrite charge, exact generation reopening even after budget exhaustion. No live test executed; actual IAM, deployment and retained physical inventory remain gated.
