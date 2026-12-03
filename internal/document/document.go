@@ -65,6 +65,7 @@ type Document struct {
 	Inline          []Inline       `json:"inline"`
 	IncludeEvents   []IncludeEvent `json:"include_events,omitempty"`
 	UnownedInline   map[string]int `json:"unowned_inline,omitempty"`
+	decodedBytes    int
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`
@@ -123,8 +124,14 @@ func Decode(data []byte) (Document, error) {
 			return d, fmt.Errorf("parser diagnostic message required")
 		}
 	}
+	d.decodedBytes = len(data)
 	return d, nil
 }
+
+// DecodedBytes reports the input size of a successfully decoded snapshot.
+// It is not serialized or part of the semantic identity.
+func (d Document) DecodedBytes() int { return d.decodedBytes }
+
 func Read(path string) (Document, error) {
 	f, e := os.Open(path)
 	if e != nil {

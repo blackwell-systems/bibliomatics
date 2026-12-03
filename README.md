@@ -175,3 +175,5 @@ The toolkit is independent of any particular book, authoring project, publisher 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 
 The toolkit is open source under the [Apache License, Version 2.0](LICENSE). No stable release has been tagged. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).
+
+See [trust and safety boundaries](docs/security.md) before executing registered examples or verification plans. Agent-facing execution remains a later milestone.

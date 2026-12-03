@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
@@ -56,6 +55,18 @@ type documentLoader func(string) (document.Document, error)
 // editorial declarations to the primary entry's registry/order.
 func (c *Check) resolveReferences(primary document.Document, load documentLoader) {
 	visited := map[string]bool{}
+	anchorSets := map[string]map[string]bool{}
+	hasAnchor := func(d document.Document, anchor string) bool {
+		set, ok := anchorSets[d.Entry]
+		if !ok {
+			set = map[string]bool{}
+			for _, id := range d.Anchors() {
+				set[id] = true
+			}
+			anchorSets[d.Entry] = set
+		}
+		return set[anchor]
+	}
 	var walk func(document.Document)
 	walk = func(d document.Document) {
 		if visited[d.Entry] {
@@ -107,7 +118,7 @@ func (c *Check) resolveReferences(primary document.Document, load documentLoader
 				c.add(where, "interdocument parser failed: "+err.Error(), "cross-reference")
 				continue
 			}
-			if anchor != "" && !slices.Contains(next.Anchors(), anchor) {
+			if anchor != "" && !hasAnchor(next, anchor) {
 				c.add(where, "unresolved interdocument anchor "+target+"#"+anchor, "cross-reference")
 			}
 			walk(next)
