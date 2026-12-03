@@ -362,8 +362,6 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, stdout
 	return nil
 }
 
-// Verify checks a receipt against the current plan, declared inputs and all
-// artifacts. It does not execute the recorded command or authenticate authors.
 func validHash(s string) bool {
 	b, err := hex.DecodeString(s)
 	return err == nil && len(b) == sha256.Size && s == strings.ToLower(s)
@@ -381,6 +379,8 @@ func validateSnapshot(m map[string]string, optional bool) error {
 	return nil
 }
 
+// Verify checks a receipt against the current plan, declared inputs and all
+// artifacts. It does not execute the recorded command or authenticate authors.
 func Verify(root workspace.Root, planName, name string) (Result, error) {
 	result := Result{SchemaVersion: 1, Status: "incomplete", Findings: []string{}}
 	p, sha, err := readPlan(root, planName)

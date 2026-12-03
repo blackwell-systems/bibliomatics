@@ -217,9 +217,9 @@ func SummarizeBound(root workspace.Root, plan, run string) (Report, error) {
 	notCurrent := func(e evidence.Result) Report {
 		return Report{
 			SchemaVersion: 1,
-			Stages: []Stage{{"Verification evidence", e.Status, strings.Join(e.Findings, "; ")}},
-			Notice: "Individual reports were not accepted as current evidence; no release approval granted.",
-			Evidence: &e,
+			Stages:        []Stage{{"Verification evidence", e.Status, strings.Join(e.Findings, "; ")}},
+			Notice:        "Individual reports were not accepted as current evidence; no release approval granted.",
+			Evidence:      &e,
 		}
 	}
 	if first.Status != "current" {
