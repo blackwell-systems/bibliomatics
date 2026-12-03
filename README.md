@@ -121,7 +121,7 @@ The toolkit is infrastructure for agents, not an agent runtime or model host. Ag
 
 The optional MCP adapter currently provides bounded, read-only inspection of an explicitly configured workspace: manuscript sections, search, concept relationships, API coverage, dependencies, diagnostics, editorial findings, evidence freshness, and readiness.
 
-A controlled Linux parser-job manager provides durable job identity, idempotent admission, immutable input staging, bounded execution, cancellation, artifact persistence, and fail-closed recovery. Its public operator interface is a single-slot foreground preview. Internal parallel parser tests and kernel resource-envelope tests do not establish unrestricted agent execution.
+The [controlled Linux parser-job manager](docs/operator-jobs.md) supports Docker (default) and [explicit rootless Podman](docs/podman-operator-setup.md) for the verified single-slot foreground preview. It provides durable job identity, idempotent admission, immutable input staging, bounded execution, cancellation, artifact persistence, and fail-closed recovery. Its public operator interface is a single-slot foreground preview. Internal parallel parser tests and kernel resource-envelope tests do not establish unrestricted agent execution.
 
 Future work includes explicitly authorized execution requests through MCP and Studio, coordinated parallel operations, structured workflow orchestration, transactional manuscript proposals, review, and agent evaluations. Agents do not inherit execution or publication authority from read access.
 

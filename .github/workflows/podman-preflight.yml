@@ -1,4 +1,4 @@
-name: Experimental rootless Podman preflight
+name: Rootless Podman acceptance
 on:
   push:
     branches: ['execution/**']
@@ -72,7 +72,7 @@ jobs:
               /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
               --storage-driver=vfs --cgroup-manager=systemd --events-backend=file "$@"
           }
-          docker build --provenance=false --sbom=false --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
+          docker build --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
           FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
           COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
@@ -92,21 +92,7 @@ jobs:
           export BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture"
           export BOOKTOOL_PODMAN_PARSER_IMAGE="sha256:${parser#sha256:}"
           export BOOKTOOL_PODMAN_PROBE_IMAGE="sha256:${probe#sha256:}"
-          # Same compiled binary and immutable image for both measurements.
           go build -o "$base/bibliomatics" ./cmd/bibliomatics
-          go test -c -o "$base/backend-benchmark" ./internal/operations
-          bench="$RUNNER_TEMP/bibliomatics-backend-benchmark"
-          mkdir -m 0700 "$bench"
-          docker_image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
-          printf 'Docker image ID: %s\nPodman image ID: %s\n' "$docker_image" "$BOOKTOOL_PODMAN_PARSER_IMAGE" | tee "$bench/image-identities.txt"
-          test "$docker_image" = "$BOOKTOOL_PODMAN_PARSER_IMAGE"
-          uname -a > "$bench/host.txt"
-          docker version >> "$bench/host.txt"
-          /usr/bin/podman --version >> "$bench/host.txt"
-          docker info --format 'Docker storage driver: {{.Driver}}; cgroup driver: {{.CgroupDriver}}' >> "$bench/host.txt"
-          BOOKTOOL_BENCH_BACKEND=docker BOOKTOOL_BENCH_IMAGE="$docker_image" \
-            BOOKTOOL_BENCH_OUTPUT="$bench/docker.json" BOOKTOOL_PODMAN_CLI_BINARY="$base/bibliomatics" \
-            GOMAXPROCS=2 "$base/backend-benchmark" -test.run='^TestPodmanOperatorBenchmark$' -test.v
           # Images are already local. Verify the workload with Docker stopped.
           sudo systemctl stop docker.socket docker.service
           if systemctl is-active --quiet docker.socket || systemctl is-active --quiet docker.service; then
@@ -164,25 +150,6 @@ jobs:
             --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
             "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|OperatorSession|OperatorForeignInventory|CompiledOperatorCLI|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
-          systemd-run --user --wait --pipe --collect --service-type=exec --unit=bibliomatics-owner.service \
-            --slice=bibliomatics.slice --setenv=GOMAXPROCS=2 \
-            --setenv=BOOKTOOL_BENCH_BACKEND=podman \
-            --setenv=BOOKTOOL_BENCH_IMAGE="$BOOKTOOL_PODMAN_PARSER_IMAGE" \
-            --setenv=BOOKTOOL_BENCH_OUTPUT="$bench/podman.json" \
-            --setenv=BOOKTOOL_PODMAN_CLI_BINARY="$base/bibliomatics" \
-            --setenv=BOOKTOOL_PODMAN_STORAGE_MOUNT="$fixture" \
-            "$base/backend-benchmark" -test.run='^TestPodmanOperatorBenchmark$' -test.v
-          test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
-          # Equal document/input digests are required; receipt digests
-          # differ by design because runtime and job identities differ.
-          jq -e -s 'length == 2 and (.[0].image_id == .[1].image_id) and (.[0].backend == "docker") and (.[1].backend == "podman") and (all(.[]; (.samples | length) == 3)) and ([.[].samples[].document_sha256] | unique | length == 1) and ([.[].samples[].input_sha256] | unique | length == 1)' "$bench/docker.json" "$bench/podman.json"
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"
           systemctl --user daemon-reload
-      - name: Preserve raw same-host benchmark measurements
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-benchmark
-          path: ${{ runner.temp }}/bibliomatics-backend-benchmark
-          if-no-files-found: ignore

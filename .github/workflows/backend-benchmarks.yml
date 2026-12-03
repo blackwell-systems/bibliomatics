@@ -1,0 +1,139 @@
+name: Execution backend comparison
+on:
+  push:
+    branches: ['execution/**']
+    paths:
+      - 'internal/operations/podman_operator_benchmark*'
+      - '.github/workflows/backend-benchmarks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Install disposable rootless runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman uidmap
+          id
+          /usr/bin/podman --version
+          sudo loginctl enable-linger "$(id -un)"
+          sudo systemctl start "user@$(id -u).service"
+      - name: Measure verified same-host foreground profiles
+        run: |
+          base=$(mktemp -d)
+          fixture="$base/runtime"
+          mkdir "$fixture"
+          trap 'if mountpoint -q "$fixture"; then sudo umount "$fixture" || exit 1; fi; sudo rm -rf "$base"' EXIT
+          fallocate -l 6G "$base/runtime.ext4"
+          mkfs.ext4 -F -b 4096 -N 196608 "$base/runtime.ext4"
+          sudo mount -o loop "$base/runtime.ext4" "$fixture"
+          sudo chown "$(id -u):$(id -g)" "$fixture"
+          chmod 0700 "$fixture"
+          mkdir -m 0700 "$fixture/home" "$fixture/graph" "$fixture/run"
+          uid=$(id -u)
+          pm() {
+            env -i PATH=/usr/bin:/bin HOME="$fixture/home" LANG=C LC_ALL=C \
+              XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+              /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
+              --storage-driver=vfs --cgroup-manager=systemd --events-backend=file "$@"
+          }
+          docker build --provenance=false --sbom=false --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          docker save -o "$base/images.tar" booktool-isolated-parser:ci
+          pm load -i "$base/images.tar"
+          parser=$(pm image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
+          export BOOKTOOL_PODMAN_PARSER_IMAGE="sha256:${parser#sha256:}"
+          # Same compiled binary and immutable image for both measurements.
+          go build -o "$base/bibliomatics" ./cmd/bibliomatics
+          go test -c -o "$base/backend-benchmark" ./internal/operations
+          bench="$RUNNER_TEMP/bibliomatics-backend-benchmark"
+          mkdir -m 0700 "$bench"
+          docker_image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
+          printf 'Docker image ID: %s\nPodman image ID: %s\n' "$docker_image" "$BOOKTOOL_PODMAN_PARSER_IMAGE" | tee "$bench/image-identities.txt"
+          # Docker reports the OCI manifest digest on newer engines;
+          # Podman reports the image configuration digest. Authenticate
+          # the archive's manifest -> config link rather than comparing
+          # unlike identifiers. No change to runtime image pinning.
+          tar -xOf "$base/images.tar" manifest.json > "$bench/archive-manifest.json"
+          config_path=$(jq -er 'if length == 1 then .[0].Config else error("expected one image") end' "$bench/archive-manifest.json")
+          tar -xOf "$base/images.tar" "$config_path" > "$base/image-config.json"
+          config_digest="sha256:$(sha256sum "$base/image-config.json" | cut -d' ' -f1)"
+          test "$config_digest" = "$BOOKTOOL_PODMAN_PARSER_IMAGE"
+          if test "$docker_image" != "$config_digest"; then
+            tar -xOf "$base/images.tar" "blobs/sha256/${docker_image#sha256:}" > "$base/oci-manifest.json"
+            test "sha256:$(sha256sum "$base/oci-manifest.json" | cut -d' ' -f1)" = "$docker_image"
+            test "$(jq -er '.config.digest' "$base/oci-manifest.json")" = "$config_digest"
+          fi
+          jq -ce '.rootfs.diff_ids' "$base/image-config.json" > "$bench/archive-rootfs.json"
+          docker image inspect --format '{{json .RootFS.Layers}}' "$docker_image" | jq -ce . > "$bench/docker-rootfs.json"
+          pm image inspect --format '{{json .RootFS.Layers}}' "$BOOKTOOL_PODMAN_PARSER_IMAGE" | jq -ce . > "$bench/podman-rootfs.json"
+          cmp "$bench/archive-rootfs.json" "$bench/docker-rootfs.json"
+          cmp "$bench/archive-rootfs.json" "$bench/podman-rootfs.json"
+          printf '%s\n' "$config_digest" > "$bench/config-digest.txt"
+          uname -a > "$bench/host.txt"
+          docker version >> "$bench/host.txt"
+          /usr/bin/podman --version >> "$bench/host.txt"
+          docker info --format 'Docker storage driver: {{.Driver}}; cgroup driver: {{.CgroupDriver}}' >> "$bench/host.txt"
+          BOOKTOOL_BENCH_BACKEND=docker BOOKTOOL_BENCH_IMAGE="$docker_image" \
+            BOOKTOOL_BENCH_OUTPUT="$bench/docker.json" BOOKTOOL_PODMAN_CLI_BINARY="$base/bibliomatics" \
+            GOMAXPROCS=2 "$base/backend-benchmark" -test.run='^TestPodmanOperatorBenchmark$' -test.v
+          # Images are already local. Verify the workload with Docker stopped.
+          sudo systemctl stop docker.socket docker.service
+          if systemctl is-active --quiet docker.socket || systemctl is-active --quiet docker.service; then
+            echo "Docker remains active" >&2
+            exit 1
+          fi
+          # Disposable runner only: provision a user-systemd slice, then
+          # independently check both actual payload and conmon placement.
+          export XDG_RUNTIME_DIR="/run/user/$uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          mkdir -p "$HOME/.config/systemd/user"
+          cat > "$HOME/.config/systemd/user/bibliomatics.slice" <<'UNIT'
+          [Slice]
+          CPUAccounting=yes
+          MemoryAccounting=yes
+          TasksAccounting=yes
+          CPUQuota=200%
+          MemoryMax=1G
+          MemorySwapMax=0
+          TasksMax=128
+          UNIT
+          systemctl --user daemon-reload
+          systemctl --user start bibliomatics.slice
+          export BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$(systemctl --user show bibliomatics.slice -p ControlGroup --value)"
+          test -n "$BOOKTOOL_PODMAN_AGGREGATE_CGROUP"
+          systemd-run --user --wait --pipe --collect --service-type=exec --unit=bibliomatics-owner.service \
+            --slice=bibliomatics.slice --setenv=GOMAXPROCS=2 \
+            --setenv=BOOKTOOL_BENCH_BACKEND=podman \
+            --setenv=BOOKTOOL_BENCH_IMAGE="$BOOKTOOL_PODMAN_PARSER_IMAGE" \
+            --setenv=BOOKTOOL_BENCH_OUTPUT="$bench/podman.json" \
+            --setenv=BOOKTOOL_PODMAN_CLI_BINARY="$base/bibliomatics" \
+            --setenv=BOOKTOOL_PODMAN_STORAGE_MOUNT="$fixture" \
+            "$base/backend-benchmark" -test.run='^TestPodmanOperatorBenchmark$' -test.v
+          test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
+          # Equal document/input digests are required; receipt digests
+          # differ by design because runtime and job identities differ.
+          jq -e -s 'length == 2 and (.[0].backend == "docker") and (.[1].backend == "podman") and (all(.[]; (.samples | length) == 3)) and ([.[].samples[].document_sha256] | unique | length == 1) and ([.[].samples[].input_sha256] | unique | length == 1)' "$bench/docker.json" "$bench/podman.json"
+          test "$(jq -er '.image_id' "$bench/docker.json")" = "$docker_image"
+          test "$(jq -er '.image_id' "$bench/podman.json")" = "$BOOKTOOL_PODMAN_PARSER_IMAGE"
+          systemctl --user stop bibliomatics.slice
+          rm "$HOME/.config/systemd/user/bibliomatics.slice"
+          systemctl --user daemon-reload
+      - name: Preserve raw same-host benchmark measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-benchmark
+          path: ${{ runner.temp }}/bibliomatics-backend-benchmark
+          if-no-files-found: ignore

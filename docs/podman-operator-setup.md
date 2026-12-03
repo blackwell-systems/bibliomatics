@@ -1,6 +1,6 @@
-# Rootless Podman operator setup (development candidate)
+# Rootless Podman operator setup (verified foreground preview)
 
-This guide describes the explicit single-slot foreground Podman profile under acceptance. It is not a published release. The internal v7 manager has passed actual owner-service execution and recovery. Public compiled CLI acceptance is required separately.
+The explicit single-slot foreground Podman profile is merged at 1157608. Actual compiled CLI success, replay and process-death recovery passed 47130750431 with Docker stopped. This is a verified source-tree preview, not a published release. The image-build example is not separately certified.
 
 ## Host requirements
 
@@ -61,6 +61,7 @@ COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
 DOCKERFILE
 image=$(pm image inspect --format '{{.Id}}' booktool-isolated-parser:local)
 image="sha256:${image#sha256:}"
+mkdir -p build
 go build -o build/bibliomatics ./cmd/bibliomatics
 ```
 
