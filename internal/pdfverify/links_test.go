@@ -14,10 +14,10 @@ import (
 func linkedFixture(t *testing.T, bad bool) string {
 	t.Helper()
 	dest := "(chapter-one)"
-	row := "Alpha 5, 6, 6"
+	row := "Alpha, 5, 6, 6"
 	if bad {
 		dest = "(absent)"
-		row = "Alpha 5, 7, 6"
+		row = "Alpha, 5, 7, 6"
 	}
 	objects := []string{
 		"<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(chapter-one) [3 0 R /Fit] (chapter-two) [4 0 R /Fit]] >> >> >>",
@@ -27,7 +27,7 @@ func linkedFixture(t *testing.T, bad bool) string {
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 6 0 R >> >> /Contents 9 0 R /Annots 10 0 R >>",
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 	}
-	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET", "BT /F1 12 Tf 30 350 Td (" + row + ") Tj ET BT /F1 12 Tf 170 350 Td (Beta 6) Tj ET"} {
+	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET", "BT /F1 12 Tf 30 350 Td (" + row + ") Tj ET BT /F1 12 Tf 170 350 Td (Beta, 6) Tj ET"} {
 		objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
 	}
 	objects = append(objects,
@@ -82,13 +82,15 @@ func TestRealLinksAndIndex(t *testing.T) {
 }
 
 func TestIndexRows(t *testing.T) {
-	for _, s := range []string{"Alpha 5–7", "Alpha 5, 6 Beta 7", "Alpha 5\nAlpha 6", "Alpha 0", "Alpha 5, x", "Other Alpha 5"} {
+	for _, s := range []string{"Alpha 5–7", "Alpha 5, 6 Beta 7", "Alpha 5\nAlpha 6", "Alpha 0", "Alpha 5, x", "Other Alpha 5", "Alpha, 5, 6 Beta 7", "Alpha,, 5", "Alpha, 5\nAlpha 6"} {
 		if _, err := parseIndexRow(s, "Alpha"); err == nil {
 			t.Fatal("accepted ambiguous or malformed row", s)
 		}
 	}
-	if actual, err := parseIndexRow("Other 1\n  Alpha   5,  6\n", "Alpha"); err != nil || len(actual) != 2 || actual[0] != 5 || actual[1] != 6 {
-		t.Fatal(actual, err)
+	for _, row := range []string{"Alpha   5,  6", "Alpha, 5, 6", "Alpha,5,6"} {
+		if actual, err := parseIndexRow("Other 1\n  "+row+"\n", "Alpha"); err != nil || len(actual) != 2 || actual[0] != 5 || actual[1] != 6 {
+			t.Fatal(actual, err)
+		}
 	}
 }
 

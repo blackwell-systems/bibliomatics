@@ -82,13 +82,19 @@ func expectedLabels(p PrintIndex, e IndexEntry, dests map[string]int) ([]int, er
 }
 
 // parseIndexRow is intentionally strict: one complete term and a comma-separated
-// decimal list on a single extracted line. No guesses about columns or ranges.
+// decimal list on a single extracted line, optionally separated by a comma.
+// No guesses about columns or ranges.
 func parseIndexRow(text, term string) ([]int, error) {
 	term = strings.Join(strings.Fields(term), " ")
 	var matches [][]int
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.Join(strings.Fields(line), " ")
-		tail, ok := strings.CutPrefix(line, term+" ")
+		tail, ok := strings.CutPrefix(line, term+",")
+		if ok {
+			tail = strings.TrimSpace(tail)
+		} else {
+			tail, ok = strings.CutPrefix(line, term+" ")
+		}
 		if !ok || !numericReferences.MatchString(tail) {
 			continue
 		}
