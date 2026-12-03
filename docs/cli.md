@@ -16,7 +16,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
-| `pdf-verify` | PDF and expectation manifest | PDF preflight JSON and verification exit status |
+| `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
 | `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
 | `assets` | New destination directory | Embedded parser, converter and stylesheet |

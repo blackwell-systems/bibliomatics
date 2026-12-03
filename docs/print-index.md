@@ -12,4 +12,24 @@ Include the extracted print_index.css after the consumer's layout stylesheet. Vi
 
 The stylesheet is neutral, with two columns and no fixed typeface or theme. Consumers can override typography, pagination, and layout. Do not combine two HTML5 converter extensions that both override index-term conversion without an explicit integration test.
 
-Tests verify visible and invisible markers, anchors, per-section deduplication, alphabetical order, and independent document state using the real Asciidoctor parser. A consumer must additionally verify actual PDF page references in its pinned renderer. PDF/EPUB rendering, page-number semantics across front matter, and multi-volume index design remain consumer responsibilities.
+## Verify the rendered numbers
+
+When converting HTML, explicitly request a sidecar describing the generated index entries and their exact destination IDs:
+
+```bash
+BOOKTOOL_PRINT_INDEX_TARGETS=build/index-targets.json \
+  asciidoctor -r /path/to/print_index.rb -b html5 book.adoc
+```
+
+Use a new sidecar path in an existing directory. The converter refuses to overwrite an existing file; the caller must manage generated artifacts. The sidecar records the heading and ordered destination list for each emitted term, not page numbers. It contains manuscript-derived terms; do not publish private sidecars.
+
+Use the same HTML for the PDF render. Copy the sidecar entries into the `print_index.entries` array of the PDF expectation manifest, adding the physical index page and optional column index to each. Set the first numbered physical page and first decimal label to match the layout. Then run:
+
+```bash
+booktool pdf-verify --input build/book.pdf \
+  --manifest metadata/pdf-checks.json --report build/pdf-light.json
+```
+
+The checker derives each expected printed number from the actual named PDF destination and compares it with the extracted row. It does not estimate page numbers from source lines or accept fallback occurrence numbers. The PDF renderer must preserve named destinations, and the declared rows must fit on single extracted lines. See [PDF verification](pdf-verification.md) for exact contracts and limits.
+
+Tests verify visible and invisible markers, anchors, per-section deduplication, alphabetical order, and independent document state using the real Asciidoctor parser. The converter sidecar and HTML anchors are tested together. The PDF preflight is tested with real synthetic PDFs; integration with a particular paged-media renderer and its page numbering remains a consumer gate. PDF/EPUB rendering, page-number semantics across front matter, and multi-volume index design remain consumer responsibilities.

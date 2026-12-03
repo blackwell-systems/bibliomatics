@@ -3,6 +3,7 @@
 require 'asciidoctor'
 require 'asciidoctor/extensions'
 require 'cgi'
+require 'json'
 
 module TechnicalBookPrintIndex
   STATE = :@technical_book_print_index
@@ -65,6 +66,19 @@ module TechnicalBookPrintIndex
         while doc.catalog[:refs].key?(heading) || state[:anchors].key?(heading)
           suffix += 1
           heading = "tbk-print-index-#{suffix}"
+        end
+        # Explicit caller opt-in; never write a sidecar merely from manuscript attributes.
+        if (destination = ENV['BOOKTOOL_PRINT_INDEX_TARGETS']) && !destination.empty?
+          manifest = {
+            schema_version: 1,
+            heading: heading,
+            entries: state[:entries].values.sort_by { |item| item[:term].downcase }.map do |item|
+              { term: item[:term], destinations: item[:refs].values }
+            end
+          }
+          File.open(destination, File::WRONLY | File::CREAT | File::EXCL, 0600) do |file|
+            file.write(JSON.pretty_generate(manifest) + "\\n")
+          end
         end
         index = %(<div class="sect1 tbk-print-index"><h2 id="#{heading}">Index</h2><div class="sectionbody">#{items}</div></div>\n)
         # Standalone HTML5: insert just before the closing content container,

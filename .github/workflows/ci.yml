@@ -177,7 +177,12 @@ jobs:
 
           A ((string)) elsewhere. (((Separator)))
           DOC
-          ruby -I /tmp/booktool-assets -r print_index -e 'puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)' /tmp/print-index.adoc > /tmp/print-index.html
+          BOOKTOOL_PRINT_INDEX_TARGETS=/tmp/print-index-targets.json ruby -I /tmp/booktool-assets -r print_index -e 'puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)' /tmp/print-index.adoc > /tmp/print-index.html
+          jq -e '.schema_version == 1 and .heading == "tbk-print-index" and (.entries|length)==2 and ([.entries[].destinations[]]|length)==3' /tmp/print-index-targets.json
+          while IFS= read -r id; do
+            grep -Fq "href=\"#$id\"" /tmp/print-index.html
+            grep -Fq "id=\"$id\"" /tmp/print-index.html
+          done < <(jq -r '.entries[].destinations[]' /tmp/print-index-targets.json)
           test "$(grep -o 'class="tbk-index-entry"' /tmp/print-index.html | wc -l)" = 2
           test "$(grep -o 'class="tbk-index-anchor"' /tmp/print-index.html | wc -l)" = 4
           test "$(grep -o 'class="tbk-index-page"' /tmp/print-index.html | wc -l)" = 3
