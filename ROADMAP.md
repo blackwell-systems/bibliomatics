@@ -35,7 +35,7 @@ The verified core is operational, not yet release-certified. Finish the followin
 | C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Automated fixture and release gate verified; maintainer review pending |
 | C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Run-level receipts and bound quality verified on main |
 | C3 | Core safety and contract closure | Bound parser output and graph traversal, validate source attribution and duplicate anchors, enforce workspace paths, make unsupported required cases explicit, and audit trust/redistribution boundaries. | Safety limits and provenance verified on main; distribution review recorded |
-| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Integrated rehearsal passed; explicit maintainer sign-off pending |
+| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Integrated rehearsal passed; maintainer authorized A0 technical development, not release |
 
 ### Scope discipline
 
@@ -53,7 +53,7 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
 | R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 
-See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests.
+See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is in progress; the [shared inspection services](docs/shared-services.md) record the verified baseline and candidate section pagination.
 
 ## Visual workbench and desktop milestones: after C4
 
