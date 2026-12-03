@@ -1,0 +1,8 @@
+{
+  "greeting": {
+    "defined_at": "hello",
+    "requires": [],
+    "term": "Greeting",
+    "definition": "A message that welcomes a reader."
+  }
+}

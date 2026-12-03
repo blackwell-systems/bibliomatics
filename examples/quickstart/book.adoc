@@ -1,0 +1,14 @@
+= A small technical book
+
+[#hello]
+== Greeting
+// defines: greeting
+
+A greeting is a message that welcomes a reader.
+
+The example in <<hello>> prints a greeting to standard output.
+
+[source,go]
+----
+include::hello.go[tag=main]
+----

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "hello",
+    "sources": [
+      "hello.go"
+    ],
+    "language": "go",
+    "action": "run",
+    "args": [
+      "hello.go"
+    ],
+    "stdout": "stdout.txt"
+  }
+]

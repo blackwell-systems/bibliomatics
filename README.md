@@ -1,26 +1,151 @@
 # Technical Book Toolkit
 
-A standard-library-first Go executable for technical publications maintained as code: manuscript validation, executable examples, structured diagnostics, dependency-aware rendering, indexing and review evidence.
+**Build technical books with the same engineering discipline as software.**
 
-## Build and use
+[![Native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/ci.yml)
+[![Docker audit](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/go-audit.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/go-audit.yml)
+![Go standard library](https://img.shields.io/badge/Go-standard%20library-00ADD8?logo=go&logoColor=white)
+![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
 
-    go build -o build/booktool ./cmd/booktool
-    build/booktool --help
+Technical Book Toolkit (**`booktool`**) is a native Go command-line application for maintaining technical publications as code. It connects manuscript structure, executable examples, editorial evidence, indexes, and rendering verification in a single, auditable workflow.
 
-Install from an approved pinned commit or released binary. No Python interpreter, package manager, forwarding scripts or toolkit-specific source checkout is required at runtime. Asciidoctor extensions and CSS are embedded in the executable. Rendering and example execution require the explicitly selected external tools; the toolkit is not a sandbox.
+A book is more than a collection of prose files. Its code must run, references must resolve, prerequisites must appear in the right order, API coverage must be accounted for, and changes must not silently damage the rendered publication. The toolkit makes those obligations explicit and machine-checkable.
 
-Commands:
+**[Quickstart](#quickstart) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Documentation](#documentation) · [Roadmap](ROADMAP.md)**
 
-- check: manuscript, registries, examples and policy
-- document: validate format-neutral parsed document JSON
-- dependencies: discover declared standalone entry inputs
-- index: generate curated reference indexes
-- quality: consolidate explicit verification reports
-- render-cache: run a cached trusted renderer command
-- visual: compare rasterized PDF pages
-- audit: isolated Asciidoctor inspection of a disposable checkout
-- assets: extract bundled Asciidoctor resources
+## Why booktool?
 
-The toolkit is pre-release. Scanner/parser parity, full inline extraction, a language-neutral inventory contract and legacy-book adoption remain separate milestones. A passing check is not factual or editorial approval.
+| Publishing problem | Engineering approach |
+| --- | --- |
+| Printed code drifts from working examples | Include tagged source files; execute registered examples against expected output. |
+| References and definitions break during editing | Validate anchors, cross-references, concept prerequisites and registries. |
+| Editorial requirements are scattered across notes | Track claims, evidence, review findings and explicit coverage dispositions in versioned data. |
+| A small change triggers expensive rendering | Discover declared dependencies and cache render outputs by input content and toolchain identity. |
+| Layout regressions escape review | Compare rasterized PDF pages against approved baselines. |
+| Indexes become stale | Generate glossary and reference indexes from editorial metadata; use actual paged-media anchor targets for print indexes. |
+| A passing build hides unfinished work | Aggregate supplied evidence, expose missing stages and distinguish verification from approval. |
 
-See [architecture](docs/architecture.md), [configuration](docs/configuration.md), [policies](docs/policies.md), [language adapters](docs/adapters.md), [document model](docs/document-model.md), [indexes and quality](docs/quality.md), [print indexing](docs/print-index.md), [rendering](docs/rendering.md), [disposable audits](docs/legacy-audit.md) and [releases](docs/releases.md).
+## Architecture
+
+One native executable; zero third-party Go module dependencies. The toolkit owns verification and orchestration, while each book owns its manuscript, typography, rendering tools and publication decisions.
+
+```mermaid
+flowchart LR
+    A["Book repository<br/>Manuscript · examples · registries"] --> B["booktool<br/>Go CLI"]
+    B --> C["Source checks<br/>Policies · dependencies"]
+    B --> D["Example execution<br/>Runtime adapters"]
+    B --> E["Document checks<br/>Indexes · editorial evidence"]
+    A --> F["Asciidoctor<br/>Embedded Ruby extension"]
+    F --> E
+    A --> G["Consumer renderer<br/>Pinned toolchain"]
+    B --> G
+    G --> H["PDF comparison<br/>Approved baselines"]
+    C --> I["Verification reports"]
+    D --> I
+    E --> I
+    H --> I
+    I --> J["Quality dashboard<br/>Human release review"]
+```
+
+Asciidoctor's native Ruby extensions and print-index CSS are embedded in the binary. They are extracted only when needed. External language runtimes and rendering tools are selected by the consumer; a Python environment is not required to run the core toolkit.
+
+[Architecture and trust boundaries →](docs/architecture.md)
+
+## Quickstart
+
+Build from a reviewed source checkout using the Go 1.27 toolchain used by CI. The project is pre-release; pin an immutable commit for reproducible adoption.
+
+```bash
+git clone https://github.com/blackwell-systems/technical-book-toolkit.git
+cd technical-book-toolkit
+
+mkdir -p build
+go build -o build/booktool ./cmd/booktool
+./build/booktool --help
+```
+
+Run the included [minimal technical book](examples/quickstart/). It contains a manuscript, a tagged Go listing, a golden output file and editorial registries.
+
+```bash
+./build/booktool check \
+  --root examples/quickstart \
+  --run-examples --release \
+  --report build/quickstart/diagnostics.json
+```
+
+The check follows source includes, verifies cross-references and explicit concept declarations, executes the example and compares its output. It returns a nonzero exit code on blocking findings.
+
+Generate a standalone HTML and JSON quality summary:
+
+```bash
+./build/booktool quality \
+  --build-dir build/quickstart \
+  --json build/quickstart/quality.json \
+  --html build/quickstart/quality.html
+```
+
+Open `build/quickstart/quality.html` in a browser. Only the checks actually represented by supplied reports are shown as completed; other stages remain `not-run`.
+
+Continue with [real Asciidoctor parsing, generated indexes and a deliberate failure](docs/quickstart.md). The quickstart is exercised by CI.
+
+## Capabilities
+
+| Area | What is implemented |
+| --- | --- |
+| Manuscript verification | Explicit IDs, internal references, include traversal, single-tag listings, source-size limits, image existence and alt-text presence, configurable prose rules. |
+| Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
+| Editorial verification | Explicit concept prerequisites, claim/evidence records, review findings and release-mode checks. |
+| Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
+| Parsed document model | Versioned format-neutral JSON, real Asciidoctor block extraction, edition attributes and parser diagnostics. |
+| Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
+| Incremental builds | Declared dependency discovery, affected-entry reporting and content-addressed render caching. |
+| Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
+| Quality reporting | JSON and standalone HTML reports that preserve missing and incomplete verification stages. |
+| Isolated audits | Read-only Docker inspection of trusted, prepared manuscript checkouts with network disabled and image pulling prohibited. |
+
+## Command reference
+
+| Command | Purpose |
+| --- | --- |
+| `booktool check` | Validate the manuscript, editorial registries and registered examples. |
+| `booktool document` | Validate parser output and registry anchors. |
+| `booktool dependencies` | Discover declared inputs for a standalone manuscript entry. |
+| `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
+| `booktool quality` | Consolidate verification reports into JSON and HTML. |
+| `booktool render-cache` | Execute a trusted render command with content-addressed caching. |
+| `booktool visual` | Compare two PDFs using page rasterization. |
+| `booktool audit` | Inspect a disposable checkout using an isolated Asciidoctor container. |
+| `booktool assets` | Extract embedded Ruby extensions and CSS into a new directory. |
+
+Run `booktool <command> --help` for command-specific flags. See the [CLI guide](docs/cli.md) for examples, inputs, outputs and exit status.
+
+## Built for technical publications, not just Go books
+
+The implementation language and the language taught by a book are independent. The toolkit can execute examples in multiple languages, and the generic command adapter integrates trusted compilers, test runners and other tools. The document model is format-neutral, although AsciiDoc is the currently implemented manuscript integration.
+
+The Go Standard Library book serves as the first strict consumer. Its pipeline has verified native checks, API inventory reconciliation, light and dark PDF rendering, and actual numeric print-index references. This does not imply general support for every renderer, manuscript format or edition layout.
+
+## Documentation
+
+| Guide | Start here for |
+| --- | --- |
+| [Quickstart](docs/quickstart.md) | A complete, reproducible first verification run |
+| [CLI reference](docs/cli.md) | Commands, flags, report files and failure behavior |
+| [Configuration](docs/configuration.md) | Book configuration and editorial registries |
+| [Enforcement policies](docs/policies.md) | Severity profiles, release checks and debt ratchets |
+| [Language adapters](docs/adapters.md) | Runnable examples and runtime requirements |
+| [Document model](docs/document-model.md) | Parser integration and structural contract |
+| [Indexes and quality reports](docs/quality.md) | Generated references and verification summaries |
+| [Print indexing](docs/print-index.md) | Inline markers, actual printed page references |
+| [Rendering](docs/rendering.md) | Dependency-aware caching and PDF comparisons |
+| [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
+| [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
+| [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
+
+## Project status and boundaries
+
+**Pre-release.** The native core and first strict consumer have passed their CI pipelines. Full scanner/parser parity, inline AST extraction, language-neutral API inventory providers and real legacy-book adoption remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+
+A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
+
+No stable release or open-source license has been selected yet. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).

@@ -13,7 +13,7 @@ jobs:
         with:
           go-version: '1.27.x'
           cache: false
-      - run: test -z "$(gofmt -l cmd internal)"
+      - run: test -z "$(gofmt -l cmd internal examples)"
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build -o /tmp/booktool ./cmd/booktool
@@ -106,6 +106,35 @@ jobs:
           ruby -I /tmp/booktool-assets -r print_index -e 'Asciidoctor.convert("((First))"); puts Asciidoctor.convert("((Second))")' > /tmp/independent.html
           grep -q Second /tmp/independent.html
           ! grep -q First /tmp/independent.html
+      - name: Verify documented quickstart
+        run: |
+          mkdir -p build
+          go build -o build/booktool ./cmd/booktool
+          ./build/booktool check --root examples/quickstart --run-examples --release --report build/quickstart/diagnostics.json
+          ./build/booktool dependencies --root examples/quickstart --entry book.adoc | jq -e '. == ["book.adoc","hello.go"]'
+          ./build/booktool assets --dir build/quickstart/assets
+          ruby build/quickstart/assets/asciidoc_ast.rb examples/quickstart book.adoc > build/quickstart/document.json
+          ./build/booktool document --input build/quickstart/document.json --registry examples/quickstart/claims.json --registry examples/quickstart/findings.json --report build/quickstart/document-check.json
+          ./build/booktool index --input build/quickstart/document.json --concepts examples/quickstart/concepts.json --subjects examples/quickstart/subjects.json --json build/quickstart/indexes.json --adoc build/quickstart/indexes.adoc
+          ./build/booktool quality --build-dir build/quickstart --json build/quickstart/quality.json --html build/quickstart/quality.html
+          jq -e '.release_approved == false and .stages[0].status == "pass" and .stages[1].status == "pass" and .stages[2].status == "not-run" and .stages[3].status == "pass"' build/quickstart/quality.json
+          cp -R examples/quickstart build/quickstart/broken-book
+          printf 'incorrect output\n' > build/quickstart/broken-book/stdout.txt
+          status=0
+          ./build/booktool check --root build/quickstart/broken-book --run-examples --report build/quickstart/failure.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "example-execution" and .message == "stdout differs from golden" and .disposition == "blocking")' build/quickstart/failure.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickstart-reports
+          path: |
+            build/quickstart/diagnostics.json
+            build/quickstart/document-check.json
+            build/quickstart/indexes.json
+            build/quickstart/indexes.adoc
+            build/quickstart/quality.json
+            build/quickstart/quality.html
+          if-no-files-found: error
       - name: Cross-compile standalone binary
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/booktool-linux-arm64 ./cmd/booktool

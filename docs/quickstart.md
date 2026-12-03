@@ -1,0 +1,108 @@
+# Quickstart: verify a small technical book
+
+This walkthrough uses the synthetic [example book](../examples/quickstart/) checked into this repository. It requires Go 1.27 for the example and build, plus Ruby with Asciidoctor 2.0.23 for the optional document/index steps. Run commands from the toolkit repository root.
+
+## 1. Build the toolkit
+
+```bash
+mkdir -p build
+go build -o build/booktool ./cmd/booktool
+```
+
+## 2. Inspect the book
+
+```text
+examples/quickstart/
+├── book.adoc
+├── bookcheck.json
+├── hello.go
+├── stdout.txt
+├── concepts.json
+├── claims.json
+├── findings.json
+├── examples.json
+└── subjects.json
+```
+
+The manuscript includes a tagged region of the actual Go source, rather than duplicating code in prose. The example registry names the source, runtime, arguments and expected output. The concept registry ties an explicitly declared concept to a manuscript anchor. The claims and findings registries are intentionally empty in this small example.
+
+## 3. Verify the manuscript and run its example
+
+```bash
+./build/booktool check --root examples/quickstart \
+  --run-examples --release \
+  --report build/quickstart/diagnostics.json
+```
+
+The command should exit successfully with zero blocking findings. The release flag enables additional implemented editorial checks; it is not a publication approval.
+
+To inspect the source dependencies:
+
+```bash
+./build/booktool dependencies --root examples/quickstart --entry book.adoc
+```
+
+Expected dependency array: `["book.adoc","hello.go"]`.
+
+## 4. Parse with real Asciidoctor
+
+Install the required Ruby gem if necessary:
+
+```bash
+gem install asciidoctor -v 2.0.23 --no-document
+```
+
+Extract the bundled resources to a directory that does not already exist. Then generate and validate the document model.
+
+```bash
+./build/booktool assets --dir build/quickstart/assets
+ruby build/quickstart/assets/asciidoc_ast.rb \
+  examples/quickstart book.adoc > build/quickstart/document.json
+
+./build/booktool document --input build/quickstart/document.json \
+  --registry examples/quickstart/claims.json \
+  --registry examples/quickstart/findings.json \
+  --report build/quickstart/document-check.json
+```
+
+The source scanner and Asciidoctor checks are separate gates. Parser output may contain manuscript text, so keep private-book output in appropriately restricted locations.
+
+## 5. Generate indexes
+
+```bash
+./build/booktool index --input build/quickstart/document.json \
+  --concepts examples/quickstart/concepts.json \
+  --subjects examples/quickstart/subjects.json \
+  --json build/quickstart/indexes.json \
+  --adoc build/quickstart/indexes.adoc
+```
+
+The glossary and subject index reference the explicit section anchor. No API coverage file is supplied, so package and API indexes are empty.
+
+## 6. Summarize verification
+
+```bash
+./build/booktool quality --build-dir build/quickstart \
+  --json build/quickstart/quality.json \
+  --html build/quickstart/quality.html
+```
+
+Open the HTML file. Manuscript, document structure and index stages should pass; API coverage and both visual-baseline stages remain not-run. The JSON field `release_approved` remains false. The sample does not render a PDF or claim complete release readiness.
+
+## 7. Observe a real failure
+
+Make a disposable copy so the checked-in fixture stays intact:
+
+```bash
+cp -R examples/quickstart build/quickstart/broken-book
+printf 'incorrect output\n' > build/quickstart/broken-book/stdout.txt
+
+./build/booktool check --root build/quickstart/broken-book \
+  --run-examples --report build/quickstart/failure.json
+```
+
+Expect exit status 1 and a blocking `example-execution` finding containing `stdout differs from golden`. Integrity and execution failures cannot be waived through an editorial policy or baseline.
+
+## Next
+
+Use the [configuration guide](configuration.md) to set up your own book, [CLI reference](cli.md) for command behavior, and [rendering guide](rendering.md) to integrate a pinned renderer and reviewed PDF baselines. Work only with trusted checkouts and manifests.

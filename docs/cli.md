@@ -1,0 +1,93 @@
+# CLI reference
+
+The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --help` for the authoritative list of flags. All examples assume the binary is on PATH and commands run from a trusted book checkout unless otherwise specified.
+
+## Command overview
+
+| Command | Required inputs | Output |
+| --- | --- | --- |
+| `check` | Book root containing configuration and declared sources | Diagnostics; optional JSON report |
+| `document` | Version 1 document JSON | Structural findings; optional JSON report |
+| `dependencies` | Book configuration and standalone entry | JSON array of root-relative paths |
+| `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
+| `quality` | JSON and HTML destinations; report directory | Standalone summary |
+| `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
+| `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
+| `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
+| `assets` | New destination directory | Embedded parser, converter and stylesheet |
+
+## Check a manuscript
+
+```bash
+booktool check --root . --run-examples --report build/diagnostics.json
+booktool check --root . --run-examples --release
+booktool check --changed book/chapter.adoc --changed examples/demo.go
+```
+
+`--config` is root-relative (default `bookcheck.json`). Examples execute only with `--run-examples`; release checks require execution. Repeat `--changed` for multiple paths; affected entries are emitted as JSON in addition to validation. `--baseline` selects an approved root-relative baseline. `--write-baseline` writes a new candidate, never overwrites one, and cannot be combined with release checking.
+
+See [configuration](configuration.md) and [policies](policies.md).
+
+## Inspect documents and dependencies
+
+```bash
+booktool assets --dir build/asciidoc-assets
+ruby build/asciidoc-assets/asciidoc_ast.rb . book/book.adoc > build/document.json
+
+booktool document --input build/document.json \
+  --registry metadata/claims.json --registry metadata/findings.json \
+  --report build/document-check.json
+
+booktool dependencies --root . --entry book/sample.adoc
+```
+
+Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Dependency discovery is not a full renderer dependency graph.
+
+## Index and summarize
+
+```bash
+booktool index --input build/document.json \
+  --concepts metadata/concepts.json --subjects metadata/subjects.json \
+  --coverage metadata/coverage.json --json build/indexes.json \
+  --adoc build/indexes.adoc
+
+booktool quality --build-dir build \
+  --json build/quality.json --html build/quality.html
+```
+
+Coverage is optional for indexing. Quality reports describe supplied artifacts; a missing report is not-run, and the quality command is not an enforcement gate. See [quality reports](quality.md).
+
+## Render and compare
+
+```bash
+booktool render-cache --root . \
+  --input book/chapter.adoc --input book/style \
+  --output build/chapter.pdf --identity 'renderer=v1;fonts=v1' \
+  -- renderer book/chapter.adoc -o '{output}'
+
+booktool visual --reference approved.pdf --candidate build/chapter.pdf \
+  --dpi 96 --channel-threshold 0 --allowed-changed-fraction 0 \
+  --report build/visual-light.json
+```
+
+Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](rendering.md).
+
+## Audit a prepared checkout
+
+```bash
+booktool audit --root /path/to/disposable-copy \
+  --entry book/book.adoc --image YOUR_LOCAL_PARSER_IMAGE \
+  --attribute edition=light
+```
+
+Requires a POSIX host with Docker and a locally available trusted Ruby/Asciidoctor image. The audit mounts the book read-only, disables networking and does not pull an image or execute book example commands. Use [audit guidance](legacy-audit.md) before operating on private books.
+
+## Exit status and reporting
+
+| Status | Meaning |
+| --- | --- |
+| 0 | Command completed successfully under its own contract. A quality summary may still contain failed or missing stages. |
+| 1 | Blocking findings, a failed comparison, or an execution/data error (depending on command). |
+| 2 | Invalid CLI usage; for audit, also parser or execution failure. |
+
+Do not use a report's mere existence as a success condition. Check the command's exit status, preserve diagnostics, use a fresh report directory, and inspect report content. A successful cache hit does not certify rendering correctness, and a successful example execution is not proof of the prose surrounding it.
