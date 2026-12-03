@@ -17,6 +17,7 @@ type values []string
 
 func (v *values) String() string     { return fmt.Sprint([]string(*v)) }
 func (v *values) Set(s string) error { *v = append(*v, s); return nil }
+func (v *values) RepeatableString()  {}
 func main()                          { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)
