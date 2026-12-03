@@ -45,25 +45,29 @@ zsh -n build/cli-discovery/bibliomatics.zsh
 fish -n build/cli-discovery/bibliomatics.fish
 pwsh -NoProfile -NonInteractive -Command '$errors = $null; $tokens = $null; [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "build/cli-discovery/bibliomatics.powershell"), [ref]$tokens, [ref]$errors) | Out-Null; if ($errors.Count -ne 0) { $errors; exit 1 }'
 
-# Execute shell-specific adapters on real interpreters. Only the static
+# Execute shell-specific adapters on real interpreters.
+set -x Only the static
 # discovery endpoint is involved; no book root or runtime is configured.
 export PATH="$(dirname "$(realpath "$bin")"):$PATH"
-zsh -f <<'ZSH'
+zsh -fx <<'ZSH'
 compdef() { :; }
 compadd() { shift; print -rl -- "$@"; }
 source build/cli-discovery/bibliomatics.zsh
 words=(bibliomatics jobs run --ke)
 CURRENT=4
 PREFIX=--ke
-test "$(_bibliomatics_complete)" = --key || exit 1
+hits=$(_bibliomatics_complete)
+if [[ "$hits" != --key ]]; then print -u2 -- "Zsh run completion: $hits"; exit 1; fi
 words=(bibliomatics jobs list --ke)
 test -z "$(_bibliomatics_complete)" || exit 1
 words=(bibliomatics check --root '')
 PREFIX=''
 test -z "$(_bibliomatics_complete)" || exit 1
 ZSH
-fish --no-config -c 'source build/cli-discovery/bibliomatics.fish; complete -C "bibliomatics jobs run --ke"' | grep -Fx -- --key
+echo 'Testing Fish run completion'
+fish --no-config -c 'source build/cli-discovery/bibliomatics.fish; complete -C "bibliomatics jobs run --ke"' | tee build/cli-discovery/fish-run-completion.txt | grep -Fx -- --key
 test -z "$(fish --no-config -c 'source build/cli-discovery/bibliomatics.fish; complete -C "bibliomatics jobs list --ke"')"
+echo 'Testing PowerShell argument completion'
 pwsh -NoProfile -NonInteractive -Command '
   $ErrorActionPreference = "Stop"
   $PSNativeCommandArgumentPassing = "Standard"
