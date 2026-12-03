@@ -31,6 +31,8 @@ module BooktoolIncludes
     candidate = Pathname.new(@document.normalize_system_path(target, @dir, nil, target_name: 'include file'))
     relative = candidate.cleanpath.relative_path_from(BOOKTOOL_ROOT).to_s
     raise 'include escapes book root' if relative == '..' || relative.start_with?('../')
+    origin_path, origin_line = relative_location(BOOKTOOL_ROOT, cursor)
+    event = { path: relative, from_path: origin_path, from_line: origin_line, selection: attributes.select { |k, _| %w[tag tags lines indent leveloffset].include?(k) } }
     if candidate.exist?
       raise 'include target is not a regular file: ' + relative unless candidate.file?
       resolved = candidate.realpath.relative_path_from(BOOKTOOL_ROOT).to_s
@@ -38,6 +40,8 @@ module BooktoolIncludes
     elsif attributes['optional-option']
       BOOKTOOL_MISSING_OPTIONAL << relative
     end
+    event[:state] = candidate.file? ? 'present' : (attributes['optional-option'] ? 'missing_optional' : 'missing_required')
+    BOOKTOOL_INCLUDE_EVENTS << event
     super
   end
 
@@ -103,6 +107,7 @@ end
 
 BOOKTOOL_ROOT = root
 BOOKTOOL_INCLUDES = []
+BOOKTOOL_INCLUDE_EVENTS = []
 BOOKTOOL_MISSING_OPTIONAL = []
 BOOKTOOL_INDICES = {}
 BOOKTOOL_INLINE = []
@@ -113,9 +118,6 @@ Asciidoctor::LoggerManager.logger = logger
 
 # This is a trusted-source parser. Run in a read-only, network-isolated
 # container when inspecting a book. URI includes are not enabled.
-doc = Asciidoctor.load_file(entry.to_s, safe: :unsafe, sourcemap: true,
-                            attributes: attributes, backend: 'html5')
-
 def relative_location(root, cursor)
   return [nil, nil] unless cursor
   file = cursor.file
@@ -124,6 +126,9 @@ def relative_location(root, cursor)
   path = Pathname.new(cursor.dir || root.to_s) + path unless path.absolute?
   [path.cleanpath.relative_path_from(root).to_s, cursor.lineno]
 end
+
+doc = Asciidoctor.load_file(entry.to_s, safe: :unsafe, sourcemap: true,
+                            attributes: attributes, backend: 'html5')
 
 nodes = [{ kind: "document", id: nil, title: nil, path: entry.relative_path_from(root).to_s, line: 1, parent: nil, attributes: {} }]
 indices = BOOKTOOL_INDICES
@@ -191,11 +196,16 @@ doc.convert
 # Retain unique reference IDs but keep block duplicate detection separate.
 anchors = ([doc] + all_nodes.select { |n| n.context == :document }).flat_map { |d| d.catalog[:refs].keys }.uniq.sort
 # Resolve events emitted while parsing titles only after node indices exist.
+BOOKTOOL_UNOWNED = []
 inline = BOOKTOOL_INLINE.filter_map do |event|
   parent = event.delete(:parent_node)
   parent = parent.parent while parent && !indices.key?(parent.object_id)
-  next unless parent
-  event.merge(owner: indices.fetch(parent.object_id))
+  unless parent
+    BOOKTOOL_UNOWNED << event[:kind]
+    next
+  end
+  owner = indices.fetch(parent.object_id)
+  event.merge(owner: owner, source_path: nodes[owner][:path], source_line: nodes[owner][:line], source_precision: nodes[owner][:line] && nodes[owner][:path] ? 'block' : 'unknown')
 end
 diagnostics = logger.messages.map do |entry|
   { severity: entry[:severity].to_s.upcase, message: entry[:message].to_s }
@@ -210,5 +220,7 @@ puts JSON.pretty_generate({
   includes: BOOKTOOL_INCLUDES.uniq.sort,
   missing_optional_includes: BOOKTOOL_MISSING_OPTIONAL.uniq.sort,
   anchors: anchors,
+  include_events: BOOKTOOL_INCLUDE_EVENTS.uniq,
+  unowned_inline: BOOKTOOL_UNOWNED.tally,
   inline: inline.uniq
 })

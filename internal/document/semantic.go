@@ -15,7 +15,7 @@ func localPath(name string) bool {
 
 func (d Document) validateSemantic() error {
 	if d.Parser == nil {
-		if d.Includes != nil || d.MissingOptional != nil || d.Catalog != nil || d.Inline != nil {
+		if d.Includes != nil || d.MissingOptional != nil || d.Catalog != nil || d.Inline != nil || d.IncludeEvents != nil || d.UnownedInline != nil {
 			return fmt.Errorf("semantic data requires parser identity")
 		}
 		return nil
@@ -46,9 +46,39 @@ func (d Document) validateSemantic() error {
 		}
 		seen[id] = true
 	}
+	for _, e := range d.IncludeEvents {
+		if !localPath(e.Path) || (e.FromPath != "" && !localPath(e.FromPath)) || (e.FromLine != nil && *e.FromLine < 1) || e.Selection == nil {
+			return fmt.Errorf("invalid include provenance for %q", e.Path)
+		}
+		switch e.State {
+		case "present", "missing_optional", "missing_required":
+		default:
+			return fmt.Errorf("invalid include state %q", e.State)
+		}
+	}
+	for k, n := range d.UnownedInline {
+		if k == "" || n <= 0 {
+			return fmt.Errorf("invalid unowned inline count")
+		}
+	}
 	for i, n := range d.Inline {
 		if n.Owner < 0 || n.Owner >= len(d.Nodes) || n.Attributes == nil {
 			return fmt.Errorf("inline event %d: invalid owner or attributes", i)
+		}
+		if n.SourcePrecision != "" {
+			owner := d.Nodes[n.Owner]
+			switch n.SourcePrecision {
+			case "block":
+				if !localPath(n.SourcePath) || n.SourcePath != owner.Path || n.SourceLine == nil || owner.Line == nil || *n.SourceLine != *owner.Line {
+					return fmt.Errorf("inline event %d: inconsistent block provenance", i)
+				}
+			case "unknown":
+				if n.SourceLine != nil && *n.SourceLine < 1 {
+					return fmt.Errorf("inline event %d: invalid source line", i)
+				}
+			default:
+				return fmt.Errorf("inline event %d: unsupported source precision", i)
+			}
 		}
 		switch n.Kind {
 		case "xref", "ref", "link", "bibref", "image", "indexterm", "footnote":

@@ -31,9 +31,20 @@ type Parser struct {
 
 // Inline is a semantic conversion event associated with the nearest indexed block.
 // It is not a byte range or a unique occurrence count.
+type IncludeEvent struct {
+	Path string `json:"path"`
+	FromPath string `json:"from_path"`
+	FromLine *int `json:"from_line"`
+	State string `json:"state"`
+	Selection map[string]any `json:"selection"`
+}
+
 type Inline struct {
 	Kind       string         `json:"kind"`
 	Owner      int            `json:"owner"`
+	SourcePath string `json:"source_path,omitempty"`
+	SourceLine *int `json:"source_line,omitempty"`
+	SourcePrecision string `json:"source_precision,omitempty"`
 	ID         string         `json:"id"`
 	Target     string         `json:"target"`
 	Attributes map[string]any `json:"attributes"`
@@ -50,6 +61,8 @@ type Document struct {
 	MissingOptional []string     `json:"missing_optional_includes"`
 	Catalog         []string     `json:"anchors"`
 	Inline          []Inline     `json:"inline"`
+	IncludeEvents []IncludeEvent `json:"include_events,omitempty"`
+	UnownedInline map[string]int `json:"unowned_inline,omitempty"`
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`

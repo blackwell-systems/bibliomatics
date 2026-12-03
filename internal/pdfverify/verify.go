@@ -1,0 +1,298 @@
+// Package pdfverify preflights trusted PDF artifacts using Poppler.
+package pdfverify
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type TextExpectation struct {
+	Page int    `json:"page"`
+	Text string `json:"text"`
+}
+type Manifest struct {
+	SchemaVersion int               `json:"schema_version"`
+	Pages         int               `json:"pages"`
+	EmbeddedFonts bool              `json:"embedded_fonts"`
+	UnicodeMaps   bool              `json:"unicode_maps"`
+	MinWords      int               `json:"min_words_per_page"`
+	Margin        float64           `json:"text_margin_pt"`
+	Destinations  map[string]int    `json:"destinations"`
+	Text          []TextExpectation `json:"text"`
+}
+type Finding struct {
+	Rule    string `json:"rule"`
+	Page    int    `json:"page,omitempty"`
+	Message string `json:"message"`
+}
+type Report struct {
+	SchemaVersion int            `json:"schema_version"`
+	Pages         int            `json:"pages"`
+	Fonts         int            `json:"fonts"`
+	Destinations  map[string]int `json:"destinations"`
+	WordsPerPage  []int          `json:"words_per_page"`
+	Findings      []Finding      `json:"findings"`
+	Passed        bool           `json:"passed"`
+}
+func ReadManifest(name string) (Manifest, error) {
+	var m Manifest
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return m, err
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&m); err != nil {
+		return m, err
+	}
+	if err = d.Decode(new(any)); err != io.EOF {
+		return m, fmt.Errorf("trailing manifest JSON")
+	}
+	return m, m.Validate()
+}
+func (m Manifest) Validate() error {
+	if m.SchemaVersion != 1 || m.Pages < 0 || m.MinWords < 0 || m.Margin < 0 || math.IsNaN(m.Margin) || math.IsInf(m.Margin, 0) {
+		return fmt.Errorf("invalid PDF verification manifest")
+	}
+	for name, page := range m.Destinations {
+		if strings.TrimSpace(name) == "" || page < 1 || strings.ContainsAny(name, "\r\n\"") || (m.Pages > 0 && page > m.Pages) {
+			return fmt.Errorf("invalid destination expectation %q", name)
+		}
+	}
+	for _, x := range m.Text {
+		if x.Page < 1 || strings.TrimSpace(x.Text) == "" || (m.Pages > 0 && x.Page > m.Pages) {
+			return fmt.Errorf("invalid text expectation")
+		}
+	}
+	return nil
+}
+
+type bounded struct {
+	bytes.Buffer
+	overflow bool
+}
+func (b *bounded) Write(p []byte) (int, error) {
+	n := len(p)
+	left := (32 << 20) - b.Len()
+	if len(p) > left {
+		b.overflow = true
+		p = p[:left]
+	}
+	_, _ = b.Buffer.Write(p)
+	return n, nil
+}
+func run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	var out, errs bounded
+	cmd.Stdout, cmd.Stderr = &out, &errs
+	err := cmd.Run()
+	if err != nil || out.overflow || errs.overflow || errs.Len() != 0 {
+		return nil, fmt.Errorf("%s failed or reported diagnostics: %v; %s", name, err, strings.TrimSpace(errs.String()))
+	}
+	return out.Bytes(), nil
+}
+var pagesPattern = regexp.MustCompile(`(?m)^Pages:\s+([0-9]+)\s*$`)
+var destinationPattern = regexp.MustCompile(`^\s*([0-9]+)\s+\[[^\]]*\]\s+"([^"]+)"\s*$`)
+
+func destinations(data []byte, pages int) (map[string]int, error) {
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) == 0 || !strings.HasPrefix(strings.TrimSpace(lines[0]), "Page") || !strings.Contains(lines[0], "Destination") {
+		return nil, fmt.Errorf("unrecognized pdfinfo -dests output")
+	}
+	out := map[string]int{}
+	for _, line := range lines[1:] {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		m := destinationPattern.FindStringSubmatch(line)
+		if m == nil {
+			return nil, fmt.Errorf("unrecognized named destination row")
+		}
+		p, err := strconv.Atoi(m[1])
+		if err != nil || p < 1 || p > pages || out[m[2]] != 0 {
+			return nil, fmt.Errorf("invalid or duplicate named destination")
+		}
+		out[m[2]] = p
+	}
+	return out, nil
+}
+type word struct {
+	XMin *float64 `xml:"xMin,attr"`
+	YMin *float64 `xml:"yMin,attr"`
+	XMax *float64 `xml:"xMax,attr"`
+	YMax *float64 `xml:"yMax,attr"`
+	Text string   `xml:",chardata"`
+}
+type page struct {
+	Width  float64 `xml:"width,attr"`
+	Height float64 `xml:"height,attr"`
+	Words  []word  `xml:"word"`
+}
+type bbox struct {
+	Pages []page `xml:"body>doc>page"`
+}
+func finite(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) }
+func (r *Report) add(rule string, page int, message string) {
+	r.Findings = append(r.Findings, Finding{rule, page, message})
+}
+func (r *Report) inspectPage(p page, number int, m Manifest) error {
+	if !finite(p.Width) || !finite(p.Height) || p.Width <= 0 || p.Height <= 0 || m.Margin*2 >= math.Min(p.Width, p.Height) {
+		return fmt.Errorf("invalid page geometry or margin on page %d", number)
+	}
+	r.WordsPerPage = append(r.WordsPerPage, len(p.Words))
+	if len(p.Words) < m.MinWords {
+		r.add("text-count", number, fmt.Sprintf("%d extracted words, expected at least %d", len(p.Words), m.MinWords))
+	}
+	text := make([]string, 0, len(p.Words))
+	outside, replacement := 0, 0
+	for _, w := range p.Words {
+		if w.XMin == nil || w.YMin == nil || w.XMax == nil || w.YMax == nil {
+			return fmt.Errorf("missing word geometry on page %d", number)
+		}
+		x0, y0, x1, y1 := *w.XMin, *w.YMin, *w.XMax, *w.YMax
+		if !finite(x0) || !finite(y0) || !finite(x1) || !finite(y1) || x0 > x1 || y0 > y1 {
+			return fmt.Errorf("invalid word geometry on page %d", number)
+		}
+		const tolerance = 0.5
+		if x0 < m.Margin-tolerance || y0 < m.Margin-tolerance || x1 > p.Width-m.Margin+tolerance || y1 > p.Height-m.Margin+tolerance {
+			outside++
+		}
+		replacement += strings.Count(w.Text, "\uFFFD")
+		text = append(text, w.Text)
+	}
+	if outside != 0 {
+		r.add("text-bounds", number, fmt.Sprintf("%d extracted word boxes exceed configured page bounds", outside))
+	}
+	if replacement != 0 {
+		r.add("replacement-character", number, fmt.Sprintf("%d Unicode replacement characters in extracted text", replacement))
+	}
+	normalized := " " + strings.Join(strings.Fields(strings.Join(text, " ")), " ") + " "
+	for _, x := range m.Text {
+		if x.Page == number && !strings.Contains(normalized, " "+strings.Join(strings.Fields(x.Text), " ")+" ") {
+			r.add("expected-text", number, "expected extracted text not found")
+		}
+	}
+	return nil
+}
+func (r *Report) inspectFonts(data []byte, m Manifest) error {
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) < 2 || !strings.Contains(lines[0], "emb sub uni") || !strings.HasPrefix(lines[1], "---") {
+		return fmt.Errorf("unrecognized pdffonts output")
+	}
+	for _, line := range lines[2:] {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) < 8 {
+			return fmt.Errorf("unrecognized font row")
+		}
+		flags := f[len(f)-5:len(f)-2]
+		for _, flag := range flags {
+			if flag != "yes" && flag != "no" {
+				return fmt.Errorf("unrecognized font flags")
+			}
+		}
+		r.Fonts++
+		if m.EmbeddedFonts && flags[0] != "yes" {
+			r.add("font-embedding", 0, "font not embedded: "+f[0])
+		}
+		if m.UnicodeMaps && flags[2] != "yes" {
+			r.add("font-unicode-map", 0, "font has no explicit ToUnicode map: "+f[0])
+		}
+	}
+	return nil
+}
+
+func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
+	r := Report{SchemaVersion: 1, Destinations: map[string]int{}, WordsPerPage: []int{}, Findings: []Finding{}}
+	if err := m.Validate(); err != nil {
+		return r, err
+	}
+	file, err := filepath.Abs(file)
+	if err != nil {
+		return r, err
+	}
+	info, err := os.Stat(file)
+	if err != nil || !info.Mode().IsRegular() {
+		return r, fmt.Errorf("expected regular PDF file: %s", file)
+	}
+	data, err := run(ctx, "pdfinfo", file)
+	if err != nil {
+		return r, err
+	}
+	match := pagesPattern.FindSubmatch(data)
+	if match == nil {
+		return r, fmt.Errorf("missing PDF page count")
+	}
+	r.Pages, err = strconv.Atoi(string(match[1]))
+	if err != nil || r.Pages < 1 || r.Pages > 100000 {
+		return r, fmt.Errorf("unsupported PDF page count")
+	}
+	if m.Pages != 0 && m.Pages != r.Pages {
+		r.add("page-count", 0, fmt.Sprintf("expected %d pages, got %d", m.Pages, r.Pages))
+	}
+	data, err = run(ctx, "pdfinfo", "-dests", file)
+	if err != nil {
+		return r, err
+	}
+	r.Destinations, err = destinations(data, r.Pages)
+	if err != nil {
+		return r, err
+	}
+	keys := make([]string, 0, len(m.Destinations))
+	for name := range m.Destinations {
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	for _, name := range keys {
+		want, got := m.Destinations[name], r.Destinations[name]
+		if got != want {
+			r.add("named-destination", want, fmt.Sprintf("%s: expected page %d, got %d (0 means absent)", name, want, got))
+		}
+	}
+	data, err = run(ctx, "pdffonts", file)
+	if err != nil {
+		return r, err
+	}
+	if err = r.inspectFonts(data, m); err != nil {
+		return r, err
+	}
+	// Chunk extraction to bound memory on long manuscripts.
+	for first := 1; first <= r.Pages; first += 16 {
+		last := min(first+15, r.Pages)
+		data, err = run(ctx, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
+		if err != nil {
+			return r, err
+		}
+		var doc bbox
+		if err = xml.Unmarshal(data, &doc); err != nil || len(doc.Pages) != last-first+1 {
+			return r, fmt.Errorf("invalid bounding-box output for pages %d-%d: %v", first, last, err)
+		}
+		for i, p := range doc.Pages {
+			if err = r.inspectPage(p, first+i, m); err != nil {
+				return r, err
+			}
+		}
+	}
+	for _, x := range m.Text {
+		if x.Page > r.Pages {
+			r.add("expected-text", x.Page, "expected page is absent")
+		}
+	}
+	r.Passed = len(r.Findings) == 0
+	return r, nil
+}

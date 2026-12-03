@@ -45,6 +45,8 @@ func run(args []string, out, errOut io.Writer) int {
 		return checkBook(args[1:], out, errOut)
 	case "render-cache":
 		return renderCache(args[1:], out, errOut)
+	case "pdf-verify":
+		return verifyPDF(args[1:], out, errOut)
 	case "visual":
 		return compareVisual(args[1:], out, errOut)
 	case "parse":
@@ -60,7 +62,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: booktool <document|assets|index|concepts|inventory|coverage|quality|check|render-cache|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
+	fmt.Fprintln(w, "Usage: booktool <document|assets|index|concepts|inventory|coverage|quality|check|render-cache|pdf-verify|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  pdf-verify  preflight PDF pages, text, fonts and named destinations\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
 }
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)
