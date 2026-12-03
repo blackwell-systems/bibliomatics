@@ -34,7 +34,7 @@ func newParallelPodmanBackend(p parserProfile) parserBackend {
 		return nil
 	}
 	return &parallelPodmanBackend{
-		base: podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate},
+		base:    podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256, storage: p.podmanStorage, aggregate: p.podmanAggregate},
 		profile: p,
 		known:   make(map[string]attemptBinding),
 	}
