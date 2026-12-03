@@ -246,3 +246,15 @@ func TestPodmanLiveCancellation(t *testing.T) {
 	}
 	lock.Close()
 }
+
+// Exercise the exact terminal gate independently of the attachment path.
+func TestPodmanExitObservation(t *testing.T) {
+	if err := validatePodmanExit([]byte("exited 0 false\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", "running 0 false", "stopping 0 false", "stopped 0 false", "exited 1 false", "exited 0 true", "exited 0 false extra", "unknown 0 false"} {
+		if err := validatePodmanExit([]byte(bad)); !errors.Is(err, ErrParserOutput) {
+			t.Fatal("accepted invalid exit observation", bad, err)
+		}
+	}
+}

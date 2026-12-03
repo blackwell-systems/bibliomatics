@@ -188,14 +188,55 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 		}
 		return parserResult{}, fmt.Errorf("%w: Podman attachment failed", ErrParserOutput)
 	}
-	state, err := b.command(ctx, controlLimit, "container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}", id)
-	if err != nil || strings.TrimSpace(string(state)) != "exited 0 false" {
-		return parserResult{}, fmt.Errorf("%w: Podman exit status rejected", ErrParserOutput)
+	if err := b.confirmExit(ctx, id); err != nil {
+		return parserResult{}, err
 	}
 	if err := verify(raw); err != nil {
 		return parserResult{}, err
 	}
 	return parserResult{Document: raw}, nil
+}
+
+// Attachment completion alone is not a terminal-state observation. Wait
+// for the runtime's exited condition, then independently inspect the full
+// status tuple. Never publish on a nonzero, OOM, missing or unknown state.
+func (b podmanParserExperiment) confirmExit(ctx context.Context, id string) error {
+	if !digestPattern.MatchString(id) {
+		return ErrInvalid
+	}
+	code, err := b.command(ctx, controlLimit, "wait", "--condition=exited", id)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("%w: Podman wait failed", ErrParserOutput)
+	}
+	if strings.TrimSpace(string(code)) != "0" {
+		return fmt.Errorf("%w: Podman wait returned nonzero or malformed exit code", ErrParserOutput)
+	}
+	state, err := b.command(ctx, controlLimit, "container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}", id)
+	if err != nil {
+		return fmt.Errorf("%w: Podman terminal inspection failed", ErrParserOutput)
+	}
+	return validatePodmanExit(state)
+}
+
+func validatePodmanExit(raw []byte) error {
+	fields := strings.Fields(string(raw))
+	if len(fields) != 3 {
+		return fmt.Errorf("%w: malformed Podman exit observation", ErrParserOutput)
+	}
+	switch fields[0] {
+	case "exited":
+		if fields[1] == "0" && fields[2] == "false" {
+			return nil
+		}
+		return fmt.Errorf("%w: Podman exited unsuccessfully or OOM", ErrParserOutput)
+	case "running", "stopping", "stopped", "created", "configured", "paused":
+		return fmt.Errorf("%w: Podman reported %s, not exited", ErrParserOutput, fields[0])
+	default:
+		return fmt.Errorf("%w: unknown Podman exit state", ErrParserOutput)
+	}
 }
 
 func (podmanParserExperiment) reconcile(context.Context, string, Job, parserProfile) (recoveryObservation, error) {
