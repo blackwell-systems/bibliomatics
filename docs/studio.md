@@ -1,0 +1,23 @@
+# Booktool Studio
+
+**Development preview; G0 acceptance pending.** Studio is a local, read-only browser workbench embedded in the core Go executable. It adds no Go module or frontend runtime dependencies. It displays the same receipt-bound service data as the CLI and MCP.
+
+Build the core from the reviewed source checkout and prepare a current verification run using the [inspection quickstart](inspection-quickstart.md), before the tampering exercise. From the repository root:
+
+```bash
+build/booktool serve --root . \
+  --plan examples/quickstart/verification.json \
+  --run-dir build/inspection-demo --edition quickstart --allow all-read
+```
+
+Open the private launch URL printed in your terminal. The server listens on an ephemeral IPv4 loopback port; it does not open a browser automatically or expose a LAN listener. Keep the URL private. Its random credential is passed in the fragment, removed from the visible URL by the browser and held only in page memory. Reloading loses the credential; reopen the original private launch URL. Stop with Ctrl+C.
+
+The initial views include overview, manuscript sections and bounded text, search, diagnostics, concepts and their recorded relationships, API coverage, dependencies and affected entries, editorial registry, quality, readiness and evidence. Use the navigation, filters and next-page buttons. Current evidence is not release approval. Missing or stale snapshots suppress projections; generate new evidence separately using the trusted CLI. Refresh in Studio rechecks the recorded run, not the manuscript parser.
+
+## Security boundary
+
+The launch requires explicit all-read permission for a fixed workspace, plan, run and edition. No filesystem paths can be selected through the UI; the only API invokes the shared dispatcher. API requests require exact loopback Host, same Origin, bearer credential and bounded JSON. Embedded static assets contain no workspace data. The UI uses textContent rather than interpreting report text as HTML. CSP blocks external scripts, styles and connections. No file serving, writes, renderer, parser, shell command, remote network interface or publication operation exists in Studio.
+
+One concurrent query is allowed, with cooperative 30-second deadline, core request/response limits and HTTP timeouts. This is a trusted local-workspace interface, not protection against other privileged local processes or hostile concurrent writers. The launch credential is sensitive; do not paste it into issues or logs. The UI shows last-read evidence, not continuous monitoring; refresh before relying on it.
+
+Browser automation, accessibility, actual public-book navigation, latency and memory measurements remain acceptance work. See the [Studio roadmap](studio-roadmap.md) and [A0 acceptance](a0-acceptance.md).

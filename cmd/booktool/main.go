@@ -41,6 +41,8 @@ func run(args []string, out, errOut io.Writer) int {
 		return coverageBook(args[1:], out, errOut)
 	case "inspect":
 		return inspectBook(args[1:], out, errOut)
+	case "serve":
+		return serveStudio(args[1:], out, errOut)
 	case "evidence":
 		return evidenceCommand(args[1:], out, errOut)
 	case "quality":
@@ -68,7 +70,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: booktool <document|assets|index|concepts|inventory|coverage|inspect|evidence|quality|check|render-cache|pdf-verify|pdf-compare|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  inspect   query current sealed evidence and reports\n  evidence  run trusted verification and recheck artifact integrity\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  pdf-verify  preflight PDF pages, text, fonts and named destinations\n  pdf-compare compare edition content or exact PDF bytes\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
+	fmt.Fprintln(w, "Usage: booktool <document|assets|index|concepts|inventory|coverage|inspect|serve|evidence|quality|check|render-cache|pdf-verify|pdf-compare|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  inspect   query current sealed evidence and reports\n  serve     open local read-only Studio workbench\n  evidence  run trusted verification and recheck artifact integrity\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  pdf-verify  preflight PDF pages, text, fonts and named destinations\n  pdf-compare compare edition content or exact PDF bytes\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
 }
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)

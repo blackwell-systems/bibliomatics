@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booktool Studio</title>
+<link rel="stylesheet" href="/studio.css">
+<script src="/studio.js" defer></script>
+</head>
+<body>
+<header><div><span class="brand">BOOKTOOL / STUDIO</span><h1>Publication workbench</h1></div><div id="status" role="status" aria-live="polite">Connecting…</div></header>
+<div class="layout">
+<nav aria-label="Inspection views">
+<p class="nav-label">PUBLICATION</p>
+<button data-view="overview" aria-current="page">Overview</button>
+<button data-view="sections">Manuscript</button>
+<button data-view="search">Search</button>
+<p class="nav-label">VERIFICATION</p>
+<button data-view="diagnostics">Diagnostics</button>
+<button data-view="concepts">Concepts</button>
+<button data-view="coverage">API coverage</button>
+<button data-view="dependencies">Dependencies</button>
+<button data-view="editorial-registry">Editorial registry</button>
+<button data-view="quality">Quality</button>
+<button data-view="readiness">Release readiness</button>
+<button data-view="evidence">Evidence</button>
+<p class="note">Read-only session. No parsing, execution, edits or publication approval.</p>
+</nav>
+<main id="main">
+<div class="heading"><h2 id="view-title" tabindex="-1">Overview</h2><button id="refresh" class="secondary">Refresh</button></div>
+<form id="filter-form" hidden><label id="filter-label" for="filter">Filter</label><input id="filter" maxlength="256"><button type="submit">Apply</button></form>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="results" aria-label="Inspection results"></section>
+<button id="next" hidden>Next page</button>
+</main>
+</div>
+<footer>Recorded evidence is not release authorization. Use the CLI to produce fresh verification runs.</footer>
+</body>
+</html>

@@ -18,7 +18,7 @@ A book is more than a collection of prose files. Its code must run, references m
 - **Writing a book?** Run the [small example](docs/quickstart.md), then adapt its configuration to your own AsciiDoc manuscript.
 - **Building a publishing pipeline?** Follow the [adoption guide](docs/adoption.md) and [real publishing example](examples/acceptance/README.md).
 - **Inspecting existing verification evidence?** Try the [read-only inspection quickstart](docs/inspection-quickstart.md). No renderer is needed for this example.
-- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). The optional [MCP adapter](mcp/README.md) is in development; Studio is planned. Neither is released.
+- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). The optional [MCP adapter](mcp/README.md) is in development; the [Studio workbench](docs/studio.md) is a development candidate. Neither is released.
 
 ## Why booktool?
 
@@ -40,7 +40,7 @@ The available native CLI and shared services have zero third-party Go module dep
 flowchart TD
     CLI[Booktool CLI: available] --> S[Shared inspection service: available]
     MCP[Optional MCP SDK adapter: candidate] -.-> S
-    UI[Local Studio: planned] -.-> S
+    UI[Local Studio: candidate] -.-> S
     S --> R[Current receipt and sealed reports]
     CLI --> V[Explicit trusted verification]
     B[Book workspace] --> V
@@ -133,6 +133,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | `booktool inventory` | Validate an API inventory or generate one for explicit Go standard packages. |
 | `booktool coverage` | Reconcile inventory declarations with editorial evidence and enforce release completeness. |
 | `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
+| `booktool serve` | Launch the local read-only Studio workbench (development preview). |
 | `booktool inspect` | Inspect current evidence, manuscript sections, reports, dependency impact and readiness. |
 | `booktool evidence` | Run trusted verification plans and recheck recorded input/artifact identity. |
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |
@@ -186,7 +187,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. A1 (MCP) is in development; G0 (local Studio) is planned. See the [roadmap](ROADMAP.md). The MCP adapter is a development candidate, not an accepted or released interface. The local interactive workbench and optional desktop application are planned. The existing standalone HTML quality dashboard is not an interactive management application.
+**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. A1 (MCP) is in development; G0 (local Studio) is in development. See the [roadmap](ROADMAP.md). The MCP adapter is a development candidate, not an accepted or released interface. The local workbench is a development candidate; the optional desktop application is planned. The existing standalone HTML quality dashboard is not an interactive management application.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

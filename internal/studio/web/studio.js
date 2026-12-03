@@ -1,0 +1,146 @@
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const token = location.hash.slice(1);
+  history.replaceState(null, "", "/");
+  const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness",evidence:"Evidence"};
+  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID"};
+  function element(tag,text,cls) {
+    const e=document.createElement(tag);
+    if(text!==undefined)e.textContent=String(text);
+    if(cls)e.className=cls;
+    return e;
+  }
+  function info(parent,label,value) {
+    const row=element("dl");
+    row.append(element("dt",label),element("dd",typeof value==="object"?JSON.stringify(value):value));
+    parent.append(row);
+  }
+  function record(title,fields) {
+    const item=element("article",undefined,"record");
+    item.append(element("h3",title));
+    for(const [k,v] of Object.entries(fields))if(v!==null&&v!==undefined&&v!=="")info(item,k,v);
+    return item;
+  }
+  function show(req) {
+    state.operation=req.operation;
+    state.request={...req};
+    state.next="";
+    $("view-title").textContent=titles[req.operation]||req.operation;
+    $("view-title").focus();
+    document.querySelectorAll("nav button").forEach(b=>{
+      if(b.dataset.view===req.operation)b.setAttribute("aria-current","page");
+      else b.removeAttribute("aria-current");
+    });
+    $("filter-form").hidden=!(req.operation in filters);
+    $("filter-label").textContent=filters[req.operation]||"Filter";
+    $("filter").value=req.query||req.filter||"";
+    $("results").replaceChildren();
+    $("next").hidden=true;
+    if((req.operation==="search"&&!req.query)||(req.operation==="dependency-impact"&&!req.filter)){
+      $("notice").textContent="Enter a value to inspect the recorded snapshot.";
+      return;
+    }
+    load(req);
+  }
+  function action(parent,label,request) {
+    const b=element("button",label);
+    b.addEventListener("click",()=>{if(!state.busy)show(request)});
+    parent.append(b);
+  }
+  function render(envelope) {
+    const p=envelope.payload||{};
+    const root=$("results");
+    root.replaceChildren();
+    $("status").textContent="Evidence: "+envelope.evidence.status;
+    $("notice").textContent=envelope.status==="current"?"Recorded snapshot "+(envelope.evidence.receipt_sha256||"").slice(0,12):"Result: "+envelope.status+". No current projection. Use a fresh CLI verification run.";
+    if(envelope.status!=="current"){
+      for(const finding of envelope.evidence.findings||[])root.append(element("p",finding,"record"));
+      if(envelope.evidence.findings_omitted)root.append(element("p",envelope.evidence.findings_omitted+" additional findings omitted."));
+      return;
+    }
+    if(envelope.operation==="overview"&&p.data){
+      const d=p.data,cards=element("div",undefined,"cards");
+      for(const [k,v] of [["Sections",d.sections],["Parser nodes",d.nodes],["Includes",d.includes],["Missing optional",d.missing_optional]]){
+        const c=element("div",undefined,"card");c.append(element("div",k,"muted"),element("div",v,"metric"));cards.append(c);
+      }
+      root.append(cards,record(d.entry,{edition:envelope.evidence.edition,format:d.format,parser:d.parser,receipt:envelope.evidence.receipt_sha256}));
+      return;
+    }
+    if(Array.isArray(p.sections)){
+      for(const s of p.sections){
+        const item=record(s.title||"(Untitled section)",{anchor:s.anchor,path:s.path,line:s.line,precision:s.source_precision});
+        action(item,"Inspect section",{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:s.node_index});
+        root.append(item);
+      }
+    }else if(p.data&&Array.isArray(p.data.blocks)){
+      for(const b of p.data.blocks){
+        const item=record(b.kind+" · "+b.field,{path:b.path,line:b.line,precision:b.source_precision});
+        item.append(element("pre",b.text));
+        if(b.truncated)item.append(element("p","Excerpt truncated.","muted"));
+        root.append(item);
+      }
+    }else if(Array.isArray(p.rows)){
+      for(const row of p.rows){
+        const item=record(row.title||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
+        if(envelope.operation==="concepts"&&row.id){
+          action(item,"Prerequisite relationships",{operation:"concept-edges",filter:row.id});
+          action(item,"Layer membership",{operation:"concept-layers",filter:row.id});
+        }
+        if(envelope.operation==="dependencies"&&row.path)action(item,"Affected entries",{operation:"dependency-impact",filter:row.path});
+        root.append(item);
+      }
+    }else if(Array.isArray(p.stages)||Array.isArray(p.blockers)){
+      root.append(record("Manual review required",{release_approved:p.release_approved,notice:p.notice}));
+      for(const row of p.stages||p.blockers)root.append(record(row.stage,{status:row.status,detail:row.detail}));
+    }else{
+      root.append(record("Recorded evidence",p));
+    }
+    if(!root.childNodes.length)root.append(element("p","No matching recorded rows."));
+    state.next=p.next_cursor||p.data?.next_cursor||"";
+    $("next").hidden=!state.next;
+  }
+  async function load(req) {
+    if(state.busy)return;
+    state.busy=true;
+    state.next="";
+    $("next").hidden=true;
+    $("results").replaceChildren();
+    $("status").textContent="Checking evidence…";
+    $("notice").textContent="Reading the bound receipt.";
+    document.querySelectorAll("button").forEach(b=>b.disabled=true);
+    try{
+      const response=await fetch("/api/query",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store"});
+      if(!response.ok){
+        let message="Inspection request failed ("+response.status+").";
+        if(response.headers.get("Content-Type")?.startsWith("application/json"))message=(await response.json()).message||message;
+        throw new Error(message);
+      }
+      render(await response.json());
+    }catch(e){
+      $("status").textContent="Inspection unavailable";
+      $("notice").textContent=e.message;
+      $("results").replaceChildren();
+    }finally{
+      state.busy=false;
+      document.querySelectorAll("button").forEach(b=>b.disabled=false);
+    }
+  }
+  if(!/^[0-9a-f]{64}$/.test(token)){
+    $("status").textContent="Session credential missing";
+    $("notice").textContent="Open the private launch URL printed by booktool serve. Refreshing the browser loses the in-memory credential.";
+    document.querySelectorAll("button").forEach(b=>b.disabled=true);
+    return;
+  }
+  document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show({operation:b.dataset.view})));
+  $("refresh").addEventListener("click",()=>load(state.request));
+  $("next").addEventListener("click",()=>{if(state.next){state.request={...state.request,cursor:state.next};load(state.request)}});
+  $("filter-form").addEventListener("submit",e=>{
+    e.preventDefault();
+    if(state.busy)return;
+    const key=state.operation==="search"?"query":"filter";
+    show({operation:state.operation,[key]:$("filter").value});
+  });
+  show({operation:"overview"});
+})();

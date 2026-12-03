@@ -36,7 +36,7 @@ The release version, policy profile, document schema, and consumer rendering des
 flowchart TD
   CLI[CLI: available] --> Q[Shared service Query: available]
   MCP[Optional MCP adapter: candidate] -.-> Q
-  WEB[Local HTTP workbench: planned] -.-> Q
+  WEB[Local HTTP workbench: candidate] -.-> Q
   DESK[Desktop shell: planned] -.-> WEB
   Q --> P[Fixed operator binding and read permissions]
   P --> E[Receipt verification and bounded artifact reads]
@@ -87,7 +87,9 @@ flowchart LR
     M --> SDK
   end
   M -.-> S
-  W[Future Studio HTTP adapter] -.-> S
+  W[Studio HTTP adapter: candidate] -.-> S
 ```
 
 The root module remains independently buildable and testable. The nested module pins the official SDK and checksums and resolves the core from the same checkout. See the [MCP adapter guide](../mcp/README.md). An optional compiled MCP executable avoids requiring a language runtime at installation; it does not remove the consumer's external verification toolchain requirements. See [SDK decision](decisions/0001-mcp-sdk.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md) and [security](security.md).
+
+The Studio candidate is embedded in the root executable and uses a loopback-only HTTP endpoint with a random launch credential, exact Host and Origin checks and bounded read-only service requests. See [Studio](studio.md).

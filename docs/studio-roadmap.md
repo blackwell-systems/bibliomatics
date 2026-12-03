@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: planned.** Studio is a proposed working name, not an available application. The technical core and A0 shared inspection service are accepted; G0 may begin. The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: G0 development candidate.** The initial embedded browser workbench is implemented, pending integrated and browser acceptance. The technical core and A0 shared inspection service are accepted; G0 may begin. The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 
@@ -21,7 +21,7 @@ The desktop shell is not a prerequisite for the browser interface, and the GUI i
 flowchart TD
   CLI[CLI: available] --> S[Shared typed application services: available]
   MCP[Optional official SDK module: candidate] -.-> S
-  Web[Local HTTP adapter: planned] -.-> S
+  Web[Local HTTP adapter: candidate] -.-> S
   Desktop[Optional desktop shell: planned] -.-> Web
   S --> P[Workspace and capability policy]
   P --> Q[Bounded snapshot queries]
@@ -39,7 +39,7 @@ Prefer standard-library Go HTTP, html/template, embedded HTML/CSS and small prog
 
 ## G0 — Read-only local web workbench (after A0; alongside A1)
 
-Proposed launcher: `booktool serve --root /path/to/book --evidence-plan verification.json --evidence-run build/run-001`. Flags and binary placement remain provisional. Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
+Candidate launcher: `booktool serve --root /path/to/book --plan verification.json --run-dir build/run-001 --edition light --allow all-read`. See [Studio guide](studio.md). Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
 
 | View | Initial capabilities |
 | --- | --- |

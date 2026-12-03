@@ -33,3 +33,5 @@ Return to the [project README](../README.md) for the complete capability list. A
 For agent integration status and the distinction between stdio tests and official HTTP conformance, see [MCP interoperability](mcp-interoperability.md).
 
 [Configure an MCP client](mcp-clients.md) for the development-preview stdio adapter.
+
+[Studio development preview](studio.md): local browser inspection of a sealed run.

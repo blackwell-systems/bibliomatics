@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Candidate local read-only Studio workbench, embedded in the native CLI with loopback session authorization and shared inspection queries.
+
 - Shared read-only application service with fixed operator binding, capability gates, receipt-bound pagination, bounded document/report queries and typed error/envelope contracts. Added CLI inspection for overview, sections, search, diagnostics, concepts, API coverage, dependency impact, editorial registry and readiness.
 - A0 integrated acceptance and public onboarding, architecture and SDK decision documentation. MCP and Studio remain separate milestones.
 - Candidate optional MCP stdio adapter using the official Go SDK; operator-bound read-only tools and resources, dependency lock, and interoperability tests. No accepted client support or release yet.

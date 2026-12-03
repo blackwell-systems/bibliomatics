@@ -162,3 +162,7 @@ Use `--edition LABEL` to require the expected receipt edition. The `concept-laye
 Use `check --dependency-report PATH` to record the entry dependency graph during verification. Include the report as `dependency-graph.json` in the sealed run. `inspect --operation dependency-impact --filter chapters/example.adoc` matches the label against that graph (not the filesystem). `inspect --envelope` emits the common versioned service envelope instead of the legacy projection. No changed-file query executes a parser or checks arbitrary files.
 
 Use `--operation evidence` or `--operation quality` for read-only inspection of bound evidence and quality results. For a runnable first sealed run, see the [inspection quickstart](inspection-quickstart.md).
+
+## Local browser workbench (development preview)
+
+`booktool serve --root . --plan verification.json --run-dir build/run-001 --edition light --allow all-read` starts a loopback-only read-only Studio session. Open the private URL printed by the command. See [Studio](studio.md) for security and usage.
