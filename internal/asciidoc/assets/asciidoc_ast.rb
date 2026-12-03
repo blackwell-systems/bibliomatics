@@ -35,7 +35,7 @@ module BooktoolIncludes
       resolved = candidate.realpath.relative_path_from(BOOKTOOL_ROOT).to_s
       raise 'include escapes book root' if resolved == '..' || resolved.start_with?('../')
     elsif attributes['optional-option']
-      raise 'missing optional include is not supported by verification: ' + relative
+      BOOKTOOL_MISSING_OPTIONAL << relative
     end
     super
   end
@@ -70,7 +70,8 @@ module BooktoolInline
   def convert_inline_anchor(node)
     booktool_record(node, node.type.to_s, {
       'refid' => node.attr('refid', nil, false),
-      'path' => node.attr('path', nil, false)
+      'path' => node.attr('path', nil, false),
+      'fragment' => node.attr('fragment', nil, false)
     })
     super
   end
@@ -104,6 +105,7 @@ end
 
 BOOKTOOL_ROOT = root
 BOOKTOOL_INCLUDES = []
+BOOKTOOL_MISSING_OPTIONAL = []
 BOOKTOOL_INDICES = {}
 BOOKTOOL_INLINE = []
 Asciidoctor::PreprocessorReader.prepend(BooktoolIncludes)
@@ -188,6 +190,7 @@ puts JSON.pretty_generate({
   diagnostics: diagnostics,
   parser: { name: 'asciidoctor', version: Asciidoctor::VERSION },
   includes: BOOKTOOL_INCLUDES.uniq.sort,
+  missing_optional_includes: BOOKTOOL_MISSING_OPTIONAL.uniq.sort,
   anchors: anchors,
   inline: BOOKTOOL_INLINE.uniq
 })

@@ -15,7 +15,7 @@ func localPath(name string) bool {
 
 func (d Document) validateSemantic() error {
 	if d.Parser == nil {
-		if d.Includes != nil || d.Catalog != nil || d.Inline != nil {
+		if d.Includes != nil || d.MissingOptional != nil || d.Catalog != nil || d.Inline != nil {
 			return fmt.Errorf("semantic data requires parser identity")
 		}
 		return nil
@@ -30,6 +30,12 @@ func (d Document) validateSemantic() error {
 	for _, name := range d.Includes {
 		if !localPath(name) || seen[name] {
 			return fmt.Errorf("invalid or duplicate include path %q", name)
+		}
+		seen[name] = true
+	}
+	for _, name := range d.MissingOptional {
+		if !localPath(name) || seen[name] || name == d.Entry {
+			return fmt.Errorf("invalid or conflicting missing optional include %q", name)
 		}
 		seen[name] = true
 	}

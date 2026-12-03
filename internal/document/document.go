@@ -47,6 +47,7 @@ type Document struct {
 	Diagnostics   []Diagnostic `json:"diagnostics"`
 	Parser        *Parser      `json:"parser"`
 	Includes      []string     `json:"includes"`
+	MissingOptional []string   `json:"missing_optional_includes"`
 	Catalog       []string     `json:"anchors"`
 	Inline        []Inline     `json:"inline"`
 }

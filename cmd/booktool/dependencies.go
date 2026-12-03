@@ -22,6 +22,7 @@ func dependencies(args []string, out, errOut io.Writer) int {
 	var parserAttrs values
 	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable)")
 	entry := f.String("entry", "", "root-relative entry")
+	manifest := f.Bool("manifest", false, "emit required and missing optional input arrays")
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
 			return 0
@@ -41,6 +42,14 @@ func dependencies(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "dependencies", e)
 	}
 	c, p, e := config.Read(path)
+	if e != nil {
+		return fail(errOut, "dependencies", e)
+	}
+	resolved, e := root.Resolve("", *entry)
+	if e != nil {
+		return fail(errOut, "dependencies", e)
+	}
+	*entry, e = root.Relative(resolved)
 	if e != nil {
 		return fail(errOut, "dependencies", e)
 	}
@@ -70,7 +79,19 @@ func dependencies(args []string, out, errOut io.Writer) int {
 		deps = append(deps, name)
 	}
 	sort.Strings(deps)
-	if e = json.NewEncoder(out).Encode(deps); e != nil {
+	var result any = deps
+	if *manifest {
+		required, optional := []string{}, []string{}
+		for _, name := range deps {
+			if v.Optional[*entry][name] {
+				optional = append(optional, name)
+			} else {
+				required = append(required, name)
+			}
+		}
+		result = map[string][]string{"required": required, "missing_optional": optional}
+	}
+	if e = json.NewEncoder(out).Encode(result); e != nil {
 		return fail(errOut, "dependencies", e)
 	}
 	return 0

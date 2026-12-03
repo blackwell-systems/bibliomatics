@@ -33,6 +33,7 @@ type Check struct {
 	Diagnostics    []policy.Diagnostic
 	IDs            map[string]string
 	Dependencies   map[string]map[string]bool
+	Optional       map[string]map[string]bool
 	locations      map[string]location
 	refs           []reference
 	uses           []conceptUse
@@ -40,7 +41,7 @@ type Check struct {
 }
 
 func New(root workspace.Root, c config.Config, p policy.Policy) *Check {
-	return &Check{Root: root, Config: c, Policy: p, IDs: map[string]string{}, Dependencies: map[string]map[string]bool{}, locations: map[string]location{}, exampleSources: map[string]bool{}}
+	return &Check{Root: root, Config: c, Policy: p, IDs: map[string]string{}, Dependencies: map[string]map[string]bool{}, Optional: map[string]map[string]bool{}, locations: map[string]location{}, exampleSources: map[string]bool{}}
 }
 func (c *Check) add(where, message, rule string) {
 	sev := c.Policy.Rules[rule]

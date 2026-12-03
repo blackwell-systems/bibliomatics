@@ -25,15 +25,39 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		args = append(args, key+"="+c.Config.Attributes[key])
 	}
 	args = append(args, attributes...)
-	for _, entry := range c.Config.Entries {
+	snapshots := map[string]document.Document{}
+	failures := map[string]error{}
+	load := func(entry string) (document.Document, error) {
+		if d, ok := snapshots[entry]; ok {
+			return d, nil
+		}
+		if err, ok := failures[entry]; ok {
+			return document.Document{}, err
+		}
 		parseCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
 		d, err := asciidoc.Parse(parseCtx, string(c.Root), entry, image, args)
-		cancel()
+		if err != nil {
+			failures[entry] = err
+		} else {
+			snapshots[entry] = d
+		}
+		return d, err
+	}
+	for _, entry := range c.Config.Entries {
+		p, err := c.Root.Resolve("", entry)
+		if err != nil {
+			c.integrity(entry, err.Error())
+			continue
+		}
+		entry = c.relative(p)
+		d, err := load(entry)
 		if err != nil {
 			c.integrity(entry, "parser failed: "+err.Error())
 			continue
 		}
 		c.consumeDocument(d)
+		c.resolveReferences(d, load)
 	}
 }
 
@@ -64,13 +88,16 @@ func (c *Check) recordLocal(entry, name, where string) {
 // Assets are resolved relative to the outer document directory, consistent
 // with an HTML renderer that preserves that base. Other output layouts must
 // explicitly declare their renderer dependencies.
-func (c *Check) imageDependency(d document.Document, target, imagesdir, where string) {
+func imagePath(entry, target, imagesdir string) (string, error) {
 	if target == "" || strings.ContainsAny(target, "\\:#?\x00") || strings.ContainsAny(imagesdir, "\\:#?\x00") ||
 		path.IsAbs(target) || path.IsAbs(imagesdir) {
-		c.integrity(where, "unsupported nonlocal or ambiguous image target "+target)
-		return
+		return "", fmt.Errorf("unsupported nonlocal or ambiguous image target "+target)
 	}
-	c.recordLocal(d.Entry, path.Join(path.Dir(d.Entry), imagesdir, target), where)
+	return path.Join(path.Dir(entry), imagesdir, target), nil
+}
+
+func (c *Check) imageDependency(d document.Document, target, imagesdir, where string) {
+	c.referenceImage(d.Entry, d, target, imagesdir, where)
 }
 
 func stringAttr(m map[string]any, key string) string {
@@ -123,6 +150,7 @@ func (c *Check) consumeDocument(d document.Document) {
 			}
 		}
 	}
+	c.recordOptional(d.Entry, d)
 	for _, finding := range d.Findings() {
 		// Parser diagnostics are always hard findings. Explicit alt-text
 		// presence checks remain an editorial policy.
@@ -184,9 +212,6 @@ func (c *Check) consumeDocument(d document.Document) {
 		switch event.Kind {
 		case "xref":
 			c.refs = append(c.refs, reference{stringAttr(event.Attributes, "refid"), where})
-			if stringAttr(event.Attributes, "path") != "" {
-				c.add(where, "interdocument cross-reference not yet verifiable: "+event.Target, "cross-reference")
-			}
 		case "image":
 			c.imageDependency(d, event.Target, stringAttr(event.Attributes, "imagesdir"), where)
 		}
