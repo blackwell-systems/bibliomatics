@@ -33,12 +33,12 @@ func TestSupervisorLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, raw := range []string{"0::/\n", "0::"+supervisorCgroup+"/nested\n", "0::"+supervisorCgroup+"-other\n"} {
+	for _, raw := range []string{"0::/\n", "0::" + supervisorCgroup + "/nested\n", "0::" + supervisorCgroup + "-other\n"} {
 		if supervisorMembership([]byte(raw)) {
 			t.Fatal("wrong service membership accepted", raw)
 		}
 	}
-	if !supervisorMembership([]byte("0::"+supervisorCgroup+"\n")) {
+	if !supervisorMembership([]byte("0::" + supervisorCgroup + "\n")) {
 		t.Fatal("valid service rejected")
 	}
 }
