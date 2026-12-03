@@ -313,3 +313,11 @@ func (s *durableStore) finish(id string, c completion) (Job, error) {
 		return l.finish(id, c)
 	})
 }
+
+func (s *durableStore) prepareExecution(id, input string) (Job, error) {
+	return s.transition(func(l *Ledger) (Job, error) { return l.prepareExecution(id, input) })
+}
+
+func (s *durableStore) recordContainer(id, containerID string) (Job, error) {
+	return s.transition(func(l *Ledger) (Job, error) { return l.recordContainer(id, containerID) })
+}

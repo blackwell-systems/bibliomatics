@@ -164,10 +164,25 @@ type parserResult struct {
 }
 
 // runRestrictedParser is an internal experimental backend. It is not wired
-// to the ledger or any transport; only the integration test invokes it.
+// to any transport. The durable manager uses the attempt-aware variant.
 // A trusted local Docker daemon, reviewed image and private staging parent
 // are preconditions, not guarantees against hostile privileged host writers.
-func runRestrictedParser(ctx context.Context, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string) (result parserResult, err error) {
+func runRestrictedParser(ctx context.Context, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string) (parserResult, error) {
+	return runParserAttempt(ctx, p, root, parent, names, limits, expected, nil)
+}
+
+// attemptBinding is supplied only by the internal durable manager. The
+// unique name is persisted before create and the exact ID before start.
+type attemptBinding struct {
+	jobID    string
+	binding  string
+	recordID func(string) error
+}
+
+func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string, attempt *attemptBinding) (result parserResult, err error) {
+	if attempt != nil && (!jobIDPattern.MatchString(attempt.jobID) || !digestPattern.MatchString(attempt.binding) || attempt.recordID == nil) {
+		return parserResult{}, ErrInvalid
+	}
 	if runtime.GOOS != "linux" || os.Getuid() <= 0 || !p.valid() {
 		return parserResult{}, fmt.Errorf("%w: Linux nonroot identity and fixed image profile required", ErrBackendUnavailable)
 	}
@@ -222,6 +237,10 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 	if err != nil {
 		return parserResult{}, err
 	}
+	if attempt != nil {
+		prefix := []string{"create", "--name", "booktool-job-" + attempt.jobID, "--label=org.booktool.job=" + attempt.jobID, "--label=org.booktool.binding=" + attempt.binding}
+		args = append(prefix, args[1:]...)
+	}
 	raw, err = docker.control(ctx, args...)
 	id := strings.TrimSpace(string(raw))
 	// A failed/ambiguous create may have left a container behind. Do not
@@ -235,6 +254,14 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 			result = parserResult{}
 		}
 	}()
+	if attempt != nil {
+		if err := attempt.recordID(id); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return parserResult{}, err
+	}
 	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	stdout := &cappedStream{limit: parserOutputLimit, cancel: cancel}

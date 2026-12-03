@@ -1,0 +1,210 @@
+package operations
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+)
+
+// parserRegistration binds the exact operator workspace, allowlist, limits
+// and profile version to the existing registration contract. The reviewed
+// local image ID is independently bound as the toolchain identity.
+func parserRegistration(root workspace.Root, p parserProfile, names []string, limits SnapshotLimits, operation string) (string, Registration, error) {
+	var empty Registration
+	if root == "" || !filepath.IsAbs(string(root)) || !p.valid() || !labelPattern.MatchString(operation) {
+		return "", empty, ErrInvalid
+	}
+	canonical, err := workspace.Open(string(root))
+	if err != nil || canonical != root {
+		return "", empty, ErrInvalid
+	}
+	sorted, err := snapshotPaths(names, limits)
+	if err != nil {
+		return "", empty, err
+	}
+	found := false
+	for _, name := range sorted {
+		found = found || name == p.entry
+	}
+	if !found {
+		return "", empty, ErrDenied
+	}
+	// Version the fixed invocation and allowlist semantics. Future changes
+	// must use a different profile version and registration identity.
+	plan := struct {
+		Version int            `json:"version"`
+		Entry   string         `json:"entry"`
+		Inputs  []string       `json:"inputs"`
+		Limits  SnapshotLimits `json:"limits"`
+	}{1, p.entry, sorted, limits}
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		return "", empty, err
+	}
+	binding := bytesDigest([]byte("booktool-parser-workspace-v1\x00" + string(root)))
+	return binding, Registration{Operation: operation, Capability: Parse,
+		PlanSHA256: bytesDigest(raw), ToolchainSHA256: strings.TrimPrefix(p.imageID, "sha256:")}, nil
+}
+
+// managedParser is an internal synchronous single-slot integration. It owns
+// no background worker or transport. The caller must keep the store open
+// for the entire lifetime and stop work before closing it.
+type managedParser struct {
+	mu        sync.Mutex
+	store     *durableStore
+	root      workspace.Root
+	profile   parserProfile
+	names     []string
+	limits    SnapshotLimits
+	operation string
+	activeID  string
+	cancel    context.CancelFunc
+}
+
+func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, names []string, limits SnapshotLimits, operation string) (*managedParser, error) {
+	if s == nil {
+		return nil, ErrInvalid
+	}
+	binding, registration, err := parserRegistration(root, p, names, limits, operation)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	if _, err := root.Relative(s.dir); err == nil {
+		return nil, ErrInvalid
+	}
+	if s.cfg.BindingSHA256 != binding || s.cfg.MaxRunning != 1 || s.cfg.Allowed&Parse == 0 ||
+		len(s.cfg.Registrations) != 1 || s.cfg.Registrations[0] != registration {
+		return nil, ErrDenied
+	}
+	names, err = snapshotPaths(names, limits)
+	if err != nil {
+		return nil, err
+	}
+	return &managedParser{store: s, root: root, profile: p, names: names, limits: limits, operation: operation}, nil
+}
+
+func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool, error) {
+	if !req.valid() || req.Operation != m.operation {
+		return Job{}, false, ErrDenied
+	}
+	// Exact replay may succeed even when the current source is unavailable.
+	// Passing an empty current identity can only replay, never admit.
+	if j, replay, err := m.store.Admit(req, ""); !errors.Is(err, ErrStale) {
+		return j, replay, err
+	}
+	input, err := CaptureInputs(ctx, m.root, m.names, m.limits)
+	if err != nil {
+		return Job{}, false, err
+	}
+	return m.store.Admit(req, input.Digest())
+}
+
+func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
+	m.mu.Lock()
+	if m.activeID != "" {
+		m.mu.Unlock()
+		return Job{}, ErrCapacity
+	}
+	job, err := m.store.Status(id)
+	if err != nil || job.Operation != m.operation || job.State != Queued {
+		m.mu.Unlock()
+		if err != nil {
+			return Job{}, err
+		}
+		return Job{}, ErrTransition
+	}
+	input, err := CaptureInputs(ctx, m.root, m.names, m.limits)
+	if err != nil {
+		m.mu.Unlock()
+		return Job{}, err
+	}
+	job, err = m.store.prepareExecution(id, input.Digest())
+	if err != nil {
+		m.mu.Unlock()
+		return Job{}, err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	m.activeID, m.cancel = id, cancel
+	m.mu.Unlock()
+
+	result, runErr := m.execute(runCtx, job)
+	cancel()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	defer func() { m.activeID, m.cancel = "", nil }()
+	// Serialize terminal publication with cancel admission. A cancellation
+	// acknowledged before this point must not publish success.
+	latest, err := m.store.Status(id)
+	if err != nil {
+		return Job{}, errors.Join(ErrQuarantined, err)
+	}
+	if runErr == nil && !latest.CancelRequested {
+		fresh, err := CaptureInputs(ctx, m.root, m.names, m.limits)
+		if err != nil {
+			runErr = err
+		} else if fresh.Digest() != job.InputSHA256 {
+			runErr = ErrStale
+		}
+		if runErr == nil {
+			done, err := m.store.finishDocument(id, job.InputSHA256, m.profile.entry, m.names, result)
+			if err == nil || errors.Is(err, ErrQuarantined) {
+				return done, err
+			}
+			runErr = err
+		}
+	}
+	// Any uncertainty about the attempt or its cleanup is terminal and
+	// quarantines future work. Never retry a possibly executed operation.
+	done, err := m.store.finish(id, completion{exitCode: -1, cleanupProven: !errors.Is(runErr, ErrQuarantined)})
+	return done, errors.Join(runErr, err)
+}
+
+func (m *managedParser) execute(ctx context.Context, job Job) (result parserResult, err error) {
+	// The durable running record predates creation of this exact scratch
+	// namespace. Never reuse a directory left by a previous owner.
+	dir := filepath.Join(m.store.dir, "work-"+job.ID)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return parserResult{}, errors.Join(ErrQuarantined, err)
+	}
+	defer func() {
+		// Preserve uncertain attempt scratch for explicit reconciliation.
+		if errors.Is(err, ErrQuarantined) {
+			result = parserResult{}
+			return
+		}
+		if e := os.RemoveAll(dir); e != nil {
+			err = errors.Join(err, ErrQuarantined)
+			result = parserResult{}
+		}
+	}()
+	parent, err := workspace.Open(dir)
+	if err != nil {
+		return parserResult{}, err
+	}
+	return runParserAttempt(ctx, m.profile, m.root, parent, m.names, m.limits, job.InputSHA256,
+		&attemptBinding{jobID: job.ID, binding: job.BindingSHA256, recordID: func(containerID string) error {
+			_, err := m.store.recordContainer(job.ID, containerID)
+			return err
+		}})
+}
+
+func (m *managedParser) cancelJob(id string) (Job, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j, err := m.store.Cancel(id)
+	if err == nil && j.State == Running && m.activeID == id && m.cancel != nil {
+		m.cancel()
+	}
+	return j, err
+}

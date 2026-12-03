@@ -87,3 +87,5 @@ A2.2 second candidate adds actual subprocess exits at four persistence boundarie
 A2.2 third candidate adds independent-process contention, stable lock inode, private file and staging checks, idempotent cancellation and sync of visible generation on reopen. Initial state candidate passed dedicated race tests; full pipeline and expanded process tests still pending.
 
 A2.2 base persistence and real process-death commits passed all gates and merged at f0002c7. New result candidate adds bounded immutable-by-protocol parser result envelopes, synced artifact-before-terminal-state ordering, digest verification at recovery/read, orphan withholding and injected artifact/state failure tests. No actual executor wiring or publication receipt yet. Await CI.
+
+A2.2 managed parser candidate: fixed operator registration identity, single synchronous execution slot, durable attempt name before create and exact ID before start, job-owned scratch, cancellation vs terminal publication, real Docker fixture through manager and durable artifact replay. No daemon orphan reconciliation or transport exposure yet. Verify all exact candidate workflows.

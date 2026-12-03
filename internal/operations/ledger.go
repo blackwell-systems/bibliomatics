@@ -33,6 +33,8 @@ type Job struct {
 	CancelRequested bool   `json:"cancel_requested"`
 	EvidenceSHA256  string `json:"evidence_sha256,omitempty"`
 	ExitCode        *int   `json:"exit_code,omitempty"`
+	ExecutionName   string `json:"execution_name,omitempty"`
+	ContainerID     string `json:"container_id,omitempty"`
 }
 
 // Ledger is a bounded in-memory state model. No job in this ledger grants
@@ -241,4 +243,34 @@ func (l *Ledger) interrupt() {
 	}
 	l.queued, l.running = 0, 0
 	l.quarantined = true
+}
+
+// prepareExecution persists a unique, job-derived container name before the
+// daemon can receive a create request. The name is not client input.
+func (l *Ledger) prepareExecution(id, input string) (Job, error) {
+	j, err := l.begin(id, input)
+	if err != nil {
+		return Job{}, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	j.ExecutionName = "booktool-job-" + j.ID
+	l.jobs[id] = j
+	return copyJob(j), nil
+}
+
+func (l *Ledger) recordContainer(id, containerID string) (Job, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	j, ok := l.jobs[id]
+	if !ok {
+		return Job{}, ErrNotFound
+	}
+	if j.State != Running || j.ExecutionName != "booktool-job-"+j.ID ||
+		j.ContainerID != "" || !digestPattern.MatchString(containerID) {
+		return Job{}, ErrTransition
+	}
+	j.ContainerID = containerID
+	l.jobs[id] = j
+	return copyJob(j), nil
 }
