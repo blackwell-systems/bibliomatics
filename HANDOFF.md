@@ -145,3 +145,7 @@ Daemon safety candidate: durable engine ID binding before create, store-wide eng
 Daemon identity 8e3ede2 dedicated runtime passed; added actual outage acceptance on explicitly disposable GitHub-hosted runner: observe running identity, SIGSTOP daemon, cancel and require bounded interrupted/charged result, reject unavailable reconciliation, SIGCONT and restart same engine, reopen/reconcile and deny fresh admission. Runtime gate pending. Never run disruptive probe on shared/production host.
 
 The aggregate envelope candidate's first CI failed at gofmt alignment of parserProfile, not runtime. Corrected exact formatting; physical slice and actual daemon-outage acceptance remain pending.
+
+105d8c7 merged after all three exact-head workflows passed: controlled operations 47100830123 (actual aggregate cgroup enforcement and daemon interruption/restart), core packaging 47100829514 and optional MCP packaging 47100829585. Remaining physical host limits are separate.
+
+Storage candidate on service/a2-storage: dedicated ext4 mount topology/descriptor identity and block/inode capacity verifier, private permissions, headroom and overflow checks, synthetic denial tests. First candidate formatting gate failed on one struct literal; corrected at 0352377. Await exact-head CI. Not wired to job admission or persistence; real bounded filesystem exhaustion, peak accounting and supervisor limits remain outstanding. See issue #1 and docs/parallel-execution.md. Public profile and transport permissions unchanged.
