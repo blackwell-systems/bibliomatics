@@ -15,23 +15,23 @@ import (
 type Severity string
 
 const (
-	Off Severity = "off"
+	Off     Severity = "off"
 	Warning Severity = "warning"
-	Error Severity = "error"
+	Error   Severity = "error"
 )
 
 var hard = map[string]bool{"integrity": true, "cross-reference": true, "example-execution": true}
 var debt = map[string]bool{"prose": true, "listing-size": true, "alt-text": true, "concepts": true, "claims": true, "findings": true, "example-manifest": true, "unsupported-syntax": true}
 
 type Config struct {
-	SchemaVersion int `json:"schema_version"`
-	Profile string `json:"profile"`
-	Rules map[string]Severity `json:"rules"`
+	SchemaVersion int                 `json:"schema_version"`
+	Profile       string              `json:"profile"`
+	Rules         map[string]Severity `json:"rules"`
 }
 
 type Policy struct {
-	Name string
-	Rules map[string]Severity
+	Name      string
+	Rules     map[string]Severity
 	Signature string
 }
 
@@ -110,12 +110,12 @@ func (p Policy) ValidateRequired(registries map[string]string) error {
 }
 
 type Diagnostic struct {
-	Rule string `json:"rule"`
+	Rule     string   `json:"rule"`
 	Severity Severity `json:"severity"`
-	Where string `json:"where"`
-	Message string `json:"message"`
-	Anchor string `json:"anchor"`
-	Source string `json:"source"`
+	Where    string   `json:"where"`
+	Message  string   `json:"message"`
+	Anchor   string   `json:"anchor"`
+	Source   string   `json:"source"`
 }
 
 var terminalLine = regexp.MustCompile(`:[0-9]+$`)
@@ -132,19 +132,19 @@ type Row struct {
 }
 
 type Report struct {
-	SchemaVersion int `json:"schema_version"`
-	Profile string `json:"profile"`
-	PolicySignature string `json:"policy_signature"`
-	Diagnostics []Row `json:"diagnostics"`
-	StaleBaseline []string `json:"stale_baseline"`
-	Blocking int `json:"blocking"`
+	SchemaVersion   int      `json:"schema_version"`
+	Profile         string   `json:"profile"`
+	PolicySignature string   `json:"policy_signature"`
+	Diagnostics     []Row    `json:"diagnostics"`
+	StaleBaseline   []string `json:"stale_baseline"`
+	Blocking        int      `json:"blocking"`
 }
 
 type Baseline struct {
-	SchemaVersion int `json:"schema_version"`
-	Profile string `json:"profile"`
-	PolicySignature string `json:"policy_signature"`
-	Counts map[string]int `json:"counts"`
+	SchemaVersion   int            `json:"schema_version"`
+	Profile         string         `json:"profile"`
+	PolicySignature string         `json:"policy_signature"`
+	Counts          map[string]int `json:"counts"`
 }
 
 func (b Baseline) Validate(p Policy) error {
@@ -165,8 +165,12 @@ func (b Baseline) Validate(p Policy) error {
 func ReadBaseline(path string, p Policy) (Baseline, error) {
 	var b Baseline
 	data, err := os.ReadFile(path)
-	if err != nil { return b, err }
-	if err := json.Unmarshal(data, &b); err != nil { return b, err }
+	if err != nil {
+		return b, err
+	}
+	if err := json.Unmarshal(data, &b); err != nil {
+		return b, err
+	}
 	return b, b.Validate(p)
 }
 
@@ -181,12 +185,18 @@ func WriteBaseline(path string, p Policy, ds []Diagnostic) error {
 		}
 	}
 	data, err := json.MarshalIndent(b, "", "  ")
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	_, err = f.Write(append(data, '\n'))
 	closeErr := f.Close()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	return closeErr
 }
 
@@ -194,13 +204,21 @@ func Evaluate(p Policy, ds []Diagnostic, b *Baseline) (Report, error) {
 	r := Report{SchemaVersion: 1, Profile: p.Name, PolicySignature: p.Signature, Diagnostics: []Row{}, StaleBaseline: []string{}}
 	remaining := make(map[string]int)
 	if b != nil {
-		if err := b.Validate(p); err != nil { return r, err }
-		for k, n := range b.Counts { remaining[k] = n }
+		if err := b.Validate(p); err != nil {
+			return r, err
+		}
+		for k, n := range b.Counts {
+			remaining[k] = n
+		}
 	}
 	for _, d := range ds {
 		severity, ok := p.Rules[d.Rule]
-		if !ok { return r, fmt.Errorf("unknown diagnostic rule: %s", d.Rule) }
-		if severity == Off { continue }
+		if !ok {
+			return r, fmt.Errorf("unknown diagnostic rule: %s", d.Rule)
+		}
+		if severity == Off {
+			continue
+		}
 		d.Severity = severity
 		key := d.Fingerprint()
 		row := Row{Diagnostic: d, Fingerprint: key, Disposition: "warning"}
@@ -215,7 +233,9 @@ func Evaluate(p Policy, ds []Diagnostic, b *Baseline) (Report, error) {
 		r.Diagnostics = append(r.Diagnostics, row)
 	}
 	for k, n := range remaining {
-		if n > 0 { r.StaleBaseline = append(r.StaleBaseline, k) }
+		if n > 0 {
+			r.StaleBaseline = append(r.StaleBaseline, k)
+		}
 	}
 	sort.Strings(r.StaleBaseline)
 	r.Blocking += len(r.StaleBaseline)

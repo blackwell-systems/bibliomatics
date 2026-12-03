@@ -2,81 +2,184 @@
 package cache
 
 import (
- "context"
- "crypto/sha256"
- "encoding/hex"
- "encoding/json"
- "fmt"
- "io"
- "io/fs"
- "os"
- "os/exec"
- "path/filepath"
- "strings"
- "github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 )
-type Request struct{
- Inputs []string
- Output string
- Command []string
- Identity string
- Force bool
+
+type Request struct {
+	Inputs   []string
+	Output   string
+	Command  []string
+	Identity string
+	Force    bool
 }
-type record struct{Key string `json:"key"`; OutputSHA256 string `json:"output_sha256"`}
-func digest(path string)(string,error){
- if !workspace.Regular(path){return "",fmt.Errorf("not a regular file: %s",path)}
- f,e:=os.Open(path);if e!=nil{return "",e};defer f.Close()
- h:=sha256.New();if _,e=io.Copy(h,f);e!=nil{return "",e};return hex.EncodeToString(h.Sum(nil)),nil
+type record struct {
+	Key          string `json:"key"`
+	OutputSHA256 string `json:"output_sha256"`
 }
-func fingerprint(root workspace.Root,req Request)(string,error){
- files:=map[string]string{}
- for _,name:=range req.Inputs{
-  p,e:=root.Resolve("",name);if e!=nil{return "",e}
-  e=filepath.WalkDir(p,func(path string,d fs.DirEntry,e error)error{
-   if e!=nil{return e}
-   if d.Type()&os.ModeSymlink!=0{return fmt.Errorf("symlink input unsupported: %s",path)}
-   if d.IsDir(){return nil}
-   if !d.Type().IsRegular(){return fmt.Errorf("non-regular input: %s",path)}
-   rel,e:=root.Relative(path);if e!=nil{return e}
-   files[rel],e=digest(path);return e
-  })
-  if e!=nil{return "",e}
- }
- b,e:=json.Marshal(struct{Inputs map[string]string `json:"inputs"`;Command []string `json:"command"`;Identity string `json:"identity"`}{files,req.Command,req.Identity})
- if e!=nil{return "",e};s:=sha256.Sum256(b);return hex.EncodeToString(s[:]),nil
+
+func digest(path string) (string, error) {
+	if !workspace.Regular(path) {
+		return "", fmt.Errorf("not a regular file: %s", path)
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return "", e
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, e = io.Copy(h, f); e != nil {
+		return "", e
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
-func Render(ctx context.Context,root workspace.Root,req Request,stdout,stderr io.Writer)(bool,error){
- if len(req.Inputs)==0||req.Identity==""||len(req.Command)==0{return false,fmt.Errorf("inputs, command and toolchain identity required")}
- count:=0
- for _,s:=range req.Command{count+=strings.Count(s,"{output}")}
- if count!=1{return false,fmt.Errorf("command needs exactly one {output} placeholder")}
- output,e:=root.Resolve("",req.Output);if e!=nil{return false,e}
- meta,e:=root.Resolve("",req.Output+".cache.json");if e!=nil{return false,e}
- for _,n:=range req.Inputs{
-  p,e:=root.Resolve("",n);if e!=nil{return false,e}
-  for _,target:=range []string{output,meta}{
-   rel,e:=filepath.Rel(p,target);if e==nil&&rel!=".."&&!strings.HasPrefix(rel,".."+string(filepath.Separator)){return false,fmt.Errorf("output must not be inside an input")}
-  }
- }
- key,e:=fingerprint(root,req);if e!=nil{return false,e}
- if !req.Force&&workspace.Regular(output)&&workspace.Regular(meta){
-  b,e:=os.ReadFile(meta);if e==nil{
-   var prior record
-   if json.Unmarshal(b,&prior)==nil&&prior.Key==key{hash,e:=digest(output);if e==nil&&hash==prior.OutputSHA256{return false,nil}}
-  }
- }
- if e=os.MkdirAll(filepath.Dir(output),0755);e!=nil{return false,e}
- stage,e:=os.MkdirTemp(filepath.Dir(output),".booktool-render-");if e!=nil{return false,e};defer os.RemoveAll(stage)
- staged:=filepath.Join(stage,filepath.Base(output))
- args:=make([]string,len(req.Command));for i,s:=range req.Command{args[i]=strings.ReplaceAll(s,"{output}",staged)}
- cmd:=exec.CommandContext(ctx,args[0],args[1:]...);cmd.Dir=string(root);cmd.Stdout=stdout;cmd.Stderr=stderr
- if e=cmd.Run();e!=nil{return false,e}
- info,e:=os.Lstat(staged);if e!=nil||!info.Mode().IsRegular()||info.Size()==0{return false,fmt.Errorf("renderer did not create a nonempty regular output")}
- current,e:=fingerprint(root,req);if e!=nil{return false,e};if current!=key{return false,fmt.Errorf("render inputs changed during rendering")}
- hash,e:=digest(staged);if e!=nil{return false,e}
- b,e:=json.MarshalIndent(record{key,hash},"","  ");if e!=nil{return false,e}
- stagedMeta:=filepath.Join(stage,filepath.Base(meta));if e=os.WriteFile(stagedMeta,append(b,'\n'),0600);e!=nil{return false,e}
- if e=os.Rename(staged,output);e!=nil{return false,e}
- if e=os.Rename(stagedMeta,meta);e!=nil{return false,e}
- return true,nil
+func fingerprint(root workspace.Root, req Request) (string, error) {
+	files := map[string]string{}
+	for _, name := range req.Inputs {
+		p, e := root.Resolve("", name)
+		if e != nil {
+			return "", e
+		}
+		e = filepath.WalkDir(p, func(path string, d fs.DirEntry, e error) error {
+			if e != nil {
+				return e
+			}
+			if d.Type()&os.ModeSymlink != 0 {
+				return fmt.Errorf("symlink input unsupported: %s", path)
+			}
+			if d.IsDir() {
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return fmt.Errorf("non-regular input: %s", path)
+			}
+			rel, e := root.Relative(path)
+			if e != nil {
+				return e
+			}
+			files[rel], e = digest(path)
+			return e
+		})
+		if e != nil {
+			return "", e
+		}
+	}
+	b, e := json.Marshal(struct {
+		Inputs   map[string]string `json:"inputs"`
+		Command  []string          `json:"command"`
+		Identity string            `json:"identity"`
+	}{files, req.Command, req.Identity})
+	if e != nil {
+		return "", e
+	}
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:]), nil
+}
+func Render(ctx context.Context, root workspace.Root, req Request, stdout, stderr io.Writer) (bool, error) {
+	if len(req.Inputs) == 0 || req.Identity == "" || len(req.Command) == 0 {
+		return false, fmt.Errorf("inputs, command and toolchain identity required")
+	}
+	count := 0
+	for _, s := range req.Command {
+		count += strings.Count(s, "{output}")
+	}
+	if count != 1 {
+		return false, fmt.Errorf("command needs exactly one {output} placeholder")
+	}
+	output, e := root.Resolve("", req.Output)
+	if e != nil {
+		return false, e
+	}
+	meta, e := root.Resolve("", req.Output+".cache.json")
+	if e != nil {
+		return false, e
+	}
+	for _, n := range req.Inputs {
+		p, e := root.Resolve("", n)
+		if e != nil {
+			return false, e
+		}
+		for _, target := range []string{output, meta} {
+			rel, e := filepath.Rel(p, target)
+			if e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return false, fmt.Errorf("output must not be inside an input")
+			}
+		}
+	}
+	key, e := fingerprint(root, req)
+	if e != nil {
+		return false, e
+	}
+	if !req.Force && workspace.Regular(output) && workspace.Regular(meta) {
+		b, e := os.ReadFile(meta)
+		if e == nil {
+			var prior record
+			if json.Unmarshal(b, &prior) == nil && prior.Key == key {
+				hash, e := digest(output)
+				if e == nil && hash == prior.OutputSHA256 {
+					return false, nil
+				}
+			}
+		}
+	}
+	if e = os.MkdirAll(filepath.Dir(output), 0755); e != nil {
+		return false, e
+	}
+	stage, e := os.MkdirTemp(filepath.Dir(output), ".booktool-render-")
+	if e != nil {
+		return false, e
+	}
+	defer os.RemoveAll(stage)
+	staged := filepath.Join(stage, filepath.Base(output))
+	args := make([]string, len(req.Command))
+	for i, s := range req.Command {
+		args[i] = strings.ReplaceAll(s, "{output}", staged)
+	}
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = string(root)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	if e = cmd.Run(); e != nil {
+		return false, e
+	}
+	info, e := os.Lstat(staged)
+	if e != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return false, fmt.Errorf("renderer did not create a nonempty regular output")
+	}
+	current, e := fingerprint(root, req)
+	if e != nil {
+		return false, e
+	}
+	if current != key {
+		return false, fmt.Errorf("render inputs changed during rendering")
+	}
+	hash, e := digest(staged)
+	if e != nil {
+		return false, e
+	}
+	b, e := json.MarshalIndent(record{key, hash}, "", "  ")
+	if e != nil {
+		return false, e
+	}
+	stagedMeta := filepath.Join(stage, filepath.Base(meta))
+	if e = os.WriteFile(stagedMeta, append(b, '\n'), 0600); e != nil {
+		return false, e
+	}
+	if e = os.Rename(staged, output); e != nil {
+		return false, e
+	}
+	if e = os.Rename(stagedMeta, meta); e != nil {
+		return false, e
+	}
+	return true, nil
 }
