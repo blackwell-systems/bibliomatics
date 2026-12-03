@@ -26,16 +26,16 @@ done >> "$notices"
 for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
   os=${target%/*}
   arch=${target#*/}
-  name="booktool-mcp-$version-$os-$arch"
+  name="bibliomatics-mcp-$version-$os-$arch"
   if [ "$os" = windows ]; then name="$name.exe"; fi
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -o "$out/$name" ./cmd/booktool-mcp
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -o "$out/$name" ./cmd/bibliomatics-mcp
   test -s "$out/$name"
   go version -m "$out/$name" | grep -F "vcs.revision=$commit"
   printf '\n[%s]\n' "$target" >> "$out/GO-DEPENDENCIES.txt"
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -mod=readonly -deps ./cmd/booktool-mcp >> "$out/GO-DEPENDENCIES.txt"
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -mod=readonly -deps -f '{{.Dir}}' ./cmd/booktool-mcp >> "$dirs"
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -mod=readonly -deps ./cmd/bibliomatics-mcp >> "$out/GO-DEPENDENCIES.txt"
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -mod=readonly -deps -f '{{.Dir}}' ./cmd/bibliomatics-mcp >> "$dirs"
 done
-"$out/booktool-mcp-$version-linux-amd64" --help
+"$out/bibliomatics-mcp-$version-linux-amd64" --help
 cp ../LICENSE "$out/LICENSE.txt"
 cp "$goroot/LICENSE" "$out/GO-LICENSE.txt"
 if [ -f "$goroot/PATENTS" ]; then cp "$goroot/PATENTS" "$out/GO-PATENTS.txt"; fi
@@ -61,4 +61,4 @@ done < <(sort -u "$dirs")
 grep -F 'GOMODCACHE/github.com/modelcontextprotocol/go-sdk@v1.9.0/' "$out/THIRD-PARTY-NOTICES.txt"
 printf 'version=%s\ncommit=%s\n' "$version" "$commit" > "$out/BUILD-INFO.txt"
 go version >> "$out/BUILD-INFO.txt"
-(cd "$out" && sha256sum booktool-mcp-* *.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+(cd "$out" && sha256sum bibliomatics-mcp-* *.txt > SHA256SUMS && sha256sum -c SHA256SUMS)

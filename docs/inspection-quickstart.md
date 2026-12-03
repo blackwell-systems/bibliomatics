@@ -4,7 +4,7 @@ This example uses the same small book as the [first quickstart](quickstart.md). 
 
 ## 1. Prepare the existing example
 
-From the repository root, follow steps 1–2 of the [quickstart](quickstart.md): build `build/booktool` and create the local `booktool-parser:local` Docker image. Use Bash, Go 1.27.4 (CI toolchain) and Docker. Review the [verification plan](../examples/quickstart/verification.json) and [script](../examples/quickstart/verify.sh) before running them. They execute only the trusted fixture's declared Go example and parser commands.
+From the repository root, follow steps 1–2 of the [quickstart](quickstart.md): build `build/bibliomatics` and create the local `booktool-parser:local` Docker image. Use Bash, Go 1.27.4 (CI toolchain) and Docker. Review the [verification plan](../examples/quickstart/verification.json) and [script](../examples/quickstart/verify.sh) before running them. They execute only the trusted fixture's declared Go example and parser commands.
 
 ## 2. Capture identity and run the plan
 
@@ -14,7 +14,7 @@ From the repository root, follow steps 1–2 of the [quickstart](quickstart.md):
   docker image inspect --format '{{.Id}}' booktool-parser:local
 } > build/quickstart-toolchain.txt
 
-build/booktool evidence run --root . \
+build/bibliomatics evidence run --root . \
   --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo
 ```
@@ -24,19 +24,19 @@ The run directory must not exist. On a later run use a new directory name and up
 ## 3. Query the recorded results
 
 ```bash
-build/booktool inspect --plan examples/quickstart/verification.json \
+build/bibliomatics inspect --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --edition quickstart --operation overview
 
-build/booktool inspect --plan examples/quickstart/verification.json \
+build/bibliomatics inspect --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --operation sections
 
-build/booktool inspect --plan examples/quickstart/verification.json \
+build/bibliomatics inspect --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --operation search --query greeting
 
-build/booktool inspect --plan examples/quickstart/verification.json \
+build/bibliomatics inspect --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --operation dependency-impact --filter hello.go
 
-build/booktool inspect --plan examples/quickstart/verification.json \
+build/bibliomatics inspect --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --operation readiness
 ```
 
@@ -48,7 +48,7 @@ Append a line to the disposable output report (not the checked-in manuscript):
 
 ```bash
 printf '\n' >> build/inspection-demo/artifacts/diagnostics.json
-build/booktool inspect --plan examples/quickstart/verification.json \
+build/bibliomatics inspect --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --operation sections
 ```
 

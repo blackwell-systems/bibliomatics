@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func inspectBook(args []string, out, errOut io.Writer) int {

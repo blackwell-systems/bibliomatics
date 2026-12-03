@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/quality"
 )
 
 // Readiness summarizes blockers in the recorded quality stages. It cannot

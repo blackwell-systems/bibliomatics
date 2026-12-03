@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 // DocumentResult carries snapshot identity and suppresses data when unavailable

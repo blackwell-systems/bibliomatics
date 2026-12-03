@@ -4,7 +4,7 @@
   "command": [
     "bash",
     "examples/acceptance/run.sh",
-    "build/booktool",
+    "build/bibliomatics",
     "{output}",
     "examples/acceptance/node_modules/.bin/vivliostyle",
     "build/acceptance-toolchain.txt"
@@ -31,7 +31,7 @@
     "examples/acceptance/package-lock.json",
     "examples/acceptance/run.sh",
     "examples/acceptance/identify.sh",
-    "build/booktool",
+    "build/bibliomatics",
     "build/acceptance-toolchain.txt"
   ],
   "optional_inputs": [],

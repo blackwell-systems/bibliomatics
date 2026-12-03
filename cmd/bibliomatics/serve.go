@@ -12,8 +12,8 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/studio"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/studio"
 )
 
 func serveStudio(args []string, out, errOut io.Writer) int {
@@ -58,7 +58,7 @@ func serveStudio(args []string, out, errOut io.Writer) int {
 		MaxHeaderBytes:    16 << 10,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-	fmt.Fprintln(out, "Booktool Studio (read-only). Open this private launch URL in your browser:")
+	fmt.Fprintln(out, "Bibliomatics Studio (read-only). Open this private launch URL in your browser:")
 	fmt.Fprintln(out, handler.LaunchURL())
 	fmt.Fprintln(out, "Keep the URL private. Ctrl+C stops Studio.")
 	done := make(chan struct{})

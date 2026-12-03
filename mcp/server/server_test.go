@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -100,11 +100,11 @@ func binary(t *testing.T) string {
 	if name := os.Getenv("BOOKTOOL_MCP_TEST_BINARY"); name != "" {
 		return name
 	}
-	name := filepath.Join(t.TempDir(), "booktool-mcp")
+	name := filepath.Join(t.TempDir(), "bibliomatics-mcp")
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	cmd := exec.Command("go", "build", "-mod=readonly", "-o", name, "../cmd/booktool-mcp")
+	cmd := exec.Command("go", "build", "-mod=readonly", "-o", name, "../cmd/bibliomatics-mcp")
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(string(data), err)
 	}

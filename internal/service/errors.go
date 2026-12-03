@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 type Code string

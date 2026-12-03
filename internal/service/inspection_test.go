@@ -10,13 +10,13 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/validation"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/concepts"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
+	"github.com/blackwell-systems/bibliomatics/internal/policy"
+	"github.com/blackwell-systems/bibliomatics/internal/quality"
+	"github.com/blackwell-systems/bibliomatics/internal/validation"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func TestInspectionFixtureProcess(t *testing.T) {

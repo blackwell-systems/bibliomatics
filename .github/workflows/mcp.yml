@@ -49,14 +49,14 @@ jobs:
         run: |
           suffix=""
           if [ "$RUNNER_OS" = Windows ]; then suffix=".exe"; fi
-          go build -mod=readonly -o "booktool-mcp$suffix" ./cmd/booktool-mcp
-          "./booktool-mcp$suffix" --help
+          go build -mod=readonly -o "bibliomatics-mcp$suffix" ./cmd/bibliomatics-mcp
+          "./bibliomatics-mcp$suffix" --help
       - name: Prepare real inspection quickstart
         if: runner.os == 'Linux'
         working-directory: .
         run: |
           mkdir -p build
-          go build -o build/booktool ./cmd/booktool
+          go build -o build/bibliomatics ./cmd/bibliomatics
           docker build --tag booktool-parser:local - <<'DOCKERFILE'
           FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
@@ -65,11 +65,11 @@ jobs:
             go version
             docker image inspect --format '{{.Id}}' booktool-parser:local
           } > build/quickstart-toolchain.txt
-          build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
+          build/bibliomatics evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
       - name: Compare every MCP tool against CLI on public book
         if: runner.os == 'Linux'
         run: |
-          BOOKTOOL_MCP_FIXTURE_ROOT="$(cd .. && pwd)" BOOKTOOL_MCP_TEST_BINARY="$PWD/booktool-mcp" go test -mod=readonly -race -run '^TestPublicQuickstart$' -v ./server
+          BOOKTOOL_MCP_FIXTURE_ROOT="$(cd .. && pwd)" BOOKTOOL_MCP_TEST_BINARY="$PWD/bibliomatics-mcp" go test -mod=readonly -race -run '^TestPublicQuickstart$' -v ./server
 
   package:
     needs: adapter
@@ -85,7 +85,7 @@ jobs:
         run: bash mcp/package.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: booktool-mcp-candidate
+          name: bibliomatics-mcp-candidate
           path: dist-mcp/
           if-no-files-found: error
   verify-package:
@@ -94,12 +94,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: booktool-mcp-candidate
+          name: bibliomatics-mcp-candidate
           path: dist-mcp
       - name: Verify downloaded candidate
         run: |
           (cd dist-mcp && sha256sum -c SHA256SUMS)
           grep -Fx "commit=$GITHUB_SHA" dist-mcp/BUILD-INFO.txt
-          test "$(find dist-mcp -maxdepth 1 -type f -name 'booktool-mcp-*' | wc -l)" -eq 6
+          test "$(find dist-mcp -maxdepth 1 -type f -name 'bibliomatics-mcp-*' | wc -l)" -eq 6
           test -s dist-mcp/MODULES.txt
           test -s dist-mcp/THIRD-PARTY-NOTICES.txt

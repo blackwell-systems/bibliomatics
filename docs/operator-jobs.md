@@ -14,7 +14,7 @@ COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
 DOCKERFILE
 image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:local)
 mkdir -p build
-go build -o build/booktool ./cmd/booktool
+go build -o build/bibliomatics ./cmd/bibliomatics
 ```
 
 Run as a nonroot user with access to the trusted local daemon. Docker access is powerful host authority. The executor does not pull an image or accept a tag. A pinned base and gem version are not a reproducible-build attestation.
@@ -29,18 +29,18 @@ binding=(--root examples/quickstart --store "$parent/jobs" \
   --image-id "$image" --entry book.adoc --input book.adoc \
   --input hello.go --allow parse)
 
-build/booktool jobs init "${binding[@]}"
-build/booktool jobs input "${binding[@]}"
+build/bibliomatics jobs init "${binding[@]}"
+build/bibliomatics jobs input "${binding[@]}"
 ```
 
 Copy the returned input SHA-256 into the next command. Use a unique key of 16–128 permitted ASCII characters per intended operation; keep the same key on a retry.
 
 ```bash
-build/booktool jobs run "${binding[@]}" \
+build/bibliomatics jobs run "${binding[@]}" \
   --input-sha256 INPUT_SHA256 --key operator-fixture-0001
-build/booktool jobs list "${binding[@]}"
-build/booktool jobs status "${binding[@]}" --id JOB_ID
-build/booktool jobs result "${binding[@]}" --id JOB_ID
+build/bibliomatics jobs list "${binding[@]}"
+build/bibliomatics jobs status "${binding[@]}" --id JOB_ID
+build/bibliomatics jobs result "${binding[@]}" --id JOB_ID
 ```
 
 A successful run returns a versioned job with its durable history. Exact replay returns the original job and sets replay=true; it cannot start another container. A changed fingerprint with the same key is a conflict. The CLI returns nonzero for a failed or non-successful run; the JSON job may still describe its recorded terminal outcome.
@@ -50,7 +50,7 @@ A successful run returns a versioned job with its durable history. Exact replay 
 There is no detached worker or independent submit/start pair in this initial interface. The foreground run holds an exclusive lock; interrupt it with Ctrl-C to request cancellation. A second CLI cannot acquire the store while execution is active. Abrupt process death is different: reopening an abandoned active store records interrupted jobs and quarantines future admission. Even list/status/result open the operator store exclusively and may persist that recovery; these are not read-only publication inspection commands.
 
 ```bash
-build/booktool jobs reconcile "${binding[@]}" --id INTERRUPTED_JOB_ID
+build/bibliomatics jobs reconcile "${binding[@]}" --id INTERRUPTED_JOB_ID
 ```
 
 Reconciliation can act only on a persisted exact container ID after verifying ownership and image identity. It records observed absence; it never clears quarantine, deletes uncertain scratch or retries an interrupted job. Do not reset or delete the store to bypass recovery. Preserve the original idempotency keys and artifacts. There is no automatic recovery from replaced/unavailable daemons or unrecorded ambiguous creation.

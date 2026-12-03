@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -125,7 +125,7 @@ func TestPublicQuickstart(t *testing.T) {
 					t.Fatal("Greeting anchor missing")
 				}
 			}
-			actual, err := exec.CommandContext(ctx, filepath.Join(root, "build", "booktool"), cli...).Output()
+			actual, err := exec.CommandContext(ctx, filepath.Join(root, "build", "bibliomatics"), cli...).Output()
 			if wantStatus != "current" {
 				exit, ok := err.(*exec.ExitError)
 				if !ok || exit.ExitCode() != 1 {

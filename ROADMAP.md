@@ -10,7 +10,7 @@ The project name is now **Bibliomatics**, with `bibliomatics` as the intended ex
 
 ## Current implementation checkpoint
 
-Verified merged technical checkpoint: [370c395](https://github.com/blackwell-systems/technical-book-toolkit/commit/370c3959f1da848685744b159ffd08e1144ae229). This is not a release tag.
+Verified merged technical checkpoint: [370c395](https://github.com/blackwell-systems/bibliomatics/commit/370c3959f1da848685744b159ffd08e1144ae229). This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Verified merged technical checkpoint: [370c395](https://github.com/blackwell-sys
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |
 
-A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319), [core regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973396), [MCP regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260). See [controlled verification](docs/controlled-verification.md) for the precise scope. Aggregate container enforcement and actual daemon outage/restart passed [controlled operations](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47100830123), [core packaging](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47100829514) and [MCP packaging](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47100829585). Dedicated filesystem admission, physical exhaustion, and concurrent storage-pressure tests passed [storage acceptance](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47104355810). Supervisor limits passed [systemd acceptance](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47104966902). Combined-envelope runtime passed [actual combined acceptance](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47105866220); promotion depends on packaging gates. [Issue #1](https://github.com/blackwell-systems/technical-book-toolkit/issues/1) tracks the broader host boundary, including provisioning and limitations. Parser-only receipts are not full publication evidence. No agent or browser execution authority is enabled.
+A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319), [core regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973396), [MCP regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973260). See [controlled verification](docs/controlled-verification.md) for the precise scope. Aggregate container enforcement and actual daemon outage/restart passed [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47100830123), [core packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47100829514) and [MCP packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47100829585). Dedicated filesystem admission, physical exhaustion, and concurrent storage-pressure tests passed [storage acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104355810). Supervisor limits passed [systemd acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104966902). Combined-envelope runtime passed [actual combined acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47105866220); promotion depends on packaging gates. [Issue #1](https://github.com/blackwell-systems/bibliomatics/issues/1) tracks the broader host boundary, including provisioning and limitations. Parser-only receipts are not full publication evidence. No agent or browser execution authority is enabled.
 
 ## Implemented and verified
 
@@ -53,7 +53,7 @@ A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/tech
 | Shared concept dependency graph | Deterministic topological layers, explicit events and DOT export |
 | Indexes, quality reports, render cache and visual comparison | Native tests and public quickstart |
 | Embedded Asciidoctor extensions and isolated audit | Real Docker smoke test |
-| Public publishing acceptance | Real Vivliostyle light/dark PDFs, index/links checks, negative regressions and independently finalized identical PDF bytes ([verified run](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47018273313)) |
+| Public publishing acceptance | Real Vivliostyle light/dark PDFs, index/links checks, negative regressions and independently finalized identical PDF bytes ([verified run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47018273313)) |
 | Binary release workflow | Implemented; not yet exercised by an approved release tag |
 
 ## Core completion: required before new interfaces
@@ -84,7 +84,7 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
 | R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 
-See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is technically accepted for fixed-workspace adapters (482be4b, [integrated CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47034588553)); the [shared inspection services](docs/shared-services.md) record the contracts and [A0 acceptance audit](docs/a0-acceptance.md) records the verification and scope boundaries.
+See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is technically accepted for fixed-workspace adapters (482be4b, [integrated CI](https://github.com/blackwell-systems/bibliomatics/actions/runs/47034588553)); the [shared inspection services](docs/shared-services.md) record the contracts and [A0 acceptance audit](docs/a0-acceptance.md) records the verification and scope boundaries.
 
 ## Visual workbench and desktop milestones
 

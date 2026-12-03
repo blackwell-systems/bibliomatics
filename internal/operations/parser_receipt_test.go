@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func TestParserReceiptFreshness(t *testing.T) {

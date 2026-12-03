@@ -1,9 +1,9 @@
-module github.com/blackwell-systems/technical-book-toolkit/mcp
+module github.com/blackwell-systems/bibliomatics/mcp
 
 go 1.25.0
 
 require (
-	github.com/blackwell-systems/technical-book-toolkit v0.0.0
+	github.com/blackwell-systems/bibliomatics v0.0.0
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 )
 
@@ -18,4 +18,4 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 )
 
-replace github.com/blackwell-systems/technical-book-toolkit => ..
+replace github.com/blackwell-systems/bibliomatics => ..

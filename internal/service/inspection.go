@@ -8,9 +8,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/quality"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // MaxInspectionBytes is the aggregate evidence-reader allowance per request.

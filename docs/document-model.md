@@ -7,10 +7,10 @@ The format-independent JSON model separates source parsing from verification. Th
 For trusted, prepared checkouts and an already available local Docker image containing Ruby and Asciidoctor:
 
 ```bash
-booktool parse --root . --entry book/book.adoc \
+bibliomatics parse --root . --entry book/book.adoc \
   --image YOUR_LOCAL_PARSER_IMAGE --attribute print-edition \
   --output build/document.json
-booktool document --input build/document.json --registry metadata/claims.json
+bibliomatics document --input build/document.json --registry metadata/claims.json
 ```
 
 The parse command shares the read-only, network-disabled Docker execution path with the audit command. Image pulling is prohibited. It emits the full document snapshot, which can contain private manuscript text; do not publish private snapshots. Parser findings result in a nonzero exit status even if a snapshot was written. Use `audit` for a redacted structural summary.
@@ -18,7 +18,7 @@ The parse command shares the read-only, network-disabled Docker execution path w
 Alternatively, extract the bundled resources and run the Ruby parser in a controlled environment with Asciidoctor installed:
 
 ```bash
-booktool assets --dir generated-assets
+bibliomatics assets --dir generated-assets
 ruby generated-assets/asciidoc_ast.rb /path/to/book book/book.adoc > document.json
 ```
 
@@ -52,10 +52,10 @@ Document checks validate block IDs, catalog anchors, local inline xrefs, alt-tex
 Pass repeated `--attribute NAME[=VALUE]` flags to select the edition. The parser observes actual include processing, including non-AsciiDoc code and text files. Conditional branches not consumed do not enter the include list. Listing nodes retain parser-preprocessed source, including tag and line-range selection; image metadata includes target and inherited imagesdir.
 
 ```bash
-booktool document --input build/document.json --includes
+bibliomatics document --input build/document.json --includes
 ```
 
-This returns the entry and consumed include paths as JSON. It is **not a complete render-cache input set**: image files, optional missing includes, transitive reference targets, styles, fonts, generated assets and external inputs require separate handling. Use `booktool dependencies --manifest` for the manuscript dependency closure. A changed attribute set requires a fresh snapshot.
+This returns the entry and consumed include paths as JSON. It is **not a complete render-cache input set**: image files, optional missing includes, transitive reference targets, styles, fonts, generated assets and external inputs require separate handling. Use `bibliomatics dependencies --manifest` for the manuscript dependency closure. A changed attribute set requires a fresh snapshot.
 
 ## Authority and remaining work
 

@@ -4,7 +4,7 @@ import "fmt"
 
 // tag::main[]
 func main() {
-	fmt.Println("Hello, booktool!")
+	fmt.Println("Hello, bibliomatics!")
 }
 
 // end::main[]

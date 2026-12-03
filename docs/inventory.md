@@ -24,7 +24,7 @@ An inventory describes the API declarations a publication has chosen to cover. A
 All scope fields, provider and declaration fields are nonempty. IDs are unique opaque strings; a provider owns their stability and signature normalization. The optional boolean `deprecated` is part of the declaration fingerprint. A missing deprecation flag is not independent proof that an API is current.
 
 ```bash
-booktool inventory --input metadata/inventory.json
+bibliomatics inventory --input metadata/inventory.json
 ```
 
 The command validates the inventory and prints each declaration with its SHA-256 fingerprint, based on the normalized Go JSON encoding of the scope and symbol. Changing the language/library/version/target, ID, name, kind, signature or deprecation flag changes that declaration's fingerprint. The inventory must be regenerated from the intended provider and toolchain.
@@ -32,7 +32,7 @@ The command validates the inventory and prints each declaration with its SHA-256
 ## Go export-data provider
 
 ```bash
-booktool inventory --go-package io --go-package strings --output build/inventory.json
+bibliomatics inventory --go-package io --go-package strings --output build/inventory.json
 ```
 
 This provider uses the installed Go toolchain with module resolution, proxy downloads, automatic toolchain switching and cgo disabled. It calls `go list -deps -export` and imports compiler export data with the standard library's go/types facilities. It requires a compatible installed Go compiler and may populate its build cache. Only explicit standard-package selections are accepted; the selection is part of the library scope. The effective version and target settings are recorded.
@@ -74,7 +74,7 @@ The plan is a versioned object with the identical scope and a `rows` array. For 
 Record the reviewer, meaningful evidence reference, and fingerprint from the reviewed declaration for reviewed, complete and excluded states. Do not automate approval by blindly copying updated fingerprints. Review must also account for manuscript changes: the declaration fingerprint binds the API, not the content of the section or truth of the evidence. Reviewer strings are recorded attestations, not authenticated identities.
 
 ```bash
-booktool coverage --inventory metadata/inventory.json \
+bibliomatics coverage --inventory metadata/inventory.json \
   --plan metadata/coverage-plan.json --document build/document.json \
   --report build/coverage.json
 ```
@@ -88,10 +88,10 @@ The report is tied to its normalized document snapshot. Use the exact same snaps
 After building the toolkit and preparing the parser image as in [quickstart](quickstart.md):
 
 ```bash
-build/booktool parse --root tests/fixtures/asciidoc/nested --entry book.adoc \
+build/bibliomatics parse --root tests/fixtures/asciidoc/nested --entry book.adoc \
   --image booktool-parser:local --output build/nested.json
-build/booktool inventory --input tests/fixtures/inventory/inventory.json
-build/booktool coverage --inventory tests/fixtures/inventory/inventory.json \
+build/bibliomatics inventory --input tests/fixtures/inventory/inventory.json
+build/bibliomatics coverage --inventory tests/fixtures/inventory/inventory.json \
   --plan tests/fixtures/inventory/plan.json --document build/nested.json \
   --report build/coverage.json
 ```

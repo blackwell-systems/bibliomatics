@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
+	"github.com/blackwell-systems/bibliomatics/internal/concepts"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
+	"github.com/blackwell-systems/bibliomatics/internal/policy"
 )
 
 // Diagnostic excludes the potentially large source excerpt from policy.Row.

@@ -7,7 +7,7 @@ import puppeteer from "puppeteer-core";
 
 const browserPath = process.env.STUDIO_BROWSER;
 assert(browserPath, "STUDIO_BROWSER must identify the installed Chrome executable");
-const child = spawn("build/booktool", [
+const child = spawn("build/bibliomatics", [
   "serve", "--root", ".", "--plan", "examples/acceptance/evidence-plan.json",
   "--run-dir", "build/acceptance", "--edition", "light-dark-repeat", "--allow", "all-read"
 ], {stdio:["ignore","pipe","pipe"]});

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
 )
 
 func TestQuality(t *testing.T) {

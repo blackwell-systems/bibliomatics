@@ -4,8 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/cache"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"io"
 )
 

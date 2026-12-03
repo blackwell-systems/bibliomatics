@@ -1,6 +1,6 @@
-# Adopt Booktool in an existing publication
+# Adopt Bibliomatics in an existing publication
 
-Booktool works alongside your text editor, Git repository and renderer. You do not have to move the book into a new proprietary format or replace your publishing pipeline. AsciiDoc is the currently supported manuscript parser; the semantic model and inventory format are designed to be independent of that choice.
+Bibliomatics works alongside your text editor, Git repository and renderer. You do not have to move the book into a new proprietary format or replace your publishing pipeline. AsciiDoc is the currently supported manuscript parser; the semantic model and inventory format are designed to be independent of that choice.
 
 ## 1. Start with a trusted copy
 
@@ -13,8 +13,8 @@ Copy the structure of the [sample configuration](../examples/quickstart/bookchec
 For example, with the binary on your PATH and the configured local parser image available:
 
 ```bash
-booktool check --root . --report build/diagnostics.json
-booktool dependencies --root . --entry book.adoc --manifest
+bibliomatics check --root . --report build/diagnostics.json
+bibliomatics dependencies --root . --entry book.adoc --manifest
 ```
 
 The entry name is an example; use your configured manuscript path. These commands use the parser, but the first does not execute registered examples unless requested.
@@ -41,4 +41,4 @@ Run the same reviewed plan in CI. Preserve its receipt and generated artifacts t
 
 ## What not to expect
 
-Booktool does not author your prose, prove all technical claims, render every format, guarantee accessibility, or sandbox arbitrary example commands. MCP and the interactive workbench are planned. Today, the CLI and sealed-evidence inspection support the incremental workflow described here.
+Bibliomatics does not author your prose, prove all technical claims, render every format, guarantee accessibility, or sandbox arbitrary example commands. MCP and the interactive workbench are planned. Today, the CLI and sealed-evidence inspection support the incremental workflow described here.

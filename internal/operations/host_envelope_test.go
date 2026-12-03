@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func TestHostEnvelopeLimits(t *testing.T) {

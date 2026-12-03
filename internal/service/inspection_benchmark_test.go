@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func TestBenchmarkSnapshotProcess(t *testing.T) {

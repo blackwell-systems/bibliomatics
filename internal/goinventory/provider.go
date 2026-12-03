@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
 )
 
 type listedPackage struct {

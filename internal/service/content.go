@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 )
 
 const maxExcerptBytes = 2048

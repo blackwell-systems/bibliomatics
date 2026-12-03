@@ -1,6 +1,6 @@
 # Concept prerequisite graphs
 
-Technical publications teach concepts in a deliberate order. Booktool makes the explicitly declared prerequisite relation inspectable and validates it against the manuscript.
+Technical publications teach concepts in a deliberate order. Bibliomatics makes the explicitly declared prerequisite relation inspectable and validates it against the manuscript.
 
 ## Registry and declarations
 
@@ -31,7 +31,7 @@ Edges point from a prerequisite to a dependent concept. A definition marker must
 ## Analyze and export
 
 ```bash
-booktool concepts --document build/document.json \
+bibliomatics concepts --document build/document.json \
   --registry metadata/concepts.json --report build/concepts.json \
   --dot build/concepts.dot --release
 ```

@@ -3,7 +3,7 @@
 A book owns its configuration, sources, examples and editorial registries. The toolkit validates declared inputs without modifying the manuscript. The default configuration file is `bookcheck.json` in the book root.
 
 ```bash
-booktool check --root . --run-examples --report build/diagnostics.json
+bibliomatics check --root . --run-examples --report build/diagnostics.json
 ```
 
 See the [runnable quickstart](quickstart.md) for an entire example repository layout.
@@ -55,7 +55,7 @@ Unknown configuration fields are rejected. The strict profile requires all four 
 }
 ```
 
-Use a canonical manuscript entry for global IDs and prerequisite ordering. Do not list the same included manuscript twice. Use `booktool dependencies --entry PATH` for a standalone preview.
+Use a canonical manuscript entry for global IDs and prerequisite ordering. Do not list the same included manuscript twice. Use `bibliomatics dependencies --entry PATH` for a standalone preview.
 
 ## Editorial registries
 
@@ -82,7 +82,7 @@ In the manuscript, add the explicit definition marker at its anchor:
 == Reader
 ```
 
-Attach `[booktool-requires=reader]` to blocks that depend on the concept. The checker validates explicit declarations, definition order and prerequisite cycles using the same engine as [booktool concepts](concepts.md); it does not infer concepts from prose.
+Attach `[booktool-requires=reader]` to blocks that depend on the concept. The checker validates explicit declarations, definition order and prerequisite cycles using the same engine as [bibliomatics concepts](concepts.md); it does not infer concepts from prose.
 
 ### Claims
 
@@ -132,7 +132,7 @@ Commands execute only with `--run-examples`. Run only trusted manifests in a con
 - `--release` adds explicit definition-marker requirements, verified claim and substantive review-finding checks according to the selected policy, and mandatory example execution.
 - Repeated `--changed PATH` reports affected configured entries as JSON. This is declared source dependency analysis, not a complete renderer dependency graph.
 
-Run [booktool coverage --release](inventory.md) separately for API references. Rendering, security review and editorial approval remain independent consumer gates.
+Run [bibliomatics coverage --release](inventory.md) separately for API references. Rendering, security review and editorial approval remain independent consumer gates.
 
 ## Parser-backed validation
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/operations"
+	"github.com/blackwell-systems/bibliomatics/internal/operations"
 )
 
 func TestJobsOperatorCLI(t *testing.T) {

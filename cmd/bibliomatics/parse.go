@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/asciidoc"
+	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
 )
 
 func parseBook(args []string, out, errOut io.Writer) int {

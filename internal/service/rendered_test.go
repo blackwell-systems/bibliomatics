@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 func TestRenderedInspectionBoundaries(t *testing.T) {

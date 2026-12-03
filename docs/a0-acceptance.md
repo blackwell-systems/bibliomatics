@@ -1,14 +1,14 @@
 # A0 shared-service acceptance audit
 
-Status: technically accepted for fixed-workspace adapter development. The complete integrated rehearsal on 482be4b passed ([CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47034588553)), and that checkpoint was merged to main. This is not release authorization.
+Status: technically accepted for fixed-workspace adapter development. The complete integrated rehearsal on 482be4b passed ([CI](https://github.com/blackwell-systems/bibliomatics/actions/runs/47034588553)), and that checkpoint was merged to main. This is not release authorization.
 
 ## Verified baseline
 
-- Original and recovery histories joined and merged at 585e0cb, [integrated rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47031676010).
-- Document and report query implementation at 7a9acfc, [integrated rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47032236632).
-- Real publishing fixture query parity at 7fb4c29, [integrated rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47032419862).
-- Expected edition binding, graph layers/findings, editorial registry and readiness at 42b8bec, [integrated rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47032811467).
-- Common query dispatch and versioned envelope at c059b4f, [integrated rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47033877842).
+- Original and recovery histories joined and merged at 585e0cb, [integrated rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47031676010).
+- Document and report query implementation at 7a9acfc, [integrated rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47032236632).
+- Real publishing fixture query parity at 7fb4c29, [integrated rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47032419862).
+- Expected edition binding, graph layers/findings, editorial registry and readiness at 42b8bec, [integrated rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47032811467).
+- Common query dispatch and versioned envelope at c059b4f, [integrated rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47033877842).
 - Final candidate f61d8fe adds strict query decoding, transport-safe error classification, source precision, multi-entry dependency impact and extended parity/security tests. The final integrated rehearsal on 482be4b passed, including these changes. An earlier candidate failed strict gofmt; the formatting gate was retained, not relaxed.
 
 ## Contract and evidence matrix

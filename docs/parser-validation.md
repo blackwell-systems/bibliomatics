@@ -2,12 +2,12 @@
 
 Asciidoctor is the sole manuscript parser for `check` and `dependencies`. Set `parser_image` in the book configuration or override it with `--parser-image`. Parser absence or failure is blocking; there is no source-parser fallback.
 
-Use a trusted, locally available Docker image containing Ruby and Asciidoctor (2.0.23 is tested in CI). The parser runs through the same read-only, network-disabled boundary as `booktool parse` and `booktool audit`. It does not pull images.
+Use a trusted, locally available Docker image containing Ruby and Asciidoctor (2.0.23 is tested in CI). The parser runs through the same read-only, network-disabled boundary as `bibliomatics parse` and `bibliomatics audit`. It does not pull images.
 
 ## Verify an edition
 
 ```bash
-booktool check --root . --parser-image YOUR_LOCAL_PARSER_IMAGE \
+bibliomatics check --root . --parser-image YOUR_LOCAL_PARSER_IMAGE \
   --attribute print-edition --run-examples \
   --report build/diagnostics.json
 ```
@@ -17,10 +17,10 @@ Config attributes are supplied as Asciidoctor attributes; repeated CLI attribute
 ## Discover dependencies
 
 ```bash
-booktool dependencies --root . --entry book/book.adoc \
+bibliomatics dependencies --root . --entry book/book.adoc \
   --parser-image YOUR_LOCAL_PARSER_IMAGE --attribute print-edition
 
-booktool check --root . --parser-image YOUR_LOCAL_PARSER_IMAGE \
+bibliomatics check --root . --parser-image YOUR_LOCAL_PARSER_IMAGE \
   --attribute print-edition --changed book/artwork/diagram.svg
 ```
 
@@ -39,7 +39,7 @@ Target-only documents contribute structural findings and dependency inputs, not 
 ## Optional inputs
 
 ```bash
-booktool dependencies --entry book/book.adoc --manifest
+bibliomatics dependencies --entry book/book.adoc --manifest
 ```
 
 This returns two sorted arrays, `required` and `missing_optional`. The ordinary dependency array contains both. An active absent `include::file.adoc[opts=optional]` is tracked without treating it as an executed example or a consumed file. When the file appears it becomes a required input in a freshly generated manifest. Inactive conditional includes are not tracked.

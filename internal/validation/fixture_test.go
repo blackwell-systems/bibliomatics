@@ -1,9 +1,9 @@
 package validation
 
 import (
-	"github.com/blackwell-systems/technical-book-toolkit/internal/config"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/config"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"os"
 	"path/filepath"
 	"strings"

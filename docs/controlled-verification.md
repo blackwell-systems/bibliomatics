@@ -1,6 +1,6 @@
 # Controlled verification
 
-**Status:** A2.0–A2.2 are verified internal parser-only checkpoints, merged at [5dc3f02](https://github.com/blackwell-systems/technical-book-toolkit/commit/5dc3f023ca846c84ec24c432725f1476888285a0). A2.3 has a verified Linux [operator jobs CLI](operator-jobs.md) preview at 3b5453d. The optional MCP adapter and Studio remain read-only. No public release has been approved.
+**Status:** A2.0–A2.2 are verified internal parser-only checkpoints, merged at [5dc3f02](https://github.com/blackwell-systems/bibliomatics/commit/5dc3f023ca846c84ec24c432725f1476888285a0). A2.3 has a verified Linux [operator jobs CLI](operator-jobs.md) preview at 3b5453d. The optional MCP adapter and Studio remain read-only. No public release has been approved.
 
 Controlled verification is a separate boundary from the trusted manuscript-checking and evidence commands. It provides explicitly authorized, bounded and recoverable work. It neither hosts agents nor grants publication approval.
 
@@ -108,17 +108,17 @@ These are precise checkpoints, not public release tags. Full core and MCP regres
 
 | Checkpoint | Evidence |
 | --- | --- |
-| A2.0 authorization, replay, bounded state and race tests | [c08d4b2 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47081352722) |
-| A2.1 deterministic bounded input staging | [1c10900 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47082891846) |
-| Real parser isolation, resource enforcement and cancellation with child cleanup | [d4aff44 runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47085811193) |
-| Durable state, subprocess death and exclusive ownership | [d137ac5 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47088200645) |
-| Immutable artifacts, corruption rejection and orphan withholding | [2f4ca96 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47089009851) |
-| Actual managed parser execution, persisted identity and replay | [93a535b runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47089333339) |
-| Actual manager process death and exact container reconciliation | [659b745 runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47089682195) |
-| Managed running cancellation and stale admission | [92cb9f9 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47089841725) |
-| Transition history, fresh parser receipt, ownership lease and persistent reconciliation | [5dc3f02 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319), [core](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973396), [MCP](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260) |
+| A2.0 authorization, replay, bounded state and race tests | [c08d4b2 operation tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47081352722) |
+| A2.1 deterministic bounded input staging | [1c10900 operation tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47082891846) |
+| Real parser isolation, resource enforcement and cancellation with child cleanup | [d4aff44 runtime tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47085811193) |
+| Durable state, subprocess death and exclusive ownership | [d137ac5 operation tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47088200645) |
+| Immutable artifacts, corruption rejection and orphan withholding | [2f4ca96 operation tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47089009851) |
+| Actual managed parser execution, persisted identity and replay | [93a535b runtime tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47089333339) |
+| Actual manager process death and exact container reconciliation | [659b745 runtime tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47089682195) |
+| Managed running cancellation and stale admission | [92cb9f9 operation tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47089841725) |
+| Transition history, fresh parser receipt, ownership lease and persistent reconciliation | [5dc3f02 operation tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319), [core](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973396), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973260) |
 
-The [operator CLI binary gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47092672842) and [integrated core](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47092671473) and [MCP](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47092672832) passed on d6dce07; the consolidated documentation core gate also passed on 3b5453d.
+The [operator CLI binary gate](https://github.com/blackwell-systems/bibliomatics/actions/runs/47092672842) and [integrated core](https://github.com/blackwell-systems/bibliomatics/actions/runs/47092671473) and [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47092672832) passed on d6dce07; the consolidated documentation core gate also passed on 3b5453d.
 
 The dedicated operation workflow uses Go 1.23.12, strict formatting, vet, repeated race tests and actual disposable Docker fixture/probe images. The core and optional MCP workflows remain independent regression and packaging gates. The probe image is test-only, never a production registration.
 

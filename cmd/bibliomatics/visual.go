@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/visual"
+	"github.com/blackwell-systems/bibliomatics/internal/visual"
 	"io"
 )
 

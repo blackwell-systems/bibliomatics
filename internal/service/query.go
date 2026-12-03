@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 // QueryRequest is the shared read-only dispatch contract. It contains no

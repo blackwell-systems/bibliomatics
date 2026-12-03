@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // Deliberately not an operator configuration path. Only the disposable

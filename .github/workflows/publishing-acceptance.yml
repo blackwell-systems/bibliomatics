@@ -32,21 +32,21 @@ jobs:
       - name: Build toolkit and run actual publication
         run: |
           mkdir -p build
-          go build -o build/booktool ./cmd/booktool
-          bash examples/acceptance/identify.sh build/booktool examples/acceptance/node_modules/.bin/vivliostyle > build/acceptance-toolchain.txt
-          build/booktool evidence run --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
-          build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/acceptance-evidence.json
+          go build -o build/bibliomatics ./cmd/bibliomatics
+          bash examples/acceptance/identify.sh build/bibliomatics examples/acceptance/node_modules/.bin/vivliostyle > build/acceptance-toolchain.txt
+          build/bibliomatics evidence run --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+          build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/acceptance-evidence.json
           jq -e '.status == "current" and .findings == [] and (.receipt_sha256|length)==64' build/acceptance-evidence.json
-          build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/bound-quality.json --html build/bound-quality.html
+          build/bibliomatics quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/bound-quality.json --html build/bound-quality.html
           jq -e '.evidence.status == "current" and .stages[10].status == "current" and .release_approved == false' build/bound-quality.json
-          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --limit 1 > build/sections-first.json
+          build/bibliomatics inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --limit 1 > build/sections-first.json
           jq -e '.evidence.status == "current" and .total == 3 and .sections[0].title == "Working with Errors" and .sections[0].anchor == null and .next_offset == 1' build/sections-first.json
           snapshot=$(jq -er '.evidence.receipt_sha256' build/sections-first.json)
-          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 1 --limit 1 > build/sections-second.json
+          build/bibliomatics inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 1 --limit 1 > build/sections-second.json
           jq -e ' .sections[0].anchor == "error-values" and .next_offset == 2' build/sections-second.json
-          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 2 --limit 1 > build/sections-third.json
+          build/bibliomatics inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 2 --limit 1 > build/sections-third.json
           jq -e '.sections[0].anchor == "wrapping" and .next_offset == null' build/sections-third.json
-          inspect() { build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance "$@"; }
+          inspect() { build/bibliomatics inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance "$@"; }
           inspect --operation overview > build/inspection-overview.json
           jq -e '.status == "current" and .data.sections == 3 and .data.entry == "book.adoc"' build/inspection-overview.json
           node=$(jq -er '.sections[0].node_index' build/sections-second.json)
@@ -87,7 +87,7 @@ jobs:
 
       - name: Inspect sealed PDF metadata and edition evidence
         run: |
-          inspect() { build/booktool inspect --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --edition light-dark-repeat "$@"; }
+          inspect() { build/bibliomatics inspect --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --edition light-dark-repeat "$@"; }
           for edition in light dark; do
             inspect --operation pdf-index --filter "$edition" > "build/inspection-index-$edition.json"
             jq -e '.status=="current" and any(.rows[]; .term=="Wrapping" and .passed and (.expected_printed_labels==.actual_printed_labels) and (.destinations[0].physical_page>0))' "build/inspection-index-$edition.json"
@@ -102,26 +102,26 @@ jobs:
           test -x "$STUDIO_BROWSER"
           node examples/acceptance/studio-browser.mjs
           node examples/acceptance/studio-boundaries.mjs
-          build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+          build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
 
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
           check_stale() {
             local status=0
-            build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-evidence.json || status=$?
+            build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-evidence.json || status=$?
             test "$status" = 1
             jq -e '.status == "stale" and (.findings|length)>0' build/stale-evidence.json
             status=0
-            build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/stale-quality.json --html build/stale-quality.html || status=$?
+            build/bibliomatics quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/stale-quality.json --html build/stale-quality.html || status=$?
             test "$status" = 1
             jq -e '.evidence.status == "stale" and (.stages|length)==1 and .release_approved == false' build/stale-quality.json
             status=0
-            build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-sections.json || status=$?
+            build/bibliomatics inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-sections.json || status=$?
             test "$status" = 1
             jq -e '.evidence.status == "stale" and .sections == []' build/stale-sections.json
             status=0
-            build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --operation search --query errors > build/stale-search.json || status=$?
+            build/bibliomatics inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --operation search --query errors > build/stale-search.json || status=$?
             test "$status" = 1
             jq -e '.status == "stale" and .data == null' build/stale-search.json
           }
@@ -135,7 +135,7 @@ jobs:
           printf ' ' >> "$report"
           check_stale
           cp "$RUNNER_TEMP/pdf-light.json" "$report"
-          build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+          build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
 
       - uses: actions/upload-artifact@v4
         if: always()

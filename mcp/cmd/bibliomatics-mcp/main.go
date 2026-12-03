@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"path/filepath"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
-	"github.com/blackwell-systems/technical-book-toolkit/mcp/server"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
+	"github.com/blackwell-systems/bibliomatics/mcp/server"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -18,7 +18,7 @@ func main() {
 }
 
 func run() int {
-	f := flag.NewFlagSet("booktool-mcp", flag.ContinueOnError)
+	f := flag.NewFlagSet("bibliomatics-mcp", flag.ContinueOnError)
 	f.SetOutput(os.Stderr)
 	root := f.String("root", "", "absolute trusted workspace root")
 	plan := f.String("plan", "", "root-relative evidence plan")
@@ -32,18 +32,18 @@ func run() int {
 		return 2
 	}
 	if f.NArg() != 0 || !filepath.IsAbs(*root) || *plan == "" || *runDir == "" || *edition == "" || *allow == "" {
-		fmt.Fprintln(os.Stderr, "booktool-mcp: --root, --plan, --run-dir, --edition and --allow required")
+		fmt.Fprintln(os.Stderr, "bibliomatics-mcp: --root, --plan, --run-dir, --edition and --allow required")
 		return 2
 	}
 	s, err := server.New(server.Config{Binding: service.Binding{Root: *root, Plan: *plan, Run: *runDir, Edition: *edition}, Allow: *allow})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "booktool-mcp:", err)
+		fmt.Fprintln(os.Stderr, "bibliomatics-mcp:", err)
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := s.Run(ctx, &mcp.StdioTransport{MaxLineLength: server.MaxFrameBytes}); err != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "booktool-mcp:", err)
+		fmt.Fprintln(os.Stderr, "bibliomatics-mcp:", err)
 		return 1
 	}
 	return 0

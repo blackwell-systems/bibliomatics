@@ -26,8 +26,8 @@ Include every dependency relevant to the workflow: manuscript, registry, example
 ## Execute and recheck
 
 ```bash
-booktool evidence run --root . --plan verification.json --run-dir build/run-001
-booktool evidence verify --root . --plan verification.json --run-dir build/run-001
+bibliomatics evidence run --root . --plan verification.json --run-dir build/run-001
+bibliomatics evidence verify --root . --plan verification.json --run-dir build/run-001
 ```
 
 The runner rejects existing run directories, checks inputs before and after the command, requires a successful exit and all required artifacts, records all artifact files and directory membership, then atomically installs receipt.json in the run directory. An unsuccessful execution records a failed receipt when possible. An interrupted execution without a receipt cannot be mistaken for a successful one. The 30-minute CLI timeout cancels the direct process; it is not a process-tree sandbox.
@@ -46,7 +46,7 @@ Only current returns exit 0; other statuses return 1. Invalid or inaccessible pl
 ## Evidence-bound quality dashboard
 
 ```bash
-booktool quality --evidence-root . --evidence-plan verification.json \
+bibliomatics quality --evidence-root . --evidence-plan verification.json \
   --evidence-run build/run-001 --json build/current-quality.json --html build/current-quality.html
 ```
 

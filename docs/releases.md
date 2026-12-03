@@ -12,11 +12,11 @@ Every branch push invokes the Versioned binary release workflow as a nonpublishi
 
 To publish an approved version from a checked-out, verified commit:
 
-    git tag -a v0.1.0 -m 'Technical Book Toolkit v0.1.0'
+    git tag -a v0.1.0 -m 'Bibliomatics v0.1.0'
     git push origin v0.1.0
 
 Never move a published tag. Use a new version for fixes. Release assets do not include private manuscripts or consumer build artifacts.
 
 ## Optional MCP adapter candidate
 
-The nested MCP module has a separate nonpublishing workflow. After native host checks pass, it builds six target binaries, emits checksums and commit identity, lists Go modules and target dependencies, and collects third-party notices. A separate job verifies the downloaded candidate. The candidate artifact is `booktool-mcp-candidate`; it is not part of the current core tag publication workflow. Review the dependency notices and obtain explicit release authorization before publishing the adapter. See the [adapter guide](../mcp/README.md).
+The nested MCP module has a separate nonpublishing workflow. After native host checks pass, it builds six target binaries, emits checksums and commit identity, lists Go modules and target dependencies, and collects third-party notices. A separate job verifies the downloaded candidate. The candidate artifact is `bibliomatics-mcp-candidate`; it is not part of the current core tag publication workflow. Review the dependency notices and obtain explicit release authorization before publishing the adapter. See the [adapter guide](../mcp/README.md).

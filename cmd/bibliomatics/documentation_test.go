@@ -19,7 +19,7 @@ func TestCLICommandTable(t *testing.T) {
 	if code := run([]string{"--help"}, &help, &help); code != 0 {
 		t.Fatal(code)
 	}
-	usage := regexp.MustCompile(`Usage: booktool <([^>]+)>`).FindStringSubmatch(help.String())
+	usage := regexp.MustCompile(`Usage: bibliomatics <([^>]+)>`).FindStringSubmatch(help.String())
 	if len(usage) != 2 {
 		t.Fatal("CLI usage format changed; review documentation test")
 	}

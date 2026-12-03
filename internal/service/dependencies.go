@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/validation"
+	"github.com/blackwell-systems/bibliomatics/internal/validation"
 )
 
 type Dependency struct {

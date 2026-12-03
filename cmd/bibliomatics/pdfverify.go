@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/pdfverify"
+	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
 
 func verifyPDF(args []string, out, errOut io.Writer) int {

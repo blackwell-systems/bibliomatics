@@ -4,7 +4,7 @@ The toolkit keeps generated reference material and verification summaries separa
 
 ## Curated indexes
 
-`booktool index` consumes the [document model](document-model.md) and explicit editorial metadata.
+`bibliomatics index` consumes the [document model](document-model.md) and explicit editorial metadata.
 
 | Output | Input |
 | --- | --- |
@@ -24,18 +24,18 @@ For example, a subject registry can contain:
 The indexer rejects duplicate terms and unknown or unsafe anchors. It includes non-excluded coverage rows, including drafts, without claiming they are complete. Index text must not contain newlines or plus delimiters in generated AsciiDoc.
 
 ```bash
-booktool index --input build/document.json \
+bibliomatics index --input build/document.json \
   --concepts metadata/concepts.json \
   --subjects metadata/subjects.json \
   --coverage build/coverage.json \
   --json build/indexes.json --adoc build/indexes.adoc
 ```
 
-The coverage file is optional; supply the report produced by [booktool coverage](inventory.md), not the editorial plan. It must match the document snapshot. The generated fragment is a build artifact, not an automatically edited manuscript. These indexes link to section anchors; numeric page references use the separate [print-index extension](print-index.md).
+The coverage file is optional; supply the report produced by [bibliomatics coverage](inventory.md), not the editorial plan. It must match the document snapshot. The generated fragment is a build artifact, not an automatically edited manuscript. These indexes link to section anchors; numeric page references use the separate [print-index extension](print-index.md).
 
 ## Quality reporting
 
-`booktool quality` reads the following named JSON reports from a build directory:
+`bibliomatics quality` reads the following named JSON reports from a build directory:
 
 | Stage | Report |
 | --- | --- |
@@ -51,7 +51,7 @@ The coverage file is optional; supply the report produced by [booktool coverage]
 | PDF byte reproducibility | reproducibility.json |
 
 ```bash
-booktool quality --build-dir build \
+bibliomatics quality --build-dir build \
   --json build/quality.json --html build/quality.html
 ```
 

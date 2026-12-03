@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/asciidoc"
+	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
 	"io"
 )
 

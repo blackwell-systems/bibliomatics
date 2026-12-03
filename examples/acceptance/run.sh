@@ -5,7 +5,7 @@ export LC_ALL=C TZ=UTC
 export PATH="$(ruby -r rubygems -e 'print Gem.user_dir')/bin:$PATH"
 export SOURCE_DATE_EPOCH=1767225600
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-tool=$(realpath "${1:?booktool binary required}")
+tool=$(realpath "${1:?bibliomatics binary required}")
 out=$(realpath -m "${2:?new output directory required}")
 renderer=$(realpath "${3:?Vivliostyle executable required}")
 image=${BOOKTOOL_PARSER_IMAGE:-booktool-parser:local}

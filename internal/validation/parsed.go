@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/asciidoc"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
+	"github.com/blackwell-systems/bibliomatics/internal/concepts"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // Manuscript uses Asciidoctor as the only structural authority.

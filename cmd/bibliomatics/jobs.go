@@ -9,12 +9,12 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/operations"
+	"github.com/blackwell-systems/bibliomatics/internal/operations"
 )
 
 func jobsCommand(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		fmt.Fprintln(out, "Usage: booktool jobs <init|input|run|list|status|result|reconcile> [options]\nLinux-only operator preview; fixed parser profile, exclusive foreground store.")
+		fmt.Fprintln(out, "Usage: bibliomatics jobs <init|input|run|list|status|result|reconcile> [options]\nLinux-only operator preview; fixed parser profile, exclusive foreground store.")
 		if len(args) == 0 {
 			return 2
 		}

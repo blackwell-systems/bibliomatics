@@ -2,7 +2,7 @@
 
 **Agent-native publication engineering.**
 
-[![Release rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml)
+[![Release rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml)
 ![Go standard library](https://img.shields.io/badge/core-Go%20standard%20library-00ADD8?logo=go&logoColor=white)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
@@ -15,7 +15,7 @@ Bibliomatics brings software engineering practices to the development and mainte
 
 **Build technical publications with the same engineering discipline as software.**
 
-Bibliomatics is the new project name. This development checkout still uses the `booktool` executable and `technical-book-toolkit` repository and Go module paths until the coordinated pre-release [name migration](docs/name-migration.md) is completed. Commands below reflect the actual current executable.
+Bibliomatics is the new project name. This development checkout still uses the `bibliomatics` executable and `technical-book-toolkit` repository and Go module paths until the coordinated pre-release [name migration](docs/name-migration.md) is completed. Commands below reflect the actual current executable.
 
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
@@ -75,7 +75,7 @@ The solid paths represent available or verified preview workflows. Dashed paths 
 
 ## Platform architecture
 
-The core is a native Go application with no third-party Go module dependencies. Its shared inspection service provides the same typed evidence model to the CLI, Booktool Studio, and optional MCP adapter.
+The core is a native Go application with no third-party Go module dependencies. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
 
 ```mermaid
 flowchart TD
@@ -126,7 +126,7 @@ Future work includes explicitly authorized execution requests through MCP and St
 
 [MCP adapter](mcp/README.md) · [Agent roadmap](docs/agent-roadmap.md) · [Controlled verification](docs/controlled-verification.md) · [Parallel execution](docs/parallel-execution.md)
 
-## Booktool Studio
+## Bibliomatics Studio
 
 Studio is an embedded, local, read-only browser workbench for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
 
@@ -155,12 +155,12 @@ The [public publishing example](examples/acceptance/README.md) demonstrates an a
 Build from a reviewed source checkout using the Go 1.27.4 toolchain used by CI. The project is pre-release; pin an immutable commit for reproducible adoption.
 
 ```bash
-git clone https://github.com/blackwell-systems/technical-book-toolkit.git
+git clone https://github.com/blackwell-systems/bibliomatics.git
 cd technical-book-toolkit
 
 mkdir -p build
-go build -o build/booktool ./cmd/booktool
-./build/booktool --help
+go build -o build/bibliomatics ./cmd/bibliomatics
+./build/bibliomatics --help
 ```
 
 Prepare the local parser image (Docker is required for manuscript checks):
@@ -175,7 +175,7 @@ DOCKERFILE
 Run the included [minimal technical book](examples/quickstart/). It contains a manuscript, a tagged Go listing, a golden output file and editorial registries.
 
 ```bash
-./build/booktool check \
+./build/bibliomatics check \
   --root examples/quickstart \
   --run-examples --release \
   --report build/quickstart/diagnostics.json
@@ -186,7 +186,7 @@ The check follows source includes, verifies cross-references and explicit concep
 Generate a standalone HTML and JSON quality summary:
 
 ```bash
-./build/booktool quality \
+./build/bibliomatics quality \
   --build-dir build/quickstart \
   --json build/quickstart/quality.json \
   --html build/quickstart/quality.html
@@ -232,6 +232,6 @@ See the [roadmap](ROADMAP.md), [core acceptance](docs/core-acceptance.md), [rele
 
 ## License
 
-Technical Book Toolkit is independent of any particular publication, author, publisher, or rendering pipeline. Its public examples and tests use self-contained synthetic manuscripts.
+Bibliomatics is independent of any particular publication, author, publisher, or rendering pipeline. Its public examples and tests use self-contained synthetic manuscripts.
 
 Open source under the [Apache License, Version 2.0](LICENSE).

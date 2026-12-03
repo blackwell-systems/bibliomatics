@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 func TestDocumentQueries(t *testing.T) {

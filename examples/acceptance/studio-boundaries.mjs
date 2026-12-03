@@ -8,7 +8,7 @@ import {join,resolve} from "node:path";
 import puppeteer from "puppeteer-core";
 
 const root=await mkdtemp(join(tmpdir(),"booktool-studio-"));
-const executable=resolve("build/booktool");
+const executable=resolve("build/bibliomatics");
 const literal='<img src="https://outside.invalid/x" onerror="globalThis.injected=true"><script>globalThis.injected=true</script>';
 const snapshot={schema_version:1,format:"asciidoc",entry:"book.adoc",parser:{name:"synthetic",version:"1"},includes:[],anchors:["first"],inline:[],nodes:[
   {kind:"section",id:"first",title:"Inert fixture",path:"book.adoc",line:1},

@@ -3,7 +3,7 @@
 Verify explicit expectations against an actual rendered PDF, independently of source verification and raster comparison. The command uses Poppler's pdfinfo, pdftotext and pdffonts on trusted PDFs, and qpdf 11+ for opt-in internal-link inspection; it does not require a Python runtime or a Go PDF dependency.
 
 ```bash
-booktool pdf-verify --input build/book.pdf \
+bibliomatics pdf-verify --input build/book.pdf \
   --manifest metadata/pdf-checks.json --report build/pdf-light.json
 ```
 

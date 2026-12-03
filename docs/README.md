@@ -1,6 +1,6 @@
 # Bibliomatics documentation
 
-Bibliomatics verifies technical publications as code. The current development executable is still `booktool` pending the [coordinated name migration](name-migration.md). Start with an existing example; you do not need to configure a complete rendering pipeline on day one.
+Bibliomatics verifies technical publications as code. The current development executable is still `bibliomatics` pending the [coordinated name migration](name-migration.md). Start with an existing example; you do not need to configure a complete rendering pipeline on day one.
 
 ## Choose your path
 

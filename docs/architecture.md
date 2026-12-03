@@ -2,7 +2,7 @@
 
 The available toolkit is a standard-library-only Go CLI with a shared read-only application layer and a separate internally verified controlled parser operation manager, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
 
-    cmd/booktool/       unified CLI
+    cmd/bibliomatics/       unified CLI
     internal/
       config/          typed configuration
       policy/          diagnostic severities and count-aware debt
@@ -25,7 +25,7 @@ The available toolkit is a standard-library-only Go CLI with a shared read-only 
     tests/fixtures/     synthetic parser inputs
     docs/               contracts and operational guidance
 
-The core communicates with external tools via argv and JSON, not a second general-purpose implementation language. Ruby is intentionally confined to Asciidoctor's native API. Extract embedded assets with booktool assets --dir NEW_DIRECTORY. A consumer may use its pinned Ruby container, Vivliostyle and browser, Poppler, or language-specific runtimes. Those are external runtime requirements, not Go module dependencies.
+The core communicates with external tools via argv and JSON, not a second general-purpose implementation language. Ruby is intentionally confined to Asciidoctor's native API. Extract embedded assets with bibliomatics assets --dir NEW_DIRECTORY. A consumer may use its pinned Ruby container, Vivliostyle and browser, Poppler, or language-specific runtimes. Those are external runtime requirements, not Go module dependencies.
 
 The parser-backed validation path uses Asciidoctor for structure, active includes, anchors and effective listing text. It checks local images and explicit editorial metadata in Go. The source-only scanner has been removed. Manuscript verification uses the parser snapshot exclusively; raw text inspection is limited to detecting retired editorial comment markers. Full inline AST and complete asset resolution remain unfinished. See [parser-backed validation](parser-validation.md). Explicit editorial registries and versioned inventory reconciliation supply evidence; the quality report cannot grant release approval.
 
@@ -94,13 +94,13 @@ The existing core retains its standard-library-only dependency policy. Runtime e
 ```mermaid
 flowchart LR
   subgraph Core[Root Go module: stdlib only]
-    CLI[booktool executable]
+    CLI[bibliomatics executable]
     S[internal/service]
     E[Publishing verification core]
     CLI --> S --> E
   end
   subgraph Optional[Optional nested MCP module: preview]
-    M[booktool-mcp executable]
+    M[bibliomatics-mcp executable]
     SDK[Official Go MCP SDK]
     M --> SDK
   end

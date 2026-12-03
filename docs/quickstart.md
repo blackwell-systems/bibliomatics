@@ -6,7 +6,7 @@ This walkthrough uses the synthetic [example book](../examples/quickstart/) chec
 
 ```bash
 mkdir -p build
-go build -o build/booktool ./cmd/booktool
+go build -o build/bibliomatics ./cmd/bibliomatics
 ```
 
 Prepare the trusted local parser image configured by the fixture:
@@ -40,7 +40,7 @@ The manuscript includes a tagged region of the actual Go source, rather than dup
 ## 3. Verify the manuscript and run its example
 
 ```bash
-./build/booktool check --root examples/quickstart \
+./build/bibliomatics check --root examples/quickstart \
   --run-examples --release \
   --report build/quickstart/diagnostics.json
 ```
@@ -50,7 +50,7 @@ The command should exit successfully with zero blocking findings. The release fl
 To inspect the source dependencies:
 
 ```bash
-./build/booktool dependencies --root examples/quickstart --entry book.adoc
+./build/bibliomatics dependencies --root examples/quickstart --entry book.adoc
 ```
 
 Expected dependency array: `["book.adoc","hello.go"]`.
@@ -66,11 +66,11 @@ gem install asciidoctor -v 2.0.23 --no-document
 Extract the bundled resources to a directory that does not already exist. Then generate and validate the document model.
 
 ```bash
-./build/booktool assets --dir build/quickstart/assets
+./build/bibliomatics assets --dir build/quickstart/assets
 ruby build/quickstart/assets/asciidoc_ast.rb \
   examples/quickstart book.adoc > build/quickstart/document.json
 
-./build/booktool document --input build/quickstart/document.json \
+./build/bibliomatics document --input build/quickstart/document.json \
   --registry examples/quickstart/claims.json \
   --registry examples/quickstart/findings.json \
   --report build/quickstart/document-check.json
@@ -81,7 +81,7 @@ The checker and document export share the Asciidoctor parser. The document comma
 ## 5. Generate indexes
 
 ```bash
-./build/booktool index --input build/quickstart/document.json \
+./build/bibliomatics index --input build/quickstart/document.json \
   --concepts examples/quickstart/concepts.json \
   --subjects examples/quickstart/subjects.json \
   --json build/quickstart/indexes.json \
@@ -93,7 +93,7 @@ The glossary and subject index reference the explicit section anchor. No API cov
 ## 6. Summarize verification
 
 ```bash
-./build/booktool quality --build-dir build/quickstart \
+./build/bibliomatics quality --build-dir build/quickstart \
   --json build/quickstart/quality.json \
   --html build/quickstart/quality.html
 ```
@@ -108,7 +108,7 @@ Make a disposable copy so the checked-in fixture stays intact:
 cp -R examples/quickstart build/quickstart/broken-book
 printf 'incorrect output\n' > build/quickstart/broken-book/stdout.txt
 
-./build/booktool check --root build/quickstart/broken-book \
+./build/bibliomatics check --root build/quickstart/broken-book \
   --run-examples --report build/quickstart/failure.json
 ```
 

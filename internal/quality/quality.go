@@ -12,10 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/pdfverify"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
+	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 type Stage struct {

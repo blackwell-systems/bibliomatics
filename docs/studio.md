@@ -1,11 +1,11 @@
-# Booktool Studio
+# Bibliomatics Studio
 
 **Development preview; G0 integration and service benchmark verified; wider browser acceptance remains pending.** Studio is a local, read-only browser workbench embedded in the core Go executable. It adds no Go module or frontend runtime dependencies. It displays the same receipt-bound service data as the CLI and MCP.
 
 Build the core from the reviewed source checkout and prepare a current verification run using the [inspection quickstart](inspection-quickstart.md), before the tampering exercise. From the repository root:
 
 ```bash
-build/booktool serve --root . \
+build/bibliomatics serve --root . \
   --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo --edition quickstart --allow all-read
 ```

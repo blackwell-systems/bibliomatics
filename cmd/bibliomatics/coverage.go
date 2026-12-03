@@ -9,9 +9,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/goinventory"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/goinventory"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
 )
 
 func coverageBook(args []string, out, errOut io.Writer) int {

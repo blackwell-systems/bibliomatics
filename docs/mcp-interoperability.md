@@ -4,9 +4,9 @@ The optional MCP adapter is a local stdio server using the pinned official Go SD
 
 ## Evidence
 
-- Linux and macOS native SDK-client tests, and Linux real-book parity for all 17 tools: [47038430306](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47038430306).
-- Windows initially failed the formatting gate because checkout line endings were not fixed; explicit LF rules restored the native matrix on [47038592621](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47038592621).
-- SDK client subprocess tests explicitly request protocol revisions 2025-11-25 and 2026-07-28. Section/concept resources, independent raw JSON-RPC stdio framing and shutdown, malformed arguments and oversized frames passed on all three native hosts and the package verification job ([47039016331](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47039016331)). The core rehearsal also passed. Client configuration documentation passed both workflows on 51db3d4; named-client runtime tests remain outstanding.
+- Linux and macOS native SDK-client tests, and Linux real-book parity for all 17 tools: [47038430306](https://github.com/blackwell-systems/bibliomatics/actions/runs/47038430306).
+- Windows initially failed the formatting gate because checkout line endings were not fixed; explicit LF rules restored the native matrix on [47038592621](https://github.com/blackwell-systems/bibliomatics/actions/runs/47038592621).
+- SDK client subprocess tests explicitly request protocol revisions 2025-11-25 and 2026-07-28. Section/concept resources, independent raw JSON-RPC stdio framing and shutdown, malformed arguments and oversized frames passed on all three native hosts and the package verification job ([47039016331](https://github.com/blackwell-systems/bibliomatics/actions/runs/47039016331)). The core rehearsal also passed. Client configuration documentation passed both workflows on 51db3d4; named-client runtime tests remain outstanding.
 
 ## Official conformance scope
 

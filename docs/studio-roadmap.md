@@ -1,4 +1,4 @@
-# Booktool Studio and local workbench roadmap
+# Bibliomatics Studio and local workbench roadmap
 
 **Status: G0/G1 verified read-only development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 dependency/API drill-down, raster previews, index-to-page navigation and capability reporting passed both full pipelines at 5403a38 and merged. Broader accessibility, browser and large-book review remain preview gates. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
@@ -8,10 +8,10 @@ A technical publishing workbench lets authors and editors understand and supervi
 
 | Interface | Primary consumer | Distribution |
 | --- | --- | --- |
-| Booktool CLI | Engineers and CI | Existing native executable |
-| Booktool MCP | Agents and integrations | Optional Go module and executable |
+| Bibliomatics CLI | Engineers and CI | Existing native executable |
+| Bibliomatics MCP | Agents and integrations | Optional Go module and executable |
 | Local web workbench | Authors and editors | Go HTTP interface with embedded frontend assets |
-| Booktool Studio | Desktop users | Optional native shell reusing the workbench |
+| Bibliomatics Studio | Desktop users | Optional native shell reusing the workbench |
 
 The desktop shell is not a prerequisite for the browser interface, and the GUI is not a prerequisite for MCP. No GUI dependency may enter the root Go module's dependency graph unless the maintainer explicitly changes the dependency policy.
 
@@ -40,7 +40,7 @@ Prefer standard-library Go HTTP, html/template, embedded HTML/CSS and small prog
 
 ## G0 — Read-only local web workbench (verified preview)
 
-Candidate launcher: `booktool serve --root /path/to/book --plan verification.json --run-dir build/run-001 --edition light --allow all-read`. See [Studio guide](studio.md). Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
+Candidate launcher: `bibliomatics serve --root /path/to/book --plan verification.json --run-dir build/run-001 --edition light --allow all-read`. See [Studio guide](studio.md). Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
 
 | View | Initial capabilities |
 | --- | --- |

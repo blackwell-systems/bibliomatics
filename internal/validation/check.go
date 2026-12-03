@@ -3,10 +3,10 @@ package validation
 
 import (
 	"fmt"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/config"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/concepts"
+	"github.com/blackwell-systems/bibliomatics/internal/config"
+	"github.com/blackwell-systems/bibliomatics/internal/policy"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"os"
 	"regexp"
 	"strings"

@@ -6,12 +6,12 @@ Status: G0 integration, keyboard and security smoke, and large-snapshot service 
 
 | Checkpoint | Evidence |
 | --- | --- |
-| Initial embedded Go HTTP workbench | e518a14: [core rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47039705758), [MCP regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47039705821) |
-| HTTP authorization, direct-service parity, stale withholding, real public-book Chrome navigation | cad9aec: [integrated core rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47040074939), [MCP regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47040074810) |
+| Initial embedded Go HTTP workbench | e518a14: [core rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47039705758), [MCP regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47039705821) |
+| HTTP authorization, direct-service parity, stale withholding, real public-book Chrome navigation | cad9aec: [integrated core rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47040074939), [MCP regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47040074810) |
 
 The public-book browser exercise visits overview, two recorded sections, concept relationships, coverage, diagnostics and readiness, then changes a source and verifies stale withholding. It captures overview/readiness screenshots as workflow artifacts. It is not an exhaustive accessibility or visual certification. Only Chrome on the Linux runner has been tested end-to-end for Studio.
 
-| Expanded navigation, keyboard, responsive smoke, hostile markup and malformed/incomplete snapshots | 1c064cc: [integrated rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47041312863); shared decoder regression [MCP](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47041045822) |
+| Expanded navigation, keyboard, responsive smoke, hostile markup and malformed/incomplete snapshots | 1c064cc: [integrated rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47041312863); shared decoder regression [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47041045822) |
 
 ## Measured baseline
 
@@ -31,4 +31,4 @@ G1 read-only drill-down can proceed against this verified preview. Before public
 
 ## G1 verified preview
 
-At 5403a38 the integrated [core rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47079854029) and [MCP rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47079853854) passed. The public browser exercises dependency impact, declaration-to-section navigation, printed-index-to-raster navigation, light/dark page images and stale PDF withholding. Native tests cover image limits and malformed PNGs, wrong receipts, missing reports and denied permissions. The preview relies on trusted generation of sealed rasters; it is not proof of visual or accessibility equivalence. Wider browser accessibility and performance review, named MCP client tests and redistribution review remain outstanding. No public release.
+At 5403a38 the integrated [core rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47079854029) and [MCP rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/runs/47079853854) passed. The public browser exercises dependency impact, declaration-to-section navigation, printed-index-to-raster navigation, light/dark page images and stale PDF withholding. Native tests cover image limits and malformed PNGs, wrong receipts, missing reports and denied permissions. The preview relies on trusted generation of sealed rasters; it is not proof of visual or accessibility equivalence. Wider browser accessibility and performance review, named MCP client tests and redistribution review remain outstanding. No public release.

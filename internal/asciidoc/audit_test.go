@@ -3,7 +3,7 @@ package asciidoc
 import (
 	"context"
 	"encoding/json"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 	"os"
 	"slices"
 	"strings"

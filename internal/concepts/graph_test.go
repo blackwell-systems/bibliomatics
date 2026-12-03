@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 )
 
 func TestGraph(t *testing.T) {

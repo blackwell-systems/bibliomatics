@@ -223,7 +223,7 @@ func (s *durableStore) publishArtifact(j Job, document []byte) (digest string, e
 // finishDocument is the only durable success path. Its caller must be the
 // trusted executor integration, not a transport. It revalidates the parser
 // document and commits success only after immutable result publication.
-// EvidenceSHA256 here identifies this private result record, not a booktool
+// EvidenceSHA256 here identifies this private result record, not a bibliomatics
 // publication evidence receipt or an approval.
 func (s *durableStore) finishDocument(id, input, entry string, names []string, result parserResult) (Job, error) {
 	s.mu.Lock()

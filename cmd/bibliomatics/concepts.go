@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/concepts"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 )
 
 func conceptGraph(args []string, out, errOut io.Writer) int {

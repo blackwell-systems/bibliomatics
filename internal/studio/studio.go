@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
 )
 
 //go:embed web/index.html web/studio.css web/studio.js

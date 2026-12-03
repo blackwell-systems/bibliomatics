@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/pdfverify"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
 
 type PrintedDestination struct {

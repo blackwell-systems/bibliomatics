@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // A cross-platform subprocess fixture. The parent invokes only this test.

@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // ErrArtifactChanged indicates that inspected bytes no longer match the

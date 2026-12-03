@@ -28,7 +28,7 @@ jobs:
         run: |
           (cd dist && sha256sum -c SHA256SUMS)
           grep -Fx "commit=$GITHUB_SHA" dist/BUILD-INFO.txt
-          test "$(find dist -maxdepth 1 -type f -name 'booktool-*' | wc -l)" -eq 6
+          test "$(find dist -maxdepth 1 -type f -name 'bibliomatics-*' | wc -l)" -eq 6
           test -s dist/GO-SOURCE-NOTICES.txt
           test -s dist/GO-DEPENDENCIES.txt
           if [ "$GITHUB_REF_TYPE" = tag ]; then

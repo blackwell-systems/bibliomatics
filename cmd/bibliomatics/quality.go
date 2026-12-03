@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/quality"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func summarizeQuality(args []string, out, errOut io.Writer) int {

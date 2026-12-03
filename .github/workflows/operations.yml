@@ -4,7 +4,7 @@ on:
     branches: ['**']
     paths:
       - 'internal/operations/**'
-      - 'cmd/booktool/jobs*.go'
+      - 'cmd/bibliomatics/jobs*.go'
       - '.github/workflows/operations.yml'
       - 'go.mod'
       - 'internal/asciidoc/assets/asciidoc_ast.rb'
@@ -13,7 +13,7 @@ on:
   pull_request:
     paths:
       - 'internal/operations/**'
-      - 'cmd/booktool/jobs*.go'
+      - 'cmd/bibliomatics/jobs*.go'
       - '.github/workflows/operations.yml'
       - 'go.mod'
       - 'internal/asciidoc/assets/asciidoc_ast.rb'
@@ -34,11 +34,11 @@ jobs:
           cache: false
       - name: Show formatting differences
         run: |
-          gofmt -d internal/operations cmd/booktool/jobs*.go
-          test -z "$(gofmt -l internal/operations cmd/booktool/jobs*.go)"
+          gofmt -d internal/operations cmd/bibliomatics/jobs*.go
+          test -z "$(gofmt -l internal/operations cmd/bibliomatics/jobs*.go)"
       - run: go vet ./internal/operations
       - run: go test -race -count=3 ./internal/operations
-      - run: go test -race -run TestJobsOperatorCLI ./cmd/booktool
+      - run: go test -race -run TestJobsOperatorCLI ./cmd/bibliomatics
 
   isolated-parser:
     needs: contract
@@ -71,19 +71,19 @@ jobs:
       - name: Exercise actual operator CLI and exact replay
         shell: bash
         run: |
-          go build -o /tmp/booktool-operator ./cmd/booktool
+          go build -o /tmp/bibliomatics-operator ./cmd/bibliomatics
           parent=$(mktemp -d)
-          trap 'rm -rf "$parent" /tmp/booktool-operator' EXIT
+          trap 'rm -rf "$parent" /tmp/bibliomatics-operator' EXIT
           image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
           binding=(--root examples/quickstart --store "$parent/jobs" --image-id "$image" --entry book.adoc --input book.adoc --input hello.go --allow parse)
-          /tmp/booktool-operator jobs init "${binding[@]}" > "$parent/init.json"
+          /tmp/bibliomatics-operator jobs init "${binding[@]}" > "$parent/init.json"
           digest=$(jq -er '.input_sha256' "$parent/init.json")
-          /tmp/booktool-operator jobs run "${binding[@]}" --input-sha256 "$digest" --key operator-fixture-0001 > "$parent/run.json"
+          /tmp/bibliomatics-operator jobs run "${binding[@]}" --input-sha256 "$digest" --key operator-fixture-0001 > "$parent/run.json"
           jq -e '.job.state=="succeeded" and .replay==false and (.job.history[-1].kind=="succeeded")' "$parent/run.json"
           id=$(jq -er '.job.id' "$parent/run.json")
-          /tmp/booktool-operator jobs run "${binding[@]}" --input-sha256 "$digest" --key operator-fixture-0001 | jq -e --arg id "$id" '.job.id==$id and .replay==true'
-          /tmp/booktool-operator jobs list "${binding[@]}" | jq -e '(.jobs|length)==1 and .quarantined==false'
-          /tmp/booktool-operator jobs result "${binding[@]}" --id "$id" | jq -e '.status=="current" and .receipt.scope=="controlled-parser-only" and .document.entry=="book.adoc"'
+          /tmp/bibliomatics-operator jobs run "${binding[@]}" --input-sha256 "$digest" --key operator-fixture-0001 | jq -e --arg id "$id" '.job.id==$id and .replay==true'
+          /tmp/bibliomatics-operator jobs list "${binding[@]}" | jq -e '(.jobs|length)==1 and .quarantined==false'
+          /tmp/bibliomatics-operator jobs result "${binding[@]}" --id "$id" | jq -e '.status=="current" and .receipt.scope=="controlled-parser-only" and .document.entry=="book.adoc"'
       - name: Build disposable runtime isolation probe image
         run: |
           docker build --tag booktool-isolation-probe:ci -f - . <<'DOCKERFILE'
@@ -100,7 +100,7 @@ jobs:
           test "$(docker info --format '{{.CgroupDriver}} {{.CgroupVersion}}')" = 'systemd 2'
           sudo tee /run/systemd/system/booktool.slice >/dev/null <<'UNIT'
           [Unit]
-          Description=Disposable booktool CI aggregate envelope
+          Description=Disposable bibliomatics CI aggregate envelope
           [Slice]
           CPUAccounting=yes
           MemoryAccounting=yes
@@ -169,7 +169,7 @@ jobs:
           chmod 0700 "$mountpoint"
           sudo tee /run/systemd/system/booktool.slice >/dev/null <<'UNIT'
           [Unit]
-          Description=Disposable combined booktool CI envelope
+          Description=Disposable combined bibliomatics CI envelope
           [Slice]
           CPUAccounting=yes
           MemoryAccounting=yes

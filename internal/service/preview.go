@@ -9,8 +9,8 @@ import (
 	"image/png"
 	"io"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/pdfverify"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
 
 const MaxPreviewBytes = 1 << 20

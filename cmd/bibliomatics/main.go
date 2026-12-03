@@ -1,4 +1,4 @@
-// booktool is the native technical-publication toolkit.
+// bibliomatics is the native technical-publication toolkit.
 package main
 
 import (
@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/asciidoc"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 )
 
 type values []string
@@ -66,13 +66,13 @@ func run(args []string, out, errOut io.Writer) int {
 	case "dependencies":
 		return dependencies(args[1:], out, errOut)
 	default:
-		fmt.Fprintf(errOut, "booktool: unknown command %q\n", args[0])
+		fmt.Fprintf(errOut, "bibliomatics: unknown command %q\n", args[0])
 		usage(errOut)
 		return 2
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: booktool <document|assets|index|concepts|inventory|coverage|inspect|serve|jobs|evidence|quality|check|render-cache|pdf-verify|pdf-compare|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  inspect   query current sealed evidence and reports\n  serve     open local read-only Studio workbench\n  jobs      manage explicitly authorized foreground parser jobs (Linux preview)\n  evidence  run trusted verification and recheck artifact integrity\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  pdf-verify  preflight PDF pages, text, fonts and named destinations\n  pdf-compare compare edition content or exact PDF bytes\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
+	fmt.Fprintln(w, "Usage: bibliomatics <document|assets|index|concepts|inventory|coverage|inspect|serve|jobs|evidence|quality|check|render-cache|pdf-verify|pdf-compare|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  concepts  analyze explicit concept prerequisites\n  inventory validate API inventory and emit declaration fingerprints\n  coverage  reconcile API coverage with editorial evidence\n  inspect   query current sealed evidence and reports\n  serve     open local read-only Studio workbench\n  jobs      manage explicitly authorized foreground parser jobs (Linux preview)\n  evidence  run trusted verification and recheck artifact integrity\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  pdf-verify  preflight PDF pages, text, fonts and named destinations\n  pdf-compare compare edition content or exact PDF bytes\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
 }
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)

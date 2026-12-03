@@ -8,14 +8,14 @@ import (
 	"io"
 	"time"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/service"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func evidenceCommand(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(out, "Usage: booktool evidence run|verify --root DIR --plan PATH --run-dir PATH")
+		fmt.Fprintln(out, "Usage: bibliomatics evidence run|verify --root DIR --plan PATH --run-dir PATH")
 		if len(args) == 0 {
 			return 2
 		}

@@ -14,7 +14,7 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
-      - run: go build -o /tmp/booktool ./cmd/booktool
+      - run: go build -o /tmp/bibliomatics ./cmd/bibliomatics
       - name: Prepare parser image
         run: |
           docker build --tag booktool-audit:local - <<'DOCKERFILE'
@@ -47,21 +47,21 @@ jobs:
           printf '== Light\n\nSynthetic prose.\n' > "$root/light.adoc"
           printf '= Broken audit\n\ninclude::missing.adoc[]\n' > "$root/broken.adoc"
           before=$(find "$root" -type f -print0 | sort -z | xargs -0 sha256sum)
-          /tmp/booktool audit --root "$root" --entry book.adoc --image booktool-audit:local --attribute edition=dark > /tmp/dark.json
-          /tmp/booktool audit --root "$root" --entry book.adoc --image booktool-audit:local --attribute edition=light > /tmp/light.json
+          /tmp/bibliomatics audit --root "$root" --entry book.adoc --image booktool-audit:local --attribute edition=dark > /tmp/dark.json
+          /tmp/bibliomatics audit --root "$root" --entry book.adoc --image booktool-audit:local --attribute edition=light > /tmp/light.json
           jq -e '.nodes_by_kind.listing == 1 and .anchor_count == 1 and .findings == []' /tmp/dark.json
           jq -e '(.nodes_by_kind.listing // 0) == 0 and .nodes_by_kind.paragraph == 1 and .anchor_count == 1 and .findings == []' /tmp/light.json
           ! grep -q 'synthetic secret listing' /tmp/dark.json
           status=0
-          /tmp/booktool audit --root "$root" --entry broken.adoc --image booktool-audit:local --attribute edition=light > /tmp/broken.json || status=$?
+          /tmp/bibliomatics audit --root "$root" --entry broken.adoc --image booktool-audit:local --attribute edition=light > /tmp/broken.json || status=$?
           test "$status" = 1
           jq -e 'any(.findings[]; contains("missing.adoc"))' /tmp/broken.json
           test "$before" = "$(find "$root" -type f -print0 | sort -z | xargs -0 sha256sum)"
       - name: Verify native parse command
         run: |
-          /tmp/booktool parse --root tests/fixtures/asciidoc/semantic --entry book.adoc --image booktool-audit:local --attribute print-edition --output /tmp/parsed.json
+          /tmp/bibliomatics parse --root tests/fixtures/asciidoc/semantic --entry book.adoc --image booktool-audit:local --attribute print-edition --output /tmp/parsed.json
           jq -e '.parser.name == "asciidoctor" and .includes == ["print.adoc","snippet.txt"] and any(.inline[]; .kind == "xref")' /tmp/parsed.json
-          /tmp/booktool document --input /tmp/parsed.json
+          /tmp/bibliomatics document --input /tmp/parsed.json
       - name: Verify parser-authoritative validation and dependencies
         run: |
           root=$(mktemp -d)
@@ -73,26 +73,26 @@ jobs:
           for edition in print screen; do
             attrs=()
             if [ "$edition" = print ]; then attrs=(--attribute print-edition); fi
-            /tmp/booktool check --root "$root" --parser-image booktool-audit:local "${attrs[@]}" --run-examples --release --report /tmp/check-"$edition".json
-            /tmp/booktool dependencies --root "$root" --entry book.adoc --parser-image booktool-audit:local "${attrs[@]}" | jq -e --arg edition "$edition" '. == ["artwork/sample.svg", "book.adoc", ($edition + ".adoc"), "snippet.txt"]'
+            /tmp/bibliomatics check --root "$root" --parser-image booktool-audit:local "${attrs[@]}" --run-examples --release --report /tmp/check-"$edition".json
+            /tmp/bibliomatics dependencies --root "$root" --entry book.adoc --parser-image booktool-audit:local "${attrs[@]}" | jq -e --arg edition "$edition" '. == ["artwork/sample.svg", "book.adoc", ($edition + ".adoc"), "snippet.txt"]'
           done
-          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --attribute print-edition --changed artwork/sample.svg --changed print.adoc | jq -e '.affected_entries == ["book.adoc"]'
-          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --attribute print-edition --changed screen.adoc | jq -e '.affected_entries == []'
+          /tmp/bibliomatics check --root "$root" --parser-image booktool-audit:local --attribute print-edition --changed artwork/sample.svg --changed print.adoc | jq -e '.affected_entries == ["book.adoc"]'
+          /tmp/bibliomatics check --root "$root" --parser-image booktool-audit:local --attribute print-edition --changed screen.adoc | jq -e '.affected_entries == []'
           rm "$root/artwork/sample.svg"
           status=0
-          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --report /tmp/missing-asset.json || status=$?
+          /tmp/bibliomatics check --root "$root" --parser-image booktool-audit:local --report /tmp/missing-asset.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "integrity" and (.message | contains("missing local dependency artwork/sample.svg")))' /tmp/missing-asset.json
           status=0
-          /tmp/booktool check --root "$root" --parser-image nonexistent-booktool-parser:local --report /tmp/no-parser.json || status=$?
+          /tmp/bibliomatics check --root "$root" --parser-image nonexistent-booktool-parser:local --report /tmp/no-parser.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "integrity" and (.message | contains("parser failed")))' /tmp/no-parser.json
           cp -R examples/quickstart/. "$root/"
-          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/parsed-quickstart.json
+          /tmp/bibliomatics check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/parsed-quickstart.json
           jq -e '.blocking == 0' /tmp/parsed-quickstart.json
           sed -i '/^\[booktool-defines=greeting\]$/d' "$root/book.adoc"
           status=0
-          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/missing-marker.json || status=$?
+          /tmp/bibliomatics check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/missing-marker.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "concepts" and (.message | contains("missing definition marker")))' /tmp/missing-marker.json
       - name: Verify canonical parser negative cases
@@ -101,18 +101,18 @@ jobs:
           trap 'rm -rf "$root"' EXIT
           cp -R examples/quickstart/. "$root/"
           sed -i 's/booktool-parser:local/booktool-audit:local/' "$root/bookcheck.json"
-          /tmp/booktool check --root "$root" --run-examples --release
+          /tmp/bibliomatics check --root "$root" --run-examples --release
           cp "$root/book.adoc" "$root/original.txt"
           fail_check() {
             status=0
-            /tmp/booktool check --root "$root" --report /tmp/canonical-failure.json || status=$?
+            /tmp/bibliomatics check --root "$root" --report /tmp/canonical-failure.json || status=$?
             test "$status" = 1
             jq -e --arg message "$1" 'any(.diagnostics[]; .disposition == "blocking" and (.message | contains($message)))' /tmp/canonical-failure.json
             cp "$root/original.txt" "$root/book.adoc"
           }
           printf '\ninclude::absent.adoc[opts=optional]\n' >> "$root/book.adoc"
-          /tmp/booktool check --root "$root" --run-examples --release
-          /tmp/booktool dependencies --root "$root" --entry book.adoc --manifest | jq -e '.missing_optional == ["absent.adoc"]'
+          /tmp/bibliomatics check --root "$root" --run-examples --release
+          /tmp/bibliomatics dependencies --root "$root" --entry book.adoc --manifest | jq -e '.missing_optional == ["absent.adoc"]'
           cp "$root/original.txt" "$root/book.adoc"
           printf '\nSee xref:other.adoc#anchor[another document].\n' >> "$root/book.adoc"
           fail_check 'missing or unsafe interdocument target other.adoc'
@@ -150,20 +150,20 @@ jobs:
           include::optional.adoc[opts=optional]
           DOC
           printf '= Third\n\n[#third]\n== Third section\n' > "$root/guide/third.adoc"
-          /tmp/booktool check --root "$root" --run-examples --release
-          /tmp/booktool dependencies --root "$root" --entry book.adoc --manifest | jq -e '.required == ["book.adoc","guide/next.adoc","guide/third.adoc","hello.go"] and .missing_optional == ["guide/optional.adoc"]'
-          /tmp/booktool check --root "$root" --changed guide/optional.adoc | jq -e '.affected_entries == ["book.adoc"]'
+          /tmp/bibliomatics check --root "$root" --run-examples --release
+          /tmp/bibliomatics dependencies --root "$root" --entry book.adoc --manifest | jq -e '.required == ["book.adoc","guide/next.adoc","guide/third.adoc","hello.go"] and .missing_optional == ["guide/optional.adoc"]'
+          /tmp/bibliomatics check --root "$root" --changed guide/optional.adoc | jq -e '.affected_entries == ["book.adoc"]'
           printf 'Optional prose.\n' > "$root/guide/optional.adoc"
-          /tmp/booktool dependencies --root "$root" --entry book.adoc --manifest | jq -e '.required == ["book.adoc","guide/next.adoc","guide/optional.adoc","guide/third.adoc","hello.go"] and .missing_optional == []'
+          /tmp/bibliomatics dependencies --root "$root" --entry book.adoc --manifest | jq -e '.required == ["book.adoc","guide/next.adoc","guide/optional.adoc","guide/third.adoc","hello.go"] and .missing_optional == []'
           sed -i 's/\[#third\]/[#wrong]/' "$root/guide/third.adoc"
           status=0
-          /tmp/booktool check --root "$root" --report /tmp/broken-target.json || status=$?
+          /tmp/bibliomatics check --root "$root" --report /tmp/broken-target.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "cross-reference" and (.message | contains("unresolved interdocument anchor guide/third.adoc#third")))' /tmp/broken-target.json
           printf '= Third\n\n[#third]\n== Third section\n' > "$root/guide/third.adoc"
           printf '\nSee xref:../../escape.adoc#bad[Escape].\n' >> "$root/guide/next.adoc"
           status=0
-          /tmp/booktool check --root "$root" --report /tmp/escape-target.json || status=$?
+          /tmp/bibliomatics check --root "$root" --report /tmp/escape-target.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "cross-reference" and (.message | contains("escapes book root")))' /tmp/escape-target.json
       - name: Reject symlink include aliases and duplicate anchors
@@ -174,18 +174,18 @@ jobs:
           printf 'Included prose.\n' > "$root/part.adoc"
           ln -s part.adoc "$root/alias.adoc"
           status=0
-          /tmp/booktool parse --root "$root" --entry book.adoc --image booktool-audit:local --output /tmp/alias.json 2>/tmp/alias.err || status=$?
+          /tmp/bibliomatics parse --root "$root" --entry book.adoc --image booktool-audit:local --output /tmp/alias.json 2>/tmp/alias.err || status=$?
           test "$status" = 1
           grep -Fq 'symlink include unsupported' /tmp/alias.err
           mkdir "$root/real"
           ln -s real "$root/linked"
           printf '= Optional\n\ninclude::linked/missing.adoc[opts=optional]\n' > "$root/book.adoc"
           status=0
-          /tmp/booktool parse --root "$root" --entry book.adoc --image booktool-audit:local 2>/tmp/optional-alias.err || status=$?
+          /tmp/bibliomatics parse --root "$root" --entry book.adoc --image booktool-audit:local 2>/tmp/optional-alias.err || status=$?
           test "$status" = 1
           grep -Fq 'symlink include unsupported' /tmp/optional-alias.err
           printf '= Duplicates\n\n[#same]\n== First\n\n[#same]\n== Second\n' > "$root/book.adoc"
           status=0
-          /tmp/booktool parse --root "$root" --entry book.adoc --image booktool-audit:local --output /tmp/duplicate.json || status=$?
+          /tmp/bibliomatics parse --root "$root" --entry book.adoc --image booktool-audit:local --output /tmp/duplicate.json || status=$?
           test "$status" = 1
           jq -e '.diagnostics | any(.severity == "WARN" or .severity == "ERROR")' /tmp/duplicate.json

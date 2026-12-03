@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // SnapshotLimits bound actual bytes read and copied, not merely stat sizes.

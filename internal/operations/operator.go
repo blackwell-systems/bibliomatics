@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"sort"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // OperatorConfig is trusted local launcher configuration, not an agent

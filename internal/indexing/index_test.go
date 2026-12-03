@@ -1,7 +1,7 @@
 package indexing
 
 import (
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 	"strings"
 	"testing"
 )

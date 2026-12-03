@@ -2,7 +2,7 @@
 
 **Development preview.** These examples use the published client configuration formats reviewed on 2026-12-02, but do not establish named-client compatibility. See the [verification matrix](mcp-interoperability.md). Start with the synthetic public example, not a private manuscript.
 
-## Prepare Booktool
+## Prepare Bibliomatics
 
 Follow the [inspection quickstart](inspection-quickstart.md) through the creation of a current run, before the deliberate tampering exercise. Build the adapter using the [source-build guide](../mcp/README.md). If you previously tampered with the example run, create a fresh run and adjust the run directory below.
 
@@ -15,8 +15,8 @@ The server requires no API key. The agent client and model service may have thei
 From the intended project directory, use the local-scope registration command. The double dash separates client options from server arguments.
 
 ```bash
-claude mcp add --transport stdio booktool -- \
-  /absolute/path/to/technical-book-toolkit/build/booktool-mcp \
+claude mcp add --transport stdio bibliomatics -- \
+  /absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp \
   --root /absolute/path/to/technical-book-toolkit \
   --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo \
@@ -30,8 +30,8 @@ Review the connection in the client's MCP panel. See the [Claude Code MCP docume
 ## Codex CLI
 
 ```bash
-codex mcp add booktool -- \
-  /absolute/path/to/technical-book-toolkit/build/booktool-mcp \
+codex mcp add bibliomatics -- \
+  /absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp \
   --root /absolute/path/to/technical-book-toolkit \
   --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo \
@@ -49,8 +49,8 @@ Merge this entry into the local project's .cursor/mcp.json or the appropriate us
 ```json
 {
   "mcpServers": {
-    "booktool": {
-      "command": "/absolute/path/to/technical-book-toolkit/build/booktool-mcp",
+    "bibliomatics": {
+      "command": "/absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp",
       "args": [
         "--root", "/absolute/path/to/technical-book-toolkit",
         "--plan", "examples/quickstart/verification.json",
@@ -72,9 +72,9 @@ Use the intended Copilot session's MCP server setup in the Agent Customizations 
 ```json
 {
   "mcpServers": {
-    "booktool": {
+    "bibliomatics": {
       "type": "stdio",
-      "command": "/absolute/path/to/technical-book-toolkit/build/booktool-mcp",
+      "command": "/absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp",
       "args": [
         "--root", "/absolute/path/to/technical-book-toolkit",
         "--plan", "examples/quickstart/verification.json",

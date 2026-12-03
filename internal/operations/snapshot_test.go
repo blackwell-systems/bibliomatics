@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func snapshotFixture(t *testing.T) (workspace.Root, workspace.Root) {

@@ -1,6 +1,6 @@
 # CLI reference
 
-The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --help` for the authoritative list of flags. All examples assume the binary is on PATH and commands run from a trusted book checkout unless otherwise specified.
+The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics COMMAND --help` for the authoritative list of flags. All examples assume the binary is on PATH and commands run from a trusted book checkout unless otherwise specified.
 
 ## Command overview
 
@@ -29,9 +29,9 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 ## Check a manuscript
 
 ```bash
-booktool check --root . --run-examples --report build/diagnostics.json
-booktool check --root . --run-examples --release
-booktool check --changed book/chapter.adoc --changed examples/demo.go
+bibliomatics check --root . --run-examples --report build/diagnostics.json
+bibliomatics check --root . --run-examples --release
+bibliomatics check --changed book/chapter.adoc --changed examples/demo.go
 ```
 
 `--config` is root-relative (default `bookcheck.json`). Examples execute only with `--run-examples`; release checks require execution. Repeat `--changed` for multiple paths; affected entries are emitted as JSON in addition to validation. `--baseline` selects an approved root-relative baseline. `--write-baseline` writes a new candidate, never overwrites one, and cannot be combined with release checking.
@@ -45,9 +45,9 @@ See [configuration](configuration.md) and [policies](policies.md).
 Use the isolated parser when a local trusted Asciidoctor image is available:
 
 ```bash
-booktool parse --root . --entry book/book.adoc \
+bibliomatics parse --root . --entry book/book.adoc \
   --image YOUR_LOCAL_PARSER_IMAGE --output build/document.json
-booktool document --input build/document.json --includes
+bibliomatics document --input build/document.json --includes
 ```
 
 `--attribute` is repeatable for edition selection. Include provenance is not a complete renderer dependency graph. `parse` returns nonzero on recorded findings; full snapshots may contain private content. See [document model](document-model.md).
@@ -55,14 +55,14 @@ booktool document --input build/document.json --includes
 The equivalent extraction can be performed explicitly in a controlled Ruby environment:
 
 ```bash
-booktool assets --dir build/asciidoc-assets
+bibliomatics assets --dir build/asciidoc-assets
 ruby build/asciidoc-assets/asciidoc_ast.rb . book/book.adoc > build/document.json
 
-booktool document --input build/document.json \
+bibliomatics document --input build/document.json \
   --registry metadata/claims.json --registry metadata/findings.json \
   --report build/document-check.json
 
-booktool dependencies --root . --entry book/sample.adoc
+bibliomatics dependencies --root . --entry book/sample.adoc
 ```
 
 Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
@@ -70,12 +70,12 @@ Create the parent directory before extracting assets. The asset destination itse
 ## Analyze concepts and API coverage
 
 ```bash
-booktool concepts --document build/document.json \
+bibliomatics concepts --document build/document.json \
   --registry metadata/concepts.json --report build/concepts.json --dot build/concepts.dot --release
 
-booktool inventory --go-package io --go-package strings --output build/inventory.json
-booktool inventory --input build/inventory.json
-booktool coverage --inventory build/inventory.json --plan metadata/coverage-plan.json \
+bibliomatics inventory --go-package io --go-package strings --output build/inventory.json
+bibliomatics inventory --input build/inventory.json
+bibliomatics coverage --inventory build/inventory.json --plan metadata/coverage-plan.json \
   --document build/document.json --report build/coverage.json --release
 ```
 
@@ -84,12 +84,12 @@ The generic inventory command validates any conforming language-neutral inventor
 ## Index and summarize
 
 ```bash
-booktool index --input build/document.json \
+bibliomatics index --input build/document.json \
   --concepts metadata/concepts.json --subjects metadata/subjects.json \
   --coverage build/coverage.json --json build/indexes.json \
   --adoc build/indexes.adoc
 
-booktool quality --build-dir build \
+bibliomatics quality --build-dir build \
   --json build/quality.json --html build/quality.html
 ```
 
@@ -98,21 +98,21 @@ Coverage is optional for indexing; if supplied it must be the reconciliation rep
 ## Render and compare
 
 ```bash
-booktool render-cache --root . \
+bibliomatics render-cache --root . \
   --input book/chapter.adoc --input book/style \
   --output build/chapter.pdf --identity 'renderer=v1;fonts=v1' \
   -- renderer book/chapter.adoc -o '{output}'
 
-booktool pdf-verify --input build/chapter.pdf --manifest metadata/pdf-checks.json \
+bibliomatics pdf-verify --input build/chapter.pdf --manifest metadata/pdf-checks.json \
   --report build/pdf-light.json
 
-booktool pdf-compare --mode edition --reference build/light.pdf --candidate build/dark.pdf \
+bibliomatics pdf-compare --mode edition --reference build/light.pdf --candidate build/dark.pdf \
   --report build/edition-comparison.json
 
-booktool pdf-compare --mode bytes --reference build/first.pdf --candidate build/second.pdf \
+bibliomatics pdf-compare --mode bytes --reference build/first.pdf --candidate build/second.pdf \
   --report build/reproducibility.json
 
-booktool visual --reference approved.pdf --candidate build/chapter.pdf \
+bibliomatics visual --reference approved.pdf --candidate build/chapter.pdf \
   --dpi 96 --channel-threshold 0 --allowed-changed-fraction 0 \
   --report build/visual-light.json
 ```
@@ -122,7 +122,7 @@ Use repeated `--optional-input PATH` to fingerprint absent or present optional f
 ## Audit a prepared checkout
 
 ```bash
-booktool audit --root /path/to/disposable-copy \
+bibliomatics audit --root /path/to/disposable-copy \
   --entry book/book.adoc --image YOUR_LOCAL_PARSER_IMAGE \
   --attribute edition=light
 ```
@@ -141,20 +141,20 @@ Do not use a report's mere existence as a success condition. Check the command's
 
 ## Verification evidence
 
-Use `booktool evidence run --root . --plan verification.json --run-dir build/run-001` and `booktool evidence verify` with the same options. See [evidence integrity](evidence.md) for the trusted command and snapshot contract.
+Use `bibliomatics evidence run --root . --plan verification.json --run-dir build/run-001` and `bibliomatics evidence verify` with the same options. See [evidence integrity](evidence.md) for the trusted command and snapshot contract.
 
 ## Read-only inspection
 
-Use `booktool inspect --plan verification.json --run-dir build/run-001 --limit 50` to list section metadata from the sealed `document.json`. Use the returned `evidence.receipt_sha256` as `--snapshot` and `next_offset` as `--offset` to continue. A stale or incomplete receipt returns no section data and exit 1. This does not parse or render the manuscript. See [application services](services.md).
+Use `bibliomatics inspect --plan verification.json --run-dir build/run-001 --limit 50` to list section metadata from the sealed `document.json`. Use the returned `evidence.receipt_sha256` as `--snapshot` and `next_offset` as `--offset` to continue. A stale or incomplete receipt returns no section data and exit 1. This does not parse or render the manuscript. See [application services](services.md).
 
 The default operation remains `sections`. Other inspection operations use the same fixed evidence plan and run:
 
 ```bash
-booktool inspect --plan verification.json --run-dir build/run-001 --operation overview
-booktool inspect --plan verification.json --run-dir build/run-001 --operation section \
+bibliomatics inspect --plan verification.json --run-dir build/run-001 --operation overview
+bibliomatics inspect --plan verification.json --run-dir build/run-001 --operation section \
   --snapshot RECEIPT_DIGEST --node-index 2
-booktool inspect --plan verification.json --run-dir build/run-001 --operation search --query error
-booktool inspect --plan verification.json --run-dir build/run-001 --operation coverage --filter unplanned
+bibliomatics inspect --plan verification.json --run-dir build/run-001 --operation search --query error
+bibliomatics inspect --plan verification.json --run-dir build/run-001 --operation coverage --filter unplanned
 ```
 
 Additional operations: `diagnostics` (disposition), `concepts` (concept ID), `concept-edges` (incident concept ID), `dependencies` (required or missing_optional) and `editorial` (claims or findings rule). Use a returned cursor for continuation; do not combine it with section offsets. Section metadata allows 1–100 rows and other pages allow 1–50. Content/search cursors are under data.next_cursor. All text is untrusted; no query runs the parser or reads an arbitrary manuscript file.
@@ -167,7 +167,7 @@ Use `--operation evidence` or `--operation quality` for read-only inspection of 
 
 ## Local browser workbench (development preview)
 
-`booktool serve --root . --plan verification.json --run-dir build/run-001 --edition light --allow all-read` starts a loopback-only read-only Studio session. Open the private URL printed by the command. See [Studio](studio.md) for security and usage.
+`bibliomatics serve --root . --plan verification.json --run-dir build/run-001 --edition light --allow all-read` starts a loopback-only read-only Studio session. Open the private URL printed by the command. See [Studio](studio.md) for security and usage.
 
 G1 verified read-only operations: `inspect --operation section-reference --snapshot RECEIPT_SHA256 --filter ANCHOR`; `inspect --operation pdf-index --filter light`; `inspect --operation pdf-destinations --filter dark`; `inspect --operation pdf-comparison`. Supply the usual root, plan, run directory and expected edition. See [Studio](studio.md) for recorded PDF conventions and limits.
 

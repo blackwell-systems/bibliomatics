@@ -8,7 +8,7 @@
   ],
   "inputs": [
     "examples/quickstart",
-    "build/booktool",
+    "build/bibliomatics",
     "build/quickstart-toolchain.txt"
   ],
   "optional_inputs": [],

@@ -4,7 +4,7 @@ This optional tool is deliberately separate from CI and consumer publishing. It 
 
 Run from the toolkit repository, with the output redirected to a private location outside both repositories:
 
-    booktool audit --root /path/to/disposable-copy --entry book/book.adoc --image YOUR_LOCAL_PARSER_IMAGE --attribute edition=light --attribute imagesdir=. > /private/path/light-audit.json
+    bibliomatics audit --root /path/to/disposable-copy --entry book/book.adoc --image YOUR_LOCAL_PARSER_IMAGE --attribute edition=light --attribute imagesdir=. > /private/path/light-audit.json
 
 Repeat for each entry and exact edition attributes. The checkout and extractor are mounted read-only, the container has no network, image pulling is disabled, and no host credentials or Docker socket are mounted. The tool writes only to stdout/stderr. Reports include parser diagnostics that may contain private source information; never publish them or commit them to a public repository. Listing text is not included in the summary.
 

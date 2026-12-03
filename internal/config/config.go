@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
+	"github.com/blackwell-systems/bibliomatics/internal/policy"
 )
 
 type Listing struct {

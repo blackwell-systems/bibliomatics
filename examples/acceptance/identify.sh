@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C TZ=UTC
 export PATH="$(ruby -r rubygems -e 'print Gem.user_dir')/bin:$PATH"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-tool=$(realpath "${1:?booktool binary required}")
+tool=$(realpath "${1:?bibliomatics binary required}")
 renderer=$(realpath "${2:?Vivliostyle executable required}")
 image=${BOOKTOOL_PARSER_IMAGE:-booktool-parser:local}
 browser=${BOOKTOOL_BROWSER:-chrome@143.0.7499.192}

@@ -231,7 +231,7 @@
   }
   if(!/^[0-9a-f]{64}$/.test(token)){
     $("status").textContent="Session credential missing";
-    $("notice").textContent="Open the private launch URL printed by booktool serve. Refreshing the browser loses the in-memory credential.";
+    $("notice").textContent="Open the private launch URL printed by bibliomatics serve. Refreshing the browser loses the in-memory credential.";
     document.querySelectorAll("button").forEach(b=>b.disabled=true);
     return;
   }

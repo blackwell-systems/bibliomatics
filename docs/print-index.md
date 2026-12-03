@@ -26,7 +26,7 @@ Use a new sidecar path in an existing directory. The converter refuses to overwr
 Use the same HTML for the PDF render. Copy the sidecar entries into the `print_index.entries` array of the PDF expectation manifest, adding the physical index page and optional column index to each. Set the first numbered physical page and first decimal label to match the layout. Then run:
 
 ```bash
-booktool pdf-verify --input build/book.pdf \
+bibliomatics pdf-verify --input build/book.pdf \
   --manifest metadata/pdf-checks.json --report build/pdf-light.json
 ```
 

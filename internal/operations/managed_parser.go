@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // parserRegistration binds the exact operator workspace, allowlist, limits

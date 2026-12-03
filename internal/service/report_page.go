@@ -8,7 +8,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 const MaxReportPage = 50

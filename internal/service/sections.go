@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
 )
 
 const MaxSectionPage = 100

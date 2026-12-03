@@ -1,4 +1,4 @@
-# Optional Booktool MCP adapter
+# Optional Bibliomatics MCP adapter
 
 **Verified local stdio development preview; not yet publicly released.** The separate module uses the official Go MCP SDK v1.9.0. The root module remains dependency-free. The adapter is local stdio only and routes operations to the same read-only inspection service as the CLI.
 
@@ -6,14 +6,14 @@ Build from the reviewed checkout with the CI toolchain (Go 1.27.4):
 
 ```bash
 cd mcp
-go build -mod=readonly -o ../build/booktool-mcp ./cmd/booktool-mcp
+go build -mod=readonly -o ../build/bibliomatics-mcp ./cmd/bibliomatics-mcp
 ```
 
 First create a current run with the root CLI, following the [inspection quickstart](../docs/inspection-quickstart.md). Configure your client to launch the adapter with an absolute executable path and the following arguments, replacing the workspace path:
 
 ```json
 {
-  "command": "/absolute/path/to/build/booktool-mcp",
+  "command": "/absolute/path/to/build/bibliomatics-mcp",
   "args": [
     "--root", "/absolute/path/to/technical-book-toolkit",
     "--plan", "examples/quickstart/verification.json",
@@ -30,9 +30,9 @@ Fixed overview, evidence and quality resource URIs are registered only when the 
 
 Limits: 64 KiB inbound protocol frame, 8 KiB tool arguments, 2 MiB encoded result before protocol representation, one concurrent service call, 30-second cooperative query deadline, plus core evidence limits. No remote server, multi-tenant sandbox or named-client compatibility claim.
 
-See the [SDK decision](../docs/decisions/0001-mcp-sdk.md) and [A1 roadmap](../docs/agent-roadmap.md). The pinned module lock is committed; CI checks it with go mod tidy and go mod verify. SDK client subprocess tests cover current and legacy protocol revisions, structured results, resources, parity and denial/stale behavior. CI exercises the actual stdio executable on Linux, macOS and Windows and compares every tool response with the CLI envelope on the small real book on Linux. The current 23-tool catalog passed native Linux/macOS/Windows checks and public fixture CLI parity, including the latest [regression run 47090973260](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260). The optional candidate packaging job builds six targets and emits checksums, build identity, module/dependency lists and a conservative license-notice inventory, gated on the native host matrix. The six-target package and independent stdio/resource checks passed. Named-client runtime testing, applicable official stdio conformance if available, and redistribution review remain acceptance work.
+See the [SDK decision](../docs/decisions/0001-mcp-sdk.md) and [A1 roadmap](../docs/agent-roadmap.md). The pinned module lock is committed; CI checks it with go mod tidy and go mod verify. SDK client subprocess tests cover current and legacy protocol revisions, structured results, resources, parity and denial/stale behavior. CI exercises the actual stdio executable on Linux, macOS and Windows and compares every tool response with the CLI envelope on the small real book on Linux. The current 23-tool catalog passed native Linux/macOS/Windows checks and public fixture CLI parity, including the latest [regression run 47090973260](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973260). The optional candidate packaging job builds six targets and emits checksums, build identity, module/dependency lists and a conservative license-notice inventory, gated on the native host matrix. The six-target package and independent stdio/resource checks passed. Named-client runtime testing, applicable official stdio conformance if available, and redistribution review remain acceptance work.
 
-Candidate artifacts are separate from core releases. The `booktool-mcp-candidate` workflow artifact is not a public release; verify `SHA256SUMS` and the commit in `BUILD-INFO.txt` before trying it. See [release policy](../docs/releases.md).
+Candidate artifacts are separate from core releases. The `bibliomatics-mcp-candidate` workflow artifact is not a public release; verify `SHA256SUMS` and the commit in `BUILD-INFO.txt` before trying it. See [release policy](../docs/releases.md).
 
 An independent standard-library JSON-RPC client additionally checks the legacy wire handshake, tool discovery, malformed and duplicate arguments, bounded frames, clean stdout and shutdown. The [official conformance server harness](https://github.com/modelcontextprotocol/conformance) currently accepts an HTTP URL; it does not directly exercise this local stdio executable. Do not treat SDK-client or raw-wire tests as official harness certification. See [MCP interoperability](../docs/mcp-interoperability.md).
 

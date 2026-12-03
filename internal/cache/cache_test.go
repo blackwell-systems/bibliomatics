@@ -2,7 +2,7 @@ package cache
 
 import (
 	"context"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"io"
 	"os"
 	"path/filepath"
