@@ -225,3 +225,5 @@ E5 diagnostic-only operator candidate `jobs preflight --backend podman --runtime
 Merged v7 f8842dd after all four gates passed. Diagnostic actual failure 47128617067 caused by aggregate dependency on storage policy before initialization; fixed order, no policy relaxation. Selector candidate still requires exact acceptance.
 
 Selector candidate compile failure 47129857653 (missing bindPodmanOperator and samePodmanPreflight) and gofmt failure corrected. Verify committed helper content and rerun exact gates.
+
+E5 compiled executable acceptance candidate: real jobs preflight/init/run/result/replay and separately killed foreground CLI with persisted runtime ID, list/reconcile, retained quarantine and receipt/absence evidence. Add operator setup guide with reviewed host requirements, fixed service invocation and failure modes. Actual CLI fixture pending. Image provisioning example differs from CI import path and is not separately certified.
