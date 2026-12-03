@@ -1,0 +1,412 @@
+// Package evidence records and rechecks a trusted verification run.
+// Receipts are integrity records, not signatures, approvals or sandboxes.
+package evidence
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+)
+
+type Plan struct {
+	SchemaVersion int      `json:"schema_version"`
+	Edition       string   `json:"edition"`
+	Inputs        []string `json:"inputs"`
+	Optional      []string `json:"optional_inputs"`
+	Required      []string `json:"required_artifacts"`
+}
+
+type Receipt struct {
+	SchemaVersion int               `json:"schema_version"`
+	PlanSHA256    string            `json:"plan_sha256"`
+	Edition       string            `json:"edition"`
+	Command       []string          `json:"command"`
+	Inputs        map[string]string `json:"inputs"`
+	Artifacts     map[string]string `json:"artifacts"`
+	ExitCode      int               `json:"exit_code"`
+	Failure       string            `json:"failure,omitempty"`
+}
+
+type Result struct {
+	SchemaVersion int      `json:"schema_version"`
+	Status        string   `json:"status"`
+	Findings      []string `json:"findings"`
+}
+
+func decode[T any](b []byte, dst *T) error {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dst); err != nil {
+		return err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("trailing JSON")
+	}
+	return nil
+}
+
+func validPath(p string) bool {
+	return p != "" && p != "." && p != ".." && !strings.HasPrefix(p, "../") &&
+		!strings.ContainsAny(p, "\\\x00:") && !filepath.IsAbs(p) && filepath.ToSlash(filepath.Clean(p)) == p
+}
+
+func validatePaths(paths []string) error {
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if !validPath(p) || seen[p] {
+			return fmt.Errorf("invalid or duplicate path %q", p)
+		}
+		seen[p] = true
+	}
+	return nil
+}
+
+func digest(path string) (string, error) {
+	i, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !i.Mode().IsRegular() {
+		return "", fmt.Errorf("not a regular file: %s", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func readPlan(root workspace.Root, name string) (Plan, string, error) {
+	var p Plan
+	if !validPath(name) {
+		return p, "", fmt.Errorf("invalid plan path")
+	}
+	path, err := root.Resolve("", name)
+	if err != nil {
+		return p, "", err
+	}
+	if !workspace.Regular(path) {
+		return p, "", fmt.Errorf("expected regular plan file")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return p, "", err
+	}
+	if err = decode(b, &p); err != nil {
+		return p, "", err
+	}
+	if p.SchemaVersion != 1 || strings.TrimSpace(p.Edition) == "" || len(p.Inputs) == 0 || len(p.Required) == 0 {
+		return p, "", fmt.Errorf("plan requires schema 1, edition, inputs and required artifacts")
+	}
+	if err = validatePaths(append(append([]string{}, p.Inputs...), p.Optional...)); err != nil {
+		return p, "", err
+	}
+	if err = validatePaths(p.Required); err != nil {
+		return p, "", err
+	}
+	hash := sha256.Sum256(b)
+	return p, hex.EncodeToString(hash[:]), nil
+}
+
+func walk(root workspace.Root, name string, files map[string]string) error {
+	path, err := root.Resolve("", name)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(path, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := root.Relative(path)
+		if err != nil {
+			return err
+		}
+		if _, exists := files[rel]; exists {
+			return fmt.Errorf("overlapping input: %s", rel)
+		}
+		if len(files) >= 100000 {
+			return fmt.Errorf("evidence file limit exceeded")
+		}
+		if d.IsDir() {
+			files[rel] = "directory"
+			return nil
+		}
+		sha, err := digest(path)
+		if err != nil {
+			return err
+		}
+		files[rel] = sha
+		return nil
+	})
+}
+
+func snapshot(root workspace.Root, p Plan) (map[string]string, error) {
+	files := map[string]string{}
+	for _, name := range p.Inputs {
+		if err := walk(root, name, files); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range p.Optional {
+		if _, ok := files[name]; ok {
+			return nil, fmt.Errorf("overlapping optional input: %s", name)
+		}
+		path, err := root.Resolve("", name)
+		if err != nil {
+			return nil, err
+		}
+		sha, err := digest(path)
+		if os.IsNotExist(err) {
+			files[name] = "absent"
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		files[name] = sha
+	}
+	return files, nil
+}
+
+func artifactSnapshot(run string) (map[string]string, error) {
+	path := filepath.Join(run, "artifacts")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("expected artifact directory")
+	}
+	root, err := workspace.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]string{}
+	for _, entry := range entries {
+		if err = walk(root, entry.Name(), files); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+func requiredMissing(p Plan, files map[string]string) []string {
+	missing := []string{}
+	for _, name := range p.Required {
+		if sha, ok := files[name]; !ok || sha == "directory" || sha == "absent" {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+func changes(before, after map[string]string, label string) []string {
+	out := []string{}
+	for name, value := range before {
+		if after[name] != value {
+			out = append(out, label+" changed or missing: "+name)
+		}
+	}
+	for name := range after {
+		if _, ok := before[name]; !ok {
+			out = append(out, label+" added: "+name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func inside(parent, child string) bool {
+	return parent == child || strings.HasPrefix(child, parent+"/")
+}
+
+func runPath(root workspace.Root, name, planName string, p Plan) (string, error) {
+	if !validPath(name) {
+		return "", fmt.Errorf("invalid run directory")
+	}
+	for _, input := range append(append(append([]string{}, p.Inputs...), p.Optional...), planName) {
+		if inside(input, name) || inside(name, input) {
+			return "", fmt.Errorf("run directory overlaps input %s", input)
+		}
+	}
+	return root.Resolve("", name)
+}
+
+func saveReceipt(dir string, r Receipt) error {
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".receipt-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(append(b, '\n'))
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, "receipt.json"))
+}
+
+// Run executes a trusted command with a single {output} placeholder. The command
+// must create the artifact directory itself. Existing runs are never reused.
+func Run(ctx context.Context, root workspace.Root, planName, name string, command []string, stdout, stderr io.Writer) error {
+	p, planSHA, err := readPlan(root, planName)
+	if err != nil {
+		return err
+	}
+	dir, err := runPath(root, name, planName, p)
+	if err != nil {
+		return err
+	}
+	count := 0
+	for _, arg := range command {
+		count += strings.Count(arg, "{output}")
+	}
+	if len(command) == 0 || command[0] == "" || count != 1 || strings.Contains(command[0], "{output}") {
+		return fmt.Errorf("command requires exactly one {output} argument placeholder")
+	}
+	before, err := snapshot(root, p)
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(dir), 0755); err != nil {
+		return err
+	}
+	if err = os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	r := Receipt{SchemaVersion: 1, PlanSHA256: planSHA, Edition: p.Edition, Command: append([]string{}, command...), Inputs: before, Artifacts: map[string]string{}, ExitCode: -1}
+	args := make([]string, len(command))
+	for i, arg := range command {
+		args[i] = strings.ReplaceAll(arg, "{output}", filepath.Join(dir, "artifacts"))
+	}
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = string(root), stdout, stderr
+	err = cmd.Run()
+	if err != nil {
+		r.Failure = "command failed: " + err.Error()
+		if e, ok := err.(*exec.ExitError); ok {
+			r.ExitCode = e.ExitCode()
+		}
+	} else {
+		r.ExitCode = 0
+	}
+	if ctx.Err() != nil {
+		r.Failure = "verification canceled: " + ctx.Err().Error()
+	}
+	current, currentSHA, e := readPlan(root, planName)
+	if e != nil || currentSHA != planSHA {
+		r.Failure = "plan changed during verification"
+	} else if after, e := snapshot(root, current); e != nil || !reflect.DeepEqual(before, after) {
+		r.Failure = "inputs changed during verification"
+	}
+	if artifacts, e := artifactSnapshot(dir); e != nil {
+		if r.Failure == "" {
+			r.Failure = "artifact inspection failed: " + e.Error()
+		}
+	} else {
+		r.Artifacts = artifacts
+		if missing := requiredMissing(p, artifacts); len(missing) != 0 && r.Failure == "" {
+			r.Failure = "missing required artifacts: " + strings.Join(missing, ", ")
+		}
+	}
+	if err = saveReceipt(dir, r); err != nil {
+		return err
+	}
+	if r.Failure != "" {
+		return fmt.Errorf("%s", r.Failure)
+	}
+	return nil
+}
+
+// Verify checks a receipt against the current plan, declared inputs and all
+// artifacts. It does not execute the recorded command or authenticate authors.
+func Verify(root workspace.Root, planName, name string) (Result, error) {
+	result := Result{SchemaVersion: 1, Status: "incomplete", Findings: []string{}}
+	p, sha, err := readPlan(root, planName)
+	if err != nil {
+		return result, err
+	}
+	dir, err := runPath(root, name, planName, p)
+	if err != nil {
+		return result, err
+	}
+	receipt := filepath.Join(dir, "receipt.json")
+	if _, err = os.Lstat(receipt); os.IsNotExist(err) {
+		result.Findings = append(result.Findings, "no completed receipt")
+		return result, nil
+	}
+	if _, err = digest(receipt); err != nil {
+		return result, err
+	}
+	b, err := os.ReadFile(receipt)
+	if err != nil {
+		return result, err
+	}
+	var r Receipt
+	if err = decode(b, &r); err != nil {
+		return result, err
+	}
+	if r.SchemaVersion != 1 || r.Edition == "" || r.Inputs == nil || r.Artifacts == nil || len(r.Command) == 0 || r.ExitCode < -1 || (r.ExitCode != 0 && r.Failure == "") {
+		return result, fmt.Errorf("invalid evidence receipt")
+	}
+	if r.Failure != "" {
+		result.Status = "failed"
+		result.Findings = append(result.Findings, r.Failure)
+		return result, nil
+	}
+	result.Status = "current"
+	if sha != r.PlanSHA256 || p.Edition != r.Edition {
+		result.Findings = append(result.Findings, "plan or edition changed")
+	}
+	current, err := snapshot(root, p)
+	if err != nil {
+		result.Findings = append(result.Findings, "input inspection failed: "+err.Error())
+	} else {
+		result.Findings = append(result.Findings, changes(r.Inputs, current, "input")...)
+	}
+	artifacts, err := artifactSnapshot(dir)
+	if err != nil {
+		result.Findings = append(result.Findings, "artifact inspection failed: "+err.Error())
+	} else {
+		result.Findings = append(result.Findings, changes(r.Artifacts, artifacts, "artifact")...)
+		for _, name := range requiredMissing(p, artifacts) {
+			result.Findings = append(result.Findings, "required artifact missing: "+name)
+		}
+	}
+	if len(result.Findings) > 0 {
+		result.Status = "stale"
+	}
+	return result, nil
+}
