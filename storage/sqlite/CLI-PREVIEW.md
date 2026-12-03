@@ -14,3 +14,7 @@ Use the existing [operator guide](../../docs/operator-jobs.md) to prepare the re
 The acceptance workflow builds both binaries, verifies dependency isolation, refuses omitted or invalid selection and wrong-provider opens, executes a real parser, reopens for exact replay, and compares the immutable result bytes. The mount-bound profile and this executable passed native SQLite/real executable acceptance 47158864791, packaging 47158864863 and MCP 47158864754; the controlled and rootless checks passed on the preceding execution source. Dependency/security/redistribution and broader operator review remain before public support. No release or deployment authorized.
 
 A 128 MiB additional headroom check and the logical page ceiling are conservative diagnostics, not reservations or universal bounds. Never reuse an existing filesystem or unbounded experimental store in this profile. See [persistence roadmap](../../docs/persistence-roadmap.md).
+
+## One-way offline migration candidate
+
+Use `bibliomatics-sqlite migrate filesystem-to-sqlite` with the original Docker registration, `--store SOURCE --stage STAGE --destination STAGE.sqlite --confirm retire-filesystem-source`. The source must be quiescent, the stage and destination must be new, and the destination must be on a dedicated ext4 mount. Stop all source operators first. This is irreversible activation, not a backup. Preserve all three directories if interrupted; never retry, remove locks or recreate them. See [migration](../../docs/persistence-migration.md). CLI acceptance pending.
