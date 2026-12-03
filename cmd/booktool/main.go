@@ -41,6 +41,8 @@ func run(args []string, out, errOut io.Writer) int {
 		return renderCache(args[1:], out, errOut)
 	case "visual":
 		return compareVisual(args[1:], out, errOut)
+	case "parse":
+		return parseBook(args[1:], out, errOut)
 	case "audit":
 		return auditBook(args[1:], out, errOut)
 	case "dependencies":
@@ -52,7 +54,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 }
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: booktool <document|assets|index|quality|check|render-cache|visual|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  visual    compare rasterized PDF pages\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
+	fmt.Fprintln(w, "Usage: booktool <document|assets|index|quality|check|render-cache|visual|parse|audit|dependencies> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes\n  quality   summarize supplied reports\n  check     validate manuscript and trusted examples\n  render-cache  run cached trusted rendering\n  visual    compare rasterized PDF pages\n  parse     extract a semantic document snapshot in Docker\n  audit     inspect a disposable checkout in Docker\n  dependencies  report validated entry inputs")
 }
 func checkDocument(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("document", flag.ContinueOnError)

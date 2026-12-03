@@ -22,12 +22,32 @@ type Diagnostic struct {
 	Severity string  `json:"severity"`
 	Message  *string `json:"message"`
 }
+// Parser identifies the implementation that produced the semantic snapshot.
+type Parser struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// Inline is a semantic conversion event associated with the nearest indexed block.
+// It is not a byte range or a unique occurrence count.
+type Inline struct {
+	Kind       string         `json:"kind"`
+	Owner      int            `json:"owner"`
+	ID         string         `json:"id"`
+	Target     string         `json:"target"`
+	Attributes map[string]any `json:"attributes"`
+}
+
 type Document struct {
 	SchemaVersion int          `json:"schema_version"`
 	Format        string       `json:"format"`
 	Entry         string       `json:"entry"`
 	Nodes         []Node       `json:"nodes"`
 	Diagnostics   []Diagnostic `json:"diagnostics"`
+	Parser        *Parser      `json:"parser"`
+	Includes      []string     `json:"includes"`
+	Catalog       []string     `json:"anchors"`
+	Inline        []Inline     `json:"inline"`
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`
@@ -63,6 +83,9 @@ func Decode(data []byte) (Document, error) {
 			return d, fmt.Errorf("node %d: invalid parent", i)
 		}
 	}
+	if err := d.validateSemantic(); err != nil {
+		return d, err
+	}
 	for _, v := range d.Diagnostics {
 		switch v.Severity {
 		case "DEBUG", "INFO", "WARN", "ERROR", "FATAL":
@@ -89,6 +112,12 @@ func (d Document) Anchors() []string {
 		if n.ID != "" && !seen[n.ID] {
 			seen[n.ID] = true
 			a = append(a, n.ID)
+		}
+	}
+	for _, id := range d.Catalog {
+		if !seen[id] {
+			seen[id] = true
+			a = append(a, id)
 		}
 	}
 	sort.Strings(a)
@@ -120,6 +149,7 @@ func (d Document) Findings() []string {
 			}
 		}
 	}
+	out = append(out, d.inlineFindings()...)
 	for _, v := range d.Diagnostics {
 		switch v.Severity {
 		case "WARN", "ERROR", "FATAL":

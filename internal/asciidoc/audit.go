@@ -50,40 +50,40 @@ func summarize(d document.Document, image string, attributes []string) AuditRepo
 	return r
 }
 
-// Audit runs only the embedded parser on an already prepared, disposable,
+// Parse runs only the embedded parser on an already prepared, disposable,
 // trusted checkout. It does not execute example or manuscript build commands.
-func Audit(ctx context.Context, rootName, entry, image string, attributes []string) (AuditReport, error) {
+func Parse(ctx context.Context, rootName, entry, image string, attributes []string) (document.Document, error) {
 	root, e := workspace.Open(rootName)
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	p, e := root.Resolve("", entry)
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	if !workspace.Regular(p) {
-		return AuditReport{}, fmt.Errorf("entry must be a regular file within the checkout")
+		return document.Document{}, fmt.Errorf("entry must be a regular file within the checkout")
 	}
 	entry, e = root.Relative(p)
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	temp, e := os.MkdirTemp("", "booktool-audit-")
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	defer os.RemoveAll(temp)
 	temp, e = filepath.EvalSymlinks(temp)
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	assets := filepath.Join(temp, "assets")
 	if e = ExtractAssets(assets); e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	argv, e := auditCommand(string(root), filepath.Join(assets, "asciidoc_ast.rb"), image, entry, attributes)
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	// Keep stderr separate from the document JSON.
@@ -91,14 +91,22 @@ func Audit(ctx context.Context, rootName, entry, image string, attributes []stri
 	cmd.Stderr = &stderr
 	out, e := cmd.Output()
 	if e != nil {
-		return AuditReport{}, fmt.Errorf("parser failed: %w: %s", e, stderr.String())
+		return document.Document{}, fmt.Errorf("parser failed: %w: %s", e, stderr.String())
 	}
 	d, e := document.Decode(out)
 	if e != nil {
-		return AuditReport{}, e
+		return document.Document{}, e
 	}
 	if d.Entry != entry {
-		return AuditReport{}, fmt.Errorf("parser returned unexpected entry %q", d.Entry)
+		return document.Document{}, fmt.Errorf("parser returned unexpected entry %q", d.Entry)
+	}
+	return d, nil
+}
+
+func Audit(ctx context.Context, rootName, entry, image string, attributes []string) (AuditReport, error) {
+	d, err := Parse(ctx, rootName, entry, image, attributes)
+	if err != nil {
+		return AuditReport{}, err
 	}
 	return summarize(d, image, attributes), nil
 }

@@ -1,0 +1,110 @@
+package document
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+)
+
+func localPath(name string) bool {
+	return name != "" && name != "." && path.Clean(name) == name &&
+		!path.IsAbs(name) && name != ".." && !strings.HasPrefix(name, "../") &&
+		!strings.ContainsAny(name, "\\:\x00")
+}
+
+func (d Document) validateSemantic() error {
+	if d.Parser == nil {
+		if d.Includes != nil || d.Catalog != nil || d.Inline != nil {
+			return fmt.Errorf("semantic data requires parser identity")
+		}
+		return nil
+	}
+	if d.Parser.Name == "" || d.Parser.Version == "" || d.Includes == nil || d.Catalog == nil || d.Inline == nil {
+		return fmt.Errorf("incomplete semantic parser snapshot")
+	}
+	if !localPath(d.Entry) {
+		return fmt.Errorf("invalid semantic entry %q", d.Entry)
+	}
+	seen := map[string]bool{}
+	for _, name := range d.Includes {
+		if !localPath(name) || seen[name] {
+			return fmt.Errorf("invalid or duplicate include path %q", name)
+		}
+		seen[name] = true
+	}
+	clear(seen)
+	for _, id := range d.Catalog {
+		if id == "" || seen[id] {
+			return fmt.Errorf("invalid or duplicate catalog anchor %q", id)
+		}
+		seen[id] = true
+	}
+	for i, n := range d.Inline {
+		if n.Owner < 0 || n.Owner >= len(d.Nodes) || n.Attributes == nil {
+			return fmt.Errorf("inline event %d: invalid owner or attributes", i)
+		}
+		switch n.Kind {
+		case "xref", "ref", "link", "bibref", "image", "indexterm", "footnote":
+		default:
+			return fmt.Errorf("inline event %d: unsupported kind %q", i, n.Kind)
+		}
+	}
+	return nil
+}
+
+func (d Document) inlineFindings() []string {
+	anchors := map[string]bool{}
+	for _, id := range d.Anchors() {
+		anchors[id] = true
+	}
+	out := []string{}
+	for _, n := range d.Inline {
+		owner := d.Nodes[n.Owner]
+		where := owner.Path
+		if where == "" {
+			where = d.Entry
+		}
+		if owner.Line != nil {
+			where += fmt.Sprintf(":%d", *owner.Line)
+		}
+		switch n.Kind {
+		case "xref":
+			ref, _ := n.Attributes["refid"].(string)
+			external, _ := n.Attributes["path"].(string)
+			if external == "" && ref != "" && !anchors[ref] {
+				out = append(out, where+": unresolved inline cross-reference "+ref)
+			}
+		case "image":
+			alt, _ := n.Attributes["alt"].(string)
+			if strings.TrimSpace(alt) == "" {
+				out = append(out, where+": missing inline image alt text")
+			}
+		case "footnote":
+			kind, _ := n.Attributes["type"].(string)
+			if kind == "xref" && n.Attributes["index"] == nil {
+				out = append(out, where+": unresolved footnote reference")
+			}
+		}
+	}
+	return out
+}
+
+// IncludePaths returns the entry and successfully consumed local includes.
+// It deliberately excludes image assets, optional missing includes, renderer
+// inputs and any dependencies not observed by the parser.
+func (d Document) IncludePaths() ([]string, error) {
+	if d.Parser == nil || d.Includes == nil {
+		return nil, fmt.Errorf("parser include provenance is unavailable")
+	}
+	seen := map[string]bool{d.Entry: true}
+	for _, p := range d.Includes {
+		seen[p] = true
+	}
+	out := make([]string, 0, len(seen))
+	for p := range seen {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out, nil
+}
