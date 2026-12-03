@@ -1,0 +1,59 @@
+name: Native Go Docker audit
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - run: go build -o /tmp/booktool ./cmd/booktool
+      - name: Prepare parser image
+        run: |
+          docker build --tag booktool-audit:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+      - name: Verify isolated edition selection and source preservation
+        run: |
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          cat > "$root/book.adoc" <<'DOC'
+          = Synthetic audit
+
+          ifeval::["{edition}" == "dark"]
+          include::dark.adoc[]
+          endif::[]
+
+          ifeval::["{edition}" == "light"]
+          include::light.adoc[]
+          endif::[]
+          DOC
+          cat > "$root/dark.adoc" <<'DOC'
+          == Dark
+
+          [source,go]
+          ----
+          // synthetic secret listing
+          ----
+          DOC
+          printf '== Light\n\nSynthetic prose.\n' > "$root/light.adoc"
+          printf '= Broken audit\n\ninclude::missing.adoc[]\n' > "$root/broken.adoc"
+          before=$(find "$root" -type f -print0 | sort -z | xargs -0 sha256sum)
+          /tmp/booktool audit --root "$root" --entry book.adoc --image booktool-audit:local --attribute edition=dark > /tmp/dark.json
+          /tmp/booktool audit --root "$root" --entry book.adoc --image booktool-audit:local --attribute edition=light > /tmp/light.json
+          jq -e '.nodes_by_kind.listing == 1 and .anchor_count == 1 and .findings == []' /tmp/dark.json
+          jq -e '(.nodes_by_kind.listing // 0) == 0 and .nodes_by_kind.paragraph == 1 and .anchor_count == 1 and .findings == []' /tmp/light.json
+          ! grep -q 'synthetic secret listing' /tmp/dark.json
+          status=0
+          /tmp/booktool audit --root "$root" --entry broken.adoc --image booktool-audit:local --attribute edition=light > /tmp/broken.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.findings[]; contains("missing.adoc"))' /tmp/broken.json
+          test "$before" = "$(find "$root" -type f -print0 | sort -z | xargs -0 sha256sum)"
