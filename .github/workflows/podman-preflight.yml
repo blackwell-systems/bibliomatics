@@ -172,10 +172,7 @@ jobs:
               --setenv=BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$BOOKTOOL_PODMAN_AGGREGATE_CGROUP" \
               --setenv=BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture" \
               --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-              "$base/sqlite-acceptance" -test.run='^TestSQLiteManagerPodmanIntegration
-          rm "$HOME/.config/systemd/user/bibliomatics.slice"
-          systemctl --user daemon-reload
- -test.v
+              "$base/sqlite-acceptance" -test.run='^TestSQLiteManagerPodmanIntegration$' -test.v
             test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           fi
           systemctl --user stop bibliomatics.slice
