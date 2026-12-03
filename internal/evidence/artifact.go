@@ -79,8 +79,11 @@ func ReadVerifiedArtifact(ctx context.Context, root workspace.Root, run, name st
 		return nil, err
 	}
 	want, ok := receipt.Artifacts[name]
-	if !ok || !validHash(want) {
+	if !ok {
 		return nil, ErrArtifactMissing
+	}
+	if !validHash(want) {
+		return nil, fmt.Errorf("recorded artifact is not a regular file")
 	}
 	artifactPath, err := root.Resolve("", run+"/artifacts/"+name)
 	if err != nil {
