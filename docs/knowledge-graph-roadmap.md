@@ -1,6 +1,6 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: K0/K1 accepted and merged; K2 dedicated acceptance and packaging passed, MCP pending at checkpoint; K3 bounded traversal/impact candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0/K1 merged; K2 and K3 dedicated acceptance passed; integrated gates outstanding at checkpoint; K4 label comparison candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
@@ -62,3 +62,12 @@ Preserve explicit declared concept-definition/use events and unresolved declarat
 ## K3 candidate
 
 Internal deterministic breadth-first traversal requires exact graph digest, typed start identity, direction, predicate selection and explicit node/edge/hop/JSON byte limits. Returns endpoint-closed traversed edges, copied evidence and minimum discovered depth within the bounded walk, not an induced subgraph. Omitted matching edges yield sorted boundary reasons. A conservative JSON budget includes possible boundary metadata; insufficient start budget fails. Completeness is relative to the supplied graph and filter, never complete publication knowledge. Cancellation checked during index building and walking; graph-wide index construction is bounded by the graph constructor's limits. No caching or persistence. Configured-file impact follows required and missing-optional file-to-entry edges and privately copied literal global dependency/prefix rules, with tests against the existing analyzer; graph identity and relative path labels checked. This is not general render invalidation. Benchmarks cover 32/256/1024-node cyclic fixtures; no model calls or service/API changes. CI pending. K2 coverage/editorial/receipt edges and wider provenance are still separate work.
+
+
+## K3 verified checkpoint
+
+[Native acceptance 47193466727](https://github.com/blackwell-systems/bibliomatics/actions/runs/47193466727) passed traversal and impact parity, race tests and public parser projection. Synthetic cyclic bounded traversal on CI: 32 nodes 81,559 ns/op (107,177 B/op); 256 nodes 146,052 ns/op (239,562 B/op); 1024 nodes 442,928 ns/op (700,895 B/op). Each query constructs its adjacency index. Consider immutable reusable indexing after representative profiling; no large-publication latency claim.
+
+## K4 candidate
+
+Compare exact graph digests within one publication and edition. Compare typed labels and predicates syntactically, not durable entity identity. Exclude block/include-directive indices and all incident edges from cross-snapshot correspondence, count excluded records separately. Return before-only, after-only and exact evidence-reference changes; these are projection differences, not confirmed source deletions, renames, conceptual meaning changes or verification invalidation. Exact source digest changes can affect evidence references without changing topology. Missing graph coverage remains explicit. Reject conflicting graph content under the same snapshot identity and cross-edition/publication comparisons. Return deterministic bounded change records, total counts and truncation; enforce exact JSON byte limit. No mutation, storage, authority or public API. Future work: compare evidence state, complete coverage and global dependency patterns using receipt-bound projection metadata, not graph-only topology. CI pending.
