@@ -28,6 +28,10 @@ func TestInspectionFixtureProcess(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "marker"), []byte("verified"), 0600); err != nil {
 			os.Exit(11)
 		}
+		const snapshot = `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"fixture","version":"1"},"includes":[],"anchors":["first","last"],"inline":[],"nodes":[{"kind":"section","id":"first","title":"First","path":"book.adoc","line":1},{"kind":"paragraph","parent":0},{"kind":"section","title":"Unanchored"},{"kind":"section","id":"last","title":"Last","parent":2}]}`
+		if err := os.WriteFile(filepath.Join(dir, "document.json"), []byte(snapshot), 0600); err != nil {
+			os.Exit(12)
+		}
 		os.Exit(0)
 	}
 }
