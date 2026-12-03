@@ -111,6 +111,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
 | Incremental builds | Transitive document dependencies, missing optional inputs, affected-entry reporting and content-addressed render caching. |
 | PDF preflight | Page count, named-destination page expectations, extracted text and word geometry, optional font embedding, explicit Unicode maps, internal-link annotation checks and numeric print-index reconciliation. |
+| Edition and repeat-build comparison | Per-page extracted text, dimensions and named destinations, or strict SHA-256 byte identity. |
 | Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
 | Quality reporting | JSON and standalone HTML reports that preserve missing and incomplete verification stages. |
 | Isolated audits | Read-only Docker inspection of trusted, prepared manuscript checkouts with network disabled and image pulling prohibited. |
@@ -130,6 +131,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |
 | `booktool render-cache` | Execute a trusted render command with content-addressed caching. |
 | `booktool pdf-verify` | Verify declared PDF page, font, text and destination expectations. |
+| `booktool pdf-compare` | Compare theme content or exact bytes of two independent PDF artifacts. |
 | `booktool visual` | Compare two PDFs using page rasterization. |
 | `booktool audit` | Inspect a disposable checkout using an isolated Asciidoctor container. |
 | `booktool assets` | Extract embedded Ruby extensions and CSS into a new directory. |

@@ -167,6 +167,24 @@ func Summarize(dir string) (Report, error) {
 		}
 		add("PDF preflight ("+edition+")", status(p.Passed), fmt.Sprintf("%d pages; %d fonts; %d named destinations; %d findings", p.Pages, p.Fonts, len(p.Destinations), len(p.Findings)))
 	}
+	for _, v := range []struct{ file, label, mode string }{
+		{"edition-comparison.json", "PDF edition consistency", "edition"},
+		{"reproducibility.json", "PDF byte reproducibility", "bytes"},
+	} {
+		name := filepath.Join(dir, v.file)
+		if _, err := os.Stat(name); os.IsNotExist(err) {
+			add(v.label, "not-run", "No PDF comparison report")
+			continue
+		}
+		p, err := pdfverify.ReadComparison(name)
+		if err != nil {
+			return r, err
+		}
+		if p.Mode != v.mode {
+			return r, fmt.Errorf("unexpected comparison mode for %s", v.file)
+		}
+		add(v.label, status(p.Passed), fmt.Sprintf("%d reference pages; %d candidate pages; %d findings", len(p.Reference.Pages), len(p.Candidate.Pages), len(p.Findings)))
+	}
 	return r, nil
 }
 

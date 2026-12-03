@@ -25,3 +25,13 @@ func TestDocumentCommand(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestPDFCompareUsage(t *testing.T) {
+	var out, errs bytes.Buffer
+	if code := run([]string{"pdf-compare", "--help"}, &out, &errs); code != 0 {
+		t.Fatal(code)
+	}
+	if code := run([]string{"pdf-compare", "--reference", "a.pdf", "--candidate", "b.pdf", "--mode", "unknown"}, &out, &errs); code != 2 {
+		t.Fatal(code)
+	}
+}

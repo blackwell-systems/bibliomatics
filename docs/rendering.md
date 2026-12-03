@@ -23,3 +23,21 @@ Use `booktool dependencies --entry PATH --manifest` to distinguish required and 
 ## PDF preflight
 
 Use [booktool pdf-verify](pdf-verification.md) on rendered PDFs before visual comparison. Its checks concern actual page count, extractable text and geometry, declared named destinations and optional font policies. Neither this preflight nor pixel comparison proves all hyperlinks resolve or that figures and listings are unclipped.
+
+## Edition consistency and repeat-build verification
+
+```bash
+booktool pdf-compare --mode edition --reference build/light.pdf \
+  --candidate build/dark.pdf --report build/edition-comparison.json
+
+booktool pdf-compare --mode bytes --reference build/first.pdf \
+  --candidate build/second.pdf --report build/reproducibility.json
+```
+
+Both modes require Poppler (pdfinfo and pdftotext) and two distinct trusted PDF files; the same file or hard-linked alias is rejected. Both record file SHA-256, crop-box dimensions, per-page word counts and normalized extracted-text digests, and named-destination page maps. Input fingerprints are checked again after extraction.
+
+Edition mode is intended for matching-pagination themes, not abridged or repaginated editions. It requires nonempty extracted text somewhere in each PDF, identical page counts, dimensions, per-page normalized extracted word order and named-destination mappings. Whitespace is normalized, not spelling, case or punctuation. Image-only changes, font/appearance differences, link annotation changes and wholly unextractable content are not detected by this comparison; retain separate preflight and visual gates.
+
+Bytes mode requires identical file digests, not merely equal extracted text or pixel appearance. PDF metadata, object ordering and compression differences can therefore cause a valid repeat build to fail this strict check. No normalization or rewriting is performed. For a reproducibility test, independently render the same inputs and pinned toolchain twice with the cache disabled, ideally in fresh output directories, then compare the results. The checker cannot establish that two files were independently rendered; copied outputs are not reproducibility evidence.
+
+The quality dashboard reads edition-comparison.json (edition mode) and reproducibility.json (bytes mode). Neither is a visual baseline or a release approval. The reports contain digests rather than extracted prose, but destination names may disclose manuscript details.

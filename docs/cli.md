@@ -17,6 +17,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
+| `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |
 | `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
 | `assets` | New destination directory | Embedded parser, converter and stylesheet |
@@ -100,6 +101,12 @@ booktool render-cache --root . \
 
 booktool pdf-verify --input build/chapter.pdf --manifest metadata/pdf-checks.json \
   --report build/pdf-light.json
+
+booktool pdf-compare --mode edition --reference build/light.pdf --candidate build/dark.pdf \
+  --report build/edition-comparison.json
+
+booktool pdf-compare --mode bytes --reference build/first.pdf --candidate build/second.pdf \
+  --report build/reproducibility.json
 
 booktool visual --reference approved.pdf --candidate build/chapter.pdf \
   --dpi 96 --channel-threshold 0 --allowed-changed-fraction 0 \

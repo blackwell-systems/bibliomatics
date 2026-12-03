@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- PDF edition comparisons for matching-pagination themes and strict repeat-build byte identity, with separate quality dashboard stages.
+
 - Optional qpdf-backed internal link annotation resolution, ordered numeric print-index reconciliation with explicit column regions, and an opt-in converter destination sidecar.
 
 - Include directive origin, selection and presence metadata; block-attributed inline events and unowned callback counts.

@@ -26,7 +26,7 @@ func TestQuality(t *testing.T) {
 		t.Fatal(e)
 	}
 	r, e := Summarize(dir)
-	if e != nil || r.ReleaseApproved || len(r.Stages) != 8 || r.Stages[2].Status != "incomplete" || r.Stages[6].Status != "not-run" || r.Stages[7].Status != "not-run" {
+	if e != nil || r.ReleaseApproved || len(r.Stages) != 10 || r.Stages[2].Status != "incomplete" || r.Stages[6].Status != "not-run" || r.Stages[7].Status != "not-run" || r.Stages[8].Status != "not-run" || r.Stages[9].Status != "not-run" {
 		t.Fatal(r, e)
 	}
 	if e = os.WriteFile(filepath.Join(dir, "diagnostics.json"), []byte(`{"blocking":1,"diagnostics":[{"disposition":"blocking"}]}`), 0600); e != nil {
