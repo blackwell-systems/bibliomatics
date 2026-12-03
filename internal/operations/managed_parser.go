@@ -107,6 +107,10 @@ func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserPro
 }
 
 func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool, error) {
+	return m.admitAfter(ctx, req, nil)
+}
+
+func (m *managedParser) admitAfter(ctx context.Context, req StartRequest, dependencies []string) (Job, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !req.valid() {
@@ -117,7 +121,7 @@ func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool,
 	}
 	// Exact replay may succeed even when the current source is unavailable.
 	// Passing an empty current identity can only replay, never admit.
-	if j, replay, err := m.store.Admit(req, ""); !errors.Is(err, ErrStale) {
+	if j, replay, err := m.store.admitAfter(req, "", dependencies); !errors.Is(err, ErrStale) {
 		return j, replay, err
 	}
 	if m.stopped {
@@ -127,7 +131,7 @@ func (m *managedParser) admit(ctx context.Context, req StartRequest) (Job, bool,
 	if err != nil {
 		return Job{}, false, err
 	}
-	return m.store.Admit(req, input.Digest())
+	return m.store.admitAfter(req, input.Digest(), dependencies)
 }
 
 // A prepared attempt owns its lease until complete returns. The dispatcher

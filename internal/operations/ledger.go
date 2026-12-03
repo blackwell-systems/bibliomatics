@@ -3,6 +3,7 @@ package operations
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"slices"
 	"sync"
 )
 
@@ -38,6 +39,7 @@ type Job struct {
 	History         []JobEvent      `json:"history,omitempty"`
 	Recovery        *RecoveryRecord `json:"recovery,omitempty"`
 	Reservation     *resourceVector `json:"reservation,omitempty"`
+	DependsOn       []string        `json:"depends_on,omitempty"`
 }
 
 // Ledger is a bounded in-memory state model. No job in this ledger grants
@@ -84,6 +86,7 @@ func NewLedger(cfg Config) (*Ledger, error) {
 }
 
 func copyJob(j Job) Job {
+	j.DependsOn = append([]string(nil), j.DependsOn...)
 	if j.Reservation != nil {
 		reservation := *j.Reservation
 		j.Reservation = &reservation
@@ -104,6 +107,14 @@ func copyJob(j Job) Job {
 // trusted server-side metadata, never a client-provided authorization token.
 // Exact replay returns the prior job, even if the source changed since then.
 func (l *Ledger) Admit(req StartRequest, currentInput string) (Job, bool, error) {
+	return l.admitAfter(req, currentInput, nil)
+}
+
+func (l *Ledger) admitAfter(req StartRequest, currentInput string, dependencies []string) (Job, bool, error) {
+	ids, err := canonicalDependencies(dependencies)
+	if err != nil {
+		return Job{}, false, err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !req.valid() {
@@ -116,7 +127,7 @@ func (l *Ledger) Admit(req StartRequest, currentInput string) (Job, bool, error)
 	key := replayKey{req.Operation, req.Idempotency}
 	if id, ok := l.keys[key]; ok {
 		j := l.jobs[id]
-		if j.InputSHA256 != req.InputSHA256 {
+		if j.InputSHA256 != req.InputSHA256 || !slices.Equal(j.DependsOn, ids) {
 			return Job{}, false, ErrConflict
 		}
 		return copyJob(j), true, nil
@@ -140,7 +151,13 @@ func (l *Ledger) Admit(req StartRequest, currentInput string) (Job, bool, error)
 	}
 	j := Job{SchemaVersion: 1, ID: id, Operation: reg.Operation, BindingSHA256: l.binding,
 		PlanSHA256: reg.PlanSHA256, ToolchainSHA256: reg.ToolchainSHA256,
-		InputSHA256: req.InputSHA256, State: Queued}
+		InputSHA256: req.InputSHA256, State: Queued, DependsOn: ids}
+	for _, id := range ids {
+		p, ok := l.jobs[id]
+		if !ok || !sameParserIdentity(j, p) {
+			return Job{}, false, ErrDenied
+		}
+	}
 	l.jobs[id], l.keys[key] = j, id
 	l.queued++
 	return copyJob(j), false, nil
@@ -173,6 +190,14 @@ func (l *Ledger) begin(id, currentInput string) (Job, error) {
 	}
 	if j.InputSHA256 != currentInput {
 		return Job{}, ErrStale
+	}
+	if err := dependencyState(j, l.jobs); err != nil {
+		return Job{}, err
+	}
+	for _, peer := range l.jobs {
+		if peer.State == Running && !compatibleAttempts(l, j, peer) {
+			return Job{}, ErrCapacity
+		}
 	}
 	if l.running >= l.maxRunning {
 		return Job{}, ErrCapacity

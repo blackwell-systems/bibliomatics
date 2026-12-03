@@ -48,6 +48,11 @@ type Admission struct {
 // request context after admission cannot cancel an accepted job. A caller
 // must use the separately authorized Cancel operation for that purpose.
 func (l *LiveOperator) Submit(ctx context.Context, req StartRequest) (Admission, error) {
+	return l.submitAfter(ctx, req, nil)
+}
+
+// submitAfter is internal workflow sequencing, not a transport request.
+func (l *LiveOperator) submitAfter(ctx context.Context, req StartRequest, dependencies []string) (Admission, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closing {
@@ -59,7 +64,7 @@ func (l *LiveOperator) Submit(ctx context.Context, req StartRequest) (Admission,
 	if l.failed {
 		// A stopped scheduler may still replay an existing durable key.
 		// Empty current input cannot authorize a fresh admission.
-		j, replay, err := l.session.manager.store.Admit(req, "")
+		j, replay, err := l.session.manager.store.admitAfter(req, "", dependencies)
 		if err == nil && replay {
 			return Admission{SchemaVersion: 1, Replay: true, Job: j}, nil
 		}
@@ -68,7 +73,7 @@ func (l *LiveOperator) Submit(ctx context.Context, req StartRequest) (Admission,
 		}
 		return Admission{}, ErrQuarantined
 	}
-	j, replay, err := l.session.manager.admit(ctx, req)
+	j, replay, err := l.session.manager.admitAfter(ctx, req, dependencies)
 	if err != nil {
 		return Admission{}, err
 	}
@@ -126,7 +131,14 @@ func (l *LiveOperator) Cancel(id string) (Job, error) {
 	if !jobIDPattern.MatchString(id) {
 		return Job{}, ErrInvalid
 	}
-	return l.session.manager.cancelJob(id)
+	j, err := l.session.manager.cancelJob(id)
+	if err == nil {
+		select {
+		case l.wake <- struct{}{}:
+		default:
+		}
+	}
+	return j, err
 }
 
 // cancelQueued never retries a job left queued by a stale input or by
@@ -172,6 +184,9 @@ func (l *LiveOperator) dispatch(active int, done chan<- dispatchOutcome) (bool, 
 			continue
 		}
 		attempt, err := l.session.manager.prepare(l.ctx, j.ID)
+		if errors.Is(err, errDependencyPending) && active > 0 {
+			return false, nil
+		}
 		if errors.Is(err, ErrCapacity) && active > 0 {
 			return false, nil
 		}
@@ -180,7 +195,7 @@ func (l *LiveOperator) dispatch(active int, done chan<- dispatchOutcome) (bool, 
 				return false, err
 			}
 			// The head cannot start (stale input, invalid source, or
-			// permanent capacity exhaustion). Never silently retry it.
+			// permanent capacity exhaustion, or a failed dependency). Never silently retry it.
 			if _, cancelErr := l.session.manager.cancelJob(j.ID); cancelErr != nil {
 				return false, cancelErr
 			}

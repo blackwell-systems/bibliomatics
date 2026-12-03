@@ -278,13 +278,17 @@ func (s *durableStore) clone() (*Ledger, error) {
 }
 
 func (s *durableStore) Admit(req StartRequest, currentInput string) (Job, bool, error) {
+	return s.admitAfter(req, currentInput, nil)
+}
+
+func (s *durableStore) admitAfter(req StartRequest, currentInput string, dependencies []string) (Job, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l, err := s.clone()
 	if err != nil {
 		return Job{}, false, err
 	}
-	j, replay, err := l.Admit(req, currentInput)
+	j, replay, err := l.admitAfter(req, currentInput, dependencies)
 	if err != nil || replay {
 		return j, replay, err
 	}

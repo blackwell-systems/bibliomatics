@@ -99,6 +99,9 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 	if l.queued > cfg.MaxQueued || l.running > cfg.MaxRunning {
 		return nil, ErrInvalid
 	}
+	if err := validateDependencyGraph(l); err != nil {
+		return nil, err
+	}
 	if _, err := reservedResources(cfg, l.jobs); err != nil {
 		return nil, err
 	}
