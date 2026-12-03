@@ -85,6 +85,13 @@ jobs:
           test "$status" = 1
           test ! -s build/inspection-wrong-edition.json
 
+      - name: Exercise Studio in a real browser
+        run: |
+          export STUDIO_BROWSER="$(command -v google-chrome || command -v chromium)"
+          test -x "$STUDIO_BROWSER"
+          node examples/acceptance/studio-browser.mjs
+          build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -136,5 +143,7 @@ jobs:
             build/stale-sections.json
             build/stale-search.json
             build/inspection-*.json
+            build/studio-overview.png
+            build/studio-readiness.png
             examples/acceptance/package-lock.json
           if-no-files-found: error

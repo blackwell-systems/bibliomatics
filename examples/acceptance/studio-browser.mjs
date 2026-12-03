@@ -1,0 +1,83 @@
+// Browser acceptance only. The Studio executable has no Node dependency.
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {readFile, writeFile} from "node:fs/promises";
+import puppeteer from "puppeteer-core";
+
+const browserPath = process.env.STUDIO_BROWSER;
+assert(browserPath, "STUDIO_BROWSER must identify the installed Chrome executable");
+const child = spawn("build/booktool", [
+  "serve", "--root", ".", "--plan", "examples/acceptance/evidence-plan.json",
+  "--run-dir", "build/acceptance", "--edition", "light-dark-repeat", "--allow", "all-read"
+], {stdio:["ignore","pipe","pipe"]});
+let browser;
+let source;
+const sourcePath = "examples/acceptance/chapters/values.adoc";
+try {
+  const url = await new Promise((resolve,reject) => {
+    let data="";
+    const timer=setTimeout(()=>reject(new Error("Studio did not start")),10000);
+    child.stdout.on("data",chunk=>{
+      data+=chunk.toString();
+      const match=data.match(/http:\/\/127\.0\.0\.1:\d+\/#[0-9a-f]{64}/);
+      if(match){clearTimeout(timer);resolve(match[0]);}
+    });
+    child.once("error",e=>{clearTimeout(timer);reject(e);});
+    child.once("exit",()=>{clearTimeout(timer);reject(new Error("Studio exited before launch"));});
+  });
+  const origin=new URL(url).origin;
+  browser=await puppeteer.launch({executablePath:browserPath,headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  const page=await browser.newPage();
+  await page.setViewport({width:1280,height:900});
+  const errors=[];
+  const external=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("request",r=>{if(!r.url().startsWith(origin+"/"))external.push(r.url());});
+  await page.goto(url,{waitUntil:"domcontentloaded"});
+  const waitText=(selector,text)=>page.waitForFunction((s,t)=>document.querySelector(s)?.textContent.includes(t),{timeout:45000},selector,text);
+  async function select(view, expected) {
+    await page.click('nav button[data-view="'+view+'"]');
+    await waitText("#status","Evidence: current");
+    await waitText("#results",expected);
+  }
+  await waitText("#results","book.adoc");
+  assert.equal(await page.evaluate(()=>location.hash),"");
+  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+  await page.screenshot({path:"build/studio-overview.png"});
+  await select("sections","Working with Errors");
+  for(const anchor of ["error-values","wrapping"]){
+    await page.waitForFunction(a=>Array.from(document.querySelectorAll("#results article")).some(e=>e.textContent.includes(a)),{},anchor);
+    await page.evaluate(a=>Array.from(document.querySelectorAll("#results article")).find(e=>e.textContent.includes(a)).querySelector("button").click(),anchor);
+    await waitText("#view-title","Section preview");
+    await waitText("#status","Evidence: current");
+    await page.waitForSelector("#results pre");
+    if(anchor==="error-values")await waitText("#results","errors.New");
+    await select("sections","Working with Errors");
+  }
+  await select("concepts","wrapping");
+  await page.evaluate(()=>Array.from(document.querySelectorAll("#results article")).find(e=>e.textContent.includes("wrapping")&&e.querySelector("button")).querySelector("button").click());
+  await waitText("#view-title","Concept relationships");
+  await waitText("#results","error-value");
+  await select("coverage","unplanned");
+  await select("diagnostics","No matching recorded rows.");
+  await select("readiness","Manual review required");
+  await page.screenshot({path:"build/studio-readiness.png"});
+  await select("sections","Working with Errors");
+  source=await readFile(sourcePath);
+  await writeFile(sourcePath,Buffer.concat([source,Buffer.from("\nChanged during Studio acceptance.\n")]));
+  await page.click("#refresh");
+  await waitText("#status","Evidence: stale");
+  assert.equal(await page.$("#results article"),null);
+  assert(!await page.$eval("#results",e=>e.textContent.includes("Working with Errors")));
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(external,[]);
+  console.log("Studio browser: overview, two sections, concepts, coverage, diagnostics, readiness and stale withholding passed");
+} finally {
+  if(source)await writeFile(sourcePath,source);
+  if(browser)await browser.close();
+  if(child.exitCode===null){
+    child.kill();
+    await once(child,"exit");
+  }
+}
