@@ -29,3 +29,5 @@ The published release workflow rehearses Linux, macOS and Windows builds; curren
 - [Architecture decisions](decisions/0001-mcp-sdk.md): official SDK decision.
 
 Return to the [project README](../README.md) for the complete capability list. Automated results never grant publication approval.
+
+For agent integration status and the distinction between stdio tests and official HTTP conformance, see [MCP interoperability](mcp-interoperability.md).
