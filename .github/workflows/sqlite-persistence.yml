@@ -89,7 +89,7 @@ jobs:
           mountpoint="$fixture/mount"
           mkdir "$mountpoint"
           trap 'if mountpoint -q "$mountpoint"; then sudo umount "$mountpoint" || exit 1; fi; rm -rf "$fixture"' EXIT
-          dd if=/dev/zero of="$fixture/storage.img" bs=1M count=256 status=none conv=fsync
+          dd if=/dev/zero of="$fixture/storage.img" bs=1M count=512 status=none conv=fsync
           mkfs.ext4 -F -b 4096 -m 0 "$fixture/storage.img"
           sudo mount -o loop,nosuid,nodev "$fixture/storage.img" "$mountpoint"
           sudo chown "$(id -u):$(id -g)" "$mountpoint"

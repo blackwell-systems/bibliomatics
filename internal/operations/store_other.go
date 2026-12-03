@@ -23,3 +23,5 @@ func verifySupervisor(required bool) error {
 func acquireStoreLock(string, bool) (*os.File, error) {
 	return nil, ErrBackendUnavailable
 }
+
+func dedicatedStoreEnvelope(string) (*storageEnvelope, error) { return nil, ErrBackendUnavailable }

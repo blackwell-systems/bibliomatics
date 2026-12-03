@@ -99,8 +99,15 @@ func InitOperator(ctx context.Context, c OperatorConfig) (StoreInfo, error) {
 }
 
 func initOperatorWithProvider(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory) (StoreInfo, error) {
+	return initOperatorWithStorage(ctx, c, factory, false)
+}
+
+func initOperatorWithStorage(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory, bounded bool) (StoreInfo, error) {
 	b, err := bindOperator(c)
 	if err != nil {
+		return StoreInfo{}, err
+	}
+	if err := bindBoundedLocalProvider(&b, c, bounded); err != nil {
 		return StoreInfo{}, err
 	}
 	if b.profile.backend.Kind == "podman" {
@@ -138,8 +145,15 @@ func OpenOperator(c OperatorConfig) (*OperatorSession, error) {
 }
 
 func openOperatorWithProvider(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory) (*OperatorSession, error) {
+	return openOperatorWithStorage(ctx, c, factory, false)
+}
+
+func openOperatorWithStorage(ctx context.Context, c OperatorConfig, factory LocalStateProviderFactory, bounded bool) (*OperatorSession, error) {
 	b, err := bindOperator(c)
 	if err != nil {
+		return nil, err
+	}
+	if err := bindBoundedLocalProvider(&b, c, bounded); err != nil {
 		return nil, err
 	}
 	s, err := openStoreWithProvider(ctx, b.dir, b.config, factory)

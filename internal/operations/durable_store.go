@@ -70,6 +70,14 @@ func createStoreWithProvider(ctx context.Context, dir string, cfg Config, factor
 	if err := verifyStoreStorage(dir, cfg.Storage, false); err != nil {
 		return nil, err
 	}
+	if cfg.SQLiteBounded {
+		if factory == nil || cfg.Storage == nil || cfg.MaxRunning != 1 {
+			return nil, ErrDenied
+		}
+		if err := verifyStorageDemand(dir, cfg.Storage, sqliteStateHeadroom, sqliteStateInodes); err != nil {
+			return nil, err
+		}
+	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -288,7 +296,7 @@ func (s *durableStore) admitAfter(req StartRequest, currentInput string, depende
 	if err != nil || replay {
 		return j, replay, err
 	}
-	if err := verifyStoreStorage(s.dir, s.cfg.Storage, true); err != nil {
+	if err := s.verifyAdmissionStorage(); err != nil {
 		return Job{}, false, err
 	}
 	if err := s.persist(l, s.revision+1); err != nil {

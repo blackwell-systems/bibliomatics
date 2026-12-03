@@ -127,11 +127,15 @@ func TestSQLiteManagerDedicatedMount(t *testing.T) {
 	ctx := context.Background()
 	cfg := operations.OperatorConfig{Root: root, Store: filepath.Join(mount, "manager"), ImageID: image,
 		Entry: "book.adoc", Inputs: []string{"book.adoc"}, AllowParse: true}
-	info, err := operations.InitExperimentalLocalProvider(ctx, cfg, LocalFactory)
+	info, err := operations.InitExperimentalBoundedLocalProvider(ctx, cfg, LocalFactory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := operations.OpenExperimentalLocalProvider(ctx, cfg, LocalFactory)
+	if wrong, err := operations.OpenExperimentalLocalProvider(ctx, cfg, LocalFactory); err == nil {
+		wrong.Close()
+		t.Fatal("bounded store opened with unbounded configuration")
+	}
+	s, err := operations.OpenExperimentalBoundedLocalProvider(ctx, cfg, LocalFactory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +159,7 @@ func TestSQLiteManagerDedicatedMount(t *testing.T) {
 		t.Fatal("no retained physical allocation observed")
 	}
 	t.Logf("retained_bytes=%d retained_inodes=%d", (before.Bavail-after.Bavail)*uint64(before.Frsize), before.Ffree-after.Ffree)
-	reopened, err := operations.OpenExperimentalLocalProvider(ctx, cfg, LocalFactory)
+	reopened, err := operations.OpenExperimentalBoundedLocalProvider(ctx, cfg, LocalFactory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,6 +167,47 @@ func TestSQLiteManagerDedicatedMount(t *testing.T) {
 	replay, err := reopened.Run(ctx, info.InputSHA256, "sqlite-dedicated-mount-0001")
 	if err != nil || !replay.Replay || replay.Job.ID != out.Job.ID {
 		t.Fatal("replay mismatch", replay, err)
+	}
+	pressure := filepath.Join(mount, "admission-pressure")
+	f, err := os.OpenFile(pressure, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(pressure)
+	var free syscall.Statfs_t
+	if err := syscall.Statfs(mount, &free); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	freeBytes := int64(free.Bavail) * int64(free.Frsize)
+	if freeBytes <= 128<<20 {
+		f.Close()
+		t.Fatal("fixture starts below admission budget")
+	}
+	if err := syscall.Fallocate(int(f.Fd()), 0, 0, freeBytes-(64<<20)); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Run(ctx, info.InputSHA256, "sqlite-dedicated-mount-0002"); !errors.Is(err, operations.ErrCapacity) {
+		t.Fatal("new admission accepted under physical pressure", err)
+	}
+	replay, err = reopened.Run(ctx, info.InputSHA256, "sqlite-dedicated-mount-0001")
+	if err != nil || !replay.Replay || replay.Job.ID != out.Job.ID {
+		t.Fatal("pressure lost exact replay", replay, err)
+	}
+	list, err := reopened.List()
+	if err != nil || list.Quarantined || len(list.Jobs) != 1 {
+		t.Fatal("pressure changed durable history", list, err)
+	}
+	if err := os.Remove(pressure); err != nil {
+		t.Fatal(err)
+	}
+	newRun, err := reopened.Run(ctx, info.InputSHA256, "sqlite-dedicated-mount-0002")
+	if err != nil || newRun.Replay || newRun.Job.State != operations.Succeeded {
+		t.Fatal("reviewed fresh admission after pressure removal failed", newRun, err)
 	}
 	again, err := reopened.Result(ctx, out.Job.ID)
 	if err != nil || again.ReceiptSHA256 != result.ReceiptSHA256 {
