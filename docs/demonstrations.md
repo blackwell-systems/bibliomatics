@@ -19,3 +19,9 @@ These are real captured images, not mockups. Workflow artifacts expire; use a ne
 Run the [public fixture](../examples/acceptance/README.md) with its pinned prerequisites and the actual browser acceptance script from the repository root as documented in the [publishing workflow](../.github/workflows/publishing-acceptance.yml). Do not capture a launch credential or private manuscript. For an introductory success/failure example, use the [small quickstart](quickstart.md); for dependency impact, use the [inspection quickstart](inspection-quickstart.md); for MCP, follow [first agent workflow](first-agent-workflow.md).
 
 See [Studio acceptance](studio-acceptance.md) for actual verified scope. A screenshot is not a new verification receipt or accessibility certification.
+
+## Pin current screenshots for the README
+
+The [screenshot import helper](../scripts/import-studio-captures.sh) copies the six exact captures from an explicitly selected successful main-branch integrated rehearsal into [assets/screenshots](../assets/screenshots/README.md), with a provenance manifest. It checks relevant source freshness, names, PNG headers and viewport. Maintainers must visually review and commit them; it does not push or generate images. The older G1 archive above predates the current branding, so do not use it for the new README gallery. Use a verified capture with all six views.
+
+For a standalone prerequisite example with a deliberate failure, see [concept dependencies](../examples/concept-dependencies/README.md).

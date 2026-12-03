@@ -49,7 +49,7 @@ func TestDocumentationNavigation(t *testing.T) {
 		"docs/installation.md", "docs/glossary.md", "docs/persistence-overview.md",
 		"docs/documentation-roadmap.md", "docs/architecture-views.md", "docs/first-agent-workflow.md",
 		"docs/demonstrations.md", "llms.txt", "HANDOFF.md",
-		"examples/concept-dependencies/README.md",
+		"examples/concept-dependencies/README.md", "assets/screenshots/README.md",
 		"docs/documentation.md", "docs/shared-services.md", "docs/cli.md",
 		"docs/agent-roadmap.md", "docs/execution-backends.md", "docs/name-migration.md", "docs/studio-roadmap.md", "docs/a0-acceptance.md",
 		"docs/decisions/0001-mcp-sdk.md", "docs/security.md", "mcp/README.md", "docs/mcp-interoperability.md", "docs/mcp-clients.md", "docs/studio.md", "docs/studio-acceptance.md", "docs/controlled-verification.md", "docs/operator-jobs.md", "docs/parallel-execution.md",

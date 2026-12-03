@@ -7,7 +7,7 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 | D0 | Reconcile current status and trust boundaries | Initial corrections implemented; broader audit ongoing |
 | D1 | README hierarchy and early quickstart | Implemented |
 | D2 | Installation and platform compatibility | Initial guide implemented |
-| D3 | Actual public fixture screenshots and automated capture | Real artifact catalog linked; additional capture steps implemented; pinned images and CI pending |
+| D3 | Actual public fixture screenshots and automated capture | Real artifact catalog and six-view capture implemented; explicit provenance import helper added; actual pinned images pending |
 | D4 | Glossary and conceptual foundations | Initial glossary implemented |
 | D5 | Context, component, execution, persistence and trust diagrams | Five conceptual views implemented; diagram render review pending |
 | D6 | Runnable user-oriented examples | Concept-dependency success/failure tutorial added to integrated CI; further examples pending |
