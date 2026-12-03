@@ -3,6 +3,7 @@ package operations
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -107,13 +108,35 @@ func parserCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, er
 		"--memory=256m", "--memory-swap=256m", "--cpus=1", "--pids-limit=64",
 		"--ulimit=nofile=256:256", "--ulimit=core=0:0", "--ulimit=fsize=16777216:16777216",
 		"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777",
-		"--log-driver=none", "--restart=no", "--label=org.booktool.restricted-parser=true",
+		"--log-driver=none", "--restart=no", "--no-healthcheck", "--label=org.booktool.restricted-parser=true",
 		"--user", strconv.Itoa(uid) + ":" + strconv.Itoa(gid),
 		"--mount", "type=bind,source=" + stage + ",target=/input,readonly,bind-recursive=disabled",
 		"--workdir=/input", "--env=HOME=/tmp", "--env=TMPDIR=/tmp",
 		"--entrypoint=/usr/local/bin/ruby", p.imageID,
 		"/opt/booktool/asciidoc_ast.rb", "/input", p.entry,
 	}, nil
+}
+
+// Docker versions may omit empty Config.Volumes altogether. Parse the
+// configuration object rather than dereferencing an optional template key.
+func validParserImage(raw []byte, expected string) bool {
+	id, config, ok := strings.Cut(strings.TrimSpace(string(raw)), " ")
+	if !ok || id != expected {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(config), &fields); err != nil || fields == nil {
+		return false
+	}
+	for name, value := range fields {
+		if strings.EqualFold(name, "Volumes") {
+			var volumes map[string]json.RawMessage
+			if err := json.Unmarshal(value, &volumes); err != nil || len(volumes) != 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // remove confirms removal through the same trusted daemon, using the exact
@@ -183,16 +206,16 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 	defer func() {
 		if e := os.RemoveAll(config); e != nil {
 			err = errors.Join(err, ErrQuarantined)
+			result = parserResult{}
 		}
 	}()
 	docker := dockerCLI{binary: binary, config: config}
 	// An image-declared volume would introduce an unbounded writable mount.
-	raw, err := docker.control(ctx, "image", "inspect", "--format", "{{.Id}} {{json .Config.Volumes}}", p.imageID)
+	raw, err := docker.control(ctx, "image", "inspect", "--format", "{{.Id}} {{json .Config}}", p.imageID)
 	if err != nil {
 		return parserResult{}, fmt.Errorf("%w: local image inspection failed", ErrBackendUnavailable)
 	}
-	identity := strings.TrimSpace(string(raw))
-	if identity != p.imageID+" null" && identity != p.imageID+" {}" {
+	if !validParserImage(raw, p.imageID) {
 		return parserResult{}, fmt.Errorf("%w: image identity or writable-volume declaration rejected", ErrBackendUnavailable)
 	}
 	args, err := parserCreateArgs(p, stage, os.Getuid(), os.Getgid())

@@ -10,6 +10,10 @@ when 'stdout.adoc'
 when 'stderr.adoc'
   2.times { STDERR.write('x' * 65_536) }
   exit
+when 'cancel.adoc'
+  # A long-running child makes this a process-tree cancellation probe.
+  fork { sleep 60 }
+  sleep 60
 when 'invalid.adoc'
   puts '{}'
   exit

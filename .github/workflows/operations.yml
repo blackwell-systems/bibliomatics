@@ -60,7 +60,7 @@ jobs:
           config=$(mktemp -d)
           trap 'rm -rf "$config"' EXIT
           image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
-          env -i PATH=/usr/bin:/bin HOME="$config" LANG=C LC_ALL=C /usr/bin/docker --host unix:///var/run/docker.sock --config "$config" image inspect --format '{{.Id}} {{json .Config.Volumes}}' "$image"
+          env -i PATH=/usr/bin:/bin HOME="$config" LANG=C LC_ALL=C /usr/bin/docker --host unix:///var/run/docker.sock --config "$config" image inspect --format '{{.Id}} {{json .Config}}' "$image"
       - name: Execute fixed parser on staged public fixture
         run: |
           export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"
@@ -74,4 +74,5 @@ jobs:
       - name: Verify enforced restrictions, bounded streams and cleanup
         run: |
           export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
-          go test -race -run '^TestRestrictedParserIsolationProbes$' -v ./internal/operations
+          go test -race -run '^TestRestrictedParser(IsolationProbes|Cancellation) -v ./internal/operations
+ -v ./internal/operations

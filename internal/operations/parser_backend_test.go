@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
@@ -22,7 +23,7 @@ func TestParserCreateProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{"--network=none", "--ipc=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--memory=256m", "--memory-swap=256m", "--cpus=1", "--pids-limit=64", "--log-driver=none", "--pull=never", "--restart=no", "--entrypoint=/usr/local/bin/ruby", "1000:1000"} {
+	for _, required := range []string{"--network=none", "--ipc=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--memory=256m", "--memory-swap=256m", "--cpus=1", "--pids-limit=64", "--log-driver=none", "--pull=never", "--restart=no", "--no-healthcheck", "--entrypoint=/usr/local/bin/ruby", "1000:1000"} {
 		if !slices.Contains(args, required) {
 			t.Fatal("missing restriction", required)
 		}
@@ -154,5 +155,100 @@ func TestRestrictedParserIsolationProbes(t *testing.T) {
 				t.Fatal("container cleanup failed", string(raw), err)
 			}
 		})
+	}
+}
+
+// Test both the older explicit null and newer omitted volume declarations.
+func TestParserImageConfig(t *testing.T) {
+	id := "sha256:" + digest("a")
+	for _, config := range []string{`{}`, `{"Volumes":null}`, `{"Volumes":{}}`, `{"Env":["HOME=/root"]}`} {
+		if !validParserImage([]byte(id+" "+config), id) {
+			t.Fatal("rejected volume-free image", config)
+		}
+	}
+	for _, config := range []string{`null`, `[]`, `{"Volumes":{"/output":{}}}`, `{"Volumes":[]}`, `{"Volumes":"none"}`, `{"volumes":{"/output":{}}}`, `{}`+"{}"} {
+		if validParserImage([]byte(id+" "+config), id) {
+			t.Fatal("accepted invalid or volume-declaring image", config)
+		}
+	}
+	if validParserImage([]byte("sha256:"+digest("b")+" {}"), id) {
+		t.Fatal("accepted wrong image identity")
+	}
+}
+
+func TestRestrictedParserCancellation(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
+	if image == "" {
+		t.Skip("requires disposable isolation probe image")
+	}
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const entry = "cancel.adoc"
+	if err := os.WriteFile(filepath.Join(string(root), entry), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{entry}
+	limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	m, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		result parserResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := runRestrictedParser(ctx, parserProfile{imageID: image, entry: entry}, root, parent, names, limits, m.Digest())
+		done <- outcome{result, err}
+	}()
+	// Observe a running container before canceling, so this does not merely
+	// exercise cancellation before creation. The test daemon is disposable.
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	var id string
+wait:
+	for {
+		select {
+		case out := <-done:
+			t.Fatal("backend exited before running cancellation", out.err)
+		case <-ctx.Done():
+			t.Error("running container not observed")
+			break wait
+		case <-ticker.C:
+			raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "label=org.booktool.restricted-parser=true", "--format", "{{.ID}}").Output()
+			if err != nil {
+				continue
+			}
+			id = strings.TrimSpace(string(raw))
+			if digestPattern.MatchString(id) {
+				break wait
+			}
+		}
+	}
+	cancel()
+	select {
+	case out := <-done:
+		if !errors.Is(out.err, context.Canceled) || errors.Is(out.err, ErrQuarantined) || len(out.result.Document) != 0 {
+			t.Fatal("cancellation or cleanup not confirmed", out.err)
+		}
+	case <-time.After(45 * time.Second):
+		t.Fatal("backend did not complete cleanup")
+	}
+	raw, err := exec.Command("/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "-a", "--no-trunc", "--filter", "id="+id, "--format", "{{.ID}}").Output()
+	if err != nil || strings.TrimSpace(string(raw)) != "" {
+		t.Fatal("canceled container remained", err)
+	}
+	entries, err := os.ReadDir(string(parent))
+	if err != nil || len(entries) != 0 {
+		t.Fatal("staging cleanup failed", entries, err)
 	}
 }
