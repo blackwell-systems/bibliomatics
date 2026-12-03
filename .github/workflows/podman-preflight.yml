@@ -5,7 +5,10 @@ on:
     paths:
       - 'internal/operations/durable*'
       - 'internal/operations/state_generation*'
+      - 'internal/operations/generation_transaction*'
       - 'internal/operations/artifact*'
+      - 'internal/operations/scratch*'
+      - 'internal/operations/store_queries.go'
       - 'internal/operations/managed_parser.go'
       - 'internal/operations/reconcile.go'
       - 'internal/operations/podman_preflight*'

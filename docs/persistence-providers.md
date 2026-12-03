@@ -1,6 +1,6 @@
 # Persistence providers: P3–P5 implementation decisions
 
-Status: design/evaluation, not a supported adapter or a public API. P0/P1a/P1b are accepted; P1c and P2 candidates require independent acceptance. The core's standard-library-only filesystem default and single-host runtime ownership remain unchanged.
+Status: design/evaluation, not a supported adapter or a public API. P0–P2 filesystem implementation and initial conformance are accepted. The P3a SQLite prototype is a separate candidate; provider-specific acceptance and integration remain outstanding. The core's standard-library-only filesystem default and single-host runtime ownership remain unchanged.
 
 ## Selection and delivery order
 

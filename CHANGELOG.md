@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Extracted private host-local scratch and durable-owner query boundaries; added conditional exact-generation commits, explicit uncertainty classification and persistence conformance checks. Existing filesystem formats and execution authority remain unchanged.
+
 - Extracted private immutable artifact storage I/O; preserve exact job-bound result bytes, no-overwrite semantics, staging recovery and artifact-before-success ordering.
 
 - Extracted private filesystem state-generation I/O with canonical byte, revision, exact replay, and crash-boundary regression coverage. Existing state format and owner-lock semantics remain unchanged.

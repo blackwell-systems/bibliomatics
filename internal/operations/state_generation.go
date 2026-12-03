@@ -14,7 +14,7 @@ import (
 type stateGenerationIO interface {
 	load() ([]byte, error)
 	discardCandidate() error
-	commit(raw []byte, hook func(string) error) error
+	compareAndCommit(expected generationIdentity, raw []byte, hook func(string) error) (commitOutcome, error)
 	sync() error
 }
 
@@ -122,4 +122,39 @@ func (f filesystemStateGeneration) commit(raw []byte, hook func(string) error) e
 		}
 	}
 	return nil
+}
+
+// compareAndCommit is serialized by the durable owner's mutex and exclusive
+// filesystem lock. The check and publication are not a general filesystem
+// CAS against non-cooperating writers. No new owner can be elected here.
+func (f filesystemStateGeneration) compareAndCommit(expected generationIdentity, raw []byte, hook func(string) error) (commitOutcome, error) {
+	next, err := identifyGeneration(raw)
+	if err != nil {
+		return commitRefused, err
+	}
+	if err := validateGenerationSuccessor(expected, next); err != nil {
+		return commitRefused, err
+	}
+	observed := generationIdentity{}
+	if _, err := os.Lstat(filepath.Join(f.dir, "state.json")); err == nil {
+		current, err := f.load()
+		if err != nil {
+			return commitRefused, err
+		}
+		observed, err = identifyGeneration(current)
+		if err != nil {
+			return commitRefused, err
+		}
+	} else if !os.IsNotExist(err) {
+		return commitRefused, err
+	}
+	if observed != expected {
+		return commitRefused, ErrConflict
+	}
+	if err := f.commit(raw, hook); err != nil {
+		// Even a failed staging write is conservatively uncertain under
+		// the existing filesystem policy. Do not continue or replay work.
+		return commitUnknown, err
+	}
+	return commitCommitted, nil
 }

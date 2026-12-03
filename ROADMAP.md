@@ -6,13 +6,13 @@ The publication engineering core and its public synthetic verification suite are
 
 The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted and merged. Docker remains the default; Podman is an explicit Linux single-slot foreground option. Direct OCI feasibility and broader benchmarks are conditional follow-ups, not blockers for persistence extraction.
 
-[Persistence roadmap P0–P5](docs/persistence-roadmap.md) decouples durable job state, immutable artifacts and host-local scratch from the existing durable filesystem manager. P0 and P1a are merged: the core owns state transitions and uses a private filesystem state-generation seam. P1b immutable artifact I/O is accepted and merged; P1c scratch extraction remains a development candidate; establish reusable conformance before optional database or object-store adapters. Preserve existing recovery, authority and transaction guarantees and the standard-library-only default. No public selector, multi-host ownership or new transport authority is implied.
+[Persistence roadmap P0–P5](docs/persistence-roadmap.md) decouples durable job state, immutable artifacts and host-local scratch from the existing durable filesystem manager. P0–P2 filesystem implementation and initial reusable conformance are accepted and merged. The active P3a candidate evaluates an isolated SQLite storage provider; core integration and real-provider acceptance remain gated. P4 and P5 follow the provider design. Preserve existing recovery, authority and transaction guarantees and the standard-library-only default. No public selector, multi-host ownership or new transport authority is implied.
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
 ## Current implementation checkpoint
 
-Accepted P1b implementation: [42388f7](https://github.com/blackwell-systems/bibliomatics/commit/42388f70e1686385165fa69ec51fd62f11ce0386), merged with the main documentation updates. The preceding Podman implementation at 9f4fd89 passed the recorded runtime and native gates; see [handoff](HANDOFF.md) for exact evidence and the active persistence branch. This is not a release tag.
+Accepted P1c/P2 implementation: [968b757](https://github.com/blackwell-systems/bibliomatics/commit/968b75775fc98e0476dac9374c8f423a27901477), merged with the main documentation updates. The preceding Podman implementation at 9f4fd89 passed the recorded runtime and native gates; see [handoff](HANDOFF.md) for exact evidence and the active persistence branch. This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Accepted P1b implementation: [42388f7](https://github.com/blackwell-systems/bibl
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
 | E0–E5 | [Execution backends](docs/execution-backends.md): primary foreground phase accepted | E3 conditional OCI feasibility; broader E4 characterization; public multi-slot control remains gated |
-| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | P0/P1a/P1b accepted; scratch candidate, conditional-transaction conformance, optional adapters |
+| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | P0–P2 filesystem acceptance; P3 SQLite prototype and integration, provider conformance, P4/P5 |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |

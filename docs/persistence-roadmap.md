@@ -2,7 +2,7 @@
 
 **Decision:** keep the existing filesystem-backed durable manager as the default, and separate persistence from execution backend selection before exposing public execution-enabled MCP/Studio or multi-host job ownership.
 
-**Status:** P0, P1a and P1b accepted and merged; P1c scratch and P2 conditional-generation candidates are in development. See [persistence contract](persistence-contract.md) for acceptance evidence. No public storage interface. The current `Ledger` is an in-memory state machine; `durableStore` already persists canonical, checksummed snapshots using file sync, atomic rename and directory sync, with exclusive ownership, interruption on reopen and immutable result publication. Preserve this baseline and its accepted process-death tests. The Podman graph/run/home storage envelope is a separate physical runtime requirement, not a persistence implementation.
+**Status:** P0–P2 filesystem boundaries and initial conformance accepted and merged; P3 SQLite storage-only prototype is in development. Full real-provider conformance and integration remain pending. See [persistence contract](persistence-contract.md) for acceptance evidence. No public storage interface. The current `Ledger` is an in-memory state machine; `durableStore` already persists canonical, checksummed snapshots using file sync, atomic rename and directory sync, with exclusive ownership, interruption on reopen and immutable result publication. Preserve this baseline and its accepted process-death tests. The Podman graph/run/home storage envelope is a separate physical runtime requirement, not a persistence implementation.
 
 ## Architectural boundaries
 

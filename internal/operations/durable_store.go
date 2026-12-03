@@ -18,9 +18,11 @@ type durableStore struct {
 	lock       *os.File
 	stateIO    stateGenerationIO
 	artifactIO artifactStorageIO
+	scratchIO  scratchStorageIO
 	cfg        Config
 	ledger     *Ledger
 	revision   uint64
+	generation generationIdentity
 	poisoned   bool
 	leases     int
 	recovery   bool
@@ -111,7 +113,7 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 		return nil, err
 	}
 	cfg = cloneConfig(cfg)
-	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}}, nil
+	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}, scratchIO: filesystemScratchStorage{dir: dir}}, nil
 }
 
 func openStore(dir string, cfg Config) (*durableStore, error) {
@@ -138,6 +140,7 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 		return nil, err
 	}
 	s.ledger, s.revision = l, state.Revision
+	s.generation = generationIdentity{revision: state.Revision, config: state.ConfigSHA256, digest: bytesDigest(raw)}
 	if _, err := s.inspectArtifacts(true); err != nil {
 		return nil, err
 	}
@@ -222,10 +225,18 @@ func (s *durableStore) persist(l *Ledger, revision uint64) (err error) {
 			err = errors.Join(ErrQuarantined, err)
 		}
 	}()
-	if err := s.stateIO.commit(raw, s.testHook); err != nil {
+	next, err := identifyGeneration(raw)
+	if err != nil {
 		return err
 	}
-	s.ledger, s.revision = l, revision
+	outcome, err := s.stateIO.compareAndCommit(s.generation, raw, s.testHook)
+	if err != nil {
+		return err
+	}
+	if outcome != commitCommitted {
+		return ErrQuarantined
+	}
+	s.ledger, s.revision, s.generation = l, revision, next
 	return nil
 }
 
