@@ -115,7 +115,7 @@ Only the trusted run invokes the renderer. Studio requests a fixed edition and p
 
 ```mermaid
 flowchart TD
-  O[Explicit operator CLI: candidate] --> M[Durable parser manager]
+  O[Explicit operator CLI: verified preview] --> M[Durable parser manager]
   M --> S[Exclusive state store and job history]
   M --> I[Allowlisted disposable inputs]
   I --> X[Restricted Linux parser container]
@@ -128,4 +128,4 @@ flowchart TD
   UI[Read-only Studio] --> Q
 ```
 
-The internal manager passed actual process-death and cancellation tests; the new Linux operator CLI is a candidate with its own acceptance gate; MCP and Studio execution remain disabled. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.
+The internal manager passed actual process-death and cancellation tests; the Linux operator CLI passed its binary acceptance gate; MCP and Studio execution remain disabled. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. [Coordinated parallel execution](parallel-execution.md) defines the planned shared live owner and aggregate scheduling boundary; multiple stores are not a coordinated worker pool. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.

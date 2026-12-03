@@ -52,7 +52,7 @@ Acceptance: run applicable official MCP conformance scenarios, independent clien
 
 ## A2 — Controlled verification
 
-The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319). The [operator CLI candidate](operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Full publication receipts, other execution profiles and daemon-outage recovery remain separate.
+The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319). The [verified operator CLI preview](operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Full publication receipts, other execution profiles and daemon-outage recovery remain separate.
 
 The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); integration verification and durable job/recovery gates remain separate. Do not expose the trusted command runner to agents.
 
@@ -61,6 +61,10 @@ Add operations incrementally: refresh_snapshot, check_manuscript, run_examples, 
 Use an isolated disposable workspace for execution; immutable or verified source inputs, bounded process output, deadlines, concurrency limits, explicit network policy, cancellation of descendant work, restricted environment and artifact quota. Existing trusted command execution is not a sandbox: do not claim untrusted execution support until isolation is actually verified. Stage generated artifacts in a configured output root; never overwrite source or approved baselines. Return run identity, input fingerprints, toolchain and policy identity, actual exit status, findings and output digests. Failed or canceled runs cannot replace valid evidence.
 
 Acceptance: equivalent CLI and MCP requests agree; real client tests prove denied operations have no side effects, timeouts/cancellation clean up work, mutated inputs invalidate results, and repeated calls cannot bypass quotas or write boundaries. Use the C1 public publishing fixture, not a private publication.
+
+## A2.5 — Coordinated parallel execution
+
+[Parallel execution contract](parallel-execution.md) defines P0–P5. A shared live owner precedes execution-enabled MCP and Studio. Additional slots require aggregate resource reservations, operation compatibility, immutable per-job inputs, isolated outputs and verified concurrent cancellation/recovery. Do not infer parallel execution support from concurrent MCP reads. A4 separately governs transactional authoring.
 
 ## A3 — Agent workflows and skills
 

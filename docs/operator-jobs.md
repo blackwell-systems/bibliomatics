@@ -1,6 +1,6 @@
-# Controlled parser jobs (Linux operator CLI candidate)
+# Controlled parser jobs (Linux operator CLI verified preview)
 
-The operator interface is for a trusted local operator, not an agent-supplied shell, arbitrary plan or remote executor. It supports a single parser-only profile on a reviewed Linux Docker host with cgroup v2. The underlying manager has passed internal isolation and recovery tests; this new CLI requires its own integration gate. No release has been published.
+The operator interface is for a trusted local operator, not an agent-supplied shell, arbitrary plan or remote executor. It supports a single parser-only profile on a reviewed Linux Docker host with cgroup v2. The underlying manager has passed internal isolation and recovery tests; the actual CLI binary fixture and full regression gates passed at d6dce07. No release has been published. Concurrent live control and multi-slot execution are separate [roadmap gates](parallel-execution.md).
 
 ## Prepare a reviewed local image
 

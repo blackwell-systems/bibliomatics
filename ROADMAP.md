@@ -4,7 +4,7 @@ The native toolkit and its public synthetic verification suite are operational. 
 
 ## Current implementation checkpoint
 
-Verified technical checkpoint: [5dc3f02](https://github.com/blackwell-systems/technical-book-toolkit/commit/5dc3f023ca846c84ec24c432725f1476888285a0). This is not a release tag.
+Verified technical checkpoint: [3b5453d](https://github.com/blackwell-systems/technical-book-toolkit/commit/3b5453d1ea7b9871732066c5e84d75f70bdec563). This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -15,9 +15,10 @@ Verified technical checkpoint: [5dc3f02](https://github.com/blackwell-systems/te
 | A2.0 | Verified operation contract | Keep execution authority separate from reads |
 | A2.1 | Verified restricted Linux parser | Supported-host and daemon-outage limits |
 | A2.2 | Verified internal durable parser manager | Operator recovery/receipt scope, CLI acceptance |
-| A2.3 | [Operator CLI candidate](docs/operator-jobs.md); MCP controls planned | Actual binary acceptance, explicit binding, capability denial and real client acceptance |
+| A2.3 | [Operator CLI verified preview](docs/operator-jobs.md); MCP controls planned | Shared live owner, explicit authority and client acceptance |
 | G2 | Planned execution controls | Shared execution service and browser security/UX |
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
+| A2.5 | [Coordinated parallel execution](docs/parallel-execution.md) planned | P0 shared live owner, P1–P5 aggregate scheduling, compatibility, isolation, recovery and multi-agent tests |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |

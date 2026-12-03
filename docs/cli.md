@@ -171,6 +171,6 @@ G1 verified read-only operations: `inspect --operation section-reference --snaps
 
 Additional G1 read-only operations: `inspect --operation dependency-edges --filter book.adoc`, `inspect --operation coverage-search --filter errors.New`, and `inspect --operation pdf-preview --filter both --snapshot RECEIPT_SHA256 --node-index 2`. The last command emits base64-encoded sealed raster data, not PDF bytes. Prefer Studio for visual review. Each command also requires the usual operator-bound plan/run options.
 
-## Controlled parser jobs (Linux operator candidate)
+## Controlled parser jobs (Linux operator verified preview)
 
 See [operator jobs](operator-jobs.md) for explicit image/root/allowlist binding, initialization, foreground execution, idempotent replay, result inspection and conservative recovery. This is separate from `inspect`, `evidence run`, and the read-only MCP and Studio interfaces.

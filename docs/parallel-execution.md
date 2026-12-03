@@ -1,0 +1,53 @@
+# Coordinated parallel execution (A2.5)
+
+**Status:** planned architecture and acceptance contract. The verified Linux operator CLI is foreground-only, with one execution slot per store. Read-only MCP and Studio do not expose execution.
+
+Agents operate concurrently; the manager determines which operations may execute concurrently. Parallelism is not permission to run arbitrary agent commands or edit a shared manuscript.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  A[Concurrent agent requests] --> T[Authorized transport sessions]
+  T --> M[One live operation owner per configured store]
+  M --> D[Durable admission and idempotency]
+  D --> Q[Bounded queue]
+  Q --> S[Resource and conflict scheduler]
+  S --> E1[Isolated executor slot 1]
+  S -. additional verified slots .-> E2[Isolated executor slot 2..N]
+  E1 --> R[Immutable job-specific results]
+  E2 --> R
+  R --> D
+  D --> I[Status, history, fresh receipts]
+```
+
+A single owner serializes durable state commits. Client sessions share that owner; they do not each open a competing store or launch a subprocess. Separate independently configured stores have no shared idempotency or resource coordination. Cross-store and distributed scheduling are not supported by this initial contract.
+
+## Delivery sequence
+
+| Phase | Deliverable | Acceptance |
+| --- | --- | --- |
+| P0 | Live shared manager, one execution slot | Concurrent admission/replay, status/cancel while running, bounded pending work, explicit shutdown, no detached work after owner close |
+| P1 | Resource-aware bounded worker pool | Atomic reservations for aggregate CPU, memory, PIDs, scratch, staging and output; no overcommit under races; capacity held until cleanup is confirmed |
+| P2 | Operation compatibility and dependencies | Fixed operator-owned operation profiles, deterministic queue order, conflict checks, dependency failure propagation; unknown combinations denied |
+| P3 | Per-job immutable inputs and artifact namespaces | Distinct scratch, exact input fingerprints, no shared writable publication paths; freshness before publication |
+| P4 | Parallel cancellation and recovery | Independent job cancellation; uncertain cleanup quarantines new starts, records identities and retains reservations; restart never retries ambiguous work |
+| P5 | Multi-agent acceptance | Real simultaneous containers, contention, duplicate and conflicting requests, input mutation, crashes, daemon interruption, capacity exhaustion, and transport parity |
+
+P0 is a prerequisite for execution-enabled MCP/Studio sessions. P1–P5 must pass before advertising parallel execution. A2.4 additional operation profiles require their own isolation gates. A4 transactional authoring separately handles conflicting patches, review, atomic application and recovery. No shared manuscript writes are enabled by A2.5.
+
+## Scheduling invariants
+
+- Operator registration defines a resource demand vector and access footprint. An agent cannot select its own privileges, memory limits, command, image, paths, output namespace or conflict group.
+- Admission is bounded and durable. Exact key replay does not allocate another job, queue entry, resource reservation or execution attempt.
+- A start requires a valid admitted identity, current input, available resources and compatibility with every active attempt. A reservation is atomic across all dimensions. No resource is released on cancellation request alone.
+- Each attempt has a unique immutable identity and private scratch. Read-only parser jobs may eventually share a source snapshot only if the verified input contract and total budgets permit it. Unknown/write operations are denied initially.
+- Reservations account for worst-case staging and retained output, not merely container RAM. Host daemon overhead, storage filesystem behavior and actual enforcement require separate measurement.
+- Quarantine prohibits new admission and starts. Active attempts must be stopped or reconciled without pretending their cleanup is proven; restart does not automatically resume or reexecute any job.
+- The first scheduler uses deterministic FIFO order among admitted jobs. A later dependency-aware policy may change this only with explicit starvation and fairness tests.
+
+## Explicit exclusions
+
+No arbitrary code execution, distributed worker fleet, multi-tenant hostile-user isolation, concurrent authoring, automatic retry of interrupted jobs or implicit quarantine clearing. No global exactly-once claim. No release claim from a passing unit suite. Live sessions need their own transport authority and lifecycle tests.
+
+See [controlled verification](controlled-verification.md), [operator jobs](operator-jobs.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), and [primary roadmap](../ROADMAP.md).

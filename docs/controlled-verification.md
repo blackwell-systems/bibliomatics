@@ -1,6 +1,6 @@
 # Controlled verification
 
-**Status:** A2.0–A2.2 are verified internal parser-only checkpoints, merged at [5dc3f02](https://github.com/blackwell-systems/technical-book-toolkit/commit/5dc3f023ca846c84ec24c432725f1476888285a0). A2.3 introduces the Linux [operator jobs CLI](operator-jobs.md) as a candidate with its own acceptance gate. The optional MCP adapter and Studio remain read-only. No public release has been approved.
+**Status:** A2.0–A2.2 are verified internal parser-only checkpoints, merged at [5dc3f02](https://github.com/blackwell-systems/technical-book-toolkit/commit/5dc3f023ca846c84ec24c432725f1476888285a0). A2.3 has a verified Linux [operator jobs CLI](operator-jobs.md) preview at 3b5453d. The optional MCP adapter and Studio remain read-only. No public release has been approved.
 
 Controlled verification is a separate boundary from the trusted manuscript-checking and evidence commands. It provides explicitly authorized, bounded and recoverable work. It neither hosts agents nor grants publication approval.
 
@@ -8,7 +8,7 @@ Controlled verification is a separate boundary from the trusted manuscript-check
 
 ```mermaid
 flowchart TD
-  CLI[Explicit local operator CLI: candidate] --> M[Durable operation manager]
+  CLI[Explicit local operator CLI: verified preview] --> M[Durable operation manager]
   MCP[Future authorized MCP controls] -.-> M
   GUI[Future authorized Studio controls] -.-> M
   M --> A[Fixed registration and authority]
@@ -118,6 +118,8 @@ These are precise checkpoints, not public release tags. Full core and MCP regres
 | Managed running cancellation and stale admission | [92cb9f9 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47089841725) |
 | Transition history, fresh parser receipt, ownership lease and persistent reconciliation | [5dc3f02 operation tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319), [core](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973396), [MCP](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260) |
 
+The [operator CLI binary gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47092672842) and [integrated core](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47092671473) and [MCP](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47092672832) passed on d6dce07; the consolidated documentation core gate also passed on 3b5453d.
+
 The dedicated operation workflow uses Go 1.23.12, strict formatting, vet, repeated race tests and actual disposable Docker fixture/probe images. The core and optional MCP workflows remain independent regression and packaging gates. The probe image is test-only, never a production registration.
 
 ## Remaining roadmap
@@ -127,9 +129,10 @@ The dedicated operation workflow uses Go 1.23.12, strict formatting, vet, repeat
 | A2.0 | Verified nonexecuting contract |
 | A2.1 | Verified restricted parser profile |
 | A2.2 | Verified internal durable parser manager; conservative recovery only |
-| A2.3 | Operator CLI candidate; actual binary acceptance, then separate MCP control capability and client tests |
+| A2.3 | Verified operator CLI; separate MCP control capability and client tests pending |
 | G2 | Studio execution controls after shared authority and transport review |
 | A2.4 | Independently authorized example, index, render and PDF profiles; full publication receipt integration |
+| A2.5 | [Coordinated parallel execution](parallel-execution.md): P0 shared live owner, then resource-aware scheduling and multi-agent acceptance |
 
 Before enabling agent or browser execution, verify denied authority, strict request/response schemas, fixed workspace and toolchain binding, active-job supervision, cancellation, replay, fresh evidence, interruption recovery, quotas and adapter parity. A transport must not invoke the trusted CLI runner or expose arbitrary paths. Broader supported-host enforcement, daemon interruption/replacement procedures and maintainer release/redistribution review remain gates. Additional operation profiles require their own isolation and resource acceptance.
 

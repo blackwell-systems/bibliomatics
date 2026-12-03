@@ -68,7 +68,7 @@ Acceptance: navigate from a diagnostic to its source reference, from an API decl
 
 ## G2 — Authorized verification controls (after G0 and A2)
 
-Use the [controlled verification contract](controlled-verification.md); The internal parser manager and restricted Linux executor have passed technical checks; G2 controls remain disabled pending operator CLI and explicit transport authority/acceptance.
+Use the [controlled verification contract](controlled-verification.md); The internal parser manager and restricted Linux executor have passed technical checks; G2 controls remain disabled pending a shared live operation owner (P0 of [parallel execution](parallel-execution.md)) and explicit transport authority/acceptance.
 
 Expose the same capability-gated operations used by MCP: refresh snapshot, check manuscript, run registered examples, generate indexes, verify PDF and compare editions. A run manager displays queued/running/completed/failed/canceled states, progress where measurable, bounded logs and generated artifact references. Do not invent percentages for opaque subprocesses.
 
