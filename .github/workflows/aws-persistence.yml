@@ -5,6 +5,7 @@ on:
     paths:
       - 'storage/aws/**'
       - 'internal/persistence/**'
+      - 'internal/operations/**'
       - '.github/workflows/aws-persistence.yml'
   workflow_dispatch:
 permissions:
@@ -64,7 +65,13 @@ jobs:
           RUN gem install asciidoctor -v 2.0.23 --no-document
           COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
           DOCKERFILE
+          docker build --tag booktool-isolated-parser:aws-slow-ci -f - . <<'DOCKERFILE'
+          FROM booktool-isolated-parser:aws-ci
+          RUN printf 'sleep 12\n' > /tmp/fixture-prefix && cat /opt/booktool/asciidoc_ast.rb >> /tmp/fixture-prefix && mv /tmp/fixture-prefix /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          export BIBLIOMATICS_AWS_SLOW_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:aws-slow-ci)"
           export BIBLIOMATICS_AWS_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:aws-ci)"
           export BIBLIOMATICS_AWS_MANAGER_MOUNT="$mountpoint"
           cd storage/aws
-          go test -mod=readonly -race -run '^TestAWSLocalManager$' -v ./...
+          go test -mod=readonly -race -run '^TestAWS(LocalManager|ActiveLoss) -v ./...
+ -v ./...

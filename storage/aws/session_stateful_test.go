@@ -26,6 +26,7 @@ type sessionFixture struct {
 	pointerFault string
 	budgetFault bool
 	objectFault bool
+	offline bool
 }
 
 func newSessionFixture(limit, count uint64) *sessionFixture {
@@ -42,6 +43,7 @@ func newSessionFixture(limit, count uint64) *sessionFixture {
 func (f *sessionFixture) GetItem(_ context.Context, in *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.offline { return nil, context.DeadlineExceeded }
 	if !aws.ToBool(in.ConsistentRead) || field(in.Key,"scope") != "fixture" {
 		return nil, errors.New("non-authoritative read")
 	}
@@ -53,6 +55,7 @@ func (f *sessionFixture) GetItem(_ context.Context, in *dynamodb.GetItemInput, _
 func (f *sessionFixture) UpdateItem(_ context.Context, in *dynamodb.UpdateItemInput, options ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput,error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.offline { return nil, context.DeadlineExceeded }
 	var opts dynamodb.Options
 	for _, option := range options { option(&opts) }
 	if opts.Retryer == nil || opts.Retryer.MaxAttempts() != 1 { return nil, errors.New("mutation retries enabled") }
@@ -88,6 +91,7 @@ func (f *sessionFixture) UpdateItem(_ context.Context, in *dynamodb.UpdateItemIn
 func (f *sessionFixture) PutObject(_ context.Context, in *s3.PutObjectInput, options ...func(*s3.Options)) (*s3.PutObjectOutput,error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.offline { return nil, context.DeadlineExceeded }
 	var opts s3.Options
 	for _, option := range options { option(&opts) }
 	if opts.Retryer == nil || opts.Retryer.MaxAttempts() != 1 || aws.ToString(in.IfNoneMatch) != "*" { return nil, errors.New("unsafe put") }
@@ -104,6 +108,7 @@ func (f *sessionFixture) PutObject(_ context.Context, in *s3.PutObjectInput, opt
 func (f *sessionFixture) GetObject(_ context.Context, in *s3.GetObjectInput, _ ...func(*s3.Options)) (*s3.GetObjectOutput,error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.offline { return nil, context.DeadlineExceeded }
 	raw,ok := f.objects[aws.ToString(in.Key)]
 	if !ok { return nil,apiError("NoSuchKey") }
 	return &s3.GetObjectOutput{Body:io.NopCloser(bytes.NewReader(append([]byte(nil),raw...))),ContentLength:aws.Int64(int64(len(raw)))},nil
