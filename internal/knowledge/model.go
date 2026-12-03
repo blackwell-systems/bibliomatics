@@ -44,12 +44,14 @@ type Scope struct {
 type Kind string
 
 const (
-	Concept          Kind = "concept"
-	Anchor           Kind = "anchor"
-	Block            Kind = "block"
-	Entry            Kind = "entry"
-	File             Kind = "file"
-	UnresolvedAnchor Kind = "unresolved_anchor"
+	Concept           Kind = "concept"
+	Anchor            Kind = "anchor"
+	Block             Kind = "block"
+	Entry             Kind = "entry"
+	File              Kind = "file"
+	UnresolvedAnchor  Kind = "unresolved_anchor"
+	UnresolvedConcept Kind = "unresolved_concept"
+	IncludeDirective  Kind = "include_directive"
 )
 
 // ID is meaningful only within its graph Scope. Anchor/block namespaces
@@ -63,15 +65,26 @@ type ID struct {
 type Predicate string
 
 const (
-	PrerequisiteOf       Predicate = "prerequisite_of"
-	DeclaresDefinitionAt Predicate = "declares_definition_at"
-	Contains             Predicate = "contains"
-	HasBlockAnchor       Predicate = "has_block_anchor"
-	SourceFile           Predicate = "source_file"
-	ReferencesAnchor     Predicate = "references_anchor"
-	UnresolvedReference  Predicate = "unresolved_reference"
-	RequiresFile         Predicate = "requires_file"
-	MissingOptionalFile  Predicate = "missing_optional_file"
+	PrerequisiteOf              Predicate = "prerequisite_of"
+	DeclaresDefinitionAt        Predicate = "declares_definition_at"
+	Contains                    Predicate = "contains"
+	HasBlockAnchor              Predicate = "has_block_anchor"
+	SourceFile                  Predicate = "source_file"
+	ReferencesAnchor            Predicate = "references_anchor"
+	UnresolvedReference         Predicate = "unresolved_reference"
+	RequiresFile                Predicate = "requires_file"
+	MissingOptionalFile         Predicate = "missing_optional_file"
+	DeclaresMissingDefinition   Predicate = "declares_missing_definition"
+	DeclaresUnknownPrerequisite Predicate = "declares_unknown_prerequisite"
+	DefinesConcept              Predicate = "defines_concept"
+	UsesConcept                 Predicate = "uses_concept"
+	DefinesUnknownConcept       Predicate = "defines_unknown_concept"
+	UsesUnknownConcept          Predicate = "uses_unknown_concept"
+	HasIncludeDirective         Predicate = "has_include_directive"
+	IncludeSourceFile           Predicate = "include_source_file"
+	PresentInclude              Predicate = "present_include"
+	MissingRequiredInclude      Predicate = "missing_required_include"
+	MissingOptionalInclude      Predicate = "missing_optional_include"
 )
 
 // Reference records a source claim, not a proof of source authenticity.
@@ -149,11 +162,11 @@ func validID(id ID) bool {
 		return false
 	}
 	switch id.Kind {
-	case Concept, Entry, File:
+	case Concept, UnresolvedConcept, Entry, File:
 		return id.Namespace == ""
 	case Anchor, UnresolvedAnchor:
 		return label(id.Namespace)
-	case Block:
+	case Block, IncludeDirective:
 		n, err := strconv.ParseUint(id.Key, 10, 32)
 		return label(id.Namespace) && err == nil && strconv.FormatUint(n, 10) == id.Key
 	default:
@@ -179,6 +192,18 @@ func validRelation(e Edge) bool {
 		return s.Kind == Concept && t.Kind == Concept
 	case DeclaresDefinitionAt:
 		return s.Kind == Concept && t.Kind == Anchor
+	case DeclaresMissingDefinition:
+		return s.Kind == Concept && t.Kind == UnresolvedAnchor
+	case DeclaresUnknownPrerequisite:
+		return s.Kind == UnresolvedConcept && t.Kind == Concept
+	case DefinesConcept, UsesConcept:
+		return s.Kind == Block && t.Kind == Concept
+	case DefinesUnknownConcept, UsesUnknownConcept:
+		return s.Kind == Block && t.Kind == UnresolvedConcept
+	case HasIncludeDirective:
+		return s.Kind == Entry && t.Kind == IncludeDirective && s.Key == t.Namespace
+	case IncludeSourceFile, PresentInclude, MissingRequiredInclude, MissingOptionalInclude:
+		return s.Kind == IncludeDirective && t.Kind == File
 	case Contains:
 		return t.Kind == Block && ((s.Kind == Entry && s.Key == t.Namespace) ||
 			(s.Kind == Block && sameEntry && s != t))

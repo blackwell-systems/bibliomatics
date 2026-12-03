@@ -51,6 +51,8 @@ type Projection struct {
 	UnprojectedPrerequisites   int
 	UnprojectedCrossReferences int
 	UnownedInline              map[string]int
+	IncludeEvidenceAvailable   bool
+	UnprojectedConceptEvents   int
 }
 
 func checkedReport(in ReportInput) error {
@@ -231,9 +233,13 @@ func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 		Entry: d.Entry, ConceptFindings: c.Findings, DocumentFindings: d.Findings(),
 		GlobalDependencies: g.GlobalDependencies, GlobalPrefixes: g.GlobalPrefixes,
 		UnprojectedDefinitionIDs: []string{}, UnownedInline: d.UnownedInline,
+		IncludeEvidenceAvailable: d.IncludeEvents != nil,
 	}
 	b := newBuilder()
 	if err := projectDocument(ctx, b, in.Document, d, p); err != nil {
+		return nil, err
+	}
+	if err := projectIncludes(ctx, b, in.Document, d); err != nil {
 		return nil, err
 	}
 	if err := projectConcepts(ctx, b, in.Concepts, d, c, p); err != nil {
@@ -354,6 +360,15 @@ func projectConcepts(ctx context.Context, b *builder, input ReportInput, d docum
 		a := ID{Kind: Anchor, Namespace: d.Entry, Key: v.DefinedAt}
 		if _, exists := b.nodes[a]; !exists {
 			p.UnprojectedDefinitionIDs = append(p.UnprojectedDefinitionIDs, v.ID)
+			if label(v.DefinedAt) {
+				a.Kind = UnresolvedAnchor
+				if err := b.ensure(a, r); err != nil {
+					return err
+				}
+				if err := b.edge(k, a, DeclaresMissingDefinition, r); err != nil {
+					return err
+				}
+			}
 		} else if err := b.edge(k, a, DeclaresDefinitionAt, r); err != nil {
 			return err
 		}
@@ -366,14 +381,27 @@ func projectConcepts(ctx context.Context, b *builder, input ReportInput, d docum
 			return err
 		}
 	}
-	for _, v := range c.Vertices {
-		for _, prior := range v.Requires {
+	for i, v := range c.Vertices {
+		for j, prior := range v.Requires {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if _, exists := b.nodes[ID{Kind: Concept, Key: prior}]; !exists {
 				p.UnprojectedPrerequisites++
+				if label(prior) {
+					a := ID{Kind: UnresolvedConcept, Key: prior}
+					r := ref(rowLocator("vertices", i) + "/" + rowLocator("requires", j))
+					if err := b.ensure(a, r); err != nil {
+						return err
+					}
+					if err := b.edge(a, ID{Kind: Concept, Key: v.ID}, DeclaresUnknownPrerequisite, r); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}
-	return nil
+	return projectConceptEvents(ctx, b, input, d, c, p)
 }
 
 func projectDependencies(ctx context.Context, b *builder, input ReportInput, entry string, g validation.DependencyGraph) error {
