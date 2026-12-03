@@ -1,6 +1,6 @@
 # Coordinated parallel execution (A2.5)
 
-**Status:** planned architecture and acceptance contract. The verified Linux operator CLI is foreground-only, with one execution slot per store. Read-only MCP and Studio do not expose execution.
+**Status:** P0 internal shared live owner candidate; P1–P5 planned architecture and acceptance contract. The verified Linux operator CLI is foreground-only, with one execution slot per store. Read-only MCP and Studio do not expose execution.
 
 Agents operate concurrently; the manager determines which operations may execute concurrently. Parallelism is not permission to run arbitrary agent commands or edit a shared manuscript.
 
@@ -51,3 +51,7 @@ P0 is a prerequisite for execution-enabled MCP/Studio sessions. P1–P5 must pas
 No arbitrary code execution, distributed worker fleet, multi-tenant hostile-user isolation, concurrent authoring, automatic retry of interrupted jobs or implicit quarantine clearing. No global exactly-once claim. No release claim from a passing unit suite. Live sessions need their own transport authority and lifecycle tests.
 
 See [controlled verification](controlled-verification.md), [operator jobs](operator-jobs.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), and [primary roadmap](../ROADMAP.md).
+
+## P0 implementation checkpoint
+
+The internal live operator owns an existing explicitly initialized store for its entire lifetime. One worker consumes the durable FIFO queue (one active and one waiting job in the initial profile). Concurrent submissions are serialized only for admission, while status, result and explicit cancellation remain available during the worker's execution. A request context governs admission, not the lifetime of a committed job. Exact replay never wakes another attempt. Shutdown stops admission, cancels active work, cancels waiting jobs and waits for cleanup before releasing ownership. A failed/uncertain attempt stops dispatch; no automatic resume or retry. This is an internal application interface, not an MCP or HTTP capability. Real parser and probe integration tests cover concurrent replay, bounded pending work, cancellation and shutdown. CI acceptance remains pending. Multiple execution slots are not enabled.
