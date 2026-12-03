@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Adopted Apache License 2.0 for the standalone toolkit; release artifacts include license files.
+
 - Unified native Go CLI with zero third-party module dependencies.
 - Strict, standard and compatibility policies, typed configuration, diagnostic fingerprints and explicit count-aware debt baselines.
 - Source scanning, dependency discovery, concept prerequisites, claim/evidence records and editorial findings.

@@ -23,7 +23,7 @@ The native toolkit and its public synthetic verification suite are operational. 
 | 2 | Inline document extraction | Verified inline cross-references, index terms, footnotes and inline image metadata. |
 | 3 | Language-neutral inventory contract | Versioned inventory and reconciliation data; tested standalone inventory fixtures without language-specific policy in the generic core. |
 | 4 | Legacy manuscript audits | Read-only assessment of representative disposable checkouts; no mutation of source. |
-| 5 | First stable release | Approved license, documented contracts, exercised binary release workflow and independently reproducible integration tests. |
+| 5 | First stable release | Documented contracts, redistribution-rights review, exercised binary release workflow and independently reproducible integration tests. Apache 2.0 licensing is in place. |
 
 Other manuscript formats and further language integrations are demand-driven. Full publishing orchestration and editorial approval remain consumer responsibilities.
 

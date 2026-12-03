@@ -5,6 +5,7 @@
 [![Native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/ci.yml)
 [![Docker audit](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/go-audit.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/go-audit.yml)
 ![Go standard library](https://img.shields.io/badge/Go-standard%20library-00ADD8?logo=go&logoColor=white)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
 
 Technical Book Toolkit (**`booktool`**) is a native Go command-line application for maintaining technical publications as code. It connects manuscript structure, executable examples, editorial evidence, indexes, and rendering verification in a single, auditable workflow.
@@ -148,4 +149,4 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 
-The project is intended for open-source distribution. No stable release has been tagged, and the license is pending selection. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).
+The toolkit is open source under the [Apache License, Version 2.0](LICENSE). No stable release has been tagged. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).
