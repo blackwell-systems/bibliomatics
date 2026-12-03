@@ -243,8 +243,8 @@
       const order=[...new Set(known.map(n=>n.block_index))];
       // Reserve a routing band above the concept cards. Label text lives
       // below its column, never in the routing band or side gutters.
-      const W=Math.max(960,order.length*224+64);
-      const step=(W-64)/Math.max(1,order.length),pos=new Map();
+      const step=184,W=Math.max(960,order.length*step+64);
+      const origin=(W-order.length*step)/2,pos=new Map();
       const columns=new Map(order.map((index,i)=>[index,i]));
       const byKey=new Map(known.map(n=>[n.concept.key,n]));
       const lanes=[],routes=[];
@@ -252,14 +252,16 @@
         if(e.state==="unknown")continue;
         const a=columns.get(byKey.get(e.source.key).block_index);
         const b=columns.get(byKey.get(e.target.key).block_index);
+        // Adjacent columns have an unobstructed horizontal gutter; no detour.
+        if(Math.abs(a-b)===1){routes.push({edge:e,lane:-1,a,b});continue;}
         const lo=Math.min(a,b),hi=Math.max(a,b);
         let lane=lanes.findIndex(ranges=>ranges.every(r=>hi<r.lo||lo>r.hi));
         if(lane<0){lane=lanes.length;lanes.push([]);}
         lanes[lane].push({lo,hi});
         routes.push({edge:e,lane,a,b});
       }
-      const routingTop=148,laneGap=18;
-      const cardTop=Math.max(246,routingTop+lanes.length*laneGap+48);
+      const routingTop=140,laneGap=14;
+      const cardTop=Math.max(192,routingTop+lanes.length*laneGap+36);
       const maxGroup=Math.max(1,...order.map(i=>known.filter(n=>n.block_index===i).length));
       const lastCard=cardTop+(maxGroup-1)*48;
       const timeline=lastCard+46,unknownY=timeline+90;
@@ -280,7 +282,7 @@
       add("line",{x1:32,y1:112,x2:W-32,y2:112,class:"atlas-rule"});
       add("line",{x1:32,y1:timeline,x2:W-32,y2:timeline,class:"atlas-rule"});
       order.forEach((index,i)=>{
-        const x=32+step*(i+.5),group=known.filter(n=>n.block_index===index);
+        const x=origin+step*(i+.5),group=known.filter(n=>n.block_index===index);
         add("text",{x,y:timeline+22,"text-anchor":"middle",class:"atlas-layer"},"BLOCK "+index);
         add("circle",{cx:x,cy:timeline,r:3,class:"atlas-arrowhead"});
         group.forEach((n,j)=>pos.set(n.concept.key,{x,y:cardTop+j*48}));
@@ -291,14 +293,16 @@
       for(const {edge:e,lane,a:columnA,b:columnB} of routes){
         const a=pos.get(e.source.key),b=pos.get(e.target.key),bad=e.state==="not_earlier";
         if(bad){conflicts.add(e.source.key);conflicts.add(e.target.key);}
-        // Orthogonal routes use side ports, then an allocated lane above
-        // every card. Even stacked same-block concepts retain clear labels.
         const direction=columnB>=columnA?1:-1;
         const sourceX=a.x+direction*65,targetX=b.x-direction*68;
-        const sourceGutter=a.x+direction*88,targetGutter=b.x-direction*88;
+        const sourceGutter=a.x+direction*84,targetGutter=b.x-direction*84;
         const y=routingTop+lane*laneGap;
-        const path="M"+sourceX+" "+a.y+" H"+sourceGutter+" V"+y+" H"+targetGutter+" V"+b.y+" H"+targetX;
-        add("path",{d:path,class:"atlas-edge atlas-teaching-route"+(bad?" atlas-order-conflict":""),"marker-end":bad?"url(#teach-warn)":"url(#teach-arrow)"});
+        // Use the shortest clear connection between neighboring columns.
+        // The entire segment lies in their shared gutter, outside all cards.
+        // Only nonadjacent/same-column edges use the overhead routing band.
+        const path=lane===-1?"M"+sourceX+" "+a.y+" L"+targetX+" "+b.y:
+          "M"+sourceX+" "+a.y+" H"+sourceGutter+" V"+y+" H"+targetGutter+" V"+b.y+" H"+targetX;
+        add("path",{d:path,class:"atlas-edge atlas-teaching-route"+(lane===-1?" atlas-direct-route":"")+(bad?" atlas-order-conflict":""),"marker-end":bad?"url(#teach-warn)":"url(#teach-arrow)"});
       }
       for(const n of d.definitions){
         const key=n.concept.key,p=pos.get(key),bad=conflicts.has(key),unknown=n.block_index===null;
@@ -406,7 +410,7 @@
       if(id&&!state.busy)show(walkRequest(identity,id,"both","prerequisite_of"));
     });
     updateOptions();
-    const W=Math.max(960,columns.length*212+64);
+    const pitch=206,W=Math.max(960,columns.length*pitch+64);
     const H=Math.max(540,Math.max(1,...columns.map(c=>c.length))*64+208);
     const svg=svgElement("svg",{viewBox:"0 0 "+W+" "+H,role:"group","aria-label":"Concept prerequisites, directed from prerequisite to dependent",class:"atlas-svg"});
     const add=(tag,attrs,text)=>{const n=svgElement(tag,attrs,text);svg.append(n);return n;};
@@ -419,9 +423,9 @@
     add("text",{x:34,y:96,class:"atlas-subtitle"},"Recorded concept prerequisites · "+envelope.evidence.edition);
     add("text",{x:W-32,y:33,"text-anchor":"end",class:"atlas-kicker"},d.nodes.length+" / "+d.total_nodes+" CONCEPTS");
     add("line",{x1:32,y1:112,x2:W-32,y2:112,class:"atlas-rule"});
-    const positions=new Map(),step=(W-64)/Math.max(1,columns.length);
+    const positions=new Map(),origin=(W-columns.length*pitch)/2;
     for(let i=0;i<columns.length;i++){
-      const x=32+step*(i+.5),list=columns[i];
+      const x=origin+pitch*(i+.5),list=columns[i];
       const unresolved=residual.length&&i===columns.length-1;
       add("text",{x,y:139,"text-anchor":"middle",class:"atlas-layer"},unresolved?"UNORDERED":"LAYER "+String(i+1).padStart(2,"0"));
       add("line",{x1:x,y1:151,x2:x,y2:H-74,class:"atlas-guide"});
@@ -431,7 +435,7 @@
       const a=positions.get(e.source.key),b=positions.get(e.target.key);
       const forward=b.x>a.x;
       const start=a.x+(forward?84:-84),end=b.x+(forward?-86:86);
-      const bend=Math.max(22,Math.abs(end-start)*.45);
+      const bend=Math.max(8,Math.abs(end-start)*.45);
       const path=a.x===b.x
         ? "M"+(a.x+84)+" "+a.y+" C"+(a.x+106)+" "+(a.y+22)+","+(b.x+106)+" "+(b.y-22)+","+(b.x+84)+" "+b.y
         : "M"+start+" "+a.y+" C"+(start+(forward?bend:-bend))+" "+a.y+","+(end+(forward?-bend:bend))+" "+b.y+","+end+" "+b.y;

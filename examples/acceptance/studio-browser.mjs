@@ -126,6 +126,7 @@ try {
   await graphClick("Teaching order");
   await page.waitForSelector(".atlas-teaching .atlas-node");
   await waitText(".atlas-teaching","0 not earlier");
+  assert(await page.evaluate(()=>{const p=document.querySelector(".atlas-teaching .atlas-direct-route");return !!p&&p.getTotalLength()<=60;}),"Neighboring definitions should use a short direct arrow");
   assert(await page.evaluate(()=>{
     // Sample the entire drawn path in SVG user coordinates. Neither
     // relationship lines nor their arrow tips may enter text bounds.
