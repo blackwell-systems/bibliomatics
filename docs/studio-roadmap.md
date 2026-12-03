@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Navigation polish, larger synthetic performance and final acceptance remain outstanding. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 read-only reference, graph and rendered-metadata candidates are underway. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 
@@ -57,7 +57,7 @@ Acceptance: launch a real local server against the public acceptance fixture; na
 
 Bind only to a loopback address, preferably an ephemeral port. Do not advertise on LAN interfaces. Use a high-entropy per-launch session credential, avoid persistent credential URLs and redact credentials from logs. Validate Host and Origin for the exact local endpoint; reject cross-origin requests, DNS rebinding and cross-site actions. Serve only explicitly registered views and artifact IDs; never expose a raw workspace file server, arbitrary absolute paths or directory listings. Require session authorization for API and artifact routes. Apply restrictive CSP, no external scripts/fonts/telemetry by default, safe content types, no untrusted HTML injection, and bounded request/response sizes. Escape manuscript and diagnostic text. Keep untrusted rendered HTML out of privileged application origins; prefer verified PDFs or raster previews. Test malicious manuscript content, traversal, symlinks, unauthorized requests, cross-origin access and stale artifacts. Localhost alone is not an authentication boundary.
 
-## G1 — Interactive publication inspection (after G0)
+## G1 — Interactive publication inspection (in development)
 
 Add interactive concept graph navigation, dependency impact views, coverage drill-down, search across sections, index-term destination inspection, and side-by-side light/dark PDF inspection. Show physical page and printed label separately. Distinguish recorded link targets from precise hitbox association, text geometry indicators from clipping guarantees, and visual smoke checks from approved baselines.
 

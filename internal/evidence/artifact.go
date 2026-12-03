@@ -66,27 +66,9 @@ func ReadVerifiedArtifact(ctx context.Context, root workspace.Root, run, name st
 	if current.Status != "current" || !validHash(current.ReceiptSHA256) || !validPath(run) || !validPath(name) || limit <= 0 || limit > 64<<20 {
 		return nil, fmt.Errorf("invalid verified artifact request")
 	}
-	receiptPath, err := root.Resolve("", run+"/receipt.json")
+	want, err := RecordedArtifactDigest(ctx, root, run, name, current)
 	if err != nil {
 		return nil, err
-	}
-	raw, err := readLimited(ctx, receiptPath, maxReceiptRead)
-	if err != nil {
-		return nil, err
-	}
-	if byteDigest(raw) != current.ReceiptSHA256 {
-		return nil, ErrArtifactChanged
-	}
-	var receipt Receipt
-	if err := decode(raw, &receipt); err != nil {
-		return nil, err
-	}
-	want, ok := receipt.Artifacts[name]
-	if !ok {
-		return nil, ErrArtifactMissing
-	}
-	if !validHash(want) {
-		return nil, fmt.Errorf("recorded artifact is not a regular file")
 	}
 	artifactPath, err := root.Resolve("", run+"/artifacts/"+name)
 	if err != nil {
@@ -100,4 +82,36 @@ func ReadVerifiedArtifact(ctx context.Context, root workspace.Root, run, name st
 		return nil, ErrArtifactChanged
 	}
 	return b, nil
+}
+
+// RecordedArtifactDigest returns a regular-file digest from the exact current
+// receipt. It does not read the artifact itself. Callers must independently
+// verify the evidence before and after using this metadata.
+func RecordedArtifactDigest(ctx context.Context, root workspace.Root, run, name string, current Result) (string, error) {
+	if current.Status != "current" || !validHash(current.ReceiptSHA256) || !validPath(run) || !validPath(name) {
+		return "", fmt.Errorf("invalid recorded artifact request")
+	}
+	receiptPath, err := root.Resolve("", run+"/receipt.json")
+	if err != nil {
+		return "", err
+	}
+	raw, err := readLimited(ctx, receiptPath, maxReceiptRead)
+	if err != nil {
+		return "", err
+	}
+	if byteDigest(raw) != current.ReceiptSHA256 {
+		return "", ErrArtifactChanged
+	}
+	var receipt Receipt
+	if err := decode(raw, &receipt); err != nil {
+		return "", err
+	}
+	want, ok := receipt.Artifacts[name]
+	if !ok {
+		return "", ErrArtifactMissing
+	}
+	if !validHash(want) {
+		return "", fmt.Errorf("recorded artifact is not a regular file")
+	}
+	return want, ctx.Err()
 }

@@ -41,7 +41,15 @@ func reportPage[T any](ctx context.Context, s *Inspection, req ReportRequest, ar
 	return reportPageFor(ctx, s, req, artifact, artifact, decode, match)
 }
 
-func reportPageFor[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact, operation string, decode func([]byte) ([]T, error), match func(T) bool) (page ReportPage[T], err error) {
+func reportPageFor[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact, operation string, decode func([]byte) ([]T, error), match func(T) bool) (ReportPage[T], error) {
+	return reportPageVerified(ctx, s, req, artifact, operation, func(_ context.Context, _ evidence.Result, raw []byte) ([]T, error) {
+		return decode(raw)
+	}, match)
+}
+
+// reportPageVerified permits fixed cross-artifact identity checks during
+// projection, under the same receipt, budget and final freshness check.
+func reportPageVerified[T any](ctx context.Context, s *Inspection, req ReportRequest, artifact, operation string, decode func(context.Context, evidence.Result, []byte) ([]T, error), match func(T) bool) (page ReportPage[T], err error) {
 	ctx = evidence.WithReadBudget(ctx, MaxInspectionBytes)
 	defer func() {
 		if canceled := ctx.Err(); canceled != nil {
@@ -78,7 +86,11 @@ func reportPageFor[T any](ctx context.Context, s *Inspection, req ReportRequest,
 	if err != nil {
 		return ReportPage[T]{}, err
 	}
-	rows, err := decode(raw)
+	rows, err := decode(ctx, first, raw)
+	if errors.Is(err, evidence.ErrArtifactMissing) {
+		page.Status = "unavailable"
+		return page, nil
+	}
 	if err != nil {
 		return ReportPage[T]{}, err
 	}

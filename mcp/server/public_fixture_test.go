@@ -65,6 +65,12 @@ func TestPublicQuickstart(t *testing.T) {
 			case "dependency-impact":
 				args["filter"] = "hello.go"
 				cli = append(cli, "--filter", "hello.go")
+			case "pdf-index", "pdf-destinations":
+				args["filter"] = "light"
+				cli = append(cli, "--filter", "light")
+				wantStatus = "unavailable"
+			case "pdf-comparison":
+				wantStatus = "unavailable"
 			case "coverage":
 				// This small example intentionally does not generate API coverage.
 				wantStatus = "unavailable"

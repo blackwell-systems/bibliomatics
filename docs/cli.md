@@ -166,3 +166,5 @@ Use `--operation evidence` or `--operation quality` for read-only inspection of 
 ## Local browser workbench (development preview)
 
 `booktool serve --root . --plan verification.json --run-dir build/run-001 --edition light --allow all-read` starts a loopback-only read-only Studio session. Open the private URL printed by the command. See [Studio](studio.md) for security and usage.
+
+G1 read-only candidate operations: `inspect --operation section-reference --snapshot RECEIPT_SHA256 --filter ANCHOR`; `inspect --operation pdf-index --filter light`; `inspect --operation pdf-destinations --filter dark`; `inspect --operation pdf-comparison`. Supply the usual root, plan, run directory and expected edition. See [Studio](studio.md) for recorded PDF conventions and limits.

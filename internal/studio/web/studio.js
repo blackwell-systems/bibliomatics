@@ -4,8 +4,8 @@
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness",evidence:"Evidence"};
-  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID"};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison",evidence:"Evidence"};
+  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
     if(text!==undefined)e.textContent=String(text);
@@ -23,8 +23,8 @@
     for(const [k,v] of Object.entries(fields))if(v!==null&&v!==undefined&&v!=="")info(item,k,v);
     return item;
   }
-  const choices = {diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
-  const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","dependencies","dependency-impact","editorial","editorial-registry"]);
+  const choices = {"pdf-index":["light","dark"],"pdf-destinations":["light","dark"],diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
+  const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
   function show(req, remember=true) {
     if(state.busy)return;
     if(remember) {
@@ -57,7 +57,7 @@
     $("filter").value=req.query||req.filter||"";
     $("filter-choice").replaceChildren();
     if(options){
-      for(const value of ["",...options]){
+      for(const value of (req.operation.startsWith("pdf-")?options:["",...options])){
         const opt=element("option",value||"All");opt.value=value;$("filter-choice").append(opt);
       }
       $("filter-choice").value=req.filter||"";
@@ -141,10 +141,18 @@
         root.append(item);
       }
     }else if(Array.isArray(p.rows)){
+      if(envelope.operation==="pdf-comparison")root.append(element("p","Recorded page dimensions and text evidence, not visual equivalence.","muted"));
+      if(envelope.operation==="pdf-index")root.append(element("p","Printed labels and physical destination pages are separate. Missing physical page means no recorded target.","muted"));
       if(envelope.operation==="concept-edges")root.append(element("p","Directed relationships on this page; not a complete graph or transitive closure.","muted"));
       for(const row of p.rows){
         if(envelope.operation==="concept-edges"){root.append(edgeView(row));continue;}
-        const item=record(row.title||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
+        if(envelope.operation==="pdf-comparison"){
+          const item=record("Physical page "+row.physical_page,{report_passed:row.report_passed,byte_equal:row.byte_equal});
+          const pair=element("div",undefined,"edition-pair");
+          pair.append(record("Light",row.light||{state:"Absent"}),record("Dark",row.dark||{state:"Absent"}));
+          item.append(pair);root.append(item);continue;
+        }
+        const item=record(row.title||row.term||row.name||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
         if(envelope.operation==="concepts"&&row.id){
           action(item,"Prerequisite relationships",{operation:"concept-edges",filter:row.id});
           action(item,"Layer membership",{operation:"concept-layers",filter:row.id});
@@ -204,7 +212,7 @@
     document.querySelectorAll("button").forEach(b=>b.disabled=true);
     return;
   }
-  document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show({operation:b.dataset.view})));
+  document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show({operation:b.dataset.view,...(b.dataset.filter?{filter:b.dataset.filter}:{})})));
   $("page-size").addEventListener("change",()=>{if(!state.busy){const req={...state.request};delete req.cursor;show(req,false)}});
   $("back").addEventListener("click",()=>{if(!state.busy&&state.history.length)show(state.history.pop(),false)});
   $("refresh").addEventListener("click",()=>{if(!state.busy)load(state.request)});

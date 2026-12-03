@@ -85,6 +85,17 @@ jobs:
           test "$status" = 1
           test ! -s build/inspection-wrong-edition.json
 
+      - name: Inspect sealed PDF metadata and edition evidence
+        run: |
+          inspect() { build/booktool inspect --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --edition light-dark-repeat "$@"; }
+          for edition in light dark; do
+            inspect --operation pdf-index --filter "$edition" > "build/inspection-index-$edition.json"
+            jq -e '.status=="current" and any(.rows[]; .term=="Wrapping" and .passed and (.expected_printed_labels==.actual_printed_labels) and (.destinations[0].physical_page>0))' "build/inspection-index-$edition.json"
+            inspect --operation pdf-destinations --filter "$edition" | jq -e '.status=="current" and any(.rows[]; .name|contains("error-values"))'
+          done
+          inspect --operation pdf-comparison > build/inspection-editions.json
+          jq -e '.status=="current" and (.rows|length)==8 and all(.rows[]; .report_passed and .light.text_sha256==.dark.text_sha256)' build/inspection-editions.json
+
       - name: Exercise Studio in a real browser
         run: |
           export STUDIO_BROWSER="$(command -v google-chrome || command -v chromium)"

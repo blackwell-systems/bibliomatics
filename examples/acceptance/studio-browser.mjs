@@ -95,6 +95,14 @@ try {
   await page.setViewport({width:1280,height:900});
   const diagnostics=JSON.parse(await readFile("build/acceptance/artifacts/diagnostics.json","utf8"));
   await select("diagnostics",diagnostics.diagnostics.length?diagnostics.diagnostics[0].rule:"No matching recorded rows.");
+  await select("pdf-index","Wrapping");
+  await waitText("#results","expected_printed_labels");
+  await page.select("#filter-choice","dark");
+  await page.click("#filter-form button");
+  await waitText("#results","Wrapping");
+  await select("pdf-destinations","error-values");
+  await select("pdf-comparison","Physical page 8");
+  await page.waitForSelector(".edition-pair");
   await select("readiness","Manual review required");
   await page.screenshot({path:"build/studio-readiness.png"});
   await select("sections","Working with Errors");

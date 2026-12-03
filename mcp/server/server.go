@@ -44,6 +44,9 @@ var operations = []operation{
 	{"get_dependency_impact", "dependency-impact", "Match a canonical relative label against the sealed graph; no file access.", service.ReadDependencies, []string{"filter", "limit", "cursor"}, []string{"filter"}},
 	{"get_editorial_findings", "editorial", "Inspect recorded claims/findings diagnostics.", service.ReadEditorial, []string{"filter", "limit", "cursor"}, nil},
 	{"get_editorial_registry", "editorial-registry", "Inspect recorded claim and review registry state.", service.ReadEditorial, []string{"filter", "limit", "cursor"}, nil},
+	{"get_print_index", "pdf-index", "Inspect recorded printed labels and physical PDF destinations for light or dark.", service.ReadRendered, []string{"filter", "limit", "cursor"}, []string{"filter"}},
+	{"get_pdf_destinations", "pdf-destinations", "List recorded physical PDF named destinations for light or dark.", service.ReadRendered, []string{"filter", "limit", "cursor"}, []string{"filter"}},
+	{"compare_pdf_editions", "pdf-comparison", "Inspect recorded side-by-side physical page evidence, not visual equivalence.", service.ReadRendered, []string{"limit", "cursor"}, nil},
 	{"get_quality_report", "quality", "Inspect recorded quality stages, not publication approval.", service.ReadQuality, nil, nil},
 	{"check_release_readiness", "readiness", "Explain recorded blockers; never approve or publish.", service.ReadQuality, nil, nil},
 }

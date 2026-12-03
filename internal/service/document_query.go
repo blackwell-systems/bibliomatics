@@ -125,6 +125,7 @@ func (s *Inspection) BookOverview(ctx context.Context) (DocumentResult[Overview]
 			{ReadDependencies, "read_dependencies"},
 			{ReadConceptGraph, "read_concept_graph"},
 			{ReadEditorial, "read_editorial"},
+			{ReadRendered, "read_rendered"},
 		} {
 			if s.allowed&cap.flag != 0 {
 				r.Capabilities = append(r.Capabilities, cap.name)

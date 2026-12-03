@@ -154,6 +154,15 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 			return QueryResult{}, ErrInvalidPage
 		}
 		switch req.Operation {
+		case "pdf-index":
+			r, e := s.PrintIndex(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "pdf-destinations":
+			r, e := s.PDFDestinations(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "pdf-comparison":
+			r, e := s.EditionPages(ctx, rr)
+			result, status, err = r, r.Status, e
 		case "diagnostics":
 			r, e := s.Diagnostics(ctx, rr)
 			result, status, err = r, r.Status, e
@@ -215,6 +224,10 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		switch req.Operation {
 		case "sections", "overview", "section", "search", "section-reference":
 			r.Artifacts = append(r.Artifacts, "document.json")
+		case "pdf-index", "pdf-destinations":
+			r.Artifacts = append(r.Artifacts, "pdf-"+req.Filter+".json", req.Filter+"/book.pdf")
+		case "pdf-comparison":
+			r.Artifacts = append(r.Artifacts, "edition-comparison.json", "light/book.pdf", "dark/book.pdf")
 		case "diagnostics", "editorial":
 			r.Artifacts = append(r.Artifacts, "diagnostics.json")
 		case "concepts", "concept-edges", "concept-layers", "concept-findings":
