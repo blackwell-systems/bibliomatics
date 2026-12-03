@@ -223,3 +223,5 @@ c814a08 all four acceptance gates passed and merged to main. E2d v7 candidate re
 E5 diagnostic-only operator candidate `jobs preflight --backend podman --runtime-mount ... --image-id ...`: exact owner service/slice, fixed private roots, bounded mount headroom, exclusive scope, local reviewed image and empty inventory, versioned observed digests; execution_enabled=false. No new public execution authority. CLI/observed child feasibility passed 47126942861; v7 pending. Added actual diagnostic and CLI denial tests.
 
 Merged v7 f8842dd after all four gates passed. Diagnostic actual failure 47128617067 caused by aggregate dependency on storage policy before initialization; fixed order, no policy relaxation. Selector candidate still requires exact acceptance.
+
+Selector candidate compile failure 47129857653 (missing bindPodmanOperator and samePodmanPreflight) and gofmt failure corrected. Verify committed helper content and rerun exact gates.

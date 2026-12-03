@@ -38,7 +38,6 @@ func TestPodmanOperatorPreflight(t *testing.T) {
 	}
 }
 
-
 func TestPodmanOperatorSession(t *testing.T) {
 	if os.Getenv("BOOKTOOL_PODMAN_CLI_ENVELOPE") != "1" {
 		t.Skip("requires disposable owner-service fixture")

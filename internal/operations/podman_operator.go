@@ -39,3 +39,52 @@ type PodmanPreflightReport struct {
 	EmptyInventory     bool   `json:"empty_inventory"`
 	ExecutionEnabled   bool   `json:"execution_enabled"`
 }
+
+// Pin the reviewed observation, excluding volatile free capacity. Reopen
+// must not require an empty inventory; interrupted jobs need recovery.
+func samePodmanPreflight(a, b PodmanPreflightReport) bool {
+	a.AvailableBytes, a.AvailableInodes = 0, 0
+	b.AvailableBytes, b.AvailableInodes = 0, 0
+	return a == b
+}
+
+func (r PodmanPreflightReport) valid(image string) bool {
+	return r.SchemaVersion == 1 && r.Backend == "podman" && r.PolicyVersion == 7 &&
+		r.ImageID == image && r.EmptyInventory && !r.ExecutionEnabled &&
+		digestPattern.MatchString(r.ExecutableSHA256) && digestPattern.MatchString(r.RuntimeScopeSHA256) &&
+		digestPattern.MatchString(r.StorageSHA256) && digestPattern.MatchString(r.AggregateSHA256) &&
+		r.StorageBytes > 0 && r.StorageInodes > 0 && r.AvailableBytes <= r.StorageBytes &&
+		r.AvailableInodes <= r.StorageInodes && r.AvailableBytes >= 512<<20 && r.AvailableInodes >= 8192 &&
+		filepath.IsAbs(r.AggregateCgroup) && filepath.Clean(r.AggregateCgroup) == r.AggregateCgroup &&
+		filepath.Base(r.AggregateCgroup) == podmanAggregateSlice
+}
+
+func podmanPathsOverlap(a, b string) bool {
+	contains := func(parent, child string) bool {
+		rel, err := filepath.Rel(parent, child)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	return contains(a, b) || contains(b, a)
+}
+
+func bindPodmanOperator(c OperatorConfig, root workspace.Root) (parserProfile, error) {
+	if !(PodmanPreflightConfig{Mount: c.RuntimeMount, ImageID: c.ImageID}).valid() ||
+		c.PodmanReport == nil || !c.PodmanReport.valid(c.ImageID) ||
+		podmanPathsOverlap(c.RuntimeMount, string(root)) || podmanPathsOverlap(c.RuntimeMount, c.Store) {
+		return parserProfile{}, ErrInvalid
+	}
+	r := *c.PodmanReport
+	p := parserProfile{
+		imageID:         c.ImageID,
+		entry:           c.Entry,
+		backend:         backendIdentity{Kind: "podman", PolicyVersion: 1, ExecutableSHA256: r.ExecutableSHA256, RuntimeScopeSHA256: r.RuntimeScopeSHA256},
+		podman:          podmanScope{Home: filepath.Join(c.RuntimeMount, "home"), GraphRoot: filepath.Join(c.RuntimeMount, "graph"), RunRoot: filepath.Join(c.RuntimeMount, "run")},
+		podmanStorage:   podmanStoragePolicy{Mount: c.RuntimeMount, Envelope: storageEnvelope{Identity: r.StorageSHA256, Bytes: r.StorageBytes, Inodes: r.StorageInodes}},
+		podmanAggregate: podmanAggregatePolicy{Cgroup: r.AggregateCgroup, Identity: r.AggregateSHA256},
+		podmanOwner:     true,
+	}
+	if !p.valid() {
+		return parserProfile{}, ErrInvalid
+	}
+	return p, nil
+}

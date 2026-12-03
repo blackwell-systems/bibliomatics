@@ -162,7 +162,6 @@ func jobsPodmanPreflight(args []string, out, errOut io.Writer) int {
 	return 0
 }
 
-
 // Bound local operator configuration bytes and reject unknown or trailing
 // JSON fields. This file never grants authority to remote requests.
 func readPodmanProfile(path string) (operations.PodmanPreflightReport, error) {
