@@ -4,7 +4,7 @@
 
 The project remains independent of any particular publication, author, publisher, rendering pipeline, or language taught by a book.
 
-**Status:** the maintainer renamed the GitHub repository in place to `blackwell-systems/bibliomatics`; the source migration candidate changes both Go module paths, CLI and optional MCP command directories, binary names, workflows, and active documentation. Full renamed-build acceptance is pending. No stable release exists. The target name is not a claim of trademark clearance or package/domain availability.
+**Status:** the maintainer renamed the GitHub repository in place to `blackwell-systems/bibliomatics`; the source migration candidate changes both Go module paths, CLI and optional MCP command directories, binary names, workflows, and active documentation. The source and repository migration is merged; subsequent renamed core and optional MCP packaging passed on the operator checkpoint 1157608 ([core](https://github.com/blackwell-systems/bibliomatics/actions/runs/47132236674), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47132236818)). No stable release exists. The target name is not a claim of trademark clearance or package/domain availability.
 
 ## Target identity
 
@@ -39,4 +39,4 @@ Run `bash scripts/name-migration-inventory.sh /absolute/new/output-directory` fr
 
 Do not perform a blind global replacement of internal identifiers. Docker labels, attempt names, systemd unit/slice names, hash domain separators, durable schema versions, evidence fingerprints, protocol names and configuration keys are safety-sensitive. Inventory them and explicitly decide whether to preserve a stable internal identifier or version the contract with tested migration/refusal. Existing job stores and recorded receipts must never be silently reinterpreted or lose idempotency because of branding. Do not delete old state, weaken verification, or automatically migrate uncertain work. Historical commit links and acceptance records must remain accurate.
 
-A new project name does not change the scope of verified capabilities or give MCP/Studio execution authority. The [execution backend roadmap](execution-backends.md) remains the next engineering priority. Use the new branding for subsequent work after the name migration is accepted.
+A new project name does not change the scope of verified capabilities or give MCP/Studio execution authority. The primary [execution backend phase](execution-backends.md) is accepted. Continue with [pluggable persistence](persistence-roadmap.md), preserving stable internal identifiers and the new branding.

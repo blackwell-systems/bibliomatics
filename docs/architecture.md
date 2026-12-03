@@ -72,22 +72,22 @@ sequenceDiagram
 
 The service is bound to a trusted workspace, plan, run and optionally an explicitly expected edition in CLI use (required for future adapter bindings). A capability allowlist gates each operation. It returns recorded semantics, not approval. Section IDs and cursors are scoped to the receipt. Multi-entry dependency impact uses a sealed graph; manuscript content selection remains one document per binding. See [shared services](shared-services.md) and [A0 acceptance](a0-acceptance.md).
 
-## Planned execution backend architecture
+## Execution backend architecture
 
-The next engineering priority is [backend-neutral and daemonless execution](execution-backends.md). The durable manager retains scheduling, authorization, input identity and evidence; a reviewed backend owns runtime-specific preparation, lifecycle and reconciliation. The Docker backend remains the only implemented controlled parser runtime at this checkpoint. Podman and direct OCI execution are proposed, not available.
+The [backend-neutral and daemonless execution phase](execution-backends.md) has accepted Docker and explicit rootless local Podman for the restricted Linux parser profile. Docker remains the default. The durable manager retains scheduling, authorization, input identity and evidence; reviewed backends own runtime-specific preparation, lifecycle and reconciliation. The public operator CLI remains single-slot foreground; internal parallel acceptance does not enable MCP or Studio execution. Direct OCI remains conditional.
 
 ```mermaid
 flowchart TD
-  M[Durable operation owner] --> C[Backend-neutral lifecycle contract - planned]
-  C --> D[Docker - existing runtime, extraction planned]
-  C -. independently verified .-> P[Rootless local Podman - planned]
+  M[Durable operation owner] --> C[Backend-neutral lifecycle contract]
+  C --> D[Docker - default]
+  C --> P[Rootless local Podman - explicit operator selection]
   C -. feasibility and acceptance .-> O[Direct OCI runtime - proposed]
   D --> K[Linux isolation primitives]
   P --> K
   O --> K
 ```
 
-The existing core retains its standard-library-only dependency policy. Runtime executables, image/rootfs provisioning and supported-host acceptance are separate requirements. The source and command names now reflect [Bibliomatics](name-migration.md); the renamed distribution requires full acceptance.
+The existing core retains its standard-library-only dependency policy. Runtime executables, image/rootfs provisioning and supported-host acceptance are separate requirements. The source and command names reflect [Bibliomatics](name-migration.md); renamed package rehearsals passed, but no stable release has been approved.
 
 ## Module and distribution boundary
 
@@ -147,7 +147,7 @@ flowchart TD
 
 The internal manager passed actual process-death and cancellation tests; the Linux operator CLI passed its binary acceptance gate; MCP and Studio execution remain disabled. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. [Coordinated parallel execution](parallel-execution.md) defines the planned shared live owner and aggregate scheduling boundary; multiple stores are not a coordinated worker pool. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.
 
-## Planned persistence boundary
+## Durable persistence boundary and planned adapters
 
 The in-memory operation ledger already has a durable filesystem-backed owner; state is not memory-only. See [pluggable persistence roadmap](persistence-roadmap.md) for the planned transactional state store, immutable artifact store and host-local scratch boundaries. Execution runtime and persistence selection are independent trusted-operator decisions. A database or object store does not replace physical runtime storage limits or prove local process cleanup.
 
