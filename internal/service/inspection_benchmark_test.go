@@ -98,14 +98,16 @@ func BenchmarkLargeInspection(b *testing.B) {
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
-			b.ReportMetric(float64(len(d.Nodes)), "nodes")
-			b.ReportMetric(float64(len(raw)), "snapshot-B")
-			for b.Loop() {
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
 				r, err := s.Query(ctx, tc.req)
 				if err != nil || r.Status != "current" {
 					b.Fatal(r.Status, err)
 				}
 			}
+			b.StopTimer()
+			b.ReportMetric(float64(len(d.Nodes)), "nodes")
+			b.ReportMetric(float64(len(raw)), "snapshot-B")
 		})
 	}
 }
