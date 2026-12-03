@@ -10,7 +10,7 @@ func TestSessionWorkloads(t *testing.T){
 	for _,shift:=range []int{0,4,16,32}{
 		c,err:=sessionWorkload(32,shift,8,shift==0)
 		if err!=nil{t.Fatal(shift,err)}
-		if len(c.Arms)!=6||len(c.Arms[0].Turns)!=10{t.Fatal("incomplete workload")}
+		if len(c.Arms)!=9||len(c.Arms[0].Turns)!=10{t.Fatal("incomplete workload")}
 	}
 }
 func TestDeltaWrongBaseAndSessionReset(t *testing.T){

@@ -64,3 +64,18 @@ Repeat complete randomized blocks, record missing/failing requests, and do not t
 ## Session and delta experiment
 
 The KG4 harness passed [47185018262](https://github.com/blackwell-systems/bibliomatics/actions/runs/47185018262), generating 88 blinded requests across 26 tasks and passing scorer tests; no models called. The next candidate compares six arms over ten-turn windows at 32 and 128 nodes, fanout 1 and 8, shifts of 0, 1/8, 1/2 and a full window, with forced cache reset on turn 6. Fixed-window workloads alternate a relationship edit. All graph payloads are topology-only, unranked and all-target, not full publication snapshots. New-input token totals include format instructions once and explicit scope/turn/reset frames; they do not measure context replay, prompt cache pricing, model accuracy or API framing. Use independently reconstructed positional JSON full, JSON dictionary and named-endpoint positional JSON deltas as controls, plus GCF full, session and delta. All delta receivers check base/new pack roots and exact topology; a forced reset starts a full snapshot. The pinned GCF Decode does not resolve bare session refs, so the study has a restricted independent receiver that expands cached declarations and checks the result using official Decode. No production protocol or multi-agent session cache is approved. Numeric-index JSON deltas, query-specific ranking/changed node metadata, full evidence sidecars and session provenance binding are further work; these results cannot establish broad incremental wire superiority. CI pending.
+
+## Verified session results and stronger controls
+
+[Session CI 47185955464](https://github.com/blackwell-systems/bibliomatics/actions/runs/47185955464) passed reconstruction, wrong-base and missing-cache tests. Ten turns, 128-node dense topology, o200k_base new-input tokens:
+
+| Overlap | Full JSON rows | Full GCF | JSON dictionary | GCF session | JSON named delta | GCF delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100% with relationship edits | 122541 | 100400 | 106953 | 91214 | 25865 | 21482 |
+| 87.5% | 122506 | 100355 | 109358 | 92321 | 74222 | 61485 |
+| 50% | 122507 | 100356 | 116655 | 95778 | 220530 | 182449 |
+| 0% | 122508 | 100357 | 126384 | 100387 | 402925 | 333356 |
+
+GCF delta saves 16.9% versus named JSON delta for fixed nodes and 82.5% versus full JSON; the latter conflates incremental transport and encoding. Deltas are substantially worse than full snapshots under high churn. GCF session also loses to JSON dictionary for sparse fixed-node cases (128 nodes: 22254 versus 20773). This evidence supports bounded adaptive transfer rather than a blanket session/delta rule.
+
+Next control adds a base-root scoped numeric-index positional JSON delta, independently reconstructed and recanonicalized each turn. Two adaptive arms select the smaller UTF-8 byte-size representation (full or delta), including explicit mode; forced resets always select full. This is a simple causal policy, not a hindsight token-minimizing oracle. The new tests validate wrong base/target and exact reconstruction. Still topology-only, synthetic, immutable node fields and no live model evaluations. CI pending. Production default remains JSON pending KG5; no GCF dependency in core.

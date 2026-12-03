@@ -231,6 +231,9 @@ func sessionWorkload(size,shift,fanout int,edit bool)(sessionCase,error){
 		{"gcf_session","GCF @id kind name score provenance; @target<@source predicate; bare @id refers to previous declaration. Reset clears cache; root identifies topology.",nil},
 		{"json_delta","Reset: full positional JSON. Other turns: base/root, remove [kind,id], add [kind,id,score,provenance,distance], remove_edges/add_edges [source,target,type]. Apply only to matching base.",nil},
 		{"gcf_delta","Reset: full GCF. Other turns: base_root/new_root; removed kind name, added @id kind name score provenance distance, edge changes source -> target predicate. Apply only to matching base.",nil},
+		{"json_indexed_delta","Reset: full positional JSON. Delta base/root; remove indices, add node rows [id,kind,provenance,score,distance], edge changes [sourceIndex,targetIndex,type]. Indices refer to previous canonical node array then appended new nodes. Apply only to matching base; recanonicalize by ID.",nil},
+		{"json_adaptive","mode=full: positional JSON nodes [id,kind,provenance,score,distance], edges [sourceIndex,targetIndex,type]. mode=delta: base/root; remove indices, add node rows, edge changes using previous canonical nodes then appended new nodes. Apply only to matching base; recanonicalize by ID.",nil},
+		{"gcf_adaptive","mode=full: GCF @id kind name score provenance; @target<@source predicate. mode=delta: base_root/new_root, removed kind name, added @id kind name score provenance distance, edge changes source -> target predicate. Apply only to matching base.",nil},
 	}}
 	sess:=gcf.NewSession();receiver:=graphReceiver{}
 	sendDict,recvDict:=newDictionary(),newDictionary()
@@ -248,15 +251,16 @@ func sessionWorkload(size,shift,fanout int,edit bool)(sessionCase,error){
 		got,err:=recvDict.receive(jdict);if err!=nil||!reflect.DeepEqual(got,t){return c,errors.New("JSON dictionary mismatch")}
 		gwire:=gcf.EncodeWithSession(p,sess)
 		receiver,err=receiver.receive(gwire,t);if err!=nil{return c,err}
-		jdelta,gdelta:=full,gfull
+		jdelta,gdelta,indexed:=full,gfull,full
 		if !reset{
 			d:=difference(prior,t)
 			jdelta,err=jsonDifference(d);if err!=nil{return c,err}
 			gdelta=gcf.EncodeDelta(d)
 			a,err:=applyJSONDelta(prior,jdelta);if err!=nil||!reflect.DeepEqual(a,t){return c,errors.New("JSON delta mismatch")}
 			b,err:=applyGraphDelta(prior,gdelta);if err!=nil||!reflect.DeepEqual(b,t){return c,errors.New("GCF delta mismatch")}
+			indexed,err=indexedVerified(prior,t);if err!=nil{return c,err}
 		}
-		for j,wire:=range []string{full,gfull,jdict,gwire,jdelta,gdelta}{c.Arms[j].Turns=append(c.Arms[j].Turns,frame(i,reset,wire))}
+		for j,wire:=range []string{full,gfull,jdict,gwire,jdelta,gdelta,indexed,chooseFrame(full,indexed,reset),chooseFrame(gfull,gdelta,reset)}{c.Arms[j].Turns=append(c.Arms[j].Turns,frame(i,reset,wire))}
 		prior=t
 	}
 	return c,nil

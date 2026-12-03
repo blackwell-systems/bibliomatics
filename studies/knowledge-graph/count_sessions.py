@@ -15,7 +15,7 @@ for case in cases:
         segments = [initial + arm["turns"][0]] + arm["turns"][1:]
         counts = {name: [len(enc.encode_ordinary(s)) for s in segments] for name, enc in encodings.items()}
         out["arms"].append({
-            "name": arm["name"], "bytes": sum(len(s.encode("utf-8")) for s in segments),
+            "name": arm["name"], "adaptive_full_turns": sum("\nmode=full\n" in s for s in arm["turns"]), "bytes": sum(len(s.encode("utf-8")) for s in segments),
             "tokens": {name: sum(v) for name, v in counts.items()}, "tokens_per_turn": counts,
         })
     result.append(out)
