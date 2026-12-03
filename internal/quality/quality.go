@@ -246,7 +246,7 @@ func SummarizeBound(root workspace.Root, plan, run string) (Report, error) {
 		return notCurrent(second), nil
 	}
 	r.Evidence = &second
-	r.Stages = append(r.Stages, Stage{"Verification evidence", "current", "Declared inputs, plan and artifacts match completed receipt "+second.ReceiptSHA256})
+	r.Stages = append(r.Stages, Stage{"Verification evidence", "current", "Declared inputs, plan and artifacts match completed receipt " + second.ReceiptSHA256})
 	r.Notice = "Evidence is current for the declared plan and recorded inputs; report semantics and human approval remain separate. Undeclared dependencies and unmeasured toolchain changes are not certified."
 	return r, nil
 }

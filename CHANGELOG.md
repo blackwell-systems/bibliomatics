@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Run-scoped evidence plans, sealed artifact receipts, content freshness verification, and evidence-bound quality summaries; real publication mutation and cancellation regressions.
+
 - Core-first MCP roadmap; shared native/Docker release verification and nonpublishing package rehearsal.
 - Correct print-index term separator handling and explicitly report skipped example execution as incomplete.
 
