@@ -44,12 +44,27 @@ func TestPublicQuickstart(t *testing.T) {
 		receipt string
 		node    int
 	}{}
+	var graphDigest, graphReceipt string
 	for _, op := range operations {
 		t.Run(op.query, func(t *testing.T) {
 			args := map[string]any{}
 			cli := []string{"inspect", "--root", root, "--plan", plan, "--run-dir", run, "--edition", "quickstart", "--operation", op.query, "--envelope"}
 			wantStatus := "current"
 			switch op.query {
+			case "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact":
+				if graphDigest == "" || graphReceipt == "" {
+					t.Fatal("graph overview prerequisite missing")
+				}
+				args["snapshot"], args["graph_digest"] = graphReceipt, graphDigest
+				cli = append(cli, "--snapshot", graphReceipt, "--graph-digest", graphDigest)
+				if op.query == "knowledge-neighborhood" {
+					args["start_kind"], args["start_key"], args["direction"] = "entry", "book.adoc", "outgoing"
+					cli = append(cli, "--start-kind", "entry", "--start-key", "book.adoc", "--direction", "outgoing")
+				}
+				if op.query == "knowledge-impact" {
+					args["filter"] = "hello.go"
+					cli = append(cli, "--filter", "hello.go")
+				}
 			case "section":
 				if section.receipt == "" {
 					t.Fatal("section metadata prerequisite missing")
@@ -90,6 +105,13 @@ func TestPublicQuickstart(t *testing.T) {
 			var envelope service.QueryResult
 			if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Status != wantStatus {
 				t.Fatal(envelope, err)
+			}
+			if op.query == "knowledge-overview" {
+				var overview service.DocumentResult[service.GraphOverview]
+				if err := json.Unmarshal(envelope.Payload, &overview); err != nil || overview.Data == nil || overview.Data.Nodes == 0 {
+					t.Fatal(overview, err)
+				}
+				graphDigest, graphReceipt = overview.Data.GraphDigest, envelope.Evidence.ReceiptSHA256
 			}
 			if op.query == "concepts" {
 				var page struct {

@@ -13,14 +13,23 @@ import (
 // QueryRequest is the shared read-only dispatch contract. It contains no
 // workspace roots, file paths, commands, environment or write parameters.
 type QueryRequest struct {
-	Operation string `json:"operation"`
-	Snapshot  string `json:"snapshot,omitempty"`
-	Offset    int    `json:"offset,omitempty"`
-	Limit     int    `json:"limit,omitempty"`
-	Cursor    string `json:"cursor,omitempty"`
-	Filter    string `json:"filter,omitempty"`
-	Query     string `json:"query,omitempty"`
-	NodeIndex *int   `json:"node_index,omitempty"`
+	Operation      string `json:"operation"`
+	Snapshot       string `json:"snapshot,omitempty"`
+	Offset         int    `json:"offset,omitempty"`
+	Limit          int    `json:"limit,omitempty"`
+	Cursor         string `json:"cursor,omitempty"`
+	Filter         string `json:"filter,omitempty"`
+	Query          string `json:"query,omitempty"`
+	NodeIndex      *int   `json:"node_index,omitempty"`
+	GraphDigest    string `json:"graph_digest,omitempty"`
+	StartKind      string `json:"start_kind,omitempty"`
+	StartNamespace string `json:"start_namespace,omitempty"`
+	StartKey       string `json:"start_key,omitempty"`
+	Direction      string `json:"direction,omitempty"`
+	Predicate      string `json:"predicate,omitempty"`
+	MaxEdges       int    `json:"max_edges,omitempty"`
+	MaxHops        *int   `json:"max_hops,omitempty"`
+	MaxBytes       int    `json:"max_bytes,omitempty"`
 }
 
 const MaxQueryResponseBytes = 8 << 20
@@ -45,7 +54,7 @@ func DecodeQueryRequest(data []byte) (QueryRequest, error) {
 			return QueryRequest{}, ErrInvalidPage
 		}
 		switch key {
-		case "operation", "snapshot", "offset", "limit", "cursor", "filter", "query", "node_index":
+		case "operation", "snapshot", "offset", "limit", "cursor", "filter", "query", "node_index", "graph_digest", "start_kind", "start_namespace", "start_key", "direction", "predicate", "max_edges", "max_hops", "max_bytes":
 		default:
 			return QueryRequest{}, ErrInvalidPage
 		}
@@ -94,11 +103,17 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 			return QueryResult{}, ErrInvalidPage
 		}
 	}
+	graphArgs := req.GraphDigest != "" || req.StartKind != "" || req.StartNamespace != "" || req.StartKey != "" || req.Direction != "" || req.Predicate != "" || req.MaxEdges != 0 || req.MaxHops != nil || req.MaxBytes != 0
+	if graphArgs && !isGraphOperation(req.Operation) {
+		return QueryResult{}, ErrInvalidPage
+	}
 	var err error
 	var result any
 	var status string
 	rr := ReportRequest{Limit: req.Limit, Cursor: req.Cursor, Filter: req.Filter}
 	switch req.Operation {
+	case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact":
+		result, status, err = s.dispatchKnowledge(ctx, req)
 	case "evidence":
 		if req.Snapshot != "" || req.Offset != 0 || req.Cursor != "" || req.Filter != "" || req.Query != "" || node != -1 {
 			return QueryResult{}, ErrInvalidPage
@@ -235,6 +250,8 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 	r := QueryResult{SchemaVersion: 1, Operation: req.Operation, Status: status, Evidence: *metadata.Evidence, Artifacts: []string{}, Payload: payload}
 	if status == "current" {
 		switch req.Operation {
+		case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact":
+			r.Artifacts = append(r.Artifacts, "document.json", "concepts.json", "dependency-graph.json")
 		case "sections", "overview", "section", "search", "section-reference":
 			r.Artifacts = append(r.Artifacts, "document.json")
 		case "pdf-preview":

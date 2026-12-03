@@ -118,3 +118,33 @@ func TestKnowledgeRechecksEvidenceAfterProjection(t *testing.T) {
 		t.Fatal("projection escaped freshness recheck", result, err)
 	}
 }
+
+func TestKnowledgeDispatch(t *testing.T) {
+	root, s := fixture(t)
+	ctx := context.Background()
+	if err := evidence.Run(ctx, root, "plan.json", "run", io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	overview, err := s.KnowledgeOverview(ctx)
+	if err != nil || overview.Data == nil {
+		t.Fatal(overview, err)
+	}
+	sha, graph := overview.Evidence.ReceiptSHA256, overview.Data.GraphDigest
+	for _, req := range []QueryRequest{
+		{Operation: "knowledge-overview"},
+		{Operation: "knowledge-nodes", Snapshot: sha, GraphDigest: graph},
+		{Operation: "knowledge-neighborhood", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "first", Direction: "outgoing"},
+		{Operation: "knowledge-impact", Snapshot: sha, GraphDigest: graph, Filter: "shared.adoc"},
+	} {
+		r, err := s.Query(ctx, req)
+		if err != nil || r.Status != "current" || !reflect.DeepEqual(r.Artifacts, []string{"document.json", "concepts.json", "dependency-graph.json"}) {
+			t.Fatal(req, r, err)
+		}
+	}
+	if _, err := s.Query(ctx, QueryRequest{Operation: "overview", GraphDigest: graph}); !errors.Is(err, ErrInvalidPage) {
+		t.Fatal("graph arguments accepted for unrelated operation", err)
+	}
+	if _, err := DecodeQueryRequest([]byte(`{"operation":"knowledge-nodes","graph_digest":"a","graph_digest":"b"}`)); !errors.Is(err, ErrInvalidPage) {
+		t.Fatal("duplicate graph argument", err)
+	}
+}

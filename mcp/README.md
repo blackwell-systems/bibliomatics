@@ -43,3 +43,8 @@ G1 adds `resolve_section_reference`, `get_print_index`, `get_pdf_destinations`, 
 G1 dependency-edge and scoped API declaration-search tools are part of the verified 23-tool catalog. Local raster preview is intentionally not an MCP tool: agents can inspect recorded index and edition metadata without receiving page image bytes. Named-client runtime and redistribution gates are unchanged.
 
 The controlled parser manager is internally verified but not exposed by this adapter. No MCP execution, job mutation or recovery tools exist. Read permissions cannot grant execution authority. See [controlled verification](../docs/controlled-verification.md).
+
+
+### Native knowledge graph preview (K6 candidate)
+
+Four additional read-only tools: `get_knowledge_overview`, `list_knowledge_nodes`, `get_knowledge_neighborhood`, `get_knowledge_impact`. Obtain the current receipt digest and graph digest from overview. Use both with subsequent calls; node labels come from canonical paging. Neighborhood takes `start_kind`, `start_key`, optional `start_namespace`, `direction`, optional `predicate`, and explicit optional limits. Impact accepts one relative dependency label as `filter`. These are bounded projections, not verification or release approval. Explicit graph-tool allowlisting grants combined component reads internally but no additional tool registration. No graph execution or arbitrary file access. See [roadmap](../docs/knowledge-graph-roadmap.md). Acceptance pending.

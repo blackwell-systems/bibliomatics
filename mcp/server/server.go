@@ -51,6 +51,10 @@ var operations = []operation{
 	{"compare_pdf_editions", "pdf-comparison", "Inspect recorded side-by-side physical page evidence, not visual equivalence.", service.ReadRendered, []string{"limit", "cursor"}, nil},
 	{"get_quality_report", "quality", "Inspect recorded quality stages, not publication approval.", service.ReadQuality, nil, nil},
 	{"check_release_readiness", "readiness", "Explain recorded blockers; never approve or publish.", service.ReadQuality, nil, nil},
+	{"get_knowledge_overview", "knowledge-overview", "Inspect receipt-bound graph identity and limited projection coverage.", service.KnowledgeReadCapabilities, nil, nil},
+	{"list_knowledge_nodes", "knowledge-nodes", "Page canonical typed node labels in one exact receipt and graph.", service.KnowledgeReadCapabilities, []string{"snapshot", "graph_digest", "offset", "limit"}, []string{"snapshot", "graph_digest"}},
+	{"get_knowledge_neighborhood", "knowledge-neighborhood", "Explore a bounded typed graph walk; truncation and incomplete coverage are explicit.", service.KnowledgeReadCapabilities, []string{"snapshot", "graph_digest", "start_kind", "start_namespace", "start_key", "direction", "predicate", "limit", "max_edges", "max_hops", "max_bytes"}, []string{"snapshot", "graph_digest", "start_kind", "start_key", "direction"}},
+	{"get_knowledge_impact", "knowledge-impact", "Find configured entries affected by one relative dependency label; no file reads or execution.", service.KnowledgeReadCapabilities, []string{"snapshot", "graph_digest", "filter"}, []string{"snapshot", "graph_digest", "filter"}},
 }
 
 // Config is supplied by the local operator at process startup, never by a client.
@@ -153,14 +157,30 @@ func inputSchema(op operation) map[string]any {
 		switch name {
 		case "limit":
 			maximum := service.MaxReportPage
-			if op.query == "sections" {
+			if op.query == "sections" || op.query == "knowledge-neighborhood" {
 				maximum = service.MaxSectionPage
+			} else if op.query == "knowledge-nodes" {
+				maximum = 64
 			}
 			properties[name] = map[string]any{"type": "integer", "minimum": 1, "maximum": maximum}
-		case "node_index":
+		case "node_index", "offset":
 			properties[name] = map[string]any{"type": "integer", "minimum": 0}
-		case "snapshot":
+		case "snapshot", "graph_digest":
 			properties[name] = map[string]any{"type": "string", "pattern": "^[0-9a-f]{64}$"}
+		case "max_edges":
+			properties[name] = map[string]any{"type": "integer", "minimum": 1, "maximum": 1024}
+		case "max_hops":
+			properties[name] = map[string]any{"type": "integer", "minimum": 0, "maximum": 16}
+		case "max_bytes":
+			properties[name] = map[string]any{"type": "integer", "minimum": 1, "maximum": 1 << 20}
+		case "direction":
+			properties[name] = map[string]any{"type": "string", "enum": []string{"incoming", "outgoing", "both"}}
+		case "start_kind":
+			properties[name] = map[string]any{"type": "string", "enum": []string{"concept", "anchor", "block", "entry", "file", "unresolved_anchor", "unresolved_concept", "include_directive"}}
+		case "start_key", "start_namespace":
+			properties[name] = map[string]any{"type": "string", "maxLength": 4096}
+		case "predicate":
+			properties[name] = map[string]any{"type": "string", "maxLength": 64}
 		case "cursor":
 			properties[name] = map[string]any{"type": "string", "maxLength": 80}
 		default:
@@ -241,7 +261,7 @@ func decodeArguments(op operation, raw json.RawMessage) (service.QueryRequest, e
 	if err != nil {
 		return service.QueryRequest{}, err
 	}
-	if fields["limit"] != nil && req.Limit == 0 {
+	if (fields["limit"] != nil && req.Limit == 0) || (fields["max_edges"] != nil && req.MaxEdges <= 0) || (fields["max_bytes"] != nil && req.MaxBytes <= 0) {
 		return service.QueryRequest{}, service.ErrInvalidPage
 	}
 	return req, nil

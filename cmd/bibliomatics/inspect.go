@@ -53,6 +53,13 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "inspect", err)
 	}
 	req := service.QueryRequest{Operation: *operation, Snapshot: *snapshot, Offset: *offset, Limit: *limit, Cursor: *cursor, Filter: *filter, Query: *query}
+	req.GraphDigest, req.StartKind, req.StartNamespace, req.StartKey = *opts.graphDigest, *opts.startKind, *opts.startNamespace, *opts.startKey
+	req.Direction, req.Predicate, req.MaxEdges, req.MaxBytes = *opts.direction, *opts.predicate, *opts.maxEdges, *opts.maxBytes
+	f.Visit(func(v *flag.Flag) {
+		if v.Name == "max-hops" {
+			req.MaxHops = opts.maxHops
+		}
+	})
 	if *node != -1 {
 		req.NodeIndex = node
 	}
@@ -76,19 +83,28 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 }
 
 type cliInspectOptions struct {
-	root      *string
-	plan      *string
-	dir       *string
-	edition   *string
-	snapshot  *string
-	offset    *int
-	limit     *int
-	operation *string
-	envelope  *bool
-	cursor    *string
-	filter    *string
-	query     *string
-	node      *int
+	root           *string
+	plan           *string
+	dir            *string
+	edition        *string
+	snapshot       *string
+	offset         *int
+	limit          *int
+	operation      *string
+	envelope       *bool
+	cursor         *string
+	filter         *string
+	query          *string
+	node           *int
+	graphDigest    *string
+	startKind      *string
+	startNamespace *string
+	startKey       *string
+	direction      *string
+	predicate      *string
+	maxEdges       *int
+	maxHops        *int
+	maxBytes       *int
 }
 
 func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
@@ -99,25 +115,43 @@ func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
 	snapshot := f.String("snapshot", "", "receipt digest for pagination or reference resolution")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality")
+	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality, knowledge-overview, knowledge-nodes, knowledge-neighborhood, knowledge-impact")
 	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")
 	query := f.String("query", "", "literal manuscript search")
 	node := f.Int("node-index", -1, "section node index, or physical page for pdf-preview")
+	graphDigest := f.String("graph-digest", "", "exact knowledge graph digest")
+	startKind := f.String("start-kind", "", "knowledge node kind")
+	startNamespace := f.String("start-namespace", "", "entry namespace for scoped graph nodes")
+	startKey := f.String("start-key", "", "exact graph node key")
+	direction := f.String("direction", "", "outgoing, incoming or both")
+	predicate := f.String("predicate", "", "exact graph relationship type")
+	maxEdges := f.Int("max-edges", 0, "graph traversal edge budget (default 128)")
+	maxHops := f.Int("max-hops", 2, "graph traversal depth, 0–16")
+	maxBytes := f.Int("max-bytes", 0, "graph traversal response byte budget")
 	return cliInspectOptions{
-		root:      root,
-		plan:      plan,
-		dir:       dir,
-		edition:   edition,
-		snapshot:  snapshot,
-		offset:    offset,
-		limit:     limit,
-		operation: operation,
-		envelope:  envelope,
-		cursor:    cursor,
-		filter:    filter,
-		query:     query,
-		node:      node,
+		root:           root,
+		plan:           plan,
+		dir:            dir,
+		edition:        edition,
+		snapshot:       snapshot,
+		offset:         offset,
+		limit:          limit,
+		operation:      operation,
+		envelope:       envelope,
+		cursor:         cursor,
+		filter:         filter,
+		query:          query,
+		node:           node,
+		graphDigest:    graphDigest,
+		startKind:      startKind,
+		startNamespace: startNamespace,
+		startKey:       startKey,
+		direction:      direction,
+		predicate:      predicate,
+		maxEdges:       maxEdges,
+		maxHops:        maxHops,
+		maxBytes:       maxBytes,
 	}
 }
