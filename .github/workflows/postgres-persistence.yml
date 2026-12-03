@@ -50,5 +50,29 @@ jobs:
           path: |
             storage/postgres/go.mod
             storage/postgres/go.sum
+      - name: Configure disposable verified TLS endpoint
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          certdir=$(mktemp -d)
+          openssl req -new -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=Bibliomatics CI CA' -keyout "$certdir/ca.key" -out "$certdir/ca.crt"
+          openssl req -new -nodes -newkey rsa:2048 -subj '/CN=127.0.0.1' -keyout "$certdir/server.key" -out "$certdir/server.csr"
+          printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > "$certdir/ext"
+          openssl x509 -req -in "$certdir/server.csr" -CA "$certdir/ca.crt" -CAkey "$certdir/ca.key" -CAcreateserial -days 1 -extfile "$certdir/ext" -out "$certdir/server.crt"
+          docker cp "$certdir/server.key" "$POSTGRES_CONTAINER:/tmp/bibliomatics-server.key"
+          docker cp "$certdir/server.crt" "$POSTGRES_CONTAINER:/tmp/bibliomatics-server.crt"
+          docker exec "$POSTGRES_CONTAINER" chown postgres:postgres /tmp/bibliomatics-server.key /tmp/bibliomatics-server.crt
+          docker exec "$POSTGRES_CONTAINER" chmod 0600 /tmp/bibliomatics-server.key
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file='/tmp/bibliomatics-server.crt'"
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file='/tmp/bibliomatics-server.key'"
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl=on"
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf()"
+          for attempt in $(seq 1 20); do
+            if [ "$(docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -Atc 'SHOW ssl')" = on ]; then break; fi
+            sleep 1
+          done
+          test "$(docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -Atc 'SHOW ssl')" = on
+          echo "BIBLIOMATICS_POSTGRES_TLS_TEST_DSN=postgres://fixture:fixture@127.0.0.1:5432/fixture?sslmode=verify-full&sslrootcert=$certdir/ca.crt&connect_timeout=5" >> "$GITHUB_ENV"
+          rm -f "$certdir/ca.key"
       - run: go vet -mod=readonly ./...
       - run: go test -mod=readonly -race -count=3 -v ./...

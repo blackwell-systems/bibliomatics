@@ -23,3 +23,5 @@ For exact contracts and evidence: [persistence contract](persistence-contract.md
 A separate internal SQLite Docker profile has passed dedicated ext4 pressure tests. Its page ceiling and conservative headroom diagnostics do not constitute a universal physical storage guarantee. No default CLI selection is enabled.
 
 The optional [SQLite jobs-only executable](../storage/sqlite/CLI-PREVIEW.md) has passed its restricted experimental build and real execution checks. The default CLI still uses filesystem state only. No supported distribution or migration is approved.
+
+PostgreSQL storage-only hardening has now passed native connection-termination, permanent-relation, restricted-role and verified TLS acceptance. The database advisory lock is not distributed runtime fencing.

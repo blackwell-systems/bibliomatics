@@ -31,6 +31,7 @@ type Session struct {
 	scope       string
 	pid         uint32
 	initialized bool
+	restricted  bool
 	poisoned    bool
 	testHook    func(string) error
 }
@@ -41,6 +42,21 @@ var _ persistence.Session = (*Session)(nil)
 // connection holds the advisory lock for its lifetime; no pool/reconnect,
 // lease expiry, or runtime ownership transfer is implemented.
 func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool) (*Session, error) {
+	return connect(ctx, cfg, scope, create, false)
+}
+
+// ConnectRestricted is the storage-only candidate for a reviewed deployment.
+// It requires a single TLS endpoint with hostname verification, a permanent
+// relation and a non-owner execution role. It grants no runtime authority.
+func ConnectRestricted(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool) (*Session, error) {
+	if cfg == nil || cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify ||
+		cfg.TLSConfig.ServerName == "" || len(cfg.Fallbacks) != 0 {
+		return nil, persistence.ErrInvalid
+	}
+	return connect(ctx, cfg, scope, create, true)
+}
+
+func connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create, restricted bool) (*Session, error) {
 	if cfg == nil || !scopePattern.MatchString(scope) {
 		return nil, persistence.ErrInvalid
 	}
@@ -50,7 +66,7 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{conn: conn, scope: scope, pid: conn.PgConn().PID()}
+	s := &Session{conn: conn, scope: scope, pid: conn.PgConn().PID(), restricted: restricted}
 	ok := false
 	defer func() {
 		if !ok {
@@ -63,6 +79,14 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 	}
 	if !primary || !durable {
 		return nil, persistence.ErrInvalid
+	}
+	if err := verifyRelation(ctx, conn); err != nil {
+		return nil, err
+	}
+	if restricted {
+		if err := verifyRestrictedConnection(ctx, conn); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := conn.Exec(ctx, "SET synchronous_commit = on"); err != nil {
 		return nil, err
@@ -99,6 +123,17 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 
 type queryer interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// Reject temporary, unlogged, partitioned and foreign relations. This
+// checks durability prerequisites, not administrator trust or replication.
+func verifyRelation(ctx context.Context, q queryer) error {
+	var durable bool
+	err := q.QueryRow(ctx, "SELECT c.relpersistence = 'p' AND c.relkind = 'r' AND NOT c.relispartition FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='bibliomatics_generation_v1'").Scan(&durable)
+	if err != nil || !durable {
+		return errors.Join(persistence.ErrInvalid, err)
+	}
+	return nil
 }
 
 func revisionBytes(n uint64) []byte {
@@ -180,6 +215,22 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
+	// Hold a relation lock across validation and mutation; concurrent DDL
+	// cannot replace the verified relation during this transaction.
+	if _, err := tx.Exec(ctx, "LOCK TABLE public.bibliomatics_generation_v1 IN ROW EXCLUSIVE MODE"); err != nil {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
+	if err := verifyRelation(ctx, tx); err != nil {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
+	if s.restricted {
+		if err := verifyRestrictedConnection(ctx, tx); err != nil {
+			s.poisoned = true
+			return persistence.Refused, err
+		}
+	}
 	current, err := read(ctx, tx, s.scope)
 	if err != nil && !errors.Is(err, persistence.ErrAbsent) {
 		s.poisoned = true
@@ -197,7 +248,7 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	}
 	// Recheck primary and synchronous commit inside the transaction.
 	var durable bool
-	if err := tx.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() AND current_setting('synchronous_commit') = 'on' AND current_setting('fsync') = 'on'").Scan(&durable); err != nil || !durable {
+	if err := tx.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() AND current_setting('synchronous_commit') = 'on' AND current_setting('fsync') = 'on' AND current_setting('full_page_writes') = 'on' AND current_setting('transaction_read_only') = 'off'").Scan(&durable); err != nil || !durable {
 		return unknown(errors.Join(persistence.ErrInvalid, err))
 	}
 	var rows int64
@@ -245,4 +296,40 @@ func (s *Session) Close() error {
 	err := s.conn.Close(ctx)
 	s.conn = nil
 	return err
+}
+
+// verifyRestrictedRole checks minimum direct deployment prerequisites. It is
+// not a proof of database-wide privilege isolation: administrators, grants,
+// triggers, role memberships and the wider deployment remain trusted inputs.
+// ConnectRestricted enforces this diagnostic, but the storage-only Connect
+// prototype still accepts a disposable admin role. Runtime owner binding is separate.
+func verifyRestrictedRole(ctx context.Context, q queryer) error {
+	var acceptable bool
+	err := q.QueryRow(ctx, `SELECT
+		current_user = session_user
+		AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
+		AND NOT pg_has_role(c.relowner, 'MEMBER')
+		AND NOT has_schema_privilege(n.oid, 'CREATE')
+		AND has_table_privilege(c.oid, 'SELECT')
+		AND has_table_privilege(c.oid, 'INSERT')
+		AND has_table_privilege(c.oid, 'UPDATE')
+		AND NOT has_table_privilege(c.oid, 'DELETE')
+		AND NOT has_table_privilege(c.oid, 'TRUNCATE')
+		AND NOT has_table_privilege(c.oid, 'TRIGGER')
+		FROM pg_catalog.pg_roles r
+		JOIN pg_catalog.pg_namespace n ON n.nspname='public'
+		JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid AND c.relname='bibliomatics_generation_v1'
+		WHERE r.rolname=current_user`).Scan(&acceptable)
+	if err != nil || !acceptable {
+		return errors.Join(persistence.ErrInvalid, err)
+	}
+	return nil
+}
+
+func verifyRestrictedConnection(ctx context.Context, q queryer) error {
+	var encrypted bool
+	if err := q.QueryRow(ctx, "SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()").Scan(&encrypted); err != nil || !encrypted {
+		return errors.Join(persistence.ErrInvalid, err)
+	}
+	return verifyRestrictedRole(ctx, q)
 }
