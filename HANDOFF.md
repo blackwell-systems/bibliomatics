@@ -33,3 +33,5 @@ This is a pre-release development checkpoint, not release approval. [Historical 
 - D11 8be85fd site preview 47155136782 passed; integrated self-verification pending at recording.
 
 See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md) and [documentation](docs/documentation-roadmap.md). Keep root stdlib-only, optional adapters isolated, authority explicit, historical identifiers stable and private manuscripts out of public fixtures. No release tags or website deployment without authorization.
+
+SQLite page-budget candidate on persistence/sqlite-page-budget: logical database ceiling, transaction-connection enforcement, measured repeated maximum-size generation and rollback-journal allocations. Existing manager storage profile stays denied. Do not interpret sampled fixture peaks as a proven physical reservation or universal journal bound.
