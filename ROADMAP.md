@@ -30,7 +30,7 @@ The verified core is operational, not yet release-certified. Finish the followin
 
 | ID | Milestone | Exit criteria | Status |
 | --- | --- | --- | --- |
-| C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on branch pushes and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Implementation checkpoint; CI evidence required |
+| C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on branch pushes and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Six-target package rehearsal passed; full manual rehearsal pending |
 | C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Next |
 | C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Pending |
 | C3 | Core safety and contract closure | Bound parser output and graph traversal, validate source attribution and duplicate anchors, enforce workspace paths, make unsupported required cases explicit, and audit trust/redistribution boundaries. | Pending |

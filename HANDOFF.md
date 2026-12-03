@@ -29,7 +29,7 @@
 
 Core first; no MCP implementation until C4 in ROADMAP.md.
 
-1. Verify C0 shared packaging and release workflow wiring; no tag.
+1. C0 shared package rehearsal passed on [native CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47015168756), and [Docker CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47015168862) passed on the same implementation. Full manual release rehearsal remains to be exercised; no tag. The following checkpoint also corrects print-index comma separators and records check scope so skipped examples cannot appear as passed.
 2. C1: implement a public end-to-end publishing fixture with actual paged-media rendering and independent repeat builds.
 3. C2: bind verification evidence to current inputs and toolchain, distinguish stale and incomplete reports.
 4. C3: close critical provenance and execution-boundary gaps and review redistribution rights.
