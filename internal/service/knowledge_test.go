@@ -101,3 +101,20 @@ func TestPublicKnowledgeInspection(t *testing.T) {
 	}
 	t.Logf("sealed graph: %d nodes, %d relationships, receipt %s", got.Data.Nodes, got.Data.Edges, sha)
 }
+
+func TestKnowledgeRechecksEvidenceAfterProjection(t *testing.T) {
+	root, s := fixture(t)
+	ctx := context.Background()
+	if err := evidence.Run(ctx, root, "plan.json", "run", io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	result, err := graphQuery(ctx, s, "", func(_ context.Context, p *knowledge.Projection) (string, error) {
+		if err := os.WriteFile(filepath.Join(string(root), "book.adoc"), []byte("changed during query"), 0600); err != nil {
+			return "", err
+		}
+		return p.Graph.Digest(), nil
+	})
+	if err != nil || result.Status != "stale" || result.Data != nil {
+		t.Fatal("projection escaped freshness recheck", result, err)
+	}
+}
