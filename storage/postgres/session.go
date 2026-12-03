@@ -181,6 +181,12 @@ func (s *Session) Load(ctx context.Context) (persistence.Generation, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	if s.restricted {
+		if err := verifyRestrictedConnection(ctx, s.conn); err != nil {
+			s.poisoned = true
+			return persistence.Generation{}, err
+		}
+	}
 	g, err := read(ctx, s.conn, s.scope)
 	if err != nil && s.initialized {
 		s.poisoned = true

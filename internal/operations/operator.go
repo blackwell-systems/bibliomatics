@@ -12,15 +12,15 @@ import (
 // OperatorConfig is trusted local launcher configuration, not an agent
 // request. The first CLI supports one fixed parser profile per private store.
 type OperatorConfig struct {
-	Root         string
-	Store        string
-	ImageID      string
-	Entry        string
-	Inputs       []string
-	AllowParse   bool
-	Backend      string
-	RuntimeMount string
-	PodmanReport *PodmanPreflightReport
+	Root            string
+	Store           string
+	ImageID         string
+	Entry           string
+	Inputs          []string
+	AllowParse      bool
+	Backend         string
+	RuntimeMount    string
+	PodmanReport    *PodmanPreflightReport
 	postgresBinding string // trusted internal launcher only
 }
 

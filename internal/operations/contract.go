@@ -125,16 +125,16 @@ type storageEnvelope struct {
 }
 
 type Config struct {
-	BindingSHA256 string
-	Allowed       Capability
-	Registrations []Registration
-	MaxQueued     int
-	MaxRunning    int
-	MaxRetained   int
-	Resources     *ResourcePolicy  `json:",omitempty"`
-	Storage       *storageEnvelope `json:",omitempty"`
-	StorageNodes  uint64           `json:",omitempty"`
-	Supervisor    bool             `json:",omitempty"`
-	SQLiteBounded bool             `json:",omitempty"`
-	PostgresBinding string        `json:",omitempty"`
+	BindingSHA256   string
+	Allowed         Capability
+	Registrations   []Registration
+	MaxQueued       int
+	MaxRunning      int
+	MaxRetained     int
+	Resources       *ResourcePolicy  `json:",omitempty"`
+	Storage         *storageEnvelope `json:",omitempty"`
+	StorageNodes    uint64           `json:",omitempty"`
+	Supervisor      bool             `json:",omitempty"`
+	SQLiteBounded   bool             `json:",omitempty"`
+	PostgresBinding string           `json:",omitempty"`
 }

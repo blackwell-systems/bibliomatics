@@ -5,6 +5,7 @@ on:
     paths:
       - 'storage/postgres/**'
       - 'internal/persistence/**'
+      - 'internal/operations/**'
       - '.github/workflows/postgres-persistence.yml'
   workflow_dispatch:
 permissions:
@@ -76,3 +77,14 @@ jobs:
           rm -f "$certdir/ca.key"
       - run: go vet -mod=readonly ./...
       - run: go test -mod=readonly -race -count=3 -v ./...
+      - name: Verify local-owner manager with real Docker parser
+        working-directory: .
+        run: |
+          docker build --tag booktool-isolated-parser:postgres-ci -f - . <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          export BIBLIOMATICS_POSTGRES_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:postgres-ci)"
+          cd storage/postgres
+          go test -mod=readonly -race -run '^TestPostgresLocalOwnerIntegration$' -v ./...
