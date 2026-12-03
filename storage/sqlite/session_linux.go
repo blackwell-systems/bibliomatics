@@ -314,6 +314,9 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	defer tx.Rollback()
 	current, err := read(ctx, tx)
 	if err != nil && !errors.Is(err, persistence.ErrAbsent) {
+		if s.initialized && errors.Is(err, persistence.ErrInvalid) {
+			s.poisoned = true
+		}
 		return persistence.Refused, err
 	}
 	if current.Identity != expected {
