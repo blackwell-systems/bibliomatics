@@ -6,6 +6,8 @@ on:
       - 'storage/postgres/**'
       - 'internal/persistence/**'
       - 'internal/operations/**'
+      - 'internal/operatorcli/**'
+      - 'cmd/bibliomatics/jobs.go'
       - '.github/workflows/postgres-persistence.yml'
   workflow_dispatch:
 permissions:
@@ -94,3 +96,42 @@ jobs:
           export BIBLIOMATICS_POSTGRES_SLOW_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:postgres-slow-ci)"
           cd storage/postgres
           go test -mod=readonly -race -run '^TestPostgresLocalOwnerIntegration$' -v ./...
+      - name: Verify separate PostgreSQL executable and explicit deployment selection
+        working-directory: .
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          mkdir "$fixture/book"
+          printf '= PostgreSQL CLI fixture\n\n== Verification\n\nVerified parser.\n' > "$fixture/book/book.adoc"
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "CREATE ROLE bibliomatics_cli_fixture LOGIN PASSWORD 'fixture-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO bibliomatics_cli_fixture"
+          docker exec "$POSTGRES_CONTAINER" psql -U fixture -d fixture -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE ON public.bibliomatics_generation_v1 TO bibliomatics_cli_fixture"
+          export BIBLIOMATICS_POSTGRES_DSN="${BIBLIOMATICS_POSTGRES_TLS_TEST_DSN/fixture:fixture@/bibliomatics_cli_fixture:fixture-only@}"
+          export BIBLIOMATICS_POSTGRES_SCOPE=cli-fixture
+          export BIBLIOMATICS_POSTGRES_DEPLOYMENT="$(printf '%064d' 1)"
+          CGO_ENABLED=0 go build -o "$fixture/bibliomatics" ./cmd/bibliomatics
+          if go list -deps ./cmd/bibliomatics | grep -E 'jackc/pgx|/storage/postgres'; then exit 1; fi
+          (cd storage/postgres && CGO_ENABLED=0 go build -mod=readonly -o "$fixture/bibliomatics-postgres" ./cmd/bibliomatics-postgres)
+          image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:postgres-ci)
+          common=(--root "$fixture/book" --store "$fixture/jobs" --image-id "$image" --entry book.adoc --input book.adoc --allow parse)
+          bin="$fixture/bibliomatics-postgres"
+          if "$bin" jobs init "${common[@]}"; then exit 1; fi
+          test ! -e "$fixture/jobs"
+          "$bin" jobs init "${common[@]}" --state-provider postgres > "$fixture/init.json"
+          input=$(jq -er .input_sha256 "$fixture/init.json")
+          if "$fixture/bibliomatics" jobs list "${common[@]}"; then exit 1; fi
+          if BIBLIOMATICS_POSTGRES_SCOPE=wrong "$bin" jobs list "${common[@]}" --state-provider postgres; then exit 1; fi
+          if BIBLIOMATICS_POSTGRES_DEPLOYMENT="$(printf '%064d' 2)" "$bin" jobs list "${common[@]}" --state-provider postgres; then exit 1; fi
+          "$bin" jobs run "${common[@]}" --state-provider postgres --input-sha256 "$input" --key postgres-cli-fixture-0001 > "$fixture/run.json"
+          jq -e '.replay == false and .job.state == "succeeded"' "$fixture/run.json"
+          id=$(jq -er .job.id "$fixture/run.json")
+          "$bin" jobs result "${common[@]}" --state-provider postgres --id "$id" > "$fixture/result.json"
+          "$bin" jobs run "${common[@]}" --state-provider postgres --input-sha256 "$input" --key postgres-cli-fixture-0001 > "$fixture/replay.json"
+          jq -e --arg id "$id" '.replay == true and .job.id == $id' "$fixture/replay.json"
+          "$bin" jobs result "${common[@]}" --state-provider postgres --id "$id" > "$fixture/reopened.json"
+          cmp "$fixture/result.json" "$fixture/reopened.json"
+          "$bin" jobs list "${common[@]}" --state-provider postgres | jq -e '.quarantined == false and (.jobs | length) == 1'
+          test ! -e "$fixture/jobs/state.json"
+          test ! -e "$fixture/jobs/state.next"
