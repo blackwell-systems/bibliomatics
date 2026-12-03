@@ -2,19 +2,17 @@
 
 The publication engineering core and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
-## Next priority: daemonless execution
+## Current priority: pluggable durable persistence
 
-The combined-envelope acceptance is merged. Prioritize [backend-neutral and daemonless execution (E0–E5)](docs/execution-backends.md) ahead of execution-enabled MCP, Studio, additional operation profiles and public multi-slot execution. Retain the verified Docker backend during the migration; no automatic fallback or widening of authority.
+The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted and merged. Docker remains the default; Podman is an explicit Linux single-slot foreground option. Direct OCI feasibility and broader benchmarks are conditional follow-ups, not blockers for persistence extraction.
 
-The project name is now **Bibliomatics**, with `bibliomatics` as the executable and `bibliomatics-mcp` as the optional adapter. Complete verification of the [coordinated pre-release name migration](docs/name-migration.md) before substantial new backend implementation, keeping the CLI, Go modules, distribution, documentation and tooling consistent. This is a cross-cutting migration, not a new execution milestone.
+[Persistence roadmap P0–P5](docs/persistence-roadmap.md) decouples durable job state, immutable artifacts and host-local scratch from the existing durable filesystem manager. The active P0/P1a candidate extracts state-generation I/O first; next extract artifact I/O and scratch boundaries, then establish reusable conformance before optional database or object-store adapters. Preserve existing recovery, authority and transaction guarantees and the standard-library-only default. No public selector, multi-host ownership or new transport authority is implied.
 
-## Cross-cutting priority: pluggable durable persistence
-
-[Persistence roadmap P0–P5](docs/persistence-roadmap.md) decouples durable job state, immutable artifacts and host-local scratch from the current filesystem implementation. Preserve existing recovery/transaction guarantees and the standard-library-only default. Schedule contract extraction alongside backend parity and before public execution controls or multi-host ownership; physical Podman storage limits remain an independent requirement.
+The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
 ## Current implementation checkpoint
 
-Verified merged technical checkpoint: [e413783](https://github.com/blackwell-systems/bibliomatics/commit/e413783bd90b35b97f30f011674f5f53758c6a1f). This is not a release tag.
+Merged execution and persistence-roadmap checkpoint: [ae7bdcf](https://github.com/blackwell-systems/bibliomatics/commit/ae7bdcf9902eafc41d718453c8db2a51a95fc239). The preceding Podman implementation at 9f4fd89 passed the recorded runtime and native gates; see [handoff](HANDOFF.md) for exact evidence and the active persistence branch. This is not a release tag.
 
 | Milestone | Status | Remaining gate |
 | --- | --- | --- |
@@ -29,9 +27,9 @@ Verified merged technical checkpoint: [e413783](https://github.com/blackwell-sys
 | G2 | Planned execution controls | Shared execution service and browser security/UX |
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
-| E0–E5 | [Execution backends](docs/execution-backends.md): next engineering priority | Neutral contract; daemonless Podman; independent parity; direct OCI feasibility; operator profile selection |
-| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): proposed | Transaction and ownership contract, filesystem extraction, conformance, optional adapters |
-| N0–N3 | [Bibliomatics name migration](docs/name-migration.md): source and repository migration candidate | Full acceptance of renamed build and distribution |
+| E0–E5 | [Execution backends](docs/execution-backends.md): primary foreground phase accepted | E3 conditional OCI feasibility; broader E4 characterization; public multi-slot control remains gated |
+| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | P0/P1a candidate acceptance, artifact and scratch extraction, conformance, optional adapters |
+| N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |

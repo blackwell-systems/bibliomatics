@@ -10,23 +10,21 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
 
-Software has compilers, test suites, dependency graphs, static analysis, coverage reports, reproducible builds, and continuous integration. Technical publications deserve the same engineering discipline.
-
-A technical book is more than a collection of prose. It is a complex artifact containing executable programs, structured knowledge, interdependent concepts, technical claims, references, and generated outputs.
-
-Bibliomatics brings software engineering practices to the development and maintenance of technical publications. It provides a native Go foundation for manuscript analysis, executable examples, concept dependency graphs, API coverage, editorial evidence, rendering verification, and reproducible publication workflows. Authors, CI pipelines, a visual workbench, and AI agents can inspect the same structured verification evidence.
-
 **Build technical publications with the same engineering discipline as software.**
+
+Bibliomatics is an open-source publication engineering toolkit for authors, engineering teams, CI pipelines, and AI agents. It treats a technical publication as a structured, versioned artifact with executable examples, dependencies, concepts, API coverage, editorial evidence, and rendered outputs.
+
+Validate manuscripts, test source examples, inspect concept relationships, reconcile coverage, and verify rendered editions through a native Go CLI. Authors and agents can inspect the same receipt-bound evidence through the CLI, Bibliomatics Studio, and the optional MCP adapter.
+
+The core has no third-party Go module dependencies. Bibliomatics is independent of the language taught, publisher, and external rendering pipeline; AsciiDoc is the currently implemented manuscript format.
 
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
-## The problem
+## Technical publications as engineering artifacts
 
-Conventional publishing tools primarily transform source documents into formatted outputs. Formatting and rendering are necessary, but a successful render does not establish that a program still runs, a prerequisite is introduced before use, a reference resolves, or a changed API has been reviewed.
+A successful render establishes that a document can be formatted. It does not establish that examples still execute, prerequisite concepts appear in the right order, references resolve, or changed APIs have been reviewed.
 
-These are engineering obligations that recur throughout the lifetime of a publication. They should be represented explicitly, tested repeatedly, and supported by evidence rather than reconstructed by hand before every edition.
-
-AI-assisted development makes this need more acute. An agent can change prose and examples rapidly, but generating a plausible change is not the same as verifying its consequences. Authors and agents need a common, inspectable model of a publication and its verification state.
+Bibliomatics makes these obligations explicit and repeatable. A manuscript change can be evaluated against its dependencies, declared coverage, executable examples, and recorded verification evidence. The same model supports human review and AI-assisted development without treating generated prose or a passing check as publication approval.
 
 ## Core principles
 
@@ -89,7 +87,8 @@ flowchart TD
     T[Selected parser, runtimes and renderer] --> V
     V --> R
     O[Linux operator CLI preview] --> J[Durable restricted parser manager]
-    J --> P[Isolated parser]
+    J --> P[Docker or explicit rootless Podman]
+    J --> D[Durable filesystem state and immutable results]
     MCP -. planned execution authority .-> J
     UI -. planned execution authority .-> J
 ```
@@ -157,7 +156,7 @@ Build from a reviewed source checkout using the Go 1.27.4 toolchain used by CI. 
 
 ```bash
 git clone https://github.com/blackwell-systems/bibliomatics.git
-cd technical-book-toolkit
+cd bibliomatics
 
 mkdir -p build
 go build -o build/bibliomatics ./cmd/bibliomatics
@@ -206,8 +205,9 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Native core and shared inspection | Technically accepted; CI-verified public fixtures |
 | Read-only MCP | Verified development preview; named-client and redistribution review remain |
 | Studio | Verified read-only development preview; wider browser/accessibility review remains |
-| Controlled parser operations | Verified restricted Linux operator preview |
-| Coordinated parallel execution | Internal implementation and runtime evidence; physical storage, supervisor and public transport gates remain |
+| Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
+| Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
+| Durable persistence | Verified local filesystem baseline; internal storage-boundary extraction in development |
 | Agent-controlled execution and transactional authoring | Planned |
 | Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
 | Stable release | Not yet published |
@@ -227,6 +227,7 @@ See the [roadmap](ROADMAP.md), [core acceptance](docs/core-acceptance.md), [rele
 | [CLI reference](docs/cli.md) and [configuration](docs/configuration.md) | Commands, policies, registries, inputs and outputs |
 | [Evidence integrity](docs/evidence.md) and [quality reports](docs/quality.md) | Receipts, freshness, and verification summaries |
 | [Architecture](docs/architecture.md) and [document model](docs/document-model.md) | Implementation and integration contracts |
+| [Operator jobs](docs/operator-jobs.md), [Podman setup](docs/podman-operator-setup.md), and [persistence roadmap](docs/persistence-roadmap.md) | Controlled execution, host requirements and durable storage |
 | [MCP](mcp/README.md) and [Studio](docs/studio.md) | Agent and visual inspection interfaces |
 | [Roadmap](ROADMAP.md) and [handoff](HANDOFF.md) | Acceptance evidence and development checkpoints |
 | [Contributing](CONTRIBUTING.md) and [troubleshooting](docs/troubleshooting.md) | Development, adoption, and recovery |

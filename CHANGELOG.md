@@ -2,6 +2,12 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Coordinated Bibliomatics name migration: repository, Go modules, CLI and optional MCP binary names, packaging and branding.
+- Verified restricted Linux foreground operator jobs with Docker (default) or explicit rootless Podman, durable filesystem-backed state, exact replay, immutable parser results, cancellation and fail-closed recovery.
+- Internal two-slot runtime, bounded job-store filesystem, supervisor and combined resource-envelope acceptance; public multi-slot scheduling and whole-host containment remain outside scope.
+- Accepted same-host Docker/Podman smoke comparison with authenticated image identity and matching input/document digests; no general performance claim.
+- Pluggable persistence roadmap: extract state, artifact and scratch boundaries before optional database/object-store adapters; no external adapter support yet.
+
 - G1 candidate: receipt-bound section-reference resolution shared by CLI, MCP and Studio; interactive directed concept relationship navigation and editorial/API anchor drill-down.
 
 - Candidate local read-only Studio workbench, embedded in the native CLI with loopback session authorization and shared inspection queries.
