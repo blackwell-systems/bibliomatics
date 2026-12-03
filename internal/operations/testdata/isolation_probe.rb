@@ -10,6 +10,10 @@ when 'stdout.adoc'
 when 'stderr.adoc'
   2.times { STDERR.write('x' * 65_536) }
   exit
+when 'delay.adoc'
+  # Only the Podman acceptance image provisions this original parser.
+  sleep 12
+  load '/opt/booktool/real_asciidoc_ast.rb'
 when 'cancel.adoc'
   # A long-running child makes this a process-tree cancellation probe.
   fork { sleep 60 }

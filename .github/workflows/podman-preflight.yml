@@ -9,6 +9,9 @@ on:
       - 'internal/operations/podman_monitor*'
       - 'internal/operations/podman_aggregate*'
       - 'internal/operations/podman_parallel*'
+      - 'internal/operations/podman_managed_parallel*'
+      - 'internal/operations/podman_recovery_inventory*'
+      - 'internal/operations/testdata/isolation_probe.rb'
       - 'internal/operations/podman_lifecycle*'
       - 'internal/operations/podman_profile.go'
       - 'internal/operations/podman_backend_other.go'
@@ -73,6 +76,7 @@ jobs:
           DOCKERFILE
           docker build --tag booktool-isolation-probe:ci -f - . <<'DOCKERFILE'
           FROM booktool-isolated-parser:ci
+          RUN cp /opt/booktool/asciidoc_ast.rb /opt/booktool/real_asciidoc_ast.rb
           COPY internal/operations/testdata/isolation_probe.rb /opt/booktool/asciidoc_ast.rb
           DOCKERFILE
           docker save -o "$base/images.tar" booktool-isolated-parser:ci booktool-isolation-probe:ci
@@ -118,7 +122,7 @@ jobs:
           systemctl --user start bibliomatics.slice
           export BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$(systemctl --user show bibliomatics.slice -p ControlGroup --value)"
           test -n "$BOOKTOOL_PODMAN_AGGREGATE_CGROUP"
-          go test -race -run '^TestPodman(AggregateAncestry|AggregateSlice|ManagedIntegration|DurableProcessDeath|ExactInventory|ParallelSlice)$' -v ./internal/operations
+          go test -race -run '^TestPodman(AggregateAncestry|AggregateSlice|ManagedIntegration|DurableProcessDeath|ExactInventory|ParallelSlice|ManagedParallel|ParallelProcessDeath)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"
