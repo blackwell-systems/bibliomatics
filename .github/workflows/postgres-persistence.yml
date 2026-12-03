@@ -38,10 +38,11 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
-      - name: Resolve pinned candidate dependencies and verify formatting
+      - name: Verify pinned dependencies and formatting
         run: |
           test -z "$(gofmt -l .)"
           go mod tidy
+          git diff --exit-code -- go.mod go.sum
           go mod verify
       - uses: actions/upload-artifact@v4
         with:
