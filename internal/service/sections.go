@@ -30,8 +30,8 @@ type Section struct {
 	NodeIndex  int    `json:"node_index"`
 	Anchor     string `json:"anchor,omitempty"`
 	Title      string `json:"title"`
-	SourcePath string `json:"source_path,omitempty"`
-	SourceLine *int   `json:"source_line,omitempty"`
+	SourcePath string `json:"path,omitempty"`
+	SourceLine *int   `json:"line,omitempty"`
 	Precision  string `json:"source_precision"`
 }
 
