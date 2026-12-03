@@ -100,6 +100,9 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 }
 
 func validStoredJob(j Job, quarantined bool) bool {
+	if j.Recovery != nil && (j.State != Interrupted || j.Recovery.ContainerID != j.ContainerID || !digestPattern.MatchString(j.ContainerID) || !j.Recovery.Absent || j.Recovery.Revision == 0) {
+		return false
+	}
 	if j.ExecutionName != "" && (j.ExecutionName != "booktool-job-"+j.ID || j.State == Queued) {
 		return false
 	}

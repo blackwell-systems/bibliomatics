@@ -8,7 +8,7 @@ type JobEvent struct {
 	Kind     string `json:"kind"`
 }
 
-const maxJobEvents = 5
+const maxJobEvents = 6
 const maxDurableJobs = 1024
 
 func historyKind(before, after Job) string {
@@ -27,6 +27,8 @@ func historyKind(before, after Job) string {
 		if !before.CancelRequested && after.CancelRequested {
 			return "cancel-requested"
 		}
+	case before.State == Interrupted && after.State == Interrupted && before.Recovery == nil && after.Recovery != nil:
+		return "reconciled"
 	case !before.State.Terminal() && after.State.Terminal():
 		return string(after.State)
 	}
@@ -67,9 +69,9 @@ func validHistory(j Job, revision uint64) bool {
 	}
 	var state State
 	var last uint64
-	var prepared, container, canceled bool
+	var prepared, container, canceled, reconciled bool
 	for _, event := range j.History {
-		if event.Revision <= last || event.Revision < 2 || event.Revision > revision || state.Terminal() {
+		if event.Revision <= last || event.Revision < 2 || event.Revision > revision || (state.Terminal() && event.Kind != "reconciled") {
 			return false
 		}
 		last = event.Revision
@@ -104,6 +106,11 @@ func validHistory(j Job, revision uint64) bool {
 				return false
 			}
 			state, canceled = Canceled, true
+		case "reconciled":
+			if state != Interrupted || !container || reconciled || j.Recovery == nil || j.Recovery.Revision != event.Revision {
+				return false
+			}
+			reconciled = true
 		case "interrupted":
 			if state != Queued && state != Running {
 				return false
@@ -114,5 +121,5 @@ func validHistory(j Job, revision uint64) bool {
 		}
 	}
 	return state == j.State && prepared == (j.ExecutionName != "") &&
-		container == (j.ContainerID != "") && canceled == j.CancelRequested
+		container == (j.ContainerID != "") && canceled == j.CancelRequested && reconciled == (j.Recovery != nil)
 }

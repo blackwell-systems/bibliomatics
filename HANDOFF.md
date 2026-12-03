@@ -97,3 +97,5 @@ A2.2 real managed-parser success/reopen/replay test passed on 93a535b dedicated 
 Managed parser candidate 93a535b passed all workflows and merged. A2.2 history candidate upgrades private store schema to 2, records bounded per-job transition history atomically in state, rejects legacy state without reset, validates lifecycle/recovery history and limits retained jobs to 1024. No public command or receipt export yet. Await exact candidate CI.
 
 Exact interrupted-container reconciliation 659b745 passed all three workflows and merged. Added parser-only receipt projection, freshness and artifact identity checks, stable receipt across real parser restart, and active attempt ownership lease. No full publication receipt or approval; no public execution interface. Await CI.
+
+A2.2 durable cancellation checkpoint 92cb9f9 passed all workflows and merged. Added first exact-container recovery observation to atomic state/history (six events maximum), persistent replay and no-clear-quarantine checks. Documented conservative operator recovery, no automatic reset/retry and store-local idempotency. Actual daemon replacement/outage recovery remains unverified. Await CI.

@@ -254,6 +254,14 @@ wait:
 	if err != nil || !observation.Absent || observation.ContainerID != job.ContainerID {
 		t.Fatal(observation, err)
 	}
+	recovered, err = s.Status(job.ID)
+	if err != nil || recovered.Recovery == nil || !recovered.Recovery.Absent || recovered.History[len(recovered.History)-1].Kind != "reconciled" {
+		t.Fatal("cleanup observation was not committed", err)
+	}
+	revision := s.revision
+	if again, err := m.reconcileInterrupted(context.Background(), job.ID); err != nil || !again.Absent || again.Removed || s.revision != revision {
+		t.Fatal("cleanup replay changed durable history", again, err)
+	}
 	req := request("0123456789abcdef")
 	req.InputSHA256 = job.InputSHA256
 	replayed, replay, err := m.admit(context.Background(), req)
@@ -266,6 +274,18 @@ wait:
 	}
 	if _, err := s.readResult(job.ID); !errors.Is(err, ErrTransition) {
 		t.Fatal("interrupted result exposed", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	recovered, err = reopened.Status(job.ID)
+	if err != nil || recovered.State != Interrupted || recovered.Recovery == nil || recovered.Recovery.Revision != revision {
+		t.Fatal("recovery observation did not survive restart", err)
 	}
 }
 

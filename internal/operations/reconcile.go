@@ -12,6 +12,15 @@ import (
 // This observation is deliberately weaker than proof of global cleanup.
 // A replaced daemon, delayed ambiguous create, or privileged host mutation
 // is outside the initial contract. It never grants execution authority.
+// RecoveryRecord is historical evidence of a successful exact-identity
+// absence observation. It is not a live daemon status or authorization.
+type RecoveryRecord struct {
+	ContainerID string `json:"container_id"`
+	Removed     bool   `json:"removed"`
+	Absent      bool   `json:"absent"`
+	Revision    uint64 `json:"revision"`
+}
+
 type recoveryObservation struct {
 	ContainerID string
 	Removed     bool
@@ -107,5 +116,36 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	if cleanupErr := os.RemoveAll(dir); cleanupErr != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err, cleanupErr)
 	}
-	return observation, err
+	if err != nil {
+		return recoveryObservation{}, err
+	}
+	if err := m.store.recordRecovery(j.ID, observation); err != nil {
+		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
+	}
+	return observation, nil
+}
+
+// recordRecovery commits the first successful observation with the terminal
+// job and its history. Later cleanup requests recheck the daemon but do not
+// overwrite the historical record or change the interrupted outcome.
+func (s *durableStore) recordRecovery(id string, observed recoveryObservation) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, err := s.clone()
+	if err != nil {
+		return err
+	}
+	j, err := l.Status(id)
+	if err != nil {
+		return err
+	}
+	if j.State != Interrupted || !observed.Absent || observed.ContainerID != j.ContainerID || !digestPattern.MatchString(j.ContainerID) {
+		return ErrInvalid
+	}
+	if j.Recovery != nil {
+		return nil
+	}
+	j.Recovery = &RecoveryRecord{ContainerID: observed.ContainerID, Removed: observed.Removed, Absent: true, Revision: s.revision + 1}
+	l.jobs[j.ID] = j
+	return s.persist(l, s.revision+1)
 }

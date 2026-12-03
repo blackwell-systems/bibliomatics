@@ -22,20 +22,21 @@ func (s State) Terminal() bool {
 }
 
 type Job struct {
-	SchemaVersion   int        `json:"schema_version"`
-	ID              string     `json:"id"`
-	Operation       string     `json:"operation"`
-	BindingSHA256   string     `json:"binding_sha256"`
-	PlanSHA256      string     `json:"plan_sha256"`
-	ToolchainSHA256 string     `json:"toolchain_sha256"`
-	InputSHA256     string     `json:"input_sha256"`
-	State           State      `json:"state"`
-	CancelRequested bool       `json:"cancel_requested"`
-	EvidenceSHA256  string     `json:"evidence_sha256,omitempty"`
-	ExitCode        *int       `json:"exit_code,omitempty"`
-	ExecutionName   string     `json:"execution_name,omitempty"`
-	ContainerID     string     `json:"container_id,omitempty"`
-	History         []JobEvent `json:"history,omitempty"`
+	SchemaVersion   int             `json:"schema_version"`
+	ID              string          `json:"id"`
+	Operation       string          `json:"operation"`
+	BindingSHA256   string          `json:"binding_sha256"`
+	PlanSHA256      string          `json:"plan_sha256"`
+	ToolchainSHA256 string          `json:"toolchain_sha256"`
+	InputSHA256     string          `json:"input_sha256"`
+	State           State           `json:"state"`
+	CancelRequested bool            `json:"cancel_requested"`
+	EvidenceSHA256  string          `json:"evidence_sha256,omitempty"`
+	ExitCode        *int            `json:"exit_code,omitempty"`
+	ExecutionName   string          `json:"execution_name,omitempty"`
+	ContainerID     string          `json:"container_id,omitempty"`
+	History         []JobEvent      `json:"history,omitempty"`
+	Recovery        *RecoveryRecord `json:"recovery,omitempty"`
 }
 
 // Ledger is a bounded in-memory state model. No job in this ledger grants
@@ -83,6 +84,10 @@ func NewLedger(cfg Config) (*Ledger, error) {
 
 func copyJob(j Job) Job {
 	j.History = append([]JobEvent(nil), j.History...)
+	if j.Recovery != nil {
+		recovery := *j.Recovery
+		j.Recovery = &recovery
+	}
 	if j.ExitCode != nil {
 		code := *j.ExitCode
 		j.ExitCode = &code
