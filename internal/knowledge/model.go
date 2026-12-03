@@ -52,6 +52,7 @@ const (
 	UnresolvedAnchor  Kind = "unresolved_anchor"
 	UnresolvedConcept Kind = "unresolved_concept"
 	IncludeDirective  Kind = "include_directive"
+	APIDeclaration    Kind = "api_declaration"
 )
 
 // ID is meaningful only within its graph Scope. Anchor/block namespaces
@@ -85,6 +86,8 @@ const (
 	PresentInclude              Predicate = "present_include"
 	MissingRequiredInclude      Predicate = "missing_required_include"
 	MissingOptionalInclude      Predicate = "missing_optional_include"
+	DeclaresCoverageAt          Predicate = "declares_coverage_at"
+	UnresolvedCoverageAt        Predicate = "unresolved_coverage_at"
 )
 
 // Reference records a source claim, not a proof of source authenticity.
@@ -166,6 +169,8 @@ func validID(id ID) bool {
 		return id.Namespace == ""
 	case Anchor, UnresolvedAnchor:
 		return label(id.Namespace)
+	case APIDeclaration:
+		return digest(id.Namespace)
 	case Block, IncludeDirective:
 		n, err := strconv.ParseUint(id.Key, 10, 32)
 		return label(id.Namespace) && err == nil && strconv.FormatUint(n, 10) == id.Key
@@ -190,6 +195,10 @@ func validRelation(e Edge) bool {
 	switch e.Predicate {
 	case PrerequisiteOf:
 		return s.Kind == Concept && t.Kind == Concept
+	case DeclaresCoverageAt:
+		return s.Kind == APIDeclaration && t.Kind == Anchor
+	case UnresolvedCoverageAt:
+		return s.Kind == APIDeclaration && t.Kind == UnresolvedAnchor
 	case DeclaresDefinitionAt:
 		return s.Kind == Concept && t.Kind == Anchor
 	case DeclaresMissingDefinition:

@@ -13,6 +13,7 @@ import (
 
 	"github.com/blackwell-systems/bibliomatics/internal/concepts"
 	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
 	"github.com/blackwell-systems/bibliomatics/internal/validation"
 )
 
@@ -54,6 +55,7 @@ type Projection struct {
 	IncludeEvidenceAvailable   bool
 	UnprojectedConceptEvents   int
 
+	documentFingerprint   string
 	dependencyDigest      string
 	dependencyGraphDigest string
 	globalDependencies    []string
@@ -257,6 +259,7 @@ func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.documentFingerprint = inventory.DocumentFingerprint(d)
 	p.dependencyDigest = in.Dependencies.SHA256
 	p.dependencyGraphDigest = p.Graph.Digest()
 	p.globalDependencies = append([]string(nil), g.GlobalDependencies...)
