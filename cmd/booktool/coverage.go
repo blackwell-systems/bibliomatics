@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"sort"
+	"time"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/goinventory"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
 )
 
@@ -59,15 +62,38 @@ func inventoryBook(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("inventory", flag.ContinueOnError)
 	f.SetOutput(errOut)
 	input := f.String("input", "", "versioned API inventory JSON")
+	output := f.String("output", "", "generated inventory destination")
+	var packages values
+	f.Var(&packages, "go-package", "explicit installed standard-library package (repeatable)")
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
-	if *input == "" || f.NArg() != 0 {
-		fmt.Fprintln(errOut, "inventory: --input required")
+	if f.NArg() != 0 || (*input == "" && len(packages) == 0) || (*input != "" && (len(packages) != 0 || *output != "")) {
+		fmt.Fprintln(errOut, "inventory: use --input or --go-package (repeatable) with optional --output")
 		return 2
+	}
+	if len(packages) != 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		v, err := goinventory.Generate(ctx, packages)
+		if err != nil {
+			return fail(errOut, "inventory", err)
+		}
+		if *output != "" {
+			if err = writeJSON(*output, v); err != nil {
+				return fail(errOut, "inventory", err)
+			}
+		} else {
+			enc := json.NewEncoder(out)
+			enc.SetIndent("", "  ")
+			if err = enc.Encode(v); err != nil {
+				return fail(errOut, "inventory", err)
+			}
+		}
+		return 0
 	}
 	v, err := inventory.ReadInventory(*input)
 	if err != nil {

@@ -53,6 +53,10 @@ type Row struct {
 	Status      string `json:"status"`
 	Section     string `json:"section,omitempty"`
 	Fingerprint string `json:"fingerprint"`
+	Evidence string `json:"evidence,omitempty"`
+	Reviewer string `json:"reviewer,omitempty"`
+	ReviewedFingerprint string `json:"reviewed_fingerprint,omitempty"`
+	Rationale string `json:"rationale,omitempty"`
 }
 type Report struct {
 	SchemaVersion int            `json:"schema_version"`
@@ -197,7 +201,7 @@ func Reconcile(v Inventory, plan Plan, doc document.Document) Report {
 		} else {
 			r.States[status]++
 		}
-		r.Rows = append(r.Rows, Row{Symbol: s, Status: status, Section: row.Section, Fingerprint: fp})
+		r.Rows = append(r.Rows, Row{Symbol: s, Status: status, Section: row.Section, Fingerprint: fp, Evidence: row.Evidence, Reviewer: row.Reviewer, ReviewedFingerprint: row.Fingerprint, Rationale: row.Rationale})
 	}
 	sort.Strings(r.Errors)
 	r.Complete = len(r.Errors) == 0 && r.States["complete"]+r.States["excluded"] == r.Total
@@ -219,6 +223,17 @@ func ReadReport(name string) (Report, error) {
 			return r, fmt.Errorf("invalid inventory report row %q", row.ID)
 		}
 		seen[row.ID] = true
+		if row.Status == "reviewed" || row.Status == "complete" || row.Status == "excluded" {
+			if !nonempty(row.Evidence) || !nonempty(row.Reviewer) || row.ReviewedFingerprint != row.Fingerprint {
+				return r, fmt.Errorf("invalid review evidence for %q", row.ID)
+			}
+		}
+		if (row.Status == "drafted" || row.Status == "reviewed" || row.Status == "complete") && !nonempty(row.Section) {
+			return r, fmt.Errorf("missing reported section for %q", row.ID)
+		}
+		if row.Status == "excluded" && (row.Section != "" || !nonempty(row.Rationale)) {
+			return r, fmt.Errorf("invalid reported exclusion for %q", row.ID)
+		}
 		switch row.Status {
 		case "unplanned", "planned", "drafted", "reviewed", "complete", "excluded", "invalid":
 			counts[row.Status]++

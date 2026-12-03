@@ -144,6 +144,12 @@ jobs:
             if /tmp/booktool coverage --inventory "$root/changed.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"; then exit 1; fi
             jq -e '.states.invalid == 1 and .complete == false' "$root/coverage.json"
           done
+      - name: Verify actual Go export-data provider
+        run: |
+          /tmp/booktool inventory --go-package io --go-package strings --output /tmp/go-inventory.json
+          jq -e '.scope.language == "go" and .scope.library == "stdlib:io,strings" and any(.symbols[]; .id == "io.Reader.Read" and .kind == "method") and any(.symbols[]; .id == "strings.Cut" and .kind == "function") and any(.symbols[]; .id == "strings.Builder" and .kind == "type")' /tmp/go-inventory.json
+          /tmp/booktool inventory --input /tmp/go-inventory.json | jq -e 'all(.rows[]; (.fingerprint|length)==64)'
+          if /tmp/booktool inventory --go-package '...'; then exit 1; fi
       - name: Verify exact parser preprocessing
         run: |
           jq -e 'any(.nodes[]; .id == "sample-section") and any(.nodes[]; .id == "example-listing")' /tmp/document.json
