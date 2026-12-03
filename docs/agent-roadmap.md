@@ -52,7 +52,7 @@ Acceptance: run applicable official MCP conformance scenarios, independent clien
 
 ## A2 — Controlled verification
 
-The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319). The next step is explicit operator CLI access; agent-facing start/cancel tools must not inherit inspection authority. Full publication receipts, other execution profiles and daemon-outage recovery remain separate.
+The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319). The [operator CLI candidate](operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Full publication receipts, other execution profiles and daemon-outage recovery remain separate.
 
 The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); integration verification and durable job/recovery gates remain separate. Do not expose the trusted command runner to agents.
 

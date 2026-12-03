@@ -13,6 +13,7 @@ RUN gem install asciidoctor -v 2.0.23 --no-document
 COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
 DOCKERFILE
 image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:local)
+mkdir -p build
 go build -o build/booktool ./cmd/booktool
 ```
 

@@ -15,7 +15,7 @@ Verified technical checkpoint: [5dc3f02](https://github.com/blackwell-systems/te
 | A2.0 | Verified operation contract | Keep execution authority separate from reads |
 | A2.1 | Verified restricted Linux parser | Supported-host and daemon-outage limits |
 | A2.2 | Verified internal durable parser manager | Operator recovery/receipt scope, CLI acceptance |
-| A2.3 | Operator CLI next; MCP controls planned | Explicit binding, capability denial and real client acceptance |
+| A2.3 | [Operator CLI candidate](docs/operator-jobs.md); MCP controls planned | Actual binary acceptance, explicit binding, capability denial and real client acceptance |
 | G2 | Planned execution controls | Shared execution service and browser security/UX |
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
