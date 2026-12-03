@@ -148,6 +148,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 | Guide | Start here for |
 | --- | --- |
+| [Public publishing example](examples/acceptance/README.md) | Real multi-chapter light/dark PDF rendering, index checks and repeat-build verification |
 | [Quickstart](docs/quickstart.md) | A complete, reproducible first verification run |
 | [CLI reference](docs/cli.md) | Commands, flags, report files and failure behavior |
 | [Configuration](docs/configuration.md) | Book configuration and editorial registries |
@@ -168,7 +169,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks core completion before MCP implementation. The agent interface is planned, not available.
+**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks core completion before MCP implementation. The agent interface is planned, not available.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

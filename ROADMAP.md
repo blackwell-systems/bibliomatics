@@ -22,6 +22,7 @@ The native toolkit and its public synthetic verification suite are operational. 
 | Shared concept dependency graph | Deterministic topological layers, explicit events and DOT export |
 | Indexes, quality reports, render cache and visual comparison | Native tests and public quickstart |
 | Embedded Asciidoctor extensions and isolated audit | Real Docker smoke test |
+| Public publishing acceptance | Real Vivliostyle light/dark PDFs, index/links checks, negative regressions and independently finalized identical PDF bytes ([verified run](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47018273313)) |
 | Binary release workflow | Implemented; not yet exercised by an approved release tag |
 
 ## Core completion: required before MCP implementation
@@ -31,8 +32,8 @@ The verified core is operational, not yet release-certified. Finish the followin
 | ID | Milestone | Exit criteria | Status |
 | --- | --- | --- | --- |
 | C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on branch pushes and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Six-target package rehearsal passed; full manual rehearsal pending |
-| C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Next |
-| C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Pending |
+| C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Automated fixture passed; final release-gate integration and maintainer review pending |
+| C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Next |
 | C3 | Core safety and contract closure | Bound parser output and graph traversal, validate source attribution and duplicate anchors, enforce workspace paths, make unsupported required cases explicit, and audit trust/redistribution boundaries. | Pending |
 | C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Pending |
 
