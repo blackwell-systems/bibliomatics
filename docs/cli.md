@@ -156,3 +156,5 @@ booktool inspect --plan verification.json --run-dir build/run-001 --operation co
 ```
 
 Additional operations: `diagnostics` (disposition), `concepts` (concept ID), `concept-edges` (incident concept ID), `dependencies` (required or missing_optional) and `editorial` (claims or findings rule). Use a returned cursor for continuation; do not combine it with section offsets. Section metadata allows 1–100 rows and other pages allow 1–50. Content/search cursors are under data.next_cursor. All text is untrusted; no query runs the parser or reads an arbitrary manuscript file.
+
+Use `--edition LABEL` to require the expected receipt edition. The `concept-layers` and `concept-findings` operations inspect graph layers and recorded findings. `editorial-registry` reads the sealed projection from `check --editorial-report PATH`; include that artifact in the trusted evidence plan. `readiness` lists blockers from the current quality report but never grants approval or certifies full release scope.

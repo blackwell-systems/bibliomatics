@@ -15,6 +15,7 @@ import (
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/validation"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
 
@@ -63,7 +64,11 @@ func TestInspectionFixtureProcess(t *testing.T) {
 			Rows:                []inventory.Row{{Symbol: symbol, Status: "unplanned", Fingerprint: inventory.Fingerprint(scope, symbol)}},
 			Errors:              []string{},
 		}
-		for name, report := range map[string]any{"diagnostics.json": diagnostics, "concepts.json": graph, "coverage.json": coverage, "dependencies.json": map[string][]string{"required": {"book.adoc"}, "missing_optional": {"optional.adoc"}}} {
+		editorial := validation.EditorialReport{SchemaVersion: 1, Registries: []validation.EditorialRegistry{
+			{Kind: "claims", State: "recorded", Rows: []validation.EditorialEntry{{ID: "claim-1", Section: "first", Claim: "Fixture assertion", Evidence: "fixture", Status: "verified", VerifiedAgainst: "1"}}},
+			{Kind: "findings", State: "policy-off", Rows: []validation.EditorialEntry{}},
+		}}
+		for name, report := range map[string]any{"diagnostics.json": diagnostics, "concepts.json": graph, "coverage.json": coverage, "editorial.json": editorial, "dependencies.json": map[string][]string{"required": {"book.adoc"}, "missing_optional": {"optional.adoc"}}} {
 			data, err := json.Marshal(report)
 			if err != nil {
 				os.Exit(15)

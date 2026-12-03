@@ -66,6 +66,19 @@ jobs:
           jq -e '.status == "current" and any(.rows[]; .path == "book.adoc")' build/inspection-dependencies.json
           inspect --operation editorial > build/inspection-editorial.json
           jq -e '.status == "current" and all(.rows[]; .rule=="claims" or .rule=="findings")' build/inspection-editorial.json
+          inspect --operation editorial-registry > build/inspection-editorial-registry.json
+          jq -e '.status == "current" and (.rows|length)==2 and all(.rows[]; .state=="recorded" and .entry==null)' build/inspection-editorial-registry.json
+          inspect --operation concept-layers --filter wrapping > build/inspection-layers.json
+          jq -e '.status == "current" and .rows[0].layer == 1' build/inspection-layers.json
+          inspect --operation concept-findings > build/inspection-concept-findings.json
+          jq -e '.status == "current" and .rows == []' build/inspection-concept-findings.json
+          inspect --operation readiness --edition light-dark-repeat > build/inspection-readiness.json
+          jq -e '.status == "current" and .release_approved==false and .manual_review_required==true and .reported_checks_clear==false and any(.blockers[]; .stage=="API coverage")' build/inspection-readiness.json
+          status=0
+          inspect --operation overview --edition wrong-edition > build/inspection-wrong-edition.json || status=$?
+          test "$status" = 1
+          test ! -s build/inspection-wrong-edition.json
+
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
