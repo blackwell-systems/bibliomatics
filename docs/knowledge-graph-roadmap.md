@@ -1,6 +1,6 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: K0/K1 merged; K2 and K3 dedicated acceptance passed; integrated gates outstanding at checkpoint; K4 label comparison candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0/K1 merged; K2–K4 dedicated acceptance passed, integrated gates outstanding at checkpoint; K5 internal receipt-bound service candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
@@ -71,3 +71,12 @@ Internal deterministic breadth-first traversal requires exact graph digest, type
 ## K4 candidate
 
 Compare exact graph digests within one publication and edition. Compare typed labels and predicates syntactically, not durable entity identity. Exclude block/include-directive indices and all incident edges from cross-snapshot correspondence, count excluded records separately. Return before-only, after-only and exact evidence-reference changes; these are projection differences, not confirmed source deletions, renames, conceptual meaning changes or verification invalidation. Exact source digest changes can affect evidence references without changing topology. Missing graph coverage remains explicit. Reject conflicting graph content under the same snapshot identity and cross-edition/publication comparisons. Return deterministic bounded change records, total counts and truncation; enforce exact JSON byte limit. No mutation, storage, authority or public API. Future work: compare evidence state, complete coverage and global dependency patterns using receipt-bound projection metadata, not graph-only topology. CI pending.
+
+
+## K4 verified checkpoint
+
+[Native acceptance 47193872302](https://github.com/blackwell-systems/bibliomatics/actions/runs/47193872302) passed snapshot comparison, coverage/identity and bounded query tests, race detection and the real parser fixture.
+
+## K5 internal service candidate
+
+The shared Inspection service now has typed graph overview, canonical ID paging, bounded neighborhood and configured file impact methods. All require existing evidence, sections, concept, concept graph and dependency read capabilities together. Only fixed document.json, concepts.json and dependency-graph.json artifact labels are read via the existing verified-artifact reader, with a shared evidence budget and aggregate projection input limit. A current receipt and exact graph digest bind continuation requests; verify again before returning data. A local binding hash of workspace and plan labels prevents accidental scope mixing without exposing absolute paths; it is not a globally portable ID or authentication. Exact concept replay may match standalone release or non-release mode, not approval. Results remain read-only projections, not verification results. Missing/stale evidence suppresses data, wrong identity rejects, malformed/oversized reports fail closed. No dispatcher, CLI, MCP or Studio exposure yet. Historical receipt comparison remains internal until an explicit two-receipt authorization and freshness contract exists. The public publishing workflow now exercises the actual sealed fixture as well as native synthetic receipt tests. CI pending. Wider coverage, editorial and receipt graph relations still outstanding.

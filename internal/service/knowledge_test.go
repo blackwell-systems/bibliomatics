@@ -1,0 +1,103 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/knowledge"
+)
+
+func TestKnowledgeInspection(t *testing.T) {
+	root, s := fixture(t)
+	ctx := context.Background()
+	got, err := s.KnowledgeOverview(ctx)
+	if err != nil || got.Status != "incomplete" || got.Data != nil {
+		t.Fatal(got, err)
+	}
+	denied, err := NewInspectionWithCapabilities(root, "plan.json", "run", ReadEvidence|ReadSections)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := denied.KnowledgeOverview(ctx); !errors.Is(err, ErrCapabilityDenied) {
+		t.Fatal("graph capability bypass", err)
+	}
+	if err := evidence.Run(ctx, root, "plan.json", "run", io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.KnowledgeOverview(ctx)
+	if err != nil || got.Status != "current" || got.Data == nil || got.Data.Nodes == 0 {
+		t.Fatal(got, err)
+	}
+	sha, g := got.Evidence.ReceiptSHA256, got.Data.GraphDigest
+	if got.Data.Scope.Snapshot != sha || got.Data.Scope.Edition != "light" ||
+		strings.Contains(got.Data.Scope.Publication, string(root)) {
+		t.Fatal("incorrect graph scope", got.Data.Scope)
+	}
+	page, err := s.KnowledgeNodes(ctx, GraphPageRequest{Snapshot: sha, GraphDigest: g, Limit: 1})
+	if err != nil || page.Data == nil || len(page.Data.IDs) != 1 || page.Data.NextOffset == nil {
+		t.Fatal(page, err)
+	}
+	req := knowledge.Traversal{
+		GraphDigest: g, Start: knowledge.ID{Kind: knowledge.Concept, Key: "first"},
+		Direction: knowledge.Outgoing, Predicates: []knowledge.Predicate{knowledge.PrerequisiteOf},
+		Nodes: 8, Edges: 8, Hops: 4, Bytes: knowledge.MaxQueryBytes,
+	}
+	neighbors, err := s.KnowledgeNeighborhood(ctx, sha, req)
+	if err != nil || neighbors.Data == nil || len(neighbors.Data.Nodes) != 2 || len(neighbors.Data.Edges) != 1 {
+		t.Fatal(neighbors, err)
+	}
+	impact, err := s.KnowledgeImpact(ctx, sha, g, []string{"shared.adoc"})
+	if err != nil || impact.Data == nil || !reflect.DeepEqual(impact.Data.Entries, []string{"book.adoc", "other.adoc"}) {
+		t.Fatal(impact, err)
+	}
+	if _, err := s.KnowledgeNodes(ctx, GraphPageRequest{Snapshot: sha, GraphDigest: strings.Repeat("0", 64), Limit: 1}); !errors.Is(err, ErrStaleCursor) {
+		t.Fatal("wrong graph identity", err)
+	}
+	if _, err := s.KnowledgeNeighborhood(ctx, strings.Repeat("0", 64), req); !errors.Is(err, ErrStaleCursor) {
+		t.Fatal("wrong receipt identity", err)
+	}
+	if err := os.WriteFile(filepath.Join(string(root), "book.adoc"), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	neighbors, err = s.KnowledgeNeighborhood(ctx, sha, req)
+	if err != nil || neighbors.Status != "stale" || neighbors.Data != nil {
+		t.Fatal("stale data exposed", neighbors, err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if result, err := s.KnowledgeOverview(canceled); !errors.Is(err, context.Canceled) || result.Data != nil {
+		t.Fatal(result, err)
+	}
+}
+
+func TestPublicKnowledgeInspection(t *testing.T) {
+	root := os.Getenv("BIBLIOMATICS_KNOWLEDGE_ROOT")
+	if root == "" {
+		t.Skip("run sealed public publishing acceptance")
+	}
+	s, err := Bind(Binding{
+		Root: root, Plan: "examples/acceptance/evidence-plan.json", Run: "build/acceptance",
+		Edition: "light-dark-repeat", Capabilities: graphReadCapabilities,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	got, err := s.KnowledgeOverview(ctx)
+	if err != nil || got.Status != "current" || got.Data == nil || got.Data.Nodes < 25 || got.Data.Edges < 49 {
+		t.Fatal(got, err)
+	}
+	sha, g := got.Evidence.ReceiptSHA256, got.Data.GraphDigest
+	impact, err := s.KnowledgeImpact(ctx, sha, g, []string{"chapters/values.adoc"})
+	if err != nil || impact.Data == nil || !reflect.DeepEqual(impact.Data.Entries, []string{"book.adoc"}) {
+		t.Fatal(impact, err)
+	}
+	t.Logf("sealed graph: %d nodes, %d relationships, receipt %s", got.Data.Nodes, got.Data.Edges, sha)
+}
