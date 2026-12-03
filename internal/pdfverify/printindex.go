@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -15,16 +14,24 @@ import (
 type IndexEntry struct {
 	Page int `json:"page"`
 	Term string `json:"term"`
+	Column int `json:"column,omitempty"`
 	Destinations []string `json:"destinations"`
+}
+// IndexColumn is an explicit horizontal extraction region in 72-dpi PDF points.
+type IndexColumn struct {
+	X int `json:"x_pt"`
+	Width int `json:"width_pt"`
 }
 type PrintIndex struct {
 	FirstNumberedPage int `json:"first_numbered_page"`
 	FirstLabel int `json:"first_label"`
 	Entries []IndexEntry `json:"entries"`
+	Columns []IndexColumn `json:"columns,omitempty"`
 }
 type IndexResult struct {
 	Page int `json:"page"`
 	Term string `json:"term"`
+	Column int `json:"column,omitempty"`
 	Expected []int `json:"expected"`
 	Actual []int `json:"actual"`
 	Passed bool `json:"passed"`
@@ -34,11 +41,18 @@ func (p PrintIndex) validate(pages int) error {
 	if p.FirstNumberedPage < 1 || p.FirstLabel < 1 || p.FirstLabel > 1000000 || (pages > 0 && p.FirstNumberedPage > pages) || len(p.Entries) == 0 {
 		return fmt.Errorf("invalid print-index numbering or empty entries")
 	}
+	previousEnd := 0
+	for _, c := range p.Columns {
+		if c.X < previousEnd || c.Width <= 0 || c.X > 100000 || c.Width > 100000 || c.X+c.Width > 100000 {
+			return fmt.Errorf("invalid or overlapping print-index columns")
+		}
+		previousEnd = c.X+c.Width
+	}
 	seen := map[string]bool{}
 	for _, e := range p.Entries {
 		term := strings.Join(strings.Fields(e.Term), " ")
-		key := strconv.Itoa(e.Page)+":"+term
-		if e.Page < 1 || (pages > 0 && e.Page > pages) || term == "" || strings.ContainsAny(e.Term, "\r\n") || len(e.Destinations) == 0 || seen[key] {
+		key := strconv.Itoa(e.Page)+":"+strconv.Itoa(e.Column)+":"+term
+		if e.Column < 0 || (len(p.Columns)==0 && e.Column!=0) || (len(p.Columns)>0 && e.Column>=len(p.Columns)) || e.Page < 1 || (pages > 0 && e.Page > pages) || term == "" || strings.ContainsAny(e.Term, "\r\n") || len(e.Destinations) == 0 || seen[key] {
 			return fmt.Errorf("invalid or duplicate print-index entry %q", e.Term)
 		}
 		seen[key] = true
@@ -62,8 +76,7 @@ func expectedLabels(p PrintIndex, e IndexEntry, dests map[string]int) ([]int, er
 		}
 		out = append(out, p.FirstLabel+page-p.FirstNumberedPage)
 	}
-	sort.Ints(out)
-	return slices.Compact(out), nil
+	return out, nil
 }
 
 // parseIndexRow is intentionally strict: one complete term and a comma-separated
@@ -95,9 +108,9 @@ func parseIndexRow(text, term string) ([]int, error) {
 
 func (r *Report) inspectIndex(ctx context.Context, file string, p PrintIndex) error {
 	r.Index = []IndexResult{}
-	texts := map[int]string{}
+	texts := map[[2]int]string{}
 	for _, e := range p.Entries {
-		row := IndexResult{Page:e.Page, Term:e.Term, Expected:[]int{}, Actual:[]int{}}
+		row := IndexResult{Page:e.Page, Term:e.Term, Column:e.Column, Expected:[]int{}, Actual:[]int{}}
 		expected, err := expectedLabels(p,e,r.Destinations)
 		if err != nil {
 			r.add("print-index", e.Page, e.Term+": "+err.Error())
@@ -105,15 +118,21 @@ func (r *Report) inspectIndex(ctx context.Context, file string, p PrintIndex) er
 			r.add("print-index", e.Page, e.Term+": index page absent")
 		} else {
 			row.Expected = expected
-			text, ok := texts[e.Page]
+			key := [2]int{e.Page,e.Column}
+			text, ok := texts[key]
 			if !ok {
 				page := strconv.Itoa(e.Page)
-				data, err := run(ctx,"pdftotext","-f",page,"-l",page,"-layout","-enc","UTF-8",file,"-")
+				args := []string{"-f",page,"-l",page,"-layout","-cropbox","-r","72","-enc","UTF-8"}
+				if len(p.Columns)>0 {
+					column := p.Columns[e.Column]
+					args = append(args,"-x",strconv.Itoa(column.X),"-W",strconv.Itoa(column.Width))
+				}
+				data, err := run(ctx,"pdftotext",append(args,file,"-")...)
 				if err != nil {
 					return err
 				}
 				text = string(data)
-				texts[e.Page] = text
+				texts[key] = text
 			}
 			actual, err := parseIndexRow(text,e.Term)
 			if err != nil {

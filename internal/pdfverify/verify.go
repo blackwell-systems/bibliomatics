@@ -403,7 +403,7 @@ func ReadReport(name string) (Report, error) {
 		}
 		for i, row := range r.Index {
 			e := r.Expectations.PrintIndex.Entries[i]
-			if row.Page != e.Page || row.Term != e.Term || (r.Passed && !row.Passed) {
+			if row.Page != e.Page || row.Term != e.Term || row.Column != e.Column || (r.Passed && !row.Passed) {
 				return r, fmt.Errorf("inconsistent print-index result")
 			}
 			if row.Passed {

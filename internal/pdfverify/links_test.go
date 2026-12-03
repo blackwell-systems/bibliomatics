@@ -14,10 +14,10 @@ import (
 func linkedFixture(t *testing.T, bad bool) string {
 	t.Helper()
 	dest := "(chapter-one)"
-	row := "Alpha 5, 6"
+	row := "Alpha 5, 6, 6"
 	if bad {
 		dest = "(absent)"
-		row = "Alpha 5, 7"
+		row = "Alpha 5, 7, 6"
 	}
 	objects := []string{
 		"<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(chapter-one) [3 0 R /Fit] (chapter-two) [4 0 R /Fit]] >> >> >>",
@@ -27,7 +27,7 @@ func linkedFixture(t *testing.T, bad bool) string {
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 6 0 R >> >> /Contents 9 0 R /Annots 10 0 R >>",
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 	}
-	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET", "BT /F1 12 Tf 30 350 Td ("+row+") Tj ET"} {
+	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET", "BT /F1 12 Tf 30 350 Td ("+row+") Tj ET BT /F1 12 Tf 170 350 Td (Beta 6) Tj ET"} {
 		objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
 	}
 	objects = append(objects,
@@ -50,9 +50,9 @@ func TestRealLinksAndIndex(t *testing.T) {
 	}
 	m := Manifest{SchemaVersion: 1, Pages: 3, InternalLinks: true, MinInternalLinks: 2,
 		PrintIndex: &PrintIndex{FirstNumberedPage: 1, FirstLabel: 5,
-			Entries: []IndexEntry{{Page: 3, Term: "Alpha", Destinations: []string{"chapter-two", "chapter-one", "chapter-two"}}}}}
+			Columns: []IndexColumn{{X:0,Width:150},{X:150,Width:150}}, Entries: []IndexEntry{{Page: 3, Term: "Alpha", Destinations: []string{"chapter-one", "chapter-two", "chapter-two"}},{Page:3, Column:1, Term:"Beta", Destinations:[]string{"chapter-two"}}}}}
 	r, err := Verify(context.Background(), linkedFixture(t, false), m)
-	if err != nil || !r.Passed || r.Links == nil || r.Links.Internal != 2 || r.Links.External != 1 || r.Links.Invalid != 0 || len(r.Index) != 1 || !r.Index[0].Passed {
+	if err != nil || !r.Passed || r.Links == nil || r.Links.Internal != 2 || r.Links.External != 1 || r.Links.Invalid != 0 || len(r.Index) != 2 || !r.Index[0].Passed || !r.Index[1].Passed {
 		t.Fatal(r, err)
 	}
 	path := filepath.Join(t.TempDir(), "report.json")
