@@ -110,7 +110,7 @@ func inventoryBook(args []string, out, errOut io.Writer) int {
 	}
 	result := struct {
 		Scope inventory.Scope `json:"scope"`
-		Rows []entry `json:"rows"`
+		Rows  []entry         `json:"rows"`
 	}{v.Scope, rows}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")

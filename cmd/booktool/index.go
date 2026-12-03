@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	
+
 	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/indexing"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"

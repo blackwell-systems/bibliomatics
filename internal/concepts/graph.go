@@ -34,19 +34,19 @@ type Edge struct {
 	Dependent    string `json:"dependent"`
 }
 type Vertex struct {
-	ID         string `json:"id"`
+	ID string `json:"id"`
 	Concept
 	DefinitionEvent *Event `json:"definition_event,omitempty"`
 	Uses            int    `json:"uses"`
 }
 type Report struct {
-	SchemaVersion int       `json:"schema_version"`
-	Vertices      []Vertex  `json:"vertices"`
-	Edges         []Edge    `json:"edges"`
-	Events        []Event   `json:"events"`
-	Topological   []string  `json:"topological_order"`
+	SchemaVersion int        `json:"schema_version"`
+	Vertices      []Vertex   `json:"vertices"`
+	Edges         []Edge     `json:"edges"`
+	Events        []Event    `json:"events"`
+	Topological   []string   `json:"topological_order"`
 	Layers        [][]string `json:"layers"`
-	Findings      []Finding `json:"findings"`
+	Findings      []Finding  `json:"findings"`
 }
 
 func Read(name string) (map[string]Concept, error) {

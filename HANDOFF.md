@@ -17,6 +17,8 @@
 
 - Nested semantic extraction and language-neutral inventory at 1e036ff passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009248687) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009248722). Shared concept graph at ae842c7 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009573434) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009573380).
 
+- Installed Go export-data provider, nested extraction, concept graph and validated coverage reports at 0334b8f passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47010112987) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47010113179). The formatting checkpoint restores strict gofmt verification. The generic API inventory contract and shared concept analyzer are operational; the Go provider has explicit scope limitations documented in docs/inventory.md.
+
 ## Next work
 
 1. Expand semantic verification for nested contexts, renderer asset-base contracts and custom reference mappings. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.

@@ -50,24 +50,24 @@ type Plan struct {
 }
 type Row struct {
 	Symbol
-	Status      string `json:"status"`
-	Section     string `json:"section,omitempty"`
-	Fingerprint string `json:"fingerprint"`
-	Evidence string `json:"evidence,omitempty"`
-	Reviewer string `json:"reviewer,omitempty"`
+	Status              string `json:"status"`
+	Section             string `json:"section,omitempty"`
+	Fingerprint         string `json:"fingerprint"`
+	Evidence            string `json:"evidence,omitempty"`
+	Reviewer            string `json:"reviewer,omitempty"`
 	ReviewedFingerprint string `json:"reviewed_fingerprint,omitempty"`
-	Rationale string `json:"rationale,omitempty"`
+	Rationale           string `json:"rationale,omitempty"`
 }
 type Report struct {
-	SchemaVersion int            `json:"schema_version"`
-	Scope         Scope          `json:"scope"`
-	DocumentFingerprint string `json:"document_fingerprint"`
-	Total         int            `json:"total"`
-	States        map[string]int `json:"states"`
-	Unplanned     int            `json:"unplanned"`
-	Rows          []Row          `json:"rows"`
-	Errors        []string       `json:"errors"`
-	Complete      bool           `json:"complete"`
+	SchemaVersion       int            `json:"schema_version"`
+	Scope               Scope          `json:"scope"`
+	DocumentFingerprint string         `json:"document_fingerprint"`
+	Total               int            `json:"total"`
+	States              map[string]int `json:"states"`
+	Unplanned           int            `json:"unplanned"`
+	Rows                []Row          `json:"rows"`
+	Errors              []string       `json:"errors"`
+	Complete            bool           `json:"complete"`
 }
 
 func read[T any](name string) (T, error) {
@@ -177,7 +177,7 @@ func Reconcile(v Inventory, plan Plan, doc document.Document) Report {
 				bad("invalid status")
 			}
 			if row.Section != "" && !anchors[row.Section] {
-				bad("unknown section anchor "+row.Section)
+				bad("unknown section anchor " + row.Section)
 			}
 			switch row.Status {
 			case "drafted", "reviewed", "complete":
