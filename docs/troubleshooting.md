@@ -17,8 +17,13 @@ Start with the exact command and exit status. Retain the diagnostic report; do n
 | Quality shows incomplete or not-run | A report or required stage was not executed/supplied. See [quality](quality.md); current evidence does not imply all stages pass. |
 | PDF verifier cannot run | Install the required utilities for your checks, including Poppler and qpdf where needed; see [PDF verification](pdf-verification.md). |
 
+| Studio will not load or refuses a request | Check the launch URL, session binding, loopback origin and current evidence; do not bypass authorization. See [Studio](studio.md). |
+| Controlled parser job is interrupted or quarantined | Stop dispatch and use the documented operator reconciliation procedure; never rerun uncertain work automatically. See [operator jobs](operator-jobs.md). |
+| Podman preflight rejects a host | Review rootless owner service, runtime identity, cgroup and storage requirements in [Podman setup](podman-operator-setup.md). Do not disable a safety check. |
+| SQLite store cannot be opened by the default CLI | Experimental SQLite integration has no public selection interface. Do not rename state or recreate an existing store. See [persistence](persistence-overview.md). |
+
 ## Ask for help
 
 For a reproducible bug, include the reviewed toolkit commit, operating system and architecture, tool versions, exact command, exit code and a minimal synthetic fixture. State expected and observed behavior. Remove private manuscript text, environment variables, credentials and absolute private paths. Use the repository's issue tracker for ordinary bugs, and the [security policy](../SECURITY.md) for vulnerabilities.
 
-The [optional MCP adapter](../mcp/README.md) is a development candidate, not a released interface. Studio is planned. For MCP testing use the documented source-build and explicit operator binding; consult the CI results before claiming client compatibility. See the [roadmap](../ROADMAP.md).
+The [optional MCP adapter](../mcp/README.md) is a development candidate, not a released interface. [Studio](studio.md) is a verified local read-only browser preview. For MCP testing use the documented source-build and explicit operator binding; consult the CI results before claiming client compatibility. See the [roadmap](../ROADMAP.md).

@@ -20,7 +20,57 @@ The core has no third-party Go module dependencies. Bibliomatics is independent 
 
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
-## Technical publications as engineering artifacts
+## Try Bibliomatics
+
+The [public publishing example](examples/acceptance/README.md) demonstrates a multi-chapter technical publication with executable examples, light and dark PDFs, numeric print indexes and deliberately failing checks. For a smaller first run, use the quickstart below. You can inspect a sealed run in the CLI, [Studio](docs/studio.md), or [MCP](mcp/README.md) without rerunning its verification.
+
+## Quickstart
+
+Build from a reviewed source checkout using the Go 1.27.4 toolchain used by CI. See [installation and compatibility](docs/installation.md) for capability-specific requirements and platform limits. The project is pre-release; pin an immutable commit for reproducible adoption.
+
+```bash
+git clone https://github.com/blackwell-systems/bibliomatics.git
+cd bibliomatics
+
+mkdir -p build
+go build -o build/bibliomatics ./cmd/bibliomatics
+./build/bibliomatics --help
+```
+
+Prepare the local parser image (Docker is required for manuscript checks):
+
+```bash
+docker build -t booktool-parser:local - <<'DOCKERFILE'
+FROM ruby:3.3-slim
+RUN gem install asciidoctor -v 2.0.23 --no-document
+DOCKERFILE
+```
+
+Run the included [minimal technical book](examples/quickstart/). It contains a manuscript, a tagged Go listing, a golden output file and editorial registries.
+
+```bash
+./build/bibliomatics check \
+  --root examples/quickstart \
+  --run-examples --release \
+  --report build/quickstart/diagnostics.json
+```
+
+The check follows source includes, verifies cross-references and explicit concept declarations, executes the example and compares its output. It returns a nonzero exit code on blocking findings.
+
+Generate a standalone HTML and JSON quality summary:
+
+```bash
+./build/bibliomatics quality \
+  --build-dir build/quickstart \
+  --json build/quickstart/quality.json \
+  --html build/quickstart/quality.html
+```
+
+Open `build/quickstart/quality.html` in a browser. Only the checks actually represented by supplied reports are shown as completed; other stages remain `not-run`.
+
+Continue with [real Asciidoctor parsing, generated indexes and a deliberate failure](docs/quickstart.md). The quickstart is exercised by CI.
+
+## Why publication engineering?
 
 A successful render establishes that a document can be formatted. It does not establish that examples still execute, prerequisite concepts appear in the right order, references resolve, or changed APIs have been reviewed.
 
@@ -71,31 +121,6 @@ flowchart TD
 ```
 
 The solid paths represent available or verified preview workflows. Dashed paths show planned agent-assisted authoring; they are not current execution or editing capabilities.
-
-## Platform architecture
-
-The core is a native Go application with no third-party Go module dependencies. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
-
-```mermaid
-flowchart TD
-    CLI[CLI and CI] --> S[Shared inspection services]
-    UI[Local Studio preview] --> S
-    MCP[Read-only MCP preview] --> S
-    S --> R[Receipt-bound reports and snapshots]
-    CLI --> V[Explicit trusted verification]
-    W[Publication workspace] --> V
-    T[Selected parser, runtimes and renderer] --> V
-    V --> R
-    O[Linux operator CLI preview] --> J[Durable restricted parser manager]
-    J --> P[Docker or explicit rootless Podman]
-    J --> D[Durable filesystem state and immutable results]
-    MCP -. planned execution authority .-> J
-    UI -. planned execution authority .-> J
-```
-
-The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiDoc is the implemented manuscript format; the semantic document model is format-neutral. Parsing, example execution, rendering, and PDF inspection use the appropriate external tools. The optional MCP adapter uses the official Go SDK in a separate module.
-
-[Architecture and trust boundaries](docs/architecture.md) · [Shared services](docs/shared-services.md) · [Security](docs/security.md)
 
 ## Capabilities
 
@@ -150,51 +175,30 @@ Consider a technical publication with multiple chapters, executable examples, co
 
 The [public publishing example](examples/acceptance/README.md) demonstrates an actual multi-chapter workflow, including light/dark PDFs, repeat-build comparisons, and deliberately failing verification cases.
 
-## Quickstart
+## Platform architecture
 
-Build from a reviewed source checkout using the Go 1.27.4 toolchain used by CI. The project is pre-release; pin an immutable commit for reproducible adoption.
+The core is a native Go application with no third-party Go module dependencies. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
 
-```bash
-git clone https://github.com/blackwell-systems/bibliomatics.git
-cd bibliomatics
-
-mkdir -p build
-go build -o build/bibliomatics ./cmd/bibliomatics
-./build/bibliomatics --help
+```mermaid
+flowchart TD
+    CLI[CLI and CI] --> S[Shared inspection services]
+    UI[Local Studio preview] --> S
+    MCP[Read-only MCP preview] --> S
+    S --> R[Receipt-bound reports and snapshots]
+    CLI --> V[Explicit trusted verification]
+    W[Publication workspace] --> V
+    T[Selected parser, runtimes and renderer] --> V
+    V --> R
+    O[Linux operator CLI preview] --> J[Durable restricted parser manager]
+    J --> P[Docker or explicit rootless Podman]
+    J --> D[Durable filesystem state and immutable results]
+    MCP -. planned execution authority .-> J
+    UI -. planned execution authority .-> J
 ```
 
-Prepare the local parser image (Docker is required for manuscript checks):
+The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiDoc is the implemented manuscript format; the semantic document model is format-neutral. Parsing, example execution, rendering, and PDF inspection use the appropriate external tools. The optional MCP adapter uses the official Go SDK in a separate module.
 
-```bash
-docker build -t booktool-parser:local - <<'DOCKERFILE'
-FROM ruby:3.3-slim
-RUN gem install asciidoctor -v 2.0.23 --no-document
-DOCKERFILE
-```
-
-Run the included [minimal technical book](examples/quickstart/). It contains a manuscript, a tagged Go listing, a golden output file and editorial registries.
-
-```bash
-./build/bibliomatics check \
-  --root examples/quickstart \
-  --run-examples --release \
-  --report build/quickstart/diagnostics.json
-```
-
-The check follows source includes, verifies cross-references and explicit concept declarations, executes the example and compares its output. It returns a nonzero exit code on blocking findings.
-
-Generate a standalone HTML and JSON quality summary:
-
-```bash
-./build/bibliomatics quality \
-  --build-dir build/quickstart \
-  --json build/quickstart/quality.json \
-  --html build/quickstart/quality.html
-```
-
-Open `build/quickstart/quality.html` in a browser. Only the checks actually represented by supplied reports are shown as completed; other stages remain `not-run`.
-
-Continue with [real Asciidoctor parsing, generated indexes and a deliberate failure](docs/quickstart.md). The quickstart is exercised by CI.
+[Architecture and trust boundaries](docs/architecture.md) · [Shared services](docs/shared-services.md) · [Security](docs/security.md)
 
 ## Project status
 
@@ -221,11 +225,13 @@ See the [roadmap](ROADMAP.md), [core acceptance](docs/core-acceptance.md), [rele
 | Start here | Purpose |
 | --- | --- |
 | [Documentation home](docs/README.md) | Find the right learning or integration path |
+| [Installation](docs/installation.md) | Toolchain and environment requirements by capability |
 | [Quickstart](docs/quickstart.md) | First verified manuscript and executable example |
 | [Adoption guide](docs/adoption.md) | Introduce checks incrementally to an existing publication |
 | [Public publishing example](examples/acceptance/README.md) | Complete rendered publication pipeline |
 | [CLI reference](docs/cli.md) and [configuration](docs/configuration.md) | Commands, policies, registries, inputs and outputs |
 | [Evidence integrity](docs/evidence.md) and [quality reports](docs/quality.md) | Receipts, freshness, and verification summaries |
+| [Glossary](docs/glossary.md) | Publication engineering terminology |
 | [Architecture](docs/architecture.md) and [document model](docs/document-model.md) | Implementation and integration contracts |
 | [Operator jobs](docs/operator-jobs.md), [Podman setup](docs/podman-operator-setup.md), and [persistence roadmap](docs/persistence-roadmap.md) | Controlled execution, host requirements and durable storage |
 | [MCP](mcp/README.md) and [Studio](docs/studio.md) | Agent and visual inspection interfaces |

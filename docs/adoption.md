@@ -41,4 +41,4 @@ Run the same reviewed plan in CI. Preserve its receipt and generated artifacts t
 
 ## What not to expect
 
-Bibliomatics does not author your prose, prove all technical claims, render every format, guarantee accessibility, or sandbox arbitrary example commands. MCP and the interactive workbench are planned. Today, the CLI and sealed-evidence inspection support the incremental workflow described here.
+Bibliomatics does not author your prose, prove all technical claims, render every format, guarantee accessibility, or sandbox arbitrary example commands. The CLI, [read-only MCP preview](../mcp/README.md), and [Studio preview](studio.md) inspect sealed evidence through shared services. Neither preview grants editing, execution or publication authority. For explicitly authorized Linux parser jobs, see [operator jobs](operator-jobs.md).

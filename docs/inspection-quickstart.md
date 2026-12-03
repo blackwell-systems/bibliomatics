@@ -1,6 +1,6 @@
 # Quickstart: inspect a verified book without rendering a PDF
 
-This example uses the same small book as the [first quickstart](quickstart.md). It creates a sealed verification run and queries it through the shared service. It does not require Vivliostyle, Poppler, qpdf or a PDF renderer. MCP and Studio are not needed. The [optional MCP adapter](../mcp/README.md) is in development; Studio is planned.
+This example uses the same small book as the [first quickstart](quickstart.md). It creates a sealed verification run and queries it through the shared service. It does not require Vivliostyle, Poppler, qpdf or a PDF renderer. MCP and Studio are not needed. The [optional MCP adapter](../mcp/README.md) and [Studio](studio.md) are verified read-only previews; both can inspect recorded evidence without silently running the plan.
 
 ## 1. Prepare the existing example
 

@@ -6,7 +6,8 @@ Bibliomatics is a trusted-local technical publication toolkit. It is not a gener
 
 | Operation | Boundary | Remaining risk |
 | --- | --- | --- |
-| Parser | Local trusted Docker image, no network, read-only checkout and extractor mounts, non-root host UID when available, no additional capabilities, resource limits, deadline and bounded output | Docker daemon and host are trusted; same checkout files are readable; cleanup depends on daemon responsiveness |
+| Ordinary manuscript parser | Local trusted Docker image, no network, read-only checkout and extractor mounts, non-root host UID when available, no additional capabilities, resource limits, deadline and bounded output | Docker daemon and host are trusted; same checkout files are readable; cleanup depends on daemon responsiveness |
+| Controlled parser jobs | Explicit Linux operator authority, staged immutable inputs, restricted Docker or explicitly bound rootless Podman runtime, durable job identity, cancellation and fail-closed reconciliation | Only the reviewed profiles are accepted; runtime/host trust and provisioning limits remain; no public multi-agent execution |
 | Source and dependency paths | Root-relative portable paths, reject escapes and symlinks, validate parser-reported paths against consumed sources | Not race-free against a concurrent hostile writer; does not detect arbitrary hard-link aliases |
 | Concept and document analysis | Explicit graph, node, event and aggregate snapshot limits | Limits are not a proof of constant memory or CPU consumption |
 | Example execution | Explicit registration and opt-in execution, validated working directory, direct argv, timeouts and bounded output | Commands can read or write host files, use network and launch descendants |
@@ -32,4 +33,4 @@ See [A0 acceptance](a0-acceptance.md) for the residual risks and required adapte
 
 G1 precomputed raster previews are read-only, receipt-bound PNG projections, not live PDF execution or a general file server. The next execution boundary is defined in [controlled verification](controlled-verification.md). No execution-enabled agent or browser endpoint exists yet.
 
-The separate A2 restricted parser candidate passed actual Linux container isolation and cancellation tests at d4aff44. Its reviewed-image, local-daemon and trusted-staging assumptions remain mandatory. This is neither the existing trusted parser command nor a general sandbox. No execution API is enabled; daemon outage and durable manager recovery remain unverified. See [controlled verification](controlled-verification.md).
+The separate controlled parser manager has accepted restricted Docker and explicit rootless Podman foreground profiles, durable recovery, same-engine daemon outage/restart and internal multi-slot resource-envelope tests. These do not establish arbitrary-code isolation or unrestricted whole-host guarantees. The CLI preview is single-slot; MCP and Studio remain read-only. See [controlled verification](controlled-verification.md), [operator jobs](operator-jobs.md), [parallel execution](parallel-execution.md) and [persistence](persistence-overview.md).

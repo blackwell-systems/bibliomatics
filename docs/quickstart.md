@@ -1,6 +1,6 @@
 # Quickstart: verify a small technical book
 
-This walkthrough uses the synthetic [example book](../examples/quickstart/) checked into this repository. It requires Go 1.27 and Docker for manuscript verification. The optional direct Ruby extraction path requires Ruby with Asciidoctor 2.0.23. Run commands from the toolkit repository root.
+This walkthrough uses the synthetic [example book](../examples/quickstart/) checked into this repository. Use the CI reference Go 1.27.4 toolchain and Docker for manuscript verification. See [installation and compatibility](installation.md) for the distinction between the module version and verified host capabilities. The optional direct Ruby extraction path requires Ruby with Asciidoctor 2.0.23. Run commands from the toolkit repository root.
 
 ## 1. Build the toolkit
 

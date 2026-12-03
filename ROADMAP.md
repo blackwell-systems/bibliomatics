@@ -10,6 +10,10 @@ The primary foreground [Docker and rootless Podman phase](docs/execution-backend
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
+## Documentation workstream
+
+[Documentation roadmap D0–D11](docs/documentation-roadmap.md) runs alongside persistence and execution work. Prioritize first-time adoption, accurate status, reproducible examples and accessible navigation without changing runtime authority.
+
 ## Current implementation checkpoint
 
 Accepted P1c/P2 implementation: [968b757](https://github.com/blackwell-systems/bibliomatics/commit/968b75775fc98e0476dac9374c8f423a27901477), merged with the main documentation updates. The preceding Podman implementation at 9f4fd89 passed the recorded runtime and native gates; see [handoff](HANDOFF.md) for exact evidence and the active persistence branch. This is not a release tag.
@@ -28,7 +32,7 @@ Accepted P1c/P2 implementation: [968b757](https://github.com/blackwell-systems/b
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
 | E0–E5 | [Execution backends](docs/execution-backends.md): primary foreground phase accepted | E3 conditional OCI feasibility; broader E4 characterization; public multi-slot control remains gated |
-| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | P0–P2 filesystem acceptance; P3 SQLite prototype and integration, provider conformance, P4/P5 |
+| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): active development | P0–P2 and experimental SQLite integration accepted; PostgreSQL/AWS candidates, capacity accounting, migration and public selection outstanding |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |

@@ -1,0 +1,21 @@
+# How jobs survive a restart
+
+The controlled parser manager records job identity, history, reservations and results independently of the process that executes them. The default stores this information on a private local filesystem. Reopening does not automatically rerun abandoned work: interrupted jobs require operator reconciliation.
+
+```mermaid
+flowchart TD
+  O[Exclusive operator] --> L[Authoritative job ledger]
+  L --> S[Durable state generations]
+  L --> A[Immutable result artifacts]
+  L --> W[Host-local scratch]
+  S --> F[Filesystem default]
+  S -. Experimental internal integration .-> Q[SQLite]
+  A --> R[Local result files]
+  W --> D[Work and recovery directories]
+```
+
+State records what was admitted and what happened. Artifacts retain verified result bytes. Scratch supports temporary execution and recovery; uncertain scratch must not be removed speculatively. Durable acknowledgment must precede a successful response. An uncertain transaction stops dispatch until authoritative state and runtime effects are reconciled.
+
+SQLite has passed experimental internal manager tests with Docker and rootless Podman. It is not a public backend choice. PostgreSQL, DynamoDB and S3 are separate candidates; no cross-host ownership or cloud deployment is accepted. Migration and public selection require explicit safe cutover.
+
+For exact contracts and evidence: [persistence contract](persistence-contract.md), [provider design](persistence-providers.md), [roadmap](persistence-roadmap.md), [operator recovery](operator-jobs.md).

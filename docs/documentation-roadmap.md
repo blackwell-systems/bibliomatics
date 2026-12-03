@@ -1,0 +1,22 @@
+# Documentation roadmap D0–D11
+
+Documentation is a parallel engineering workstream, not final release polish. A first-time reader should understand the project quickly, run a minimal fixture, and discover deeper material as needed. Preserve existing URLs and compatibility identifiers.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| D0 | Reconcile current status and trust boundaries | Initial corrections implemented; broader audit ongoing |
+| D1 | README hierarchy and early quickstart | Implemented |
+| D2 | Installation and platform compatibility | Initial guide implemented |
+| D3 | Actual public fixture screenshots and automated capture | Existing CI capture; repository integration pending |
+| D4 | Glossary and conceptual foundations | Initial glossary implemented |
+| D5 | Context, component, execution, persistence and trust diagrams | Persistence overview added; other views pending |
+| D6 | Runnable user-oriented examples | Existing quickstart and public fixture; expand incrementally |
+| D7 | Operational and persistence navigation | Conceptual persistence guide added; consolidation ongoing |
+| D8 | Agent discovery, recipes, capability and schema references | Pending |
+| D9 | Automated documentation verification | Pending |
+| D10 | Hugo/GitHub Pages documentation site | Proposed; deployment not authorized |
+| D11 | Self-verification using Bibliomatics | Evaluate Markdown or separate AsciiDoc fixture; do not imply Markdown support |
+
+Keep tests and screenshots based on public synthetic inputs. Check documentation links, flags, examples, terminology, statuses, diagrams and schemas against real implementation. Historical identifiers are compatibility-sensitive; never globally rename them. Technical acceptance, previews and planned work must remain visibly distinct. Preserve the root standard-library constraint and separate user guides from implementation contracts.
+
+See [documentation home](README.md), [maintenance](documentation.md) and [master roadmap](../ROADMAP.md).
