@@ -11,6 +11,8 @@ on:
       - 'internal/operations/podman_parallel*'
       - 'internal/operations/podman_managed_parallel*'
       - 'internal/operations/podman_cli_envelope*'
+      - 'internal/operations/podman_operator*'
+      - 'cmd/bibliomatics/jobs*'
       - 'internal/operations/podman_recovery_inventory*'
       - 'internal/operations/testdata/isolation_probe.rb'
       - 'internal/operations/podman_lifecycle*'
@@ -138,7 +140,7 @@ jobs:
             --setenv=BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$BOOKTOOL_PODMAN_AGGREGATE_CGROUP" \
             --setenv=BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture" \
             --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
-            "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
+            "$base/podman-acceptance" -test.run='^TestPodman(CLIEnvelope|OwnerMembership|OperatorPreflight|ManagedIntegration|ManagedParallel|ParallelProcessDeath)$' -test.v
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"

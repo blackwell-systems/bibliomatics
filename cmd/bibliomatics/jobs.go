@@ -13,8 +13,11 @@ import (
 )
 
 func jobsCommand(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "preflight" {
+		return jobsPodmanPreflight(args[1:], out, errOut)
+	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		fmt.Fprintln(out, "Usage: bibliomatics jobs <init|input|run|list|status|result|reconcile> [options]\nLinux-only operator preview; fixed parser profile, exclusive foreground store.")
+		fmt.Fprintln(out, "Usage: bibliomatics jobs <init|input|run|list|status|result|reconcile|preflight> [options]\nLinux-only operator preview; fixed parser profile, exclusive foreground store.")
 		if len(args) == 0 {
 			return 2
 		}
@@ -110,4 +113,33 @@ func jobsCommand(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "jobs "+action, err)
 	}
 	return emit(value)
+}
+
+func jobsPodmanPreflight(args []string, out, errOut io.Writer) int {
+	f := flag.NewFlagSet("jobs preflight", flag.ContinueOnError)
+	f.SetOutput(errOut)
+	backend := f.String("backend", "", "explicit diagnostic backend: podman")
+	var cfg operations.PodmanPreflightConfig
+	f.StringVar(&cfg.Mount, "runtime-mount", "", "dedicated private runtime filesystem")
+	f.StringVar(&cfg.ImageID, "image-id", "", "reviewed immutable local parser image ID")
+	if err := f.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if f.NArg() != 0 || *backend != "podman" || cfg.Mount == "" || cfg.ImageID == "" {
+		fmt.Fprintln(errOut, "jobs preflight: explicit --backend podman, --runtime-mount and --image-id required")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	report, err := operations.InspectPodmanOperator(ctx, cfg)
+	if err != nil {
+		return fail(errOut, "jobs preflight", err)
+	}
+	if err := json.NewEncoder(out).Encode(report); err != nil {
+		return fail(errOut, "jobs preflight", err)
+	}
+	return 0
 }

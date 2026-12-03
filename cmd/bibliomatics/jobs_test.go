@@ -64,3 +64,17 @@ func TestJobsOperatorCLI(t *testing.T) {
 		t.Fatal("accepted invalid job identity")
 	}
 }
+
+func TestJobsPodmanPreflightCLI(t *testing.T) {
+	for _, args := range [][]string{
+		{"jobs", "preflight"},
+		{"jobs", "preflight", "--backend", "docker", "--runtime-mount", "/private", "--image-id", "sha256:" + strings.Repeat("a", 64)},
+		{"jobs", "preflight", "--backend", "podman", "--runtime-mount", "/private"},
+		{"jobs", "preflight", "--backend", "podman", "--runtime-mount", "/private", "--image-id", "sha256:" + strings.Repeat("a", 64), "--allow", "parse"},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(args, &out, &errOut); code != 2 || out.Len() != 0 {
+			t.Fatal("invalid preflight accepted", args, code, out.String())
+		}
+	}
+}
