@@ -261,7 +261,7 @@ func (s *durableStore) finishDocument(id, input, entry string, names []string, r
 		s.poisoned = true
 		return Job{}, errors.Join(ErrQuarantined, err)
 	}
-	return j, nil
+	return l.Status(j.ID)
 }
 
 func (s *durableStore) readResult(id string) (parserArtifact, error) {

@@ -50,7 +50,7 @@ func configIdentity(cfg Config) string {
 func snapshotLedger(l *Ledger, identity string, revision uint64) storedState {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := storedState{SchemaVersion: 1, ConfigSHA256: identity, Revision: revision,
+	s := storedState{SchemaVersion: 2, ConfigSHA256: identity, Revision: revision,
 		Quarantined: l.quarantined, Jobs: make([]storedJob, 0, len(l.jobs))}
 	for key, id := range l.keys {
 		s.Jobs = append(s.Jobs, storedJob{Key: key.key, Job: copyJob(l.jobs[id])})
@@ -64,7 +64,7 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.SchemaVersion != 1 || s.ConfigSHA256 != configIdentity(cfg) || s.Revision == 0 ||
+	if s.SchemaVersion != 2 || s.ConfigSHA256 != configIdentity(cfg) || s.Revision == 0 ||
 		s.Jobs == nil || len(s.Jobs) > cfg.MaxRetained {
 		return nil, ErrInvalid
 	}
@@ -77,7 +77,7 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 			!jobIDPattern.MatchString(j.ID) || j.ID <= last || j.SchemaVersion != 1 ||
 			j.BindingSHA256 != l.binding || j.PlanSHA256 != r.PlanSHA256 ||
 			j.ToolchainSHA256 != r.ToolchainSHA256 || !digestPattern.MatchString(j.InputSHA256) ||
-			!validStoredJob(j, s.Quarantined) {
+			!validStoredJob(j, s.Quarantined) || !validHistory(j, s.Revision) {
 			return nil, ErrInvalid
 		}
 		key := replayKey{operation: j.Operation, key: row.Key}

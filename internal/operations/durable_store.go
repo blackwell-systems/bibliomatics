@@ -43,6 +43,9 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, ErrInvalid
 	}
+	if cfg.MaxRetained > maxDurableJobs {
+		return nil, ErrCapacity
+	}
 	l, err := NewLedger(cfg)
 	if err != nil {
 		return nil, err
@@ -66,6 +69,9 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 }
 
 func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
+	if cfg.MaxRetained > maxDurableJobs {
+		return nil, ErrCapacity
+	}
 	if runtime.GOOS != "linux" {
 		return nil, ErrBackendUnavailable
 	}
@@ -150,8 +156,12 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 	// No automatic reexecution. Until daemon ownership is reconciled,
 	// interrupted active jobs require operator recovery.
 	if l.queued != 0 || l.running != 0 {
-		l.interrupt()
-		if err := s.persist(l, state.Revision+1); err != nil {
+		candidate, err := s.clone()
+		if err != nil {
+			return nil, err
+		}
+		candidate.interrupt()
+		if err := s.persist(candidate, state.Revision+1); err != nil {
 			return nil, err
 		}
 	}
@@ -188,6 +198,9 @@ func (s *durableStore) ready() error {
 func (s *durableStore) persist(l *Ledger, revision uint64) (err error) {
 	if revision == 0 {
 		return ErrCapacity
+	}
+	if err := addHistory(s.ledger, l, revision); err != nil {
+		return err
 	}
 	raw, err := encodeState(snapshotLedger(l, configIdentity(s.cfg), revision))
 	if err != nil {
@@ -264,7 +277,8 @@ func (s *durableStore) Admit(req StartRequest, currentInput string) (Job, bool, 
 	if err := s.persist(l, s.revision+1); err != nil {
 		return Job{}, false, err
 	}
-	return j, false, nil
+	committed, err := l.Status(j.ID)
+	return committed, false, err
 }
 
 func (s *durableStore) Status(id string) (Job, error) {
@@ -287,14 +301,16 @@ func (s *durableStore) transition(fn func(*Ledger) (Job, error)) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
-	if prior, err := s.ledger.Status(j.ID); err == nil && reflect.DeepEqual(prior, j) {
+	if prior, err := s.ledger.Status(j.ID); err == nil && equalJob(prior, j) {
 		return j, nil
 	}
 	if err := s.persist(l, s.revision+1); err != nil {
 		return Job{}, err
 	}
-	return j, nil
+	return l.Status(j.ID)
 }
+
+func equalJob(a, b Job) bool { return reflect.DeepEqual(a, b) }
 
 func (s *durableStore) begin(id, input string) (Job, error) {
 	return s.transition(func(l *Ledger) (Job, error) { return l.begin(id, input) })
