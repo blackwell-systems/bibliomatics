@@ -26,3 +26,5 @@ The [documentation roadmap](documentation-roadmap.md) tracks user-focused learni
 The new [concept tutorial](../examples/concept-dependencies/README.md) is exercised in native CI with the real parser and asserts both success and deliberate failure. Acceptance of this new fixture depends on the exact integrated run.
 
 For screenshot refresh, use the explicit [import helper](../scripts/import-studio-captures.sh) against a successful integrated main run. It records exact byte digests and rejects stale relevant source. The helper requires separate maintainer visual review and never commits automatically.
+
+Navigation checks now discover Markdown files under docs/ and examples/ rather than requiring each guide to be manually listed. A screenshot provenance test checks all six expected names, image dimensions, full PNG decoding, byte lengths and SHA-256 hashes once assets are imported. Before the first import it explicitly skips rather than claiming screenshot verification. External links, anchors, Mermaid syntax, full flag coverage and actual visual freshness are separate checks.

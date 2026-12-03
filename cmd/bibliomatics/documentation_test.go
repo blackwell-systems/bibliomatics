@@ -38,22 +38,34 @@ func TestCLICommandTable(t *testing.T) {
 	}
 }
 
-// Check ordinary relative Markdown links in the maintained navigation and
-// architecture guides. External URLs and anchor existence are not verified.
+// Check ordinary relative Markdown links across maintained docs and examples.
+// External URLs, Markdown reference-style links and anchor existence are not verified.
 func TestDocumentationNavigation(t *testing.T) {
 	root := filepath.Join("..", "..")
-	paths := []string{
-		"README.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md", "ROADMAP.md",
-		"docs/README.md", "docs/architecture.md", "docs/quickstart.md",
-		"docs/inspection-quickstart.md", "docs/adoption.md", "docs/troubleshooting.md",
-		"docs/installation.md", "docs/glossary.md", "docs/persistence-overview.md",
-		"docs/documentation-roadmap.md", "docs/architecture-views.md", "docs/first-agent-workflow.md",
-		"docs/demonstrations.md", "llms.txt", "HANDOFF.md",
-		"examples/concept-dependencies/README.md", "assets/screenshots/README.md",
-		"examples/api-reference/README.md", "examples/multi-language-book/README.md",
-		"docs/documentation.md", "docs/shared-services.md", "docs/cli.md",
-		"docs/agent-roadmap.md", "docs/execution-backends.md", "docs/name-migration.md", "docs/studio-roadmap.md", "docs/a0-acceptance.md",
-		"docs/decisions/0001-mcp-sdk.md", "docs/security.md", "mcp/README.md", "docs/mcp-interoperability.md", "docs/mcp-clients.md", "docs/studio.md", "docs/studio-acceptance.md", "docs/controlled-verification.md", "docs/operator-jobs.md", "docs/parallel-execution.md",
+	paths := []string{"README.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md", "ROADMAP.md", "HANDOFF.md", "llms.txt", "mcp/README.md", "assets/screenshots/README.md"}
+	for _, dir := range []string{"docs", "examples"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == "node_modules" || entry.Name() == "build" || strings.HasPrefix(entry.Name(), ".") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if filepath.Ext(path) == ".md" {
+				rel, err := filepath.Rel(root, path)
+				if err != nil {
+					return err
+				}
+				paths = append(paths, filepath.ToSlash(rel))
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	link := regexp.MustCompile(`\]\(([^\s()]+)\)`)
 	for _, name := range paths {

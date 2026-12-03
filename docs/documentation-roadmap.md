@@ -13,7 +13,7 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 | D6 | Runnable user-oriented examples | Concept-dependency, API coverage and multi-language success/failure tutorials added to integrated CI; acceptance and further examples pending |
 | D7 | Operational and persistence navigation | Conceptual persistence guide and audience-based navigation implemented |
 | D8 | Agent discovery, recipes, capability and schema references | First workflow and llms.txt implemented; capability/schema reconciliation pending |
-| D9 | Automated documentation verification | Existing CLI table and navigation tests extended; full checks pending |
+| D9 | Automated documentation verification | CLI table, automatic docs/examples link discovery and screenshot digest/PNG checks implemented; full checks pending |
 | D10 | Hugo/GitHub Pages documentation site | Proposed; deployment not authorized |
 | D11 | Self-verification using Bibliomatics | Evaluate Markdown or separate AsciiDoc fixture; do not imply Markdown support |
 
