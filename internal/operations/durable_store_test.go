@@ -285,3 +285,107 @@ func TestDurableStoreProcessDeath(t *testing.T) {
 		})
 	}
 }
+
+// Separate process contention is distinct from two file descriptors in one
+// process. The store must never unlink its permanent lock inode.
+func TestDurableStoreLockHelper(t *testing.T) {
+	dir := os.Getenv("BOOKTOOL_TEST_LOCK_DIR")
+	if dir == "" {
+		t.Skip("subprocess helper")
+	}
+	s, err := openStore(dir, config(Parse))
+	if !errors.Is(err, ErrConflict) {
+		if s != nil {
+			s.Close()
+		}
+		t.Fatal("concurrent process acquired ownership", err)
+	}
+}
+
+func TestDurableStoreProcessOwnership(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "jobs")
+	s, err := createStore(dir, config(Parse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	lockPath := filepath.Join(dir, "owner.lock")
+	before, err := os.Stat(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestDurableStoreLockHelper$")
+	cmd.Env = append(os.Environ(), "BOOKTOOL_TEST_LOCK_DIR="+dir)
+	if raw, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(raw))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := openStore(dir, config(Parse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	after, err := os.Stat(lockPath)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("lock inode replaced", err)
+	}
+	req := request("0123456789abcdef")
+	j, _, err := s2.Admit(req, req.InputSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err = s2.Cancel(j.ID)
+	if err != nil || j.State != Canceled {
+		t.Fatal(j, err)
+	}
+	rev := s2.revision
+	if j, err := s2.Cancel(j.ID); err != nil || j.State != Canceled || s2.revision != rev {
+		t.Fatal("cancel replay changed generation", j, err)
+	}
+}
+
+func TestDurableStorePrivateFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "jobs")
+	s, err := createStore(dir, config(Parse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, "state.json")
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Link(state, alias); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := openStore(dir, config(Parse)); err == nil {
+		other.Close()
+		t.Fatal("accepted hardlinked state file")
+	}
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(state, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := openStore(dir, config(Parse)); err == nil {
+		other.Close()
+		t.Fatal("accepted nonprivate state file")
+	}
+	if err := os.Chmod(state, 0600); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(dir, "state.next")
+	if err := os.Symlink(state, next); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := openStore(dir, config(Parse)); err == nil {
+		other.Close()
+		t.Fatal("accepted symlinked staging candidate")
+	}
+	if _, err := os.Stat(state); err != nil {
+		t.Fatal("state damaged while rejecting staging", err)
+	}
+}

@@ -83,3 +83,5 @@ A2.1 restricted backend runtime gate passed on d4aff44 [47085811193](https://git
 A2.1 all three d4aff44 workflows and e808c0a documentation core workflow passed; e808c0a merged. A2.2 candidate implements Linux-only internal durable state store, stable flock, bounded canonical checksummed snapshots, file/directory sync and atomic rename, durable idempotency, configuration binding, restart interruption/quarantine and commit-failure tests. No execution integration, audit journal or artifact persistence yet. No release.
 
 A2.2 second candidate adds actual subprocess exits at four persistence boundaries and concurrent durable replay; verifies lock release, state preservation, uncommitted staging removal and interruption quarantine. No live executor or receipt persistence connected.
+
+A2.2 third candidate adds independent-process contention, stable lock inode, private file and staging checks, idempotent cancellation and sync of visible generation on reopen. Initial state candidate passed dedicated race tests; full pipeline and expanded process tests still pending.

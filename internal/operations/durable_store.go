@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sync"
 )
@@ -151,6 +152,11 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 			return nil, err
 		}
 	}
+	// An earlier owner may have died after rename but before directory sync.
+	// Establish the visible generation before acknowledging any replay.
+	if err := syncDirectory(dir); err != nil {
+		return nil, errors.Join(ErrQuarantined, err)
+	}
 	ok = true
 	return s, nil
 }
@@ -277,6 +283,9 @@ func (s *durableStore) transition(fn func(*Ledger) (Job, error)) (Job, error) {
 	j, err := fn(l)
 	if err != nil {
 		return Job{}, err
+	}
+	if prior, err := s.ledger.Status(j.ID); err == nil && reflect.DeepEqual(prior, j) {
+		return j, nil
 	}
 	if err := s.persist(l, s.revision+1); err != nil {
 		return Job{}, err
