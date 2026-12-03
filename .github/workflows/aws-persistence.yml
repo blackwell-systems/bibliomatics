@@ -1,0 +1,39 @@
+name: Experimental AWS persistence contract checks
+on:
+  push:
+    branches: ['persistence/**']
+    paths:
+      - 'storage/aws/**'
+      - 'internal/persistence/**'
+      - '.github/workflows/aws-persistence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: storage/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Resolve pinned candidate module and normalize formatting
+        run: |
+          gofmt -w .
+          go mod tidy
+          go mod verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aws-candidate-source-lock
+          path: |
+            storage/aws/go.mod
+            storage/aws/go.sum
+            storage/aws/transport.go
+            storage/aws/transport_test.go
+      - run: go vet -mod=readonly ./...
+      - run: go test -mod=readonly -race -v ./...

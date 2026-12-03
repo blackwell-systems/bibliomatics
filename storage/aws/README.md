@@ -1,0 +1,5 @@
+# Experimental AWS persistence transports
+
+Separate SDK module; no root dependencies. S3 native If-None-Match create-only mutation, checksum request, expected bucket owner, bounded reads, fixed scope and exact bytes verified by the provider-neutral protocol. DynamoDB native owner-bound conditional pointer update and strongly consistent read; an existing provisioned scope/owner row is mandatory. Disable automatic retries on mutations to preserve uncertainty semantics. No table/bucket creation, deletion, lease transfer, or cloud runtime authority.
+
+SDK-interface tests exercise request constraints and outcomes, not actual AWS behavior. CI normalizes candidate formatting and produces module locks for review; commit those exact files and enforce drift before acceptance. Real single-region service, IAM/conditional bucket policy, denial/timeout/throttling, retained-byte and orphan accounting, deployment identity, runtime integration and security/notice review remain required. No cloud resources are provisioned or credentials requested by this module.
