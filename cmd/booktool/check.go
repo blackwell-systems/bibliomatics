@@ -24,6 +24,7 @@ func checkBook(args []string, out, errOut io.Writer) int {
 	release := f.Bool("release", false, "apply release validation gates")
 	report := f.String("report", "", "diagnostic JSON output")
 	editorialReport := f.String("editorial-report", "", "optional recorded editorial registry JSON output")
+	dependencyReport := f.String("dependency-report", "", "optional recorded entry dependency graph JSON output")
 	baseline := f.String("baseline", "", "root-relative approved baseline")
 	writeBaseline := f.String("write-baseline", "", "explicit new baseline candidate")
 	var changed values
@@ -115,6 +116,11 @@ func checkBook(args []string, out, errOut io.Writer) int {
 	}
 	if *editorialReport != "" {
 		if e = writeJSON(*editorialReport, editorial); e != nil {
+			return fail(errOut, "check", e)
+		}
+	}
+	if *dependencyReport != "" {
+		if e = writeJSON(*dependencyReport, v.DependencyGraph()); e != nil {
 			return fail(errOut, "check", e)
 		}
 	}

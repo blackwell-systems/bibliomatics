@@ -9,7 +9,6 @@ import (
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 	"os"
 	"regexp"
-	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -112,39 +111,18 @@ func forbiddenPattern(term string) *regexp.Regexp {
 }
 
 func (c *Check) Affected(changed []string) ([]string, error) {
-	out := []string{}
-	all := false
-	paths := map[string]bool{}
+	paths := []string{}
 	for _, name := range changed {
-		p, e := c.Root.Resolve("", name)
-		if e != nil {
-			return nil, e
+		p, err := c.Root.Resolve("", name)
+		if err != nil {
+			return nil, err
 		}
-		rel := c.relative(p)
-		paths[rel] = true
-		for _, g := range c.Config.GlobalDependencies {
-			if rel == g {
-				all = true
-			}
-		}
-		for _, g := range c.Config.GlobalPrefixes {
-			if strings.HasPrefix(rel, g) {
-				all = true
-			}
-		}
+		paths = append(paths, c.relative(p))
 	}
-	for entry, deps := range c.Dependencies {
-		hit := all
-		for p := range paths {
-			if deps[p] {
-				hit = true
-			}
-		}
-		if hit {
-			out = append(out, entry)
-		}
+	out := []string{}
+	for _, row := range c.DependencyGraph().Affected(paths) {
+		out = append(out, row.Entry)
 	}
-	sort.Strings(out)
 	return out, nil
 }
 func (c *Check) ReferenceCount() int { return len(c.refs) }

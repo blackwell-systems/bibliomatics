@@ -21,7 +21,8 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	snapshot := f.String("snapshot", "", "receipt digest for pagination")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, dependencies, editorial, editorial-registry, readiness, evidence, quality")
+	operation := f.String("operation", "sections", "sections, overview, section, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, dependencies, dependency-impact, editorial, editorial-registry, readiness, evidence, quality")
+	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")
 	query := f.String("query", "", "literal manuscript search")
@@ -60,7 +61,11 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	if err = enc.Encode(r.Payload); err != nil {
+	var output any = r.Payload
+	if *envelope {
+		output = r
+	}
+	if err = enc.Encode(output); err != nil {
 		return fail(errOut, "inspect", err)
 	}
 	if r.Status != "current" {

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/validation"
 )
 
 type Dependency struct {
@@ -55,4 +57,22 @@ func (s *Inspection) Dependencies(ctx context.Context, req ReportRequest) (Repor
 	return reportPage(ctx, s, req, "dependencies.json", decodeDependencies, func(row Dependency) bool {
 		return req.Filter == "" || row.State == req.Filter
 	})
+}
+
+// DependencyImpact matches a canonical dependency label against the sealed
+// graph, never resolves or opens the requested path.
+func (s *Inspection) DependencyImpact(ctx context.Context, req ReportRequest) (ReportPage[validation.AffectedEntry], error) {
+	if err := s.require(ReadDependencies); err != nil {
+		return ReportPage[validation.AffectedEntry]{}, err
+	}
+	if !validation.ValidDependencyLabel(req.Filter) {
+		return ReportPage[validation.AffectedEntry]{}, ErrInvalidPage
+	}
+	return reportPageFor(ctx, s, req, "dependency-graph.json", "dependency-impact", func(data []byte) ([]validation.AffectedEntry, error) {
+		g, err := validation.DecodeDependencyGraph(data)
+		if err != nil {
+			return nil, err
+		}
+		return g.Affected([]string{req.Filter}), nil
+	}, func(validation.AffectedEntry) bool { return true })
 }

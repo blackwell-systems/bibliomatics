@@ -146,6 +146,9 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		case "coverage":
 			r, e := s.APICoverage(ctx, rr)
 			result, status, err = r, r.Status, e
+		case "dependency-impact":
+			r, e := s.DependencyImpact(ctx, rr)
+			result, status, err = r, r.Status, e
 		case "dependencies":
 			r, e := s.Dependencies(ctx, rr)
 			result, status, err = r, r.Status, e
@@ -191,6 +194,8 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 			r.Artifacts = append(r.Artifacts, "coverage.json")
 		case "dependencies":
 			r.Artifacts = append(r.Artifacts, "dependencies.json")
+		case "dependency-impact":
+			r.Artifacts = append(r.Artifacts, "dependency-graph.json")
 		case "editorial-registry":
 			r.Artifacts = append(r.Artifacts, "editorial.json")
 		}
