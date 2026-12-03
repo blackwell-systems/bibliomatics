@@ -144,3 +144,15 @@ Use `booktool evidence run --root . --plan verification.json --run-dir build/run
 ## Read-only inspection
 
 Use `booktool inspect --plan verification.json --run-dir build/run-001 --limit 50` to list section metadata from the sealed `document.json`. Use the returned `evidence.receipt_sha256` as `--snapshot` and `next_offset` as `--offset` to continue. A stale or incomplete receipt returns no section data and exit 1. This does not parse or render the manuscript. See [application services](services.md).
+
+The default operation remains `sections`. Other inspection operations use the same fixed evidence plan and run:
+
+```bash
+booktool inspect --plan verification.json --run-dir build/run-001 --operation overview
+booktool inspect --plan verification.json --run-dir build/run-001 --operation section \
+  --snapshot RECEIPT_DIGEST --node-index 2
+booktool inspect --plan verification.json --run-dir build/run-001 --operation search --query error
+booktool inspect --plan verification.json --run-dir build/run-001 --operation coverage --filter unplanned
+```
+
+Additional operations: `diagnostics` (disposition), `concepts` (concept ID), `concept-edges` (incident concept ID), `dependencies` (required or missing_optional) and `editorial` (claims or findings rule). Use a returned cursor for continuation; do not combine it with section offsets. Section metadata allows 1–100 rows and other pages allow 1–50. Content/search cursors are under data.next_cursor. All text is untrusted; no query runs the parser or reads an arbitrary manuscript file.

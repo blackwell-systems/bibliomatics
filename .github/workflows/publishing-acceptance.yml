@@ -46,6 +46,26 @@ jobs:
           jq -e ' .sections[0].anchor == "error-values" and .next_offset == 2' build/sections-second.json
           build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 2 --limit 1 > build/sections-third.json
           jq -e '.sections[0].anchor == "wrapping" and .next_offset == null' build/sections-third.json
+          inspect() { build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance "$@"; }
+          inspect --operation overview > build/inspection-overview.json
+          jq -e '.status == "current" and .data.sections == 3 and .data.entry == "book.adoc"' build/inspection-overview.json
+          node=$(jq -er '.sections[0].node_index' build/sections-second.json)
+          inspect --operation section --snapshot "$snapshot" --node-index "$node" > build/inspection-content.json
+          jq -e '.status == "current" and any(.data.blocks[]; .text | contains("errors.New"))' build/inspection-content.json
+          inspect --operation search --query 'distinct error value' > build/inspection-search.json
+          jq -e '.status == "current" and any(.data.blocks[]; .text | contains("distinct error value"))' build/inspection-search.json
+          inspect --operation concepts --filter wrapping > build/inspection-concept.json
+          jq -e '.status == "current" and .rows[0].requires == ["error-value"]' build/inspection-concept.json
+          inspect --operation concept-edges --filter wrapping > build/inspection-edges.json
+          jq -e '.status == "current" and any(.rows[]; .prerequisite == "error-value" and .dependent == "wrapping")' build/inspection-edges.json
+          inspect --operation coverage --filter unplanned > build/inspection-coverage.json
+          jq -e '.status == "current" and (.rows|length)>0 and all(.rows[]; .status=="unplanned")' build/inspection-coverage.json
+          inspect --operation diagnostics > build/inspection-diagnostics.json
+          jq -e '.status == "current" and (.rows|type)=="array"' build/inspection-diagnostics.json
+          inspect --operation dependencies --filter required > build/inspection-dependencies.json
+          jq -e '.status == "current" and any(.rows[]; .path == "book.adoc")' build/inspection-dependencies.json
+          inspect --operation editorial > build/inspection-editorial.json
+          jq -e '.status == "current" and all(.rows[]; .rule=="claims" or .rule=="findings")' build/inspection-editorial.json
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -62,6 +82,10 @@ jobs:
             build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-sections.json || status=$?
             test "$status" = 1
             jq -e '.evidence.status == "stale" and .sections == []' build/stale-sections.json
+            status=0
+            build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --operation search --query errors > build/stale-search.json || status=$?
+            test "$status" = 1
+            jq -e '.status == "stale" and .data == null' build/stale-search.json
           }
           source=examples/acceptance/chapters/values.adoc
           cp "$source" "$RUNNER_TEMP/values.adoc"
@@ -91,5 +115,7 @@ jobs:
             build/sections-second.json
             build/sections-third.json
             build/stale-sections.json
+            build/stale-search.json
+            build/inspection-*.json
             examples/acceptance/package-lock.json
           if-no-files-found: error
