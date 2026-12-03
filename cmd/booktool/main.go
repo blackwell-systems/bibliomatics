@@ -22,10 +22,11 @@ func run(args []string,out,errOut io.Writer)int{
  case "help","-h","--help":usage(out);return 0
  case "document":return checkDocument(args[1:],out,errOut)
  case "assets":return assets(args[1:],out,errOut)
+ case "index":return buildIndex(args[1:],out,errOut)
  default:fmt.Fprintf(errOut,"booktool: unknown command %q\n",args[0]);usage(errOut);return 2
  }
 }
-func usage(w io.Writer){fmt.Fprintln(w,"Usage: booktool <document|assets> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources")}
+func usage(w io.Writer){fmt.Fprintln(w,"Usage: booktool <document|assets|index> [options]\n  document  validate parser output and registry anchors\n  assets    extract embedded Asciidoctor resources\n  index     build curated reference indexes")}
 func checkDocument(args []string,out,errOut io.Writer)int{
  f:=flag.NewFlagSet("document",flag.ContinueOnError);f.SetOutput(errOut)
  input:=f.String("input","","document JSON");report:=f.String("report","","optional JSON report")
