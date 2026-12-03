@@ -40,6 +40,7 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 - [Core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md), [Studio acceptance](studio-acceptance.md), [execution benchmarks](execution-benchmarks.md).
 - [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
 - [Release policy](releases.md), [name migration](name-migration.md), [SDK decision](decisions/0001-mcp-sdk.md).
+- [Documentation self-verification](self-verification.md) (candidate).
 - [Local Hugo documentation preview](../site/README.md) (verified build; no deployment).
 - [Contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md), [current handoff](../HANDOFF.md).
 
