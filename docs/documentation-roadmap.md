@@ -20,3 +20,5 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 Keep tests and screenshots based on public synthetic inputs. Check documentation links, flags, examples, terminology, statuses, diagrams and schemas against real implementation. Historical identifiers are compatibility-sensitive; never globally rename them. Technical acceptance, previews and planned work must remain visibly distinct. Preserve the root standard-library constraint and separate user guides from implementation contracts.
 
 See [documentation home](README.md), [maintenance](documentation.md) and [master roadmap](../ROADMAP.md).
+
+Native CLI multi-shell adapter and generated discovery acceptance passed on c9b6ab1 (47156816879); wider interactive platform coverage remains separate from documentation correctness.

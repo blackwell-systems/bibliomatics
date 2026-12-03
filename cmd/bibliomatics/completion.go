@@ -7,25 +7,59 @@ import (
 	"strings"
 )
 
-func bindCompletionFlags(f *flag.FlagSet) *string {
-	return f.String("shell", "", "shell: bash")
+type cliCompletionOptions struct {
+	shell      *string
+	candidates *bool
+}
+
+func bindCompletionFlags(f *flag.FlagSet) cliCompletionOptions {
+	return cliCompletionOptions{
+		shell:      f.String("shell", "", "shell: bash, zsh, fish or powershell"),
+		candidates: f.Bool("candidates", false, "emit static candidates for argv after --; final argument is the current prefix"),
+	}
 }
 
 func completionCommand(args []string, out, errOut io.Writer) int {
 	f := flag.NewFlagSet("completion", flag.ContinueOnError)
 	f.SetOutput(errOut)
-	shell := bindCompletionFlags(f)
+	opts := bindCompletionFlags(f)
 	if err := f.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
-	if *shell != "bash" || f.NArg() != 0 {
-		fmt.Fprintln(errOut, "completion: --shell bash required")
+	if *opts.candidates {
+		if *opts.shell != "" || f.NArg() == 0 {
+			fmt.Fprintln(errOut, "completion: candidates requires argv and final prefix after --")
+			return 2
+		}
+		for _, candidate := range completionCandidates(f.Args()) {
+			if _, err := fmt.Fprintln(out, candidate); err != nil {
+				return fail(errOut, "completion", err)
+			}
+		}
+		return 0
+	}
+	if f.NArg() != 0 {
+		fmt.Fprintln(errOut, "completion: unexpected positional arguments")
 		return 2
 	}
-	if _, err := io.WriteString(out, bashCompletion()); err != nil {
+	var script string
+	switch *opts.shell {
+	case "bash":
+		script = bashCompletion()
+	case "zsh":
+		script = zshCompletion
+	case "fish":
+		script = fishCompletion
+	case "powershell":
+		script = powershellCompletion
+	default:
+		fmt.Fprintln(errOut, "completion: --shell bash, zsh, fish or powershell required")
+		return 2
+	}
+	if _, err := io.WriteString(out, script); err != nil {
 		return fail(errOut, "completion", err)
 	}
 	return 0

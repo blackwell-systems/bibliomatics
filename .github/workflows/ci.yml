@@ -14,8 +14,8 @@ jobs:
           go-version: '1.27.4'
           cache: false
       - run: test -z "$(gofmt -l cmd internal examples)"
-      - name: Install Poppler verification tools
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
+      - name: Install PDF and shell verification tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf zsh fish
       - run: go vet ./...
       - run: BOOKTOOL_REQUIRE_POPPLER=1 go test -race ./...
       - name: Measure large synthetic publication inspection
@@ -23,7 +23,7 @@ jobs:
           go test ./internal/service -run '^$' -bench '^BenchmarkLargeInspection$' -benchtime=3x -benchmem
       - run: go build -o /tmp/bibliomatics ./cmd/bibliomatics
       - run: /tmp/bibliomatics --help
-      - name: Verify generated CLI discovery and Bash completion
+      - name: Verify generated CLI discovery and shell completion
         run: bash scripts/verify-cli-discovery.sh /tmp/bibliomatics
       - uses: actions/upload-artifact@v4
         with:
