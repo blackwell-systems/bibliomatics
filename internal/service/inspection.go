@@ -13,6 +13,10 @@ import (
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
 
+// MaxInspectionBytes is the aggregate evidence-reader allowance per request.
+// Rechecks consume the same allowance; exhaustion returns an error.
+const MaxInspectionBytes = 1 << 30
+
 // Inspection is bound to a trusted workspace and one declared evidence run.
 // The plan supplies the edition. Callers cannot select paths per request.
 type Inspection struct {
@@ -40,11 +44,11 @@ func NewInspection(root workspace.Root, plan, run string) (*Inspection, error) {
 // EvidenceStatus checks the declared plan, inputs and sealed artifacts.
 // Non-current evidence is a result, not an infrastructure error.
 func (s *Inspection) EvidenceStatus(ctx context.Context) (evidence.Result, error) {
-	return evidence.VerifyContext(ctx, s.root, s.plan, s.run)
+	return evidence.VerifyContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
 }
 
 // QualitySummary returns only evidence-bound report semantics and never
 // grants approval. Non-current receipts suppress individual stage results.
 func (s *Inspection) QualitySummary(ctx context.Context) (quality.Report, error) {
-	return quality.SummarizeBoundContext(ctx, s.root, s.plan, s.run)
+	return quality.SummarizeBoundContext(evidence.WithReadBudget(ctx, MaxInspectionBytes), s.root, s.plan, s.run)
 }
