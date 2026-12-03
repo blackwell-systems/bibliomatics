@@ -66,6 +66,6 @@ The validator owns working-directory validation, timeout, exit code and golden-o
 
 Execution is opt-in via `--run-examples`. This is not a sandbox for arbitrary code or process trees. Run trusted manifests in a controlled environment without unnecessary credentials.
 
-Native tests verify command construction, version matching and execution behavior; CI runs a real Go example. The first strict consumer uses the Go adapter. Further runtime-specific integration coverage is part of continued development.
+Native tests verify command construction, version matching and execution behavior; CI runs a real Go example. Further runtime-specific integration coverage is part of continued development.
 
 API inventory providers and runtime plugin discovery are separate future contracts. The generic adapter is the extension boundary for other tools today.

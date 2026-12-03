@@ -123,7 +123,7 @@ Run `booktool <command> --help` for command-specific flags. See the [CLI guide](
 
 The implementation language and the language taught by a book are independent. The toolkit can execute examples in multiple languages, and the generic command adapter integrates trusted compilers, test runners and other tools. The document model is format-neutral, although AsciiDoc is the currently implemented manuscript integration.
 
-The Go Standard Library book serves as the first strict consumer. Its pipeline has verified native checks, API inventory reconciliation, light and dark PDF rendering, and actual numeric print-index references. This does not imply general support for every renderer, manuscript format or edition layout.
+The toolkit is independent of any particular book, authoring project, publisher or rendering pipeline. Its public examples and integration tests use self-contained synthetic manuscripts. Authors can adopt individual commands or combine them into a publication workflow suited to their own requirements.
 
 ## Documentation
 
@@ -144,8 +144,8 @@ The Go Standard Library book serves as the first strict consumer. Its pipeline h
 
 ## Project status and boundaries
 
-**Pre-release.** The native core and first strict consumer have passed their CI pipelines. Full scanner/parser parity, inline AST extraction, language-neutral API inventory providers and real legacy-book adoption remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Full scanner/parser parity, inline AST extraction, language-neutral API inventory providers and real legacy-book adoption remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 
-No stable release or open-source license has been selected yet. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).
+The project is intended for open-source distribution. No stable release has been tagged, and the license is pending selection. See [release policy](docs/releases.md) and [contributing](CONTRIBUTING.md).

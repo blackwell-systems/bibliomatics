@@ -2,18 +2,18 @@
 
 ## Verified checkpoint
 
-- Native toolkit is on main at [797388e](https://github.com/blackwell-systems/technical-book-toolkit/commit/797388eefacb1c7492d945513b75766aafd39ff6). Post-merge [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47003932268) and [Docker audit](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47003932132) passed.
-- The Go Standard Library book is on main at 63ed058; [post-merge CI](https://github.com/blackwell-systems/go-standard-library-book/actions/runs/47004033870) passed with the Python-free toolkit pin, including both PDF themes and exact numeric print-index verification.
-- Both main trees contain no Python source files. The earlier development branches have no unmerged commits. Existing published and production agents books remain unchanged.
-- Public documentation now introduces the native toolkit, command contracts and a runnable synthetic quickstart. Verify documentation CI on the current commit.
+- Native Go CLI, embedded Asciidoctor resources and isolated Docker audit are operational. [Native verification](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47003932268) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47003932132) passed.
+- The [public quickstart](docs/quickstart.md) is exercised by [CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47004608149), including expected failures, document parsing, index generation and quality reporting.
+- The project is a standalone toolkit intended for open-source distribution. Public documentation, tests, examples and development records must remain independent of individual publication projects.
+- No private manuscript content, project identifiers, repository URLs, internal roadmaps or private build reports belong in this repository.
 
 ## Next work
 
-1. Improve scanner/parser parity and inline extraction, with real Asciidoctor fixtures.
+1. Improve scanner/parser parity and inline extraction with self-contained fixtures.
 2. Establish a language-neutral API inventory contract.
-3. Run legacy manuscript audits in disposable checkouts; do not alter published books or auto-baseline integrity errors.
-4. Finish release verification and licensing approval. No stable release until explicitly approved.
+3. Expand isolated audit and publishing integration coverage with representative public fixtures.
+4. Verify the native binary release workflow and finalize licensing before the first stable release.
 
-Consumer visual design and author-approved PDF baselines are still outstanding. Self-comparison smoke tests are not visual approval.
+Visual smoke tests are not equivalent to approved-baseline regression checks. Automated verification is not editorial approval.
 
-Keep ROADMAP.md, relevant docs and this handoff current with exact verified commits, evidence and blockers.
+Keep ROADMAP.md, relevant docs and this handoff current using evidence reproducible from the public repository.

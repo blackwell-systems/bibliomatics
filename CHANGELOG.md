@@ -10,7 +10,7 @@
 - Curated glossary, subject, package and API indexes; inline paged-media print-index anchors and CSS page counters.
 - JSON/HTML quality reports, content-addressed render cache and PDF raster comparison.
 - Read-only isolated Docker audit and native binary release workflow.
-- Verified native CI and first strict consumer integration, including numeric PDF print-index references in both themes.
+- Verified native CI, real Asciidoctor integration, isolated Docker audits and the public synthetic quickstart.
 - Public quickstart, CLI and architecture guides with a runnable synthetic book.
 
 No stable release has been tagged. Full inline parsing, scanner/parser parity, language-neutral API inventory providers and real legacy adoption remain open. See [roadmap](ROADMAP.md).
