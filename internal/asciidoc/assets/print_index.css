@@ -1,0 +1,16 @@
+/* Include after consumer layout CSS; no font or theme is prescribed. */
+.tbk-print-index { break-before: page; }
+.tbk-print-index .sectionbody { columns: 2; column-gap: 0.3in; }
+.tbk-index-entry {
+  font-size: 0.85em;
+  line-height: 1.4;
+  break-inside: avoid;
+  padding-left: 1em;
+  text-indent: -1em;
+}
+.tbk-index-term { font-weight: 600; }
+.tbk-index-term::after { content: ","; }
+.tbk-index-page::after {
+  content: attr(data-ref);
+  content: target-counter(attr(href url), page);
+}

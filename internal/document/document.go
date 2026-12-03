@@ -1,0 +1,84 @@
+// Package document defines the format-independent parser contract.
+package document
+
+import (
+ "encoding/json"
+ "fmt"
+ "os"
+ "sort"
+ "strings"
+)
+
+type Node struct {
+ Kind string `json:"kind"`
+ ID string `json:"id"`
+ Title string `json:"title"`
+ Path string `json:"path"`
+ Line *int `json:"line"`
+ Parent *int `json:"parent"`
+ Attributes map[string]any `json:"attributes"`
+}
+type Diagnostic struct {
+ Severity string `json:"severity"`
+ Message *string `json:"message"`
+}
+type Document struct {
+ SchemaVersion int `json:"schema_version"`
+ Format string `json:"format"`
+ Entry string `json:"entry"`
+ Nodes []Node `json:"nodes"`
+ Diagnostics []Diagnostic `json:"diagnostics"`
+}
+type RegistryRow struct {
+ ID string `json:"id"`
+ Section *string `json:"section"`
+}
+type Report struct {
+ Format string `json:"format"`
+ Entry string `json:"entry"`
+ Nodes int `json:"nodes"`
+ Anchors []string `json:"anchors"`
+ Findings []string `json:"findings"`
+}
+func Decode(data []byte) (Document,error) {
+ var d Document
+ if err:=json.Unmarshal(data,&d);err!=nil {return d,err}
+ if d.SchemaVersion!=1 {return d,fmt.Errorf("unsupported document schema %d",d.SchemaVersion)}
+ if d.Format=="" || d.Entry=="" || d.Nodes==nil {return d,fmt.Errorf("document format, entry and node array required")}
+ for i,n:=range d.Nodes {
+  if n.Kind=="" {return d,fmt.Errorf("node %d: kind required",i)}
+  if n.Line!=nil && *n.Line<1 {return d,fmt.Errorf("node %d: invalid source line",i)}
+  if n.Parent!=nil && (*n.Parent<0 || *n.Parent>=i) {return d,fmt.Errorf("node %d: invalid parent",i)}
+ }
+ for _,v:=range d.Diagnostics {
+  switch v.Severity {case "DEBUG","INFO","WARN","ERROR","FATAL": default: return d,fmt.Errorf("invalid parser diagnostic severity %q",v.Severity)}
+  if v.Message==nil {return d,fmt.Errorf("parser diagnostic message required")}
+ }
+ return d,nil
+}
+func Read(path string)(Document,error){
+ b,e:=os.ReadFile(path);if e!=nil{return Document{},e};return Decode(b)
+}
+func (d Document) Anchors() []string {
+ seen:=map[string]bool{}; a:=[]string{}
+ for _,n:=range d.Nodes {if n.ID!=""&&!seen[n.ID]{seen[n.ID]=true;a=append(a,n.ID)}}
+ sort.Strings(a);return a
+}
+func (d Document) Findings() []string {
+ out:=[]string{};seen:=map[string]bool{}
+ for _,n:=range d.Nodes {
+  path:=n.Path;if path==""{path=d.Entry}
+  line:="?";if n.Line!=nil{line=fmt.Sprint(*n.Line)}
+  where:=path+":"+line
+  if n.ID!=""{if seen[n.ID]{out=append(out,where+": duplicate document ID "+n.ID)};seen[n.ID]=true}
+  if n.Kind=="image"{alt,_:=n.Attributes["alt"].(string);if strings.TrimSpace(alt)==""{out=append(out,where+": missing image alt text")}}
+ }
+ for _,v:=range d.Diagnostics{switch v.Severity{case "WARN","ERROR","FATAL":if v.Message!=nil{out=append(out,"parser "+v.Severity+": "+*v.Message)}}}
+ return out
+}
+func (d Document) Validate(rows []RegistryRow) Report{
+ anchors:=d.Anchors();seen:=map[string]bool{};for _,a:=range anchors{seen[a]=true}
+ findings:=d.Findings()
+ for _,r:=range rows{if r.Section!=nil&&!seen[*r.Section]{id:=r.ID;if id==""{id="?"};findings=append(findings,id+": unknown AST anchor "+*r.Section)}}
+ return Report{d.Format,d.Entry,len(d.Nodes),anchors,findings}
+}
