@@ -7,6 +7,7 @@ on:
       - 'internal/operations/podman_scope*'
       - 'internal/operations/podman_storage*'
       - 'internal/operations/podman_monitor*'
+      - 'internal/operations/podman_aggregate*'
       - 'internal/operations/podman_lifecycle*'
       - 'internal/operations/podman_profile.go'
       - 'internal/operations/podman_backend_other.go'
@@ -97,3 +98,28 @@ jobs:
             exit 1
           fi
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
+          # Disposable runner only: provision a user-systemd slice, then
+          # independently check both actual payload and conmon placement.
+          export XDG_RUNTIME_DIR="/run/user/$uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          mkdir -p "$HOME/.config/systemd/user"
+          cat > "$HOME/.config/systemd/user/bibliomatics.slice" <<'UNIT'
+          [Slice]
+          CPUAccounting=yes
+          MemoryAccounting=yes
+          TasksAccounting=yes
+          CPUQuota=200%
+          MemoryMax=1G
+          MemorySwapMax=0
+          TasksMax=128
+          UNIT
+          systemctl --user daemon-reload
+          systemctl --user start bibliomatics.slice
+          export BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$(systemctl --user show bibliomatics.slice -p ControlGroup --value)"
+          test -n "$BOOKTOOL_PODMAN_AGGREGATE_CGROUP"
+          go test -race -run '^TestPodmanAggregate(Ancestry|Slice)
+ -v ./internal/operations
+          test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
+          systemctl --user stop bibliomatics.slice
+          rm "$HOME/.config/systemd/user/bibliomatics.slice"
+          systemctl --user daemon-reload
