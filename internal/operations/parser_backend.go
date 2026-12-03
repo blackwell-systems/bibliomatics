@@ -106,7 +106,7 @@ func parserCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, er
 		"--memory=256m", "--memory-swap=256m", "--cpus=1", "--pids-limit=64",
 		"--ulimit=nofile=256:256", "--ulimit=core=0:0", "--ulimit=fsize=16777216:16777216",
 		"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777",
-		"--log-driver=none", "--restart=no",
+		"--log-driver=none", "--restart=no", "--label=org.booktool.restricted-parser=true",
 		"--user", strconv.Itoa(uid) + ":" + strconv.Itoa(gid),
 		"--mount", "type=bind,source=" + stage + ",target=/input,readonly,bind-recursive=disabled",
 		"--workdir=/input", "--env=HOME=/tmp", "--env=TMPDIR=/tmp",

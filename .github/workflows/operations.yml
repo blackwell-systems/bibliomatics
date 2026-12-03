@@ -59,3 +59,13 @@ jobs:
         run: |
           export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"
           go test -race -run '^TestRestrictedParserIntegration$' -v ./internal/operations
+      - name: Build disposable runtime isolation probe image
+        run: |
+          docker build --tag booktool-isolation-probe:ci -f - . <<'DOCKERFILE'
+          FROM booktool-isolated-parser:ci
+          COPY internal/operations/testdata/isolation_probe.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+      - name: Verify enforced restrictions, bounded streams and cleanup
+        run: |
+          export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
+          go test -race -run '^TestRestrictedParserIsolationProbes$' -v ./internal/operations

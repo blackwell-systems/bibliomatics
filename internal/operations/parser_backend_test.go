@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -91,5 +92,67 @@ func TestRestrictedParserIntegration(t *testing.T) {
 	entries, err := os.ReadDir(string(parent))
 	if err != nil || len(entries) != 0 {
 		t.Fatal("staging cleanup failed", entries, err)
+	}
+}
+
+func TestRestrictedParserIsolationProbes(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
+	if image == "" {
+		t.Skip("requires the disposable isolation probe image")
+	}
+	t.Setenv("BOOKTOOL_PROBE_HOST_SECRET", "host-only-test-marker")
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		entry string
+		want  error
+	}{
+		{"probe.adoc", nil},
+		{"stdout.adoc", ErrCapacity},
+		{"stderr.adoc", ErrCapacity},
+		{"invalid.adoc", ErrParserOutput},
+		{"failed.adoc", ErrParserOutput},
+	} {
+		t.Run(tc.entry, func(t *testing.T) {
+			const input = "fixture"
+			filename := filepath.Join(string(root), tc.entry)
+			if err := os.WriteFile(filename, []byte(input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			names := []string{tc.entry}
+			limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
+			m, err := CaptureInputs(ctx, root, names, limits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := runRestrictedParser(ctx, parserProfile{imageID: image, entry: tc.entry}, root, parent, names, limits, m.Digest())
+			if !errors.Is(err, tc.want) || errors.Is(err, ErrQuarantined) {
+				t.Fatal("unexpected backend outcome", err, "want", tc.want)
+			}
+			if (len(result.Document) > 0) != (tc.want == nil) {
+				t.Fatal("failed or missing result was exposed")
+			}
+			data, err := os.ReadFile(filename)
+			if err != nil || string(data) != input {
+				t.Fatal("source changed", err)
+			}
+			entries, err := os.ReadDir(string(parent))
+			if err != nil || len(entries) != 0 {
+				t.Fatal("staging cleanup failed", entries, err)
+			}
+			// This test runs on a disposable CI daemon. Never remove containers
+			// by broad label; the production backend removes only its exact ID.
+			raw, err := exec.Command("/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "-a", "--filter", "label=org.booktool.restricted-parser=true", "--format", "{{.ID}}").Output()
+			if err != nil || strings.TrimSpace(string(raw)) != "" {
+				t.Fatal("container cleanup failed", string(raw), err)
+			}
+		})
 	}
 }
