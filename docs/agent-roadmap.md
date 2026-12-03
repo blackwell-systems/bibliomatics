@@ -12,6 +12,7 @@ The toolkit gives agents a structured, deterministic environment for authoring a
 flowchart TD
   CLI[CLI] --> S[Typed application services]
   MCP[Optional MCP stdio server] --> S
+  UI[Local web workbench / desktop adapter] --> S
   S --> P[Workspace and capability policy]
   P --> Q[Snapshot queries]
   P --> V[Verification operations]
@@ -21,9 +22,9 @@ flowchart TD
   S --> R[Typed results and evidence identity]
 ```
 
-Extract existing CLI orchestration into internal/service (name provisional). Do not duplicate validators, shell out to booktool, scrape CLI text, or introduce a speculative public Go API. Keep the root module standard-library-only. Design a nested optional mcp module under the repository's module path; test it against the same core checkout and record the exact core revision in its artifacts. Use the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk), with a reviewed pinned version and committed checksums. Select protocol features and supported revisions at implementation time, rather than hand-implementing the protocol.
+Extract existing CLI orchestration into internal/service (name provisional). Do not duplicate validators, shell out to booktool, scrape CLI text, or introduce a speculative public Go API. Keep the root module standard-library-only. A0 must also serve the local workbench and optional desktop shell described in the [Studio roadmap](studio-roadmap.md); share authorization, snapshot queries and operation contracts rather than creating UI-specific validators. Design a nested optional mcp module under the repository's module path; test it against the same core checkout and record the exact core revision in its artifacts. Use the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk), with a reviewed pinned version and committed checksums. Select protocol features and supported revisions at implementation time, rather than hand-implementing the protocol.
 
-Service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. Require parity tests on real synthetic fixtures.
+Service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. UI adapters use the same typed results and cannot reinterpret failure or stale evidence as success. Require parity tests on real synthetic fixtures; add browser and desktop parity cases as those adapters are introduced.
 
 ## A1 — Local read-only MCP
 

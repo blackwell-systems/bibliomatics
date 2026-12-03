@@ -25,34 +25,47 @@ The native toolkit and its public synthetic verification suite are operational. 
 | Public publishing acceptance | Real Vivliostyle light/dark PDFs, index/links checks, negative regressions and independently finalized identical PDF bytes ([verified run](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47018273313)) |
 | Binary release workflow | Implemented; not yet exercised by an approved release tag |
 
-## Core completion: required before MCP implementation
+## Core completion: required before new interfaces
 
-The verified core is operational, not yet release-certified. Finish the following acceptance milestones in order. The agent roadmap is a design contract only until these gates are met.
+The verified core is operational, not yet release-certified. Finish the following acceptance milestones in order. The agent and Studio roadmaps are design contracts only until these gates are met.
 
 | ID | Milestone | Exit criteria | Status |
 | --- | --- | --- | --- |
-| C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on branch pushes and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Full nonpublishing release workflow on branch pushes; first integrated run pending |
+| C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on branch pushes and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Complete: integrated rehearsal and downloaded-artifact checks passed |
 | C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Automated fixture and release gate verified; maintainer review pending |
 | C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Run-level receipts and bound quality verified on main |
 | C3 | Core safety and contract closure | Bound parser output and graph traversal, validate source attribution and duplicate anchors, enforce workspace paths, make unsupported required cases explicit, and audit trust/redistribution boundaries. | Safety limits and provenance verified on main; distribution review recorded |
-| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Final acceptance audit recorded; integrated rehearsal and maintainer sign-off pending |
+| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Integrated rehearsal passed; explicit maintainer sign-off pending |
 
 ### Scope discipline
 
 Exact inline macro offsets, complete selected-line mapping, promoted API members, additional providers, custom reference mappings, full layout diagnostics and accessibility are tracked as extensions unless required by the supported acceptance fixture or necessary to prevent false verification. Do not claim support outside documented contracts. No second manuscript parser, no generalized renderer, and no model runtime.
 
-## Agent-native milestones: after C4
+## Shared services and agent-native milestones: after C4
 
 | ID | Work | Exit criteria |
 | --- | --- | --- |
-| A0 | Shared typed application services | CLI and future MCP share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
+| A0 | Shared typed application services | CLI, future MCP and workbench share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
 | A1 | Local read-only MCP | Optional Go SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources and client integration tests; no subprocesses or writes. |
 | A2 | Controlled verification | Operator-approved parser/example/render execution, fixed toolchain identities, isolated work, quotas, cancellation, fresh evidence and auditable results. |
 | A3 | Agent skills and workflows | Versioned authoring, review and coverage workflows exercised against the public acceptance book. |
 | A4 | Evidence and authoring transactions | Reviewable patches, snapshot preconditions, atomic application, human-controlled approvals and recovery. |
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
-| R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core and optional MCP may release separately. |
+| R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 
-See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. MCP implementation begins only after C4. No release tag is created by ordinary development.
+See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests.
+
+## Visual workbench and desktop milestones: after C4
+
+| ID | Work | Prerequisites | Exit criteria |
+| --- | --- | --- | --- |
+| G0 | Read-only local web workbench | A0 | One fixed workspace; current-evidence overview, manuscript, diagnostics, concepts and coverage views; local transport security and real browser tests. |
+| G1 | Interactive inspection | G0 | Graph navigation, dependency impact, index/PDF inspection, side-by-side edition views and bounded large-book navigation. |
+| G2 | Authorized verification controls | G0, A2 | Shared capability-gated operation manager, bounded logs, cancellation, fresh evidence and CLI/MCP/GUI parity. |
+| G3 | Optional desktop shell | G1 | Evaluate Wails and alternatives; reuse frontend; native workspace UX; real platform tests and distribution review. |
+| G4 | Agent supervision and review | G2, A4 | Reviewable proposals and diffs, current evidence, explicit human decisions and recovery, with held-out evaluation. |
+| G5 | Optional authoring affordances | G4 and demonstrated demand | External editor integration first; no proprietary format or general-purpose editor. |
+
+See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. Neither MCP nor the GUI is implemented yet. Both begin only after C4. No release tag is created by ordinary development.
 
 See [handoff](HANDOFF.md) for the precise development checkpoint.

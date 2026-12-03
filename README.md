@@ -161,7 +161,6 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [API inventory and coverage](docs/inventory.md) | Declaration providers, evidence fingerprints and release reconciliation |
 | [Language adapters](docs/adapters.md) | Runnable examples and runtime requirements |
 | [Document model](docs/document-model.md) | Parser integration and structural contract |
-| [Evidence integrity](docs/evidence.md) | Run receipts, input and artifact freshness checks |
 | [Indexes and quality reports](docs/quality.md) | Generated references and verification summaries |
 | [Print indexing](docs/print-index.md) | Inline markers, actual printed page references |
 | [PDF preflight](docs/pdf-verification.md) | Rendered artifact checks and limitations |
@@ -169,11 +168,12 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
 | [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
 | [MCP roadmap (planned)](docs/agent-roadmap.md) | Core-first agent integration design and acceptance gates |
+| [Studio roadmap (planned)](docs/studio-roadmap.md) | Local web workbench, optional desktop shell and agent supervision |
 | [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks core completion before MCP implementation. The agent interface is planned, not available.
+**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks core completion before MCP implementation. The agent interface, local interactive workbench and optional desktop application are planned, not available. The existing standalone HTML quality dashboard is not an interactive management application.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

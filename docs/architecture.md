@@ -28,3 +28,7 @@ The core communicates with external tools via argv and JSON, not a second genera
 The parser-backed validation path uses Asciidoctor for structure, active includes, anchors and effective listing text. It checks local images and explicit editorial metadata in Go. The source-only scanner has been removed. Manuscript verification uses the parser snapshot exclusively; raw text inspection is limited to detecting retired editorial comment markers. Full inline AST and complete asset resolution remain unfinished. See [parser-backed validation](parser-validation.md). Explicit editorial registries and versioned inventory reconciliation supply evidence; the quality report cannot grant release approval.
 
 The release version, policy profile, document schema, and consumer rendering design evolve independently. Before the first stable release, optimize interfaces directly without preserving development-era shims. Consumers choose their own adoption schedule and immutable toolkit pins. Execute only trusted manifests; root-path checks and isolated audits do not constitute a sandbox for arbitrary example commands.
+
+## Planned interface architecture
+
+After core acceptance, A0 will extract shared typed application services for CLI, optional MCP and the visual workbench. The local HTTP adapter and optional desktop shell will reuse a single frontend and the same service contracts. No additional UI or protocol dependencies are required by the current core. See [agent roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md). These interfaces do not exist yet.
