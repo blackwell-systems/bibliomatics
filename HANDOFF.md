@@ -215,3 +215,5 @@ Added actual v6 two-slot managed acceptance: delayed real parser gives overlappi
 E2c dispatch hardening: serialize bounded CLI command launch against owner poison, track and cancel active attachments on poison, withhold post-poison output; deterministic negative tests. This is a local dispatch fence, not a runtime-level fencing guarantee. Retain ambiguity and recovery semantics. Await exact acceptance.
 
 89d5c65 all four gates passed, seven commits promoted to main. f35ea12 real managed parallel run passed cancel-one and parallel process death, but two-receipts rejected stopped state after wait. Candidate bounded terminal reobservation only on stopped/zero/no-OOM, still requires exited/zero/no-OOM and exact cleanup. Deterministic delay/cancel/negative cases. Await exact gates; dispatch hardening also pending.
+
+c814a08 native, controlled, real parallel receipts/cancellation/owner death accepted; MCP packaging pending. E2d candidate adds actual systemd user-service placement of test owner, Podman CLI and observed child within aggregate slice. Diagnostic acceptance only; not all runtime helpers or production authorization.

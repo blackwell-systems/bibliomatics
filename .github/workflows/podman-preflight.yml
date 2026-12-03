@@ -10,6 +10,7 @@ on:
       - 'internal/operations/podman_aggregate*'
       - 'internal/operations/podman_parallel*'
       - 'internal/operations/podman_managed_parallel*'
+      - 'internal/operations/podman_cli_envelope*'
       - 'internal/operations/podman_recovery_inventory*'
       - 'internal/operations/testdata/isolation_probe.rb'
       - 'internal/operations/podman_lifecycle*'
@@ -124,6 +125,16 @@ jobs:
           test -n "$BOOKTOOL_PODMAN_AGGREGATE_CGROUP"
           go test -race -run '^TestPodman(AggregateAncestry|AggregateSlice|ManagedIntegration|DurableProcessDeath|ExactInventory|ParallelSlice|ManagedParallel|ParallelProcessDeath)$' -v ./internal/operations
           test -z "$(pm ps -a --no-trunc --format '{{.ID}}')"
+          # Run a compiled test owner in the actual aggregate slice. No
+          # production launcher or helper-wide containment claim yet.
+          go test -race -c -o "$base/podman-acceptance" ./internal/operations
+          systemd-run --user --wait --pipe --collect --service-type=exec \
+            --slice=bibliomatics.slice --working-directory="$PWD/internal/operations" \
+            --setenv=BOOKTOOL_PODMAN_CLI_ENVELOPE=1 \
+            --setenv=BOOKTOOL_PODMAN_AGGREGATE_CGROUP="$BOOKTOOL_PODMAN_AGGREGATE_CGROUP" \
+            --setenv=BOOKTOOL_PODMAN_LIFECYCLE_SCOPE="$fixture" \
+            --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+            "$base/podman-acceptance" -test.run='^TestPodmanCLIEnvelope$' -test.v
           systemctl --user stop bibliomatics.slice
           rm "$HOME/.config/systemd/user/bibliomatics.slice"
           systemctl --user daemon-reload
