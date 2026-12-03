@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -174,4 +175,141 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 	if _, err := reopened.Run(ctx, info.InputSHA256, "postgres-owner-fixture-0003"); !errors.Is(err, operations.ErrQuarantined) {
 		t.Fatal("missing binding marker admitted work", err)
 	}
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("active-connection-loss", func(t *testing.T) {
+		slowImage := os.Getenv("BIBLIOMATICS_POSTGRES_SLOW_PARSER_IMAGE")
+		if slowImage == "" {
+			t.Skip("requires reviewed slow-parser fixture")
+		}
+		testPostgresActiveLoss(t, ctx, admin, secure, role+"-active", operator, slowImage, deployment)
+	})
 }
+
+func testPostgresActiveLoss(t *testing.T, ctx context.Context, admin *pgx.Conn, secure *pgx.ConnConfig, scope string, operator operations.OperatorConfig, image, deployment string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	operator.Store = filepath.Join(t.TempDir(), "active-store")
+	operator.ImageID = image
+	var active *Session
+	factory := func(ctx context.Context, _ string, create bool) (persistence.Session, error) {
+		s, err := ConnectRestricted(ctx, secure, scope, create)
+		if err != nil {
+			return nil, err
+		}
+		active = s
+		return s, nil
+	}
+	info, err := operations.InitExperimentalPostgresProvider(ctx, operator, deployment, factory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := operations.OpenExperimentalPostgresProvider(ctx, operator, deployment, factory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	type response struct {
+		out operations.RunOutcome
+		err error
+	}
+	finished := make(chan response, 1)
+	const key = "postgres-active-loss-0001"
+	go func() {
+		out, err := s.Run(ctx, info.InputSHA256, key)
+		finished <- response{out, err}
+	}()
+	// Observe actual daemon running state, not just the durable running row.
+	// This image is unique to the disposable acceptance workflow.
+	ticker := time.NewTicker(100*time.Millisecond)
+	defer ticker.Stop()
+	var container, job string
+	var observationErr error
+	deadline := time.NewTimer(20*time.Second)
+	defer deadline.Stop()
+observe:
+	for {
+		select {
+		case r := <-finished:
+			t.Fatalf("attempt ended before active observation: %+v %v", r.out, r.err)
+		case <-deadline.C:
+			observationErr = errors.New("no running slow fixture observed")
+			break observe
+		case <-ctx.Done():
+			observationErr = ctx.Err()
+			break observe
+		case <-ticker.C:
+			raw, err := exec.CommandContext(ctx, "docker", "ps", "--no-trunc", "--filter", "ancestor="+image,
+				"--filter", "label=org.booktool.restricted-parser=true", "--format", "{{.ID}} {{.Label \"org.booktool.job\"}}").Output()
+			if err != nil {
+				observationErr = err
+				break observe
+			}
+			fields := strings.Fields(string(raw))
+			if len(fields) == 2 && len(fields[0]) == 64 && len(fields[1]) == 32 {
+				container, job = fields[0], fields[1]
+				break observe
+			}
+			if len(fields) != 0 {
+				observationErr = errors.New("ambiguous running fixture")
+				break observe
+			}
+		}
+	}
+	if observationErr == nil {
+		var killed bool
+		if err := admin.QueryRow(ctx, "SELECT pg_terminate_backend($1, 5000)", int32(active.pid)).Scan(&killed); err != nil || !killed {
+			observationErr = fmt.Errorf("backend termination not confirmed: %v %v", killed, err)
+		}
+	}
+	if observationErr != nil {
+		cancel()
+		<-finished
+		t.Fatal(observationErr)
+	}
+	r := <-finished
+	if !errors.Is(r.err, operations.ErrQuarantined) || r.out.Job.State == operations.Succeeded {
+		t.Fatal("dead active session acknowledged success", r.out, r.err)
+	}
+	if _, err := s.List(); !errors.Is(err, operations.ErrQuarantined) {
+		t.Fatal("dead owner returned state", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := operations.OpenExperimentalPostgresProvider(ctx, operator, deployment, factory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	list, err := reopened.List()
+	if err != nil || !list.Quarantined || len(list.Jobs) != 1 || list.Jobs[0].ID != job ||
+		list.Jobs[0].ContainerID != container || list.Jobs[0].State != operations.Interrupted {
+		t.Fatal("interrupted history not preserved", list, err)
+	}
+	if _, err := reopened.Result(ctx, job); err == nil {
+		t.Fatal("interrupted attempt published result")
+	}
+	replay, err := reopened.Run(ctx, info.InputSHA256, key)
+	if err != nil || !replay.Replay || replay.Job.ID != job || replay.Job.State != operations.Interrupted {
+		t.Fatal("interrupted exact replay mismatch", replay, err)
+	}
+	if _, err := reopened.Run(ctx, info.InputSHA256, "postgres-active-loss-0002"); !errors.Is(err, operations.ErrQuarantined) {
+		t.Fatal("fresh work admitted under quarantine", err)
+	}
+	recovered, err := reopened.Reconcile(ctx, job)
+	if err != nil || recovered.Recovery == nil || !recovered.Recovery.Absent || recovered.Recovery.ContainerID != container || recovered.State != operations.Interrupted {
+		t.Fatal("exact container reconciliation failed", recovered, err)
+	}
+	raw, err := exec.CommandContext(ctx, "docker", "ps", "-a", "--no-trunc", "--filter", "id="+container, "--format", "{{.ID}}").Output()
+	if err != nil || strings.TrimSpace(string(raw)) != "" {
+		t.Fatal("reconciled container still present", string(raw), err)
+	}
+	if _, err := reopened.Run(ctx, info.InputSHA256, "postgres-active-loss-0003"); !errors.Is(err, operations.ErrQuarantined) {
+		t.Fatal("reconciliation cleared quarantine", err)
+	}
+	t.Log("observed running container, terminated database session, preserved interrupted history and exact absence receipt")
+}
+

@@ -86,5 +86,10 @@ jobs:
           COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
           DOCKERFILE
           export BIBLIOMATICS_POSTGRES_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:postgres-ci)"
+          docker build --tag booktool-isolated-parser:postgres-slow-ci -f - . <<'DOCKERFILE'
+          FROM booktool-isolated-parser:postgres-ci
+          RUN printf 'sleep 12\n' > /tmp/fixture-prefix && cat /opt/booktool/asciidoc_ast.rb >> /tmp/fixture-prefix && mv /tmp/fixture-prefix /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          export BIBLIOMATICS_POSTGRES_SLOW_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:postgres-slow-ci)"
           cd storage/postgres
           go test -mod=readonly -race -run '^TestPostgresLocalOwnerIntegration$' -v ./...
