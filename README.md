@@ -137,7 +137,7 @@ The solid paths represent available or verified preview workflows. Dashed paths 
 
 The implementation language is independent of the language taught by a publication. Registered examples can use Go, Python, Node.js, Cargo/Rust, or other trusted argv-based commands. The installed Go export-data inventory provider is one implementation of the generic API inventory contract, not a restriction on the subject of a book.
 
-[CLI reference](docs/cli.md) · [Concept graphs](docs/concepts.md) · [Inventory and coverage](docs/inventory.md) · [PDF verification](docs/pdf-verification.md)
+[CLI reference](docs/cli.md) · [Native command discovery and completion](docs/cli-roadmap.md) · [Concept graphs](docs/concepts.md) · [Inventory and coverage](docs/inventory.md) · [PDF verification](docs/pdf-verification.md)
 
 ## Agent-native publication workflows
 
@@ -177,7 +177,7 @@ The [public publishing example](examples/acceptance/README.md) demonstrates an a
 
 ## Platform architecture
 
-The core is a native Go application with no third-party Go module dependencies. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
+The core is a native Go application with no third-party Go module dependencies. The separately built [SQLite operator preview](storage/sqlite/CLI-PREVIEW.md) and optional [PostgreSQL module](storage/postgres/README.md) isolate external dependencies. See [persistence overview](docs/persistence-overview.md) for exact scope. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
 
 ```mermaid
 flowchart TD
@@ -211,7 +211,7 @@ The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiD
 | Studio | Verified read-only development preview; wider browser/accessibility review remains |
 | Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
 | Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
-| Durable persistence | Verified local filesystem state, immutable artifact and scratch boundaries with conditional commits; experimental SQLite manager integration verified with Docker and rootless Podman; public selection not exposed |
+| Durable persistence | Filesystem default; experimental SQLite jobs-only executable and internal PostgreSQL local-owner integration accepted; AWS transport contracts only; no distributed ownership |
 | Agent-controlled execution and transactional authoring | Planned |
 | Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
 | Stable release | Not yet published |

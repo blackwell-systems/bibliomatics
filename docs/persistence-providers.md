@@ -1,14 +1,14 @@
 # Persistence providers: P3–P5 implementation decisions
 
-Status: design/evaluation, not a supported adapter or a public API. P0–P2 filesystem implementation and initial conformance are accepted. The P3a SQLite prototype is a separate candidate; provider-specific acceptance and integration remain outstanding. The core's standard-library-only filesystem default and single-host runtime ownership remain unchanged.
+Status: implementation decisions and experimental acceptance evidence, not a supported production API. SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage and the internal Docker local-owner manager are accepted experimentally; the separate PostgreSQL executable and active-attempt disconnect recovery are not accepted. AWS transports and inert migration staging are accepted only at their tested scopes. See the [current roadmap](persistence-roadmap.md).
 
 ## Selection and delivery order
 
 | Provider | Role | Decision |
 | --- | --- | --- |
 | Filesystem | Default state/artifacts | Preserve existing format and exclusive local ownership |
-| SQLite | Optional local state | First second-provider candidate, because one bounded canonical generation fits one transaction and the local owner can remain unchanged |
-| PostgreSQL | Optional shared state | First relational service evaluation; use the same full-generation contract, not a distributed executor |
+| SQLite | Optional local state | Accepted experimental local adapter and separate Docker jobs-only executable |
+| PostgreSQL | Optional shared state | Accepted experimental local-owner state manager; separate launcher and active disconnect blocked |
 | DynamoDB | Optional AWS state | Separate generation-pointer design required; do not claim drop-in support |
 | S3 | Optional immutable artifacts | First remote artifact candidate, independently of state provider |
 
@@ -24,7 +24,7 @@ A database commit error or cancelled context after dispatch is unknown unless de
 
 ### SQLite
 
-Store the canonical envelope as a BLOB in a single generation row. Retain a private local directory and the independent never-unlinked owner lock; do not use network-mounted SQLite. Candidate durability configuration: rollback journal with synchronous=EXTRA or WAL with synchronous=FULL, selecting and verifying one mode explicitly. The former is a conservative first experiment; measure journal overhead. Verify settings on each relevant connection. Use a native transaction for conditional replacement, reject unexpected row counts, validate exact readback. Represent the full unsigned revision range without silent signed-integer truncation (fixed-width encoding or explicit bounds with refusal and documented migration limits).
+Store the canonical envelope as a BLOB in a single generation row. Retain a private local directory and the independent never-unlinked owner lock; do not use network-mounted SQLite. Implemented configuration: DELETE rollback journal with synchronous=EXTRA, verified on relevant connections. WAL is not accepted. Verify settings on each relevant connection. Use a native transaction for conditional replacement, reject unexpected row counts, validate exact readback. Represent the full unsigned revision range without silent signed-integer truncation (fixed-width encoding or explicit bounds with refusal and documented migration limits).
 
 Actual acceptance: a real SQLite database under the optional driver, separate process owner contention, process termination before/after transaction commit, journal recovery, read-only/ENOSPC denial, wrong config and same-revision wrong digest, cancellation/lost-response classification, maximum-size envelope, unchanged canonical bytes and receipts, capacity and physical journal accounting. Run the existing runtime acceptance against the real adapter before public selection. Reference: [SQLite atomic commit](https://sqlite.org/atomiccommit.html), [synchronous and journal settings](https://www.sqlite.org/pragma.html#pragma_synchronous).
 
@@ -54,7 +54,7 @@ Acceptance: wrong manifest/schema/config, duplicate entries, altered bytes, part
 
 ## Gates
 
-P2 conformance and provider-facing ownership/transaction contract review are prerequisites to P3/P4 integration. P3/P4 real-provider tests and P5 explicit cutover acceptance precede a public selection API. Direct OCI and public multi-host scheduling are separate projects.
+P2 conformance and provider-facing ownership/transaction contract review are prerequisites to P3/P4 integration. Provider-specific acceptance precedes supported distribution; explicit experimental selection is available only in the separate SQLite executable. P5 cutover remains gated. Direct OCI and public multi-host scheduling are separate projects.
 
 ### P3a/P3b implementation checkpoint
 
@@ -64,7 +64,7 @@ P3a storage-only acceptance completed on 33a4f01 (SQLite 47143374916, operations
 
 P3b acceptance: e47d1ba passed [SQLite, real Docker and ext4 pressure](https://github.com/blackwell-systems/bibliomatics/actions/runs/47144690151), [rootless Podman](https://github.com/blackwell-systems/bibliomatics/actions/runs/47144689859) and [core packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47144689970). Manager implementation 35ba062 passed [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47144258327) and [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47144259125); subsequent changes are test/workflow/docs only. This is experimental manager integration with the same restricted profiles and local artifact/scratch storage. No CLI selection or integrated bounded-store demand claim. No release. Other provider candidates and P5 remain unaccepted.
 
-## Consolidated experimental persistence checkpoint
+## Historical consolidation checkpoint (superseded by current roadmap)
 
 | Component | Verified scope | Outstanding |
 | --- | --- | --- |
@@ -89,4 +89,4 @@ The separate Linux/CGO `bibliomatics-sqlite` jobs-only executable is merged at e
 
 ### Accepted PostgreSQL local-owner checkpoint
 
-The internal local-owner integration e8e39e8 passed [PostgreSQL](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192218), [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192214), [SQLite](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192305), [rootless regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162191913), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192105) and [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162191722). Merged at restricted local-owner scope. Wrong deployment/copy and missing marker refusal verified. Active-attempt connection-loss recovery remains a separate candidate (17ca185); two gofmt gates failed before runtime tests, corrected using local gofmt reproduction. Optional PostgreSQL executable candidate c098967 requires explicit selection and trusted verified TLS configuration, with redacted driver errors and actual executable acceptance pending. Neither candidate grants distributed failover or production support. No external resource provisioning or release.
+The internal local-owner integration e8e39e8 passed [PostgreSQL](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192218), [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192214), [SQLite](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192305), [rootless regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162191913), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162192105) and [packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47162191722). Merged at restricted local-owner scope. Wrong deployment/copy and missing marker refusal verified. The active-attempt disconnect fixtures on 17ca185 and c098967 passed formatting and reached real Docker execution, but failed the assertion `interrupted attempt published result` ([owner run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47164046547), [CLI run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47164071373)). This does not yet establish that a success artifact was published: review the result projection and authoritative history before deciding whether the assertion or runtime contract is wrong. No promotion until the precise no-success/no-artifact/reconciliation contract passes. The separate binary acceptance step has not run on this checkpoint. The optional PostgreSQL executable candidate remains separate. Neither candidate grants distributed failover or production support. No external resource provisioning or release.
