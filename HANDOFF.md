@@ -131,3 +131,5 @@ e20c3f7 merged after all workflows succeeded. Expanded 96aeb4c operation runtime
 P2 expanded Docker acceptance: real successful predecessor/dependent sequencing with verified result, and two-slot canceled ancestor propagation through two queued descendants with no attempt identity/reservation and durable replay. Await CI.
 
 96aeb4c merged after all workflows passed. Added actual two-slot manager process death acceptance: observes both real containers, kills owner, interrupts both, reconciles exact IDs, retains both charges and keys, denies new work, persists cleanup observations across second reopen. No daemon outage claim. Await CI.
+
+Both 8beda00 and 66bdd38 runtime gates stopped at TestLiveDependencySuccess: the second submission raced the first departure from the one-entry queue and correctly received ErrCapacity. Added explicit wait for queue departure; no scheduler or queue limit weakened. Re-run all actual runtime tests before acceptance.

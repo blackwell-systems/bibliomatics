@@ -249,6 +249,9 @@ func TestLiveDependencySuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Admission is bounded to one queued job. Wait for the first to leave
+	// that queue, not for a timing-dependent second submission to succeed.
+	waitLive(t, live, a.Job.ID, func(j Job) bool { return j.State != Queued })
 	req.Idempotency = "dependency-live-0002"
 	b, err := live.submitAfter(context.Background(), req, []string{a.Job.ID})
 	if err != nil {
