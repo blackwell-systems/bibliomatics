@@ -29,7 +29,11 @@ Use the full executable name rather than a shortened alias. Before the first pub
 | N2 | Rename GitHub repository in place | Preserve repository ID, history, issues, branches and settings; update clone URLs, local remotes, badges and integrations. Verify new repository and module paths resolve. Do not create a competing replacement repository. |
 | N3 | Rehearse and accept | Fresh checkout builds core and optional adapter independently; all native, parser, operations, publishing, MCP and distribution gates pass; binary names, checksums, docs and help agree. No release tag without explicit maintainer approval. |
 
-N1/N2 ordering may be coordinated in one maintenance window; avoid a permanently mixed module identity. Repository rename requires authorized repository settings or an authenticated GitHub administrative client. Do not assume redirects cover every consumer, package, workflow or module import.
+N1 is staged: migrate public binaries, command directories, packaging and active documentation first; retain the current Go module path and working GitHub URLs until the repository rename can be coordinated. Then migrate root and nested modules, imports and current navigation in a separate verified commit. Avoid a permanently mixed module identity. Repository rename requires authorized repository settings or an authenticated GitHub administrative client. Do not assume redirects cover every consumer, package, workflow or module import.
+
+## Inventory and review gate (N0)
+
+Run `bash scripts/name-migration-inventory.sh /absolute/new/output-directory` from a clean checkout. It enumerates all tracked paths and matching text lines, produces a token frequency table and an affected-file inventory, and never writes inside the checkout. The dedicated read-only CI workflow publishes the exact inventory as an artifact; it does not push changes or rename the repository. Classify each remaining name by purpose before source migration. Preserve the old repository slug in historical evidence links, and preserve stable internal domain separators, manuscript attributes, cgroup names, runtime labels and resource URI schemes unless a separate tested migration is approved. Public CLI and binary names are distinct from those identities.
 
 ## Persisted identities and safety
 

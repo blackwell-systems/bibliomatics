@@ -1,0 +1,29 @@
+name: Bibliomatics name migration inventory
+on:
+  push:
+    branches: ['roadmap/bibliomatics', 'migration/bibliomatics']
+    paths:
+      - '.github/workflows/name-migration-audit.yml'
+      - 'scripts/name-migration-inventory.sh'
+      - 'docs/name-migration.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory all tracked names without changing the checkout
+        run: |
+          bash scripts/name-migration-inventory.sh "$RUNNER_TEMP/name-inventory"
+          cat "$RUNNER_TEMP/name-inventory/summary.txt"
+          cat "$RUNNER_TEMP/name-inventory/tokens.tsv"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bibliomatics-name-inventory
+          path: ${{ runner.temp }}/name-inventory
+          if-no-files-found: error
