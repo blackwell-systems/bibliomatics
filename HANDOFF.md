@@ -95,3 +95,5 @@ A2.2 cross-process ownership checkpoint d137ac5 passed all workflows and merged.
 A2.2 real managed-parser success/reopen/replay test passed on 93a535b dedicated workflow 47089333339. Added managed stale-admission and actual running cancellation tests. Recovery probe and full integrated candidate checks outstanding. Keep no public execution endpoint.
 
 Managed parser candidate 93a535b passed all workflows and merged. A2.2 history candidate upgrades private store schema to 2, records bounded per-job transition history atomically in state, rejects legacy state without reset, validates lifecycle/recovery history and limits retained jobs to 1024. No public command or receipt export yet. Await exact candidate CI.
+
+Exact interrupted-container reconciliation 659b745 passed all three workflows and merged. Added parser-only receipt projection, freshness and artifact identity checks, stable receipt across real parser restart, and active attempt ownership lease. No full publication receipt or approval; no public execution interface. Await CI.

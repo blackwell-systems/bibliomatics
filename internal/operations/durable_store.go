@@ -21,6 +21,7 @@ type durableStore struct {
 	ledger   *Ledger
 	revision uint64
 	poisoned bool
+	leased   bool
 	// Only tests set this hook to model failure at a commit boundary.
 	testHook func(string) error
 }
@@ -180,6 +181,9 @@ func (s *durableStore) Close() error {
 	if s.lock == nil {
 		return nil
 	}
+	if s.leased {
+		return ErrCapacity
+	}
 	err := s.lock.Close()
 	s.lock = nil
 	return err
@@ -336,4 +340,25 @@ func (s *durableStore) prepareExecution(id, input string) (Job, error) {
 
 func (s *durableStore) recordContainer(id, containerID string) (Job, error) {
 	return s.transition(func(l *Ledger) (Job, error) { return l.recordContainer(id, containerID) })
+}
+
+// holdAttempt prevents an internal caller from releasing the permanent
+// owner lock while an actual execution or reconciliation is in progress.
+func (s *durableStore) holdAttempt() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ready(); err != nil {
+		return err
+	}
+	if s.leased {
+		return ErrCapacity
+	}
+	s.leased = true
+	return nil
+}
+
+func (s *durableStore) releaseAttempt() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.leased = false
 }

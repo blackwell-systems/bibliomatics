@@ -99,6 +99,10 @@ func TestManagedParserIntegration(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(m.store.dir, "work-"+j.ID)); !os.IsNotExist(err) {
 		t.Fatal("attempt scratch remained", err)
 	}
+	firstReceipt, err := m.inspectResult(ctx, j.ID)
+	if err != nil || firstReceipt.Status != "current" || firstReceipt.Receipt.Scope != "controlled-parser-only" {
+		t.Fatal(firstReceipt.Status, err)
+	}
 	if err := m.store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +118,14 @@ func TestManagedParserIntegration(t *testing.T) {
 	a, err := s.readResult(j.ID)
 	if err != nil || validateParserDocument(a.Document, m.profile.entry, m.names) != nil {
 		t.Fatal("missing durable real parser artifact", err)
+	}
+	reopened, err := newManagedParser(s, m.root, m.profile, m.names, m.limits, m.operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondReceipt, err := reopened.inspectResult(ctx, j.ID)
+	if err != nil || secondReceipt.Status != "current" || secondReceipt.ReceiptSHA256 != firstReceipt.ReceiptSHA256 {
+		t.Fatal("receipt identity changed across restart", err)
 	}
 }
 
@@ -379,6 +391,9 @@ wait:
 				break wait
 			}
 		}
+	}
+	if err := s.Close(); !errors.Is(err, ErrCapacity) {
+		t.Fatal("released ownership while container running", err)
 	}
 	pending, err := m.cancelJob(j.ID)
 	if err != nil || !pending.CancelRequested || pending.State != Running {

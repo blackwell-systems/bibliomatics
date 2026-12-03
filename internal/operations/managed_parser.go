@@ -119,6 +119,11 @@ func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
 		m.mu.Unlock()
 		return Job{}, ErrCapacity
 	}
+	if err := m.store.holdAttempt(); err != nil {
+		m.mu.Unlock()
+		return Job{}, err
+	}
+	defer m.store.releaseAttempt()
 	job, err := m.store.Status(id)
 	if err != nil || job.Operation != m.operation || job.State != Queued {
 		m.mu.Unlock()

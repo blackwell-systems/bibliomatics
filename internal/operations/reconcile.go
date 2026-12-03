@@ -85,6 +85,10 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	if m.activeID != "" {
 		return recoveryObservation{}, ErrCapacity
 	}
+	if err := m.store.holdAttempt(); err != nil {
+		return recoveryObservation{}, err
+	}
+	defer m.store.releaseAttempt()
 	j, err := m.store.Status(id)
 	if err != nil {
 		return recoveryObservation{}, err
