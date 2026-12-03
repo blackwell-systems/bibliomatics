@@ -215,8 +215,10 @@ jobs:
           } > build/quickstart-toolchain.txt
           build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
           inspect() { build/booktool inspect --plan examples/quickstart/verification.json --run-dir build/inspection-demo "$@"; }
-          inspect --edition quickstart --operation overview | jq -e '.status=="current" and .data.sections==1'
-          inspect --operation sections | jq -e '.status=="current" and .sections[0].anchor=="hello"'
+          inspect --edition quickstart --operation overview | tee build/inspection-overview.json
+          inspect --operation sections | tee build/inspection-sections.json
+          jq -e --slurpfile doc build/inspection-demo/artifacts/document.json '.status=="current" and .data.entry=="book.adoc" and .data.sections==([$doc[0].nodes[] | select(.kind=="section")]|length) and .data.sections>0' build/inspection-overview.json
+          jq -e --slurpfile overview build/inspection-overview.json '.status=="current" and .total==$overview[0].data.sections and any(.sections[]; .anchor=="hello" and .title=="Greeting")' build/inspection-sections.json
           inspect --operation search --query greeting | jq -e '.status=="current" and (.data.blocks|length)>0'
           inspect --operation dependency-impact --filter hello.go | jq -e '.status=="current" and .rows==[{"entry":"book.adoc"}]'
           inspect --operation readiness | jq -e '.status=="current" and .manual_review_required and .release_approved==false'
@@ -236,6 +238,8 @@ jobs:
             build/quickstart/indexes.adoc
             build/quickstart/quality.json
             build/quickstart/quality.html
+            build/inspection-overview.json
+            build/inspection-sections.json
             build/inspection-stale.json
           if-no-files-found: error
       - name: Cross-compile standalone binary
