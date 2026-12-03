@@ -1,25 +1,71 @@
 # Language adapters
 
-Examples may use a trusted command array. No language declaration is necessary for generic commands.
+The toolkit's implementation language is Go. The language taught by a book is independent. Registered examples can use one of the built-in adapters or a complete trusted argv command.
 
-Configure one or more language aliases in bookcheck.json:
+## Supported adapters
 
-    "languages": {
-      "go": {"adapter": "go", "version": "1.27"},
-      "python": {"adapter": "python", "version": "3.12"},
-      "shell": {"adapter": "command"}
-    }
+| Adapter | Actions | Default executable | Version probe |
+| --- | --- | --- | --- |
+| go | run, test | go | go version |
+| python | run, module | python3 | Python version_info |
+| node | run, test | node | node --version |
+| rust | run, test, check | cargo | rustc --version |
+| command | Explicit argv | Specified by example | None |
 
-A manifest row may use language, action and args instead of command:
+Only examples selecting Python require a Python runtime. No Python interpreter is required by the toolkit itself.
 
-    {"id":"go-demo","language":"go","action":"run","args":["./examples/demo"],"sources":["examples/demo/main.go"],"stdout":"examples/demo/out.txt"}
+## Runtime configuration
 
-Go supports run and test. Python supports run (script path and arguments) and module (module name and arguments); e.g. module with ["unittest", "discover"]. Generic command accepts a complete argv array and remains available for any language or tool. Native adapters may set an executable override and an expected major.minor or major.minor.patch runtime version, checked in the example working directory immediately before execution. Omitted versions are not checked. This verifies the effective runtime, not the full dependency graph or compiler configuration.
+Declare aliases in bookcheck.json:
 
-Adapters construct argv, not shell strings. The existing validator owns timeout, expected exit code, golden output comparison and policy. These are trusted commands, not a sandbox: do not execute untrusted manifests or run them with secrets. Runtime probes have a separate 30-second limit.
+```json
+{
+  "languages": {
+    "go": {"adapter": "go", "version": "1.27"},
+    "py": {"adapter": "python", "version": "3.12"},
+    "js": {"adapter": "node"},
+    "rust": {"adapter": "rust"},
+    "custom": {"adapter": "command"}
+  }
+}
+```
 
-There is no runtime plugin discovery or dynamic module loading. To integrate a language not yet supported natively, use the generic command adapter with the language's existing compiler, test runner or validation script. API inventory providers and external CLI plugin discovery are separate future contracts; Go-specific inventory remains in the book repository.
+Native adapters may set an executable override and an expected major.minor or major.minor.patch version. A major.minor pin matches its patch releases; an explicit patch must match exactly for ordinary three-component runtime versions. Omitted versions are not checked. The Rust probe uses rustc, honoring RUSTC where supplied, and does not establish every possible Cargo compiler configuration.
 
-The adapter test suite exercises both actual Go and Python programs when runtimes are installed, as well as generic commands, version matching and alias resolution.
+## Example manifest
 
-Node.js (`node`) supports run and test using Node's built-in runtime and test runner. Rust (`rust`) supports Cargo run, test and check. Optional Rust runtime checks probe rustc in the same working directory (honoring RUSTC if set); this does not establish the compiler chosen by every possible Cargo config. Other Cargo flags can be passed explicitly, such as --offline. TypeScript compilation is still a generic command, not native type checking. These adapters do not provide language-native public API inventories.
+A registered Go example:
+
+```json
+{
+  "id": "go-demo",
+  "language": "go",
+  "action": "run",
+  "args": ["./examples/demo"],
+  "sources": ["examples/demo/main.go"],
+  "stdout": "examples/demo/out.txt"
+}
+```
+
+Python run expects a script path; module expects a module name. Node run expects a script path; test uses Node's built-in test runner. Rust supports Cargo arguments such as --offline and --quiet. For other toolchains, use a generic command:
+
+```json
+{
+  "id": "custom-demo",
+  "sources": ["examples/custom/test.sh"],
+  "command": ["sh", "examples/custom/test.sh"],
+  "exit": 0
+}
+```
+
+A command is an argv array, not a shell string. Generic commands cannot specify adapter action/args or runtime configuration. No shell is invoked implicitly, but explicitly registered shell commands still execute trusted code.
+
+## Execution contract
+
+The validator owns working-directory validation, timeout, exit code and golden-output checks. Runtime probes have a separate 30-second timeout. Example execution defaults to 60 seconds and may be configured up to 600 seconds; output is bounded to 16 MiB per stream. CRLF and LF are normalized when comparing golden stdout.
+
+Execution is opt-in via `--run-examples`. This is not a sandbox for arbitrary code or process trees. Run trusted manifests in a controlled environment without unnecessary credentials.
+
+Native tests verify command construction, version matching and execution behavior; CI runs a real Go example. The first strict consumer uses the Go adapter. Further runtime-specific integration coverage is part of continued development.
+
+API inventory providers and runtime plugin discovery are separate future contracts. The generic adapter is the extension boundary for other tools today.

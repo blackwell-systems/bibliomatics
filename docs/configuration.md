@@ -1,38 +1,139 @@
-# Configuration and supported checks
+# Book configuration
 
-Run from a trusted book checkout: booktool check --root . --run-examples
+A book owns its configuration, sources, examples and editorial registries. The toolkit validates declared inputs without modifying the manuscript. The default configuration file is `bookcheck.json` in the book root.
 
-The JSON config (bookcheck.json) names manuscript entry files, root-relative include path attributes, registries, prose rules, and listing limits. The validator recursively follows simple AsciiDoc includes. Use one canonical entry for global IDs and prerequisite ordering. For separate preview entries, use booktool dependencies --entry PATH; do not list the same manuscript twice.
+```bash
+booktool check --root . --run-examples --report build/diagnostics.json
+```
 
-Example config:
+See the [runnable quickstart](quickstart.md) for an entire example repository layout.
 
-    {
-      "entries": ["book/book.adoc"],
-      "attributes": {"codedir": "examples"},
-      "concepts": "metadata/concepts.json",
-      "claims": "metadata/claims.json",
-      "findings": "metadata/findings.json",
-      "examples": "metadata/examples.json",
-      "listing": {"lines": 30, "columns": 72},
-      "prose": {"no_em_dash": true, "forbidden": ["seamless"]},
-      "global_prefixes": ["book/style/"],
-      "global_dependencies": ["bookcheck.json"]
-    }
+## Configuration fields
 
-Concept registry: object keyed by concept ID, with defined_at (explicit manuscript anchor) and requires (array of prerequisite IDs). Put a comment such as // defines: concept-id immediately after the definition anchor, or after the heading associated with that anchor. Use // requires: concept-id in passages depending on it. Checks cover explicit declarations, not automatic natural-language understanding.
+| Field | Type | Purpose / default |
+| --- | --- | --- |
+| `schema_version` | integer | Version 1; defaults to 1. |
+| `profile` | string | `strict-v1` (default), `standard-v1`, or `compatibility-v1`. |
+| `rules` | object | Editorial rule severity overrides; hard integrity rules cannot be weakened. |
+| `entries` | string array | Required nonempty list of root-relative manuscript entries. |
+| `attributes` | object | Configured root-relative path attributes used by the source scanner. |
+| `listing` | object | Positive line and column limits; defaults to 30 and 72. |
+| `prose` | object | Optional `no_em_dash` and `forbidden` terms. |
+| `concepts` | string | Root-relative concept registry path. |
+| `claims` | string | Root-relative claim/evidence registry path. |
+| `findings` | string | Root-relative review registry path. |
+| `examples` | string | Root-relative example manifest path. |
+| `languages` | object | Named runtime adapter configurations. |
+| `baseline` | string | Optional reviewed root-relative debt baseline. |
+| `example_source_suffixes` | string array | Defaults to .go, .py, .rs, .java, .js. |
+| `global_dependencies` | string array | Root-relative paths affecting every configured entry. |
+| `global_prefixes` | string array | Root-relative path prefixes affecting every configured entry. |
 
-Claims registry: array of objects with id, section, claim, evidence, status (pending or verified), and verified_against when verified. Evidence may be a URL or a reference to recorded tests; the tool validates presence, not truth.
+Unknown configuration fields are rejected. The strict profile requires all four registry paths; the standard profile requires findings. See [policies](policies.md). Workspace paths are confined to the trusted book root and symbolic-link paths are rejected.
 
-Findings registry: array with id, section, description, severity (must-fix, should-fix, note), status (open, resolved, accepted), and resolution for resolved or accepted entries.
+## Example configuration
 
-Examples registry: array with id, sources (root-relative paths), command (argv array, no shell), optional cwd, timeout (seconds), stdout (golden path), exit (expected code, default 0). Commands run only when --run-examples is supplied. Run only trusted manifests in a controlled environment without secrets. The tool is not a sandbox.
+```json
+{
+  "schema_version": 1,
+  "profile": "strict-v1",
+  "entries": ["book/book.adoc"],
+  "attributes": {"codedir": "examples"},
+  "concepts": "metadata/concepts.json",
+  "claims": "metadata/claims.json",
+  "findings": "metadata/findings.json",
+  "examples": "metadata/examples.json",
+  "languages": {
+    "go": {"adapter": "go", "version": "1.27"}
+  },
+  "listing": {"lines": 30, "columns": 72},
+  "prose": {"no_em_dash": true, "forbidden": ["seamless"]},
+  "global_prefixes": ["book/style/", "metadata/"],
+  "global_dependencies": ["bookcheck.json", "toolkit.lock"]
+}
+```
 
---release requires explicit definition markers, verified registered claims, resolved or accepted substantive findings and example execution. Consumers must additionally enforce coverage, rendering, security and editorial review.
+Use a canonical manuscript entry for global IDs and prerequisite ordering. Do not list the same included manuscript twice. Use `booktool dependencies --entry PATH` for a standalone preview.
 
---changed PATH (repeatable) reports affected configured manuscript entry points based on recursively resolved includes and images, or all entries for configured global changes. It does not run a renderer or prove cache validity. Example dependencies beyond listed includes, external styles and generated assets need explicit integration.
+## Editorial registries
 
-## Scope and limitations
+### Concepts
 
-This is a deliberately narrow AsciiDoc scanner, not an Asciidoctor implementation. It supports explicit [#id] and [[id]] anchors, internal <<id>> and simple xref:id[] references, block comments, literal/listing blocks and single tag= includes. Conditional includes, multi-tag or line-range listings, dynamic attributes, inline images, arbitrary macros and full document AST semantics are not implemented. Use the real Asciidoctor build as an additional mandatory gate; extend or replace the scanner with an AST adapter as the manuscript grows.
+A JSON object keyed by concept ID. Each concept has a `defined_at` manuscript anchor and a `requires` prerequisite array. Optional `term` and `definition` fields populate the glossary.
 
-Prose checks are heuristics and skip inline code, URLs and literal blocks; they do not validate grammar or infer concepts. Listing dimensions are source-space heuristics, not typography measurements. Figure alt-text presence does not certify quality. Review findings, claim evidence and coverage still require editorial and technical judgment. Visual regression is a separate native command. Full publishing orchestration remains a consumer responsibility.
+```json
+{
+  "reader": {
+    "defined_at": "reader-interface",
+    "requires": [],
+    "term": "Reader",
+    "definition": "An interface for reading bytes."
+  }
+}
+```
+
+In the manuscript, add the explicit definition marker at its anchor:
+
+```asciidoc
+[#reader-interface]
+== Reader
+// defines: reader
+```
+
+Use `// requires: reader` in passages that depend on it. The checker validates explicit declarations, definition order and prerequisite cycles; it does not infer concepts from prose.
+
+### Claims
+
+A JSON array with `id`, `section`, `claim`, `evidence`, `status` (pending or verified), and `verified_against` when verified. Evidence may be a URL or a reference to recorded tests.
+
+```json
+[
+  {
+    "id": "reader-contract",
+    "section": "reader-interface",
+    "claim": "Reader reads bytes into a supplied slice.",
+    "evidence": "https://pkg.go.dev/io#Reader",
+    "status": "pending"
+  }
+]
+```
+
+The checker validates evidence fields and declared statuses, not the truth of a claim or the contents of a URL.
+
+### Review findings
+
+A JSON array with `id`, `section`, `description`, `severity` (must-fix, should-fix, note), `status` (open, resolved, accepted), and `resolution` for resolved or accepted findings.
+
+### Examples
+
+A JSON array with `id`, `sources` (root-relative paths) and either `command` (argv array) or a named `language` with `action` and `args`. Optional fields: `cwd` (default root), `timeout` (default 60 seconds, maximum 600), `stdout` (golden file), and `exit` (default 0).
+
+```json
+[
+  {
+    "id": "reader-demo",
+    "sources": ["examples/reader/main.go"],
+    "language": "go",
+    "action": "run",
+    "args": ["./examples/reader"],
+    "stdout": "examples/reader/stdout.txt",
+    "timeout": 120
+  }
+]
+```
+
+Commands execute only with `--run-examples`. Run only trusted manifests in a controlled environment without secrets. See [language adapters](adapters.md).
+
+## Verification modes
+
+- Normal checks validate manuscript structure and configured registries. Example execution is opt-in.
+- `--release` adds explicit definition-marker requirements, verified claim and substantive review-finding checks according to the selected policy, and mandatory example execution.
+- Repeated `--changed PATH` reports affected configured entries as JSON. This is declared source dependency analysis, not a complete renderer dependency graph.
+
+Coverage reconciliation, rendering, security review and editorial approval remain consumer gates.
+
+## Supported syntax and limits
+
+The source scanner supports explicit [#id] and [[id]] anchors, internal cross-references, block comments, literal/listing blocks and single-tag includes. Conditional includes, multi-tag or line-range listings, dynamic attributes, inline images and full document AST semantics are not fully implemented by the scanner. The real [Asciidoctor integration](document-model.md) covers additional parser behavior and remains a separate mandatory verification layer.
+
+Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. Figure alt-text presence does not certify its quality. Use [rendering verification](rendering.md) to compare actual output, and maintain independent technical and editorial review.

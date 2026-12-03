@@ -1,9 +1,68 @@
-# Quality reporting and indexes
+# Indexes and quality reports
 
-booktool index consumes the shared document model, a concept registry with optional term/definition, explicit subject index entries (term and anchors), and optional API coverage rows. It emits sorted JSON and an optional AsciiDoc appendix fragment using stable cross-references. It rejects invalid anchors and duplicate entries. A concept may be used for prerequisites without becoming a glossary entry. Authors explicitly curate index terms: no automatic extraction of every term or implicit inference of definitions is claimed. API rows are indexed at their declared anchors, including drafts; excluded rows are omitted. The fragment is a build artifact, not an automatically edited manuscript. Page-number indexes and inline AsciiDoc index-term extraction are future work. The initial AsciiDoc generator accepts plain text (no newlines or plus delimiters).
+The toolkit keeps generated reference material and verification summaries separate from canonical manuscript content.
 
-booktool quality reads named JSON reports in a build directory and writes a standalone HTML and JSON summary. Absent reports are marked not-run, coverage gaps incomplete, and smoke visual comparisons never count as approved baseline comparisons. This is informational, not a gate or a release certificate. Use a fresh build directory or delete stale reports before a run; artifact freshness is the caller's responsibility. Existing individual checks remain authoritative. Reports may contain private manuscript diagnostics; do not publish them publicly without permission.
+## Curated indexes
 
-Example:
-    booktool index --input build/document.json --concepts metadata/concepts.json --subjects metadata/subjects.json --coverage metadata/coverage.json --json build/indexes.json --adoc build/indexes.adoc
-    booktool quality --build-dir build --json build/quality.json --html build/quality.html
+`booktool index` consumes the [document model](document-model.md) and explicit editorial metadata.
+
+| Output | Input |
+| --- | --- |
+| Glossary | Concepts with term, definition and defined_at |
+| Subject index | Explicit subject terms with anchor arrays |
+| Package index | Coverage rows whose IDs start with package: |
+| API index | Other non-excluded coverage rows |
+
+For example, a subject registry can contain:
+
+```json
+[
+  {"term": "Streaming", "anchors": ["reader-interface", "copy-example"]}
+]
+```
+
+The indexer rejects duplicate terms and unknown or unsafe anchors. It includes non-excluded coverage rows, including drafts, without claiming they are complete. Index text must not contain newlines or plus delimiters in generated AsciiDoc.
+
+```bash
+booktool index --input build/document.json \
+  --concepts metadata/concepts.json \
+  --subjects metadata/subjects.json \
+  --coverage metadata/coverage.json \
+  --json build/indexes.json --adoc build/indexes.adoc
+```
+
+The coverage file is optional. The generated fragment is a build artifact, not an automatically edited manuscript. These indexes link to section anchors; numeric page references use the separate [print-index extension](print-index.md).
+
+## Quality reporting
+
+`booktool quality` reads the following named JSON reports from a build directory:
+
+| Stage | Report |
+| --- | --- |
+| Manuscript and examples | diagnostics.json |
+| Document structure | document-check.json |
+| API coverage | coverage.json |
+| Indexes | indexes.json |
+| Light visual baseline | visual-light.json |
+| Dark visual baseline | visual-dark.json |
+
+```bash
+booktool quality --build-dir build \
+  --json build/quality.json --html build/quality.html
+```
+
+The HTML is standalone and can be opened locally or retained as a CI artifact.
+
+| Stage status | Interpretation |
+| --- | --- |
+| pass | The supplied report indicates success under that stage's contract. |
+| fail | The supplied report indicates findings or a failed comparison. |
+| incomplete | The inventory reconciliation reports outstanding coverage. |
+| reported-complete | The supplied inventory report accounts for all entries as complete or excluded. |
+| not-run | The expected report was not supplied. |
+
+The report never grants publication approval: `release_approved` remains false. It cannot establish input freshness or independently confirm that all examples executed. Run the source commands with the required flags, check exit codes, and collect reports from a fresh build directory.
+
+Smoke comparisons of a PDF against itself are not approved-baseline comparisons and must not be saved under the approved baseline report names.
+
+The [quickstart](quickstart.md) generates a real example dashboard with both completed and not-run stages. Private-book reports may contain private manuscript diagnostics; do not publish them without permission.
