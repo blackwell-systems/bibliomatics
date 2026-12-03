@@ -10,7 +10,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/blackwell-systems/technical-book-toolkit/internal/concepts"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
@@ -31,6 +34,43 @@ func TestInspectionFixtureProcess(t *testing.T) {
 		const snapshot = `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"fixture","version":"1"},"includes":[],"anchors":["first","last"],"inline":[],"nodes":[{"kind":"section","id":"first","title":"First","path":"book.adoc","line":1},{"kind":"paragraph","parent":0},{"kind":"section","title":"Unanchored"},{"kind":"section","id":"last","title":"Last","parent":2}]}`
 		if err := os.WriteFile(filepath.Join(dir, "document.json"), []byte(snapshot), 0600); err != nil {
 			os.Exit(12)
+		}
+		p, err := policy.New(policy.Config{})
+		if err != nil {
+			os.Exit(13)
+		}
+		diagnostics, err := policy.Evaluate(p, []policy.Diagnostic{
+			{Rule: "prose", Where: "book.adoc:1", Message: "first"},
+			{Rule: "prose", Where: "book.adoc:2", Message: "second"},
+		}, nil)
+		if err != nil {
+			os.Exit(14)
+		}
+		diagnostics.CheckScope = &policy.CheckScope{}
+		graph := concepts.Analyze(map[string]concepts.Concept{
+			"first": {DefinedAt: "first", Requires: []string{}},
+			"last":  {DefinedAt: "last", Requires: []string{"first"}},
+		}, map[string]string{"first": "book.adoc", "last": "book.adoc"}, nil, false)
+		scope := inventory.Scope{Language: "go", Library: "fixture", Version: "1", Target: "test"}
+		symbol := inventory.Symbol{ID: "A", Name: "A", Kind: "func", Signature: "func A()"}
+		coverage := inventory.Report{
+			SchemaVersion:       1,
+			Scope:               scope,
+			DocumentFingerprint: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			Total:               1,
+			States:              map[string]int{},
+			Unplanned:           1,
+			Rows:                []inventory.Row{{Symbol: symbol, Status: "unplanned", Fingerprint: inventory.Fingerprint(scope, symbol)}},
+			Errors:              []string{},
+		}
+		for name, report := range map[string]any{"diagnostics.json": diagnostics, "concepts.json": graph, "coverage.json": coverage} {
+			data, err := json.Marshal(report)
+			if err != nil {
+				os.Exit(15)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+				os.Exit(16)
+			}
 		}
 		os.Exit(0)
 	}
