@@ -28,7 +28,8 @@ func managedFixture(t *testing.T, image string) (*managedParser, Config) {
 		t.Fatal(err)
 	}
 	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
-		MaxQueued: 2, MaxRunning: 1, MaxRetained: 3}
+		MaxQueued: 2, MaxRunning: 1, MaxRetained: 3,
+		Resources: &ResourcePolicy{Budget: parserDemand(limits), Demand: parserDemand(limits)}}
 	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +94,7 @@ func TestManagedParserIntegration(t *testing.T) {
 		t.Fatal(j, replay, err)
 	}
 	done, err := m.run(ctx, j.ID)
-	if err != nil || done.State != Succeeded || !digestPattern.MatchString(done.ContainerID) {
+	if err != nil || done.State != Succeeded || done.Reservation != nil || !digestPattern.MatchString(done.ContainerID) {
 		t.Fatal(done, err)
 	}
 	if _, err := os.Stat(filepath.Join(m.store.dir, "work-"+j.ID)); !os.IsNotExist(err) {
@@ -135,7 +136,8 @@ func recoveryFixture(root workspace.Root, image string) (parserProfile, []string
 	limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
 	binding, reg, err := parserRegistration(root, p, names, limits, "refresh_snapshot")
 	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
-		MaxQueued: 2, MaxRunning: 1, MaxRetained: 3}
+		MaxQueued: 2, MaxRunning: 1, MaxRetained: 3,
+		Resources: &ResourcePolicy{Budget: parserDemand(limits), Demand: parserDemand(limits)}}
 	return p, names, limits, cfg, err
 }
 
@@ -221,7 +223,7 @@ wait:
 				continue
 			}
 			candidate := state.Jobs[0].Job
-			if candidate.State != Running || !digestPattern.MatchString(candidate.ContainerID) {
+			if candidate.State != Running || candidate.Reservation == nil || !digestPattern.MatchString(candidate.ContainerID) {
 				continue
 			}
 			raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "id="+candidate.ContainerID, "--format", "{{.ID}}").Output()
@@ -243,7 +245,7 @@ wait:
 	}
 	defer s.Close()
 	recovered, err := s.Status(job.ID)
-	if err != nil || recovered.State != Interrupted || recovered.ContainerID != job.ContainerID {
+	if err != nil || recovered.State != Interrupted || recovered.Reservation == nil || *recovered.Reservation != cfg.Resources.Demand || recovered.ContainerID != job.ContainerID {
 		t.Fatal(recovered, err)
 	}
 	m, err := newManagedParser(s, root, p, names, limits, cfg.Registrations[0].Operation)
@@ -255,7 +257,7 @@ wait:
 		t.Fatal(observation, err)
 	}
 	recovered, err = s.Status(job.ID)
-	if err != nil || recovered.Recovery == nil || !recovered.Recovery.Absent || recovered.History[len(recovered.History)-1].Kind != "reconciled" {
+	if err != nil || recovered.Reservation == nil || recovered.Recovery == nil || !recovered.Recovery.Absent || recovered.History[len(recovered.History)-1].Kind != "reconciled" {
 		t.Fatal("cleanup observation was not committed", err)
 	}
 	revision := s.revision
@@ -284,7 +286,7 @@ wait:
 	}
 	defer reopened.Close()
 	recovered, err = reopened.Status(job.ID)
-	if err != nil || recovered.State != Interrupted || recovered.Recovery == nil || recovered.Recovery.Revision != revision {
+	if err != nil || recovered.State != Interrupted || recovered.Reservation == nil || recovered.Recovery == nil || recovered.Recovery.Revision != revision {
 		t.Fatal("recovery observation did not survive restart", err)
 	}
 }
@@ -421,7 +423,7 @@ wait:
 	}
 	select {
 	case out := <-done:
-		if out.job.State != Canceled || errors.Is(out.err, ErrQuarantined) {
+		if out.job.State != Canceled || out.job.Reservation != nil || errors.Is(out.err, ErrQuarantined) {
 			t.Fatal(out.job, out.err)
 		}
 	case <-time.After(45 * time.Second):

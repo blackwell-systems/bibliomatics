@@ -102,3 +102,87 @@ func TestDurableResourceRecovery(t *testing.T) {
 		t.Fatal("missing interrupted charge accepted", err)
 	}
 }
+
+func TestDurableReservationAggregateCapacity(t *testing.T) {
+	cfg := config(Parse)
+	cfg.MaxRunning, cfg.MaxRetained = 2, 4
+	budget, limits := reservationFixture(t, 2)
+	// Two slots are configured, but memory permits only one.
+	budget[resourceMemory] = parserDemand(limits)[resourceMemory]
+	cfg.Resources = &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, _, err := s.Admit(request("aaaaaaaaaaaaaaaa"), digest("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := s.Admit(request("bbbbbbbbbbbbbbbb"), digest("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.prepareExecution(a.ID, a.InputSHA256); err != nil {
+		t.Fatal(err)
+	}
+	rev := s.revision
+	if _, err := s.prepareExecution(b.ID, b.InputSHA256); !errors.Is(err, ErrCapacity) || s.revision != rev {
+		t.Fatal("overcommit or partial transition", err)
+	}
+	if _, err := s.Cancel(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.prepareExecution(b.ID, b.InputSHA256); !errors.Is(err, ErrCapacity) {
+		t.Fatal("pending cancellation released resources", err)
+	}
+	if _, err := s.finish(a.ID, completion{exitCode: -1, cleanupProven: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.prepareExecution(b.ID, b.InputSHA256)
+	if err != nil || got.State != Running || got.Reservation == nil {
+		t.Fatal(got, err)
+	}
+}
+
+func TestDurableReservationTwoAttemptsRecovery(t *testing.T) {
+	cfg := config(Parse)
+	cfg.MaxRunning, cfg.MaxRetained = 2, 4
+	budget, limits := reservationFixture(t, 2)
+	cfg.Resources = &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, key := range []string{"aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"} {
+		j, _, err := s.Admit(request(key), digest("a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.prepareExecution(j.ID, j.InputSHA256); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used, err := reservedResources(cfg, s.ledger.jobs)
+	if err != nil || used != budget {
+		t.Fatal(used, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(s.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	used, err = reservedResources(cfg, reopened.ledger.jobs)
+	if err != nil || used != budget || !reopened.ledger.quarantined {
+		t.Fatal(used, err)
+	}
+	for _, j := range reopened.ledger.jobs {
+		if j.State != Interrupted || j.Reservation == nil {
+			t.Fatal(j)
+		}
+	}
+}

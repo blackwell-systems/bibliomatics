@@ -137,7 +137,7 @@ func TestLiveOperatorReplay(t *testing.T) {
 		t.Fatal("expected one new admission", fresh)
 	}
 	j := waitLive(t, live, id, func(j Job) bool { return j.State.Terminal() })
-	if j.State != Succeeded {
+	if j.State != Succeeded || j.Reservation != nil {
 		t.Fatal(j)
 	}
 	out, err := live.Result(context.Background(), id)
@@ -191,7 +191,7 @@ func TestLiveOperatorCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	j = waitLive(t, live, a.Job.ID, func(j Job) bool { return j.State.Terminal() })
-	if j.State != Canceled {
+	if j.State != Canceled || j.Reservation != nil {
 		t.Fatal(j)
 	}
 	req.Idempotency = "concurrent-live-0004"
@@ -228,7 +228,7 @@ func TestLiveOperatorCancellation(t *testing.T) {
 func waitLiveRunningContainer(t *testing.T, live *LiveOperator, id string) {
 	t.Helper()
 	waitLive(t, live, id, func(j Job) bool {
-		if j.State != Running || j.ContainerID == "" {
+		if j.State != Running || j.ContainerID == "" || j.Reservation == nil {
 			return false
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
