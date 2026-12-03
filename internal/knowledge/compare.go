@@ -55,7 +55,7 @@ type Comparison struct {
 }
 
 func localIdentity(id ID) bool {
-	return id.Kind == Block || id.Kind == IncludeDirective
+	return id.Kind == Block || id.Kind == IncludeDirective || id.Kind == EditorialRecord
 }
 
 func edgeLess(a, b edgeID) bool {
