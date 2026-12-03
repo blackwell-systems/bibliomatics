@@ -1,8 +1,13 @@
 name: Rootless Podman acceptance
 on:
   push:
-    branches: ['execution/**']
+    branches: ['execution/**', 'persistence/**']
     paths:
+      - 'internal/operations/durable*'
+      - 'internal/operations/state_generation*'
+      - 'internal/operations/artifact*'
+      - 'internal/operations/managed_parser.go'
+      - 'internal/operations/reconcile.go'
       - 'internal/operations/podman_preflight*'
       - 'internal/operations/podman_scope*'
       - 'internal/operations/podman_storage*'

@@ -71,3 +71,5 @@ State ownership, host-local runtime scope ownership, and execution/recovery leas
 Existing baseline: TestDurableStoreReplayAndOwnership, TestDurableStoreRecovery, TestDurableStoreCommitBoundary, TestDurableStoreConcurrentReplay, TestDurableStoreProcessDeath, TestDurableStoreProcessOwnership, TestDurableStorePrivateFiles, TestDurableParserArtifact, TestArtifactCommitInterruption, TestCanceledJobCannotPublish, plus actual parallel runtime and operator acceptance. These tests remain regression gates; additional adapter conformance does not replace runtime evidence.
 
 See [persistence roadmap](persistence-roadmap.md), [execution backends](execution-backends.md) and [operator jobs](operator-jobs.md).
+
+P1a candidate extracts filesystemStateGeneration under the existing owner. The original byte encoding, candidate path, write/sync/rename order, hook names and exclusive lock remain unchanged. Core rejects non-successor revisions before I/O. No adapter injection from a transport. Actual regression acceptance pending.

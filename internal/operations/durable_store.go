@@ -2,7 +2,6 @@ package operations
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,6 +16,7 @@ type durableStore struct {
 	mu       sync.Mutex
 	dir      string
 	lock     *os.File
+	stateIO  stateGenerationIO
 	cfg      Config
 	ledger   *Ledger
 	revision uint64
@@ -110,28 +110,7 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 		return nil, err
 	}
 	cfg = cloneConfig(cfg)
-	return &durableStore{dir: dir, lock: lock, cfg: cfg}, nil
-}
-
-func readStateFile(name string) (storedState, error) {
-	st, err := os.Lstat(name)
-	if err != nil || !privateFile(st) || st.Size() > maxStateBytes {
-		return storedState{}, ErrInvalid
-	}
-	f, err := os.Open(name)
-	if err != nil {
-		return storedState{}, err
-	}
-	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil || !os.SameFile(st, opened) {
-		return storedState{}, ErrInvalid
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil {
-		return storedState{}, err
-	}
-	return decodeState(raw)
+	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}}, nil
 }
 
 func openStore(dir string, cfg Config) (*durableStore, error) {
@@ -145,7 +124,11 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 			s.Close()
 		}
 	}()
-	state, err := readStateFile(filepath.Join(dir, "state.json"))
+	raw, err := s.stateIO.load()
+	if err != nil {
+		return nil, err
+	}
+	state, err := decodeState(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -159,18 +142,7 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 	}
 	// A leftover candidate was never committed by rename. Do not promote
 	// it. Remove only the fixed private regular staging file under the lock.
-	next := filepath.Join(dir, "state.next")
-	if st, err := os.Lstat(next); err == nil {
-		if !privateFile(st) {
-			return nil, ErrQuarantined
-		}
-		if err := os.Remove(next); err != nil {
-			return nil, errors.Join(ErrQuarantined, err)
-		}
-		if err := syncDirectory(dir); err != nil {
-			return nil, errors.Join(ErrQuarantined, err)
-		}
-	} else if !os.IsNotExist(err) {
+	if err := s.stateIO.discardCandidate(); err != nil {
 		return nil, err
 	}
 	// No automatic reexecution. Until daemon ownership is reconciled,
@@ -187,7 +159,7 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 	}
 	// An earlier owner may have died after rename but before directory sync.
 	// Establish the visible generation before acknowledging any replay.
-	if err := syncDirectory(dir); err != nil {
+	if err := s.stateIO.sync(); err != nil {
 		return nil, errors.Join(ErrQuarantined, err)
 	}
 	ok = true
@@ -230,6 +202,9 @@ func (s *durableStore) persist(l *Ledger, revision uint64) (err error) {
 	if revision == 0 {
 		return ErrCapacity
 	}
+	if revision != s.revision+1 {
+		return ErrConflict
+	}
 	if err := addHistory(s.ledger, l, revision); err != nil {
 		return err
 	}
@@ -246,45 +221,8 @@ func (s *durableStore) persist(l *Ledger, revision uint64) (err error) {
 			err = errors.Join(ErrQuarantined, err)
 		}
 	}()
-	next := filepath.Join(s.dir, "state.next")
-	f, err := os.OpenFile(next, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
+	if err := s.stateIO.commit(raw, s.testHook); err != nil {
 		return err
-	}
-	n, err := f.Write(raw)
-	if err == nil && n != len(raw) {
-		err = io.ErrShortWrite
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if s.testHook != nil {
-		if err := s.testHook("before-rename"); err != nil {
-			return err
-		}
-	}
-	if err := os.Rename(next, filepath.Join(s.dir, "state.json")); err != nil {
-		return err
-	}
-	if s.testHook != nil {
-		if err := s.testHook("after-rename"); err != nil {
-			return err
-		}
-	}
-	if err := syncDirectory(s.dir); err != nil {
-		return err
-	}
-	if s.testHook != nil {
-		if err := s.testHook("after-directory-sync"); err != nil {
-			return err
-		}
 	}
 	s.ledger, s.revision = l, revision
 	return nil
