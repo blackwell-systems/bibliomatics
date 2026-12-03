@@ -6,11 +6,17 @@ on:
       - 'internal/operations/**'
       - '.github/workflows/operations.yml'
       - 'go.mod'
+      - 'internal/asciidoc/assets/asciidoc_ast.rb'
+      - 'examples/quickstart/book.adoc'
+      - 'examples/quickstart/hello.go'
   pull_request:
     paths:
       - 'internal/operations/**'
       - '.github/workflows/operations.yml'
       - 'go.mod'
+      - 'internal/asciidoc/assets/asciidoc_ast.rb'
+      - 'examples/quickstart/book.adoc'
+      - 'examples/quickstart/hello.go'
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,3 +36,26 @@ jobs:
           test -z "$(gofmt -l internal/operations)"
       - run: go vet ./internal/operations
       - run: go test -race -count=3 ./internal/operations
+
+  isolated-parser:
+    needs: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Build reviewed local parser image
+        run: |
+          docker build --tag booktool-isolated-parser:ci -f - . <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci
+      - name: Execute fixed parser on staged public fixture
+        run: |
+          export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"
+          go test -race -run '^TestRestrictedParserIntegration$' -v ./internal/operations
