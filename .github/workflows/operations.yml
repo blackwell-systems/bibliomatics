@@ -55,6 +55,12 @@ jobs:
           COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
           DOCKERFILE
           docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci
+          id
+          command -v docker
+          config=$(mktemp -d)
+          trap 'rm -rf "$config"' EXIT
+          image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)
+          env -i PATH=/usr/bin:/bin HOME="$config" LANG=C LC_ALL=C /usr/bin/docker --host unix:///var/run/docker.sock --config "$config" image inspect --format '{{.Id}} {{json .Config.Volumes}}' "$image"
       - name: Execute fixed parser on staged public fixture
         run: |
           export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"

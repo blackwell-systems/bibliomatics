@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -145,7 +146,7 @@ type parserResult struct {
 // are preconditions, not guarantees against hostile privileged host writers.
 func runRestrictedParser(ctx context.Context, p parserProfile, root, parent workspace.Root, names []string, limits SnapshotLimits, expected string) (result parserResult, err error) {
 	if runtime.GOOS != "linux" || os.Getuid() <= 0 || !p.valid() {
-		return parserResult{}, ErrBackendUnavailable
+		return parserResult{}, fmt.Errorf("%w: Linux nonroot identity and fixed image profile required", ErrBackendUnavailable)
 	}
 	if err := ctx.Err(); err != nil {
 		return parserResult{}, err
@@ -163,7 +164,7 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 	// PATH entry or an arbitrary operator-supplied executable.
 	binary := "/usr/bin/docker"
 	if st, err := os.Stat(binary); err != nil || !st.Mode().IsRegular() {
-		return parserResult{}, ErrBackendUnavailable
+		return parserResult{}, fmt.Errorf("%w: system Docker executable unavailable", ErrBackendUnavailable)
 	}
 	stage, err := stageInputs(ctx, root, parent, names, limits, expected)
 	if err != nil {
@@ -187,8 +188,12 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 	docker := dockerCLI{binary: binary, config: config}
 	// An image-declared volume would introduce an unbounded writable mount.
 	raw, err := docker.control(ctx, "image", "inspect", "--format", "{{.Id}} {{json .Config.Volumes}}", p.imageID)
-	if err != nil || strings.TrimSpace(string(raw)) != p.imageID+" null" {
-		return parserResult{}, ErrBackendUnavailable
+	if err != nil {
+		return parserResult{}, fmt.Errorf("%w: local image inspection failed", ErrBackendUnavailable)
+	}
+	identity := strings.TrimSpace(string(raw))
+	if identity != p.imageID+" null" && identity != p.imageID+" {}" {
+		return parserResult{}, fmt.Errorf("%w: image identity or writable-volume declaration rejected", ErrBackendUnavailable)
 	}
 	args, err := parserCreateArgs(p, stage, os.Getuid(), os.Getgid())
 	if err != nil {
@@ -199,7 +204,7 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 	// A failed/ambiguous create may have left a container behind. Do not
 	// guess its identity or claim cleanup. Future recovery must reconcile it.
 	if err != nil || !digestPattern.MatchString(id) {
-		return parserResult{}, ErrQuarantined
+		return parserResult{}, fmt.Errorf("%w: ambiguous container creation", ErrQuarantined)
 	}
 	defer func() {
 		if e := docker.remove(id); e != nil {
@@ -221,17 +226,17 @@ func runRestrictedParser(ctx context.Context, p parserProfile, root, parent work
 		return parserResult{}, runCtx.Err()
 	}
 	if runErr != nil {
-		return parserResult{}, ErrParserOutput
+		return parserResult{}, fmt.Errorf("%w: container attachment failed", ErrParserOutput)
 	}
 	// Check the actual container exit status, not merely CLI attachment success.
 	raw, err = docker.control(ctx, "container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}", id)
 	if err != nil || strings.TrimSpace(string(raw)) != "exited 0 false" {
-		return parserResult{}, ErrParserOutput
+		return parserResult{}, fmt.Errorf("%w: container exit status rejected", ErrParserOutput)
 	}
 	doc, err := document.Decode(stdout.buffer.Bytes())
 	if err != nil || doc.Format != "asciidoc" || doc.Entry != p.entry || doc.Parser == nil ||
 		doc.Parser.Name != "asciidoctor" || doc.Parser.Version != "2.0.23" || len(doc.Findings()) != 0 {
-		return parserResult{}, ErrParserOutput
+		return parserResult{}, fmt.Errorf("%w: semantic snapshot validation failed", ErrParserOutput)
 	}
 	allowed := map[string]bool{}
 	for _, name := range names {
