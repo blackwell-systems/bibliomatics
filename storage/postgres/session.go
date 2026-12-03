@@ -1,0 +1,248 @@
+// Package postgres is an experimental storage-only PostgreSQL adapter.
+package postgres
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/blackwell-systems/bibliomatics/internal/persistence"
+	"github.com/jackc/pgx/v5"
+)
+
+// Provision this table separately, using a trusted database administrator.
+// The execution role must not have DELETE, TRUNCATE or DDL privileges.
+const Schema = `CREATE TABLE public.bibliomatics_generation_v1 (
+ scope text PRIMARY KEY,
+ revision bytea NOT NULL CHECK(octet_length(revision) = 8),
+ config text NOT NULL CHECK(length(config) = 64),
+ digest text NOT NULL CHECK(length(digest) = 64),
+ payload bytea NOT NULL CHECK(octet_length(payload) BETWEEN 1 AND 8388608)
+)`
+
+var scopePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
+
+type Session struct {
+	mu          sync.Mutex
+	conn        *pgx.Conn
+	scope       string
+	pid         uint32
+	initialized bool
+	poisoned    bool
+	testHook    func(string) error
+}
+
+var _ persistence.Session = (*Session)(nil)
+
+// Connect accepts only trusted launcher configuration. A dedicated
+// connection holds the advisory lock for its lifetime; no pool/reconnect,
+// lease expiry, or runtime ownership transfer is implemented.
+func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool) (*Session, error) {
+	if cfg == nil || !scopePattern.MatchString(scope) {
+		return nil, persistence.ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, cfg.Copy())
+	if err != nil {
+		return nil, err
+	}
+	s := &Session{conn: conn, scope: scope, pid: conn.PgConn().PID()}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = s.Close()
+		}
+	}()
+	var primary, durable, acquired bool
+	if err := conn.QueryRow(ctx, "SELECT NOT pg_is_in_recovery(), current_setting('fsync') = 'on' AND current_setting('full_page_writes') = 'on' AND current_setting('transaction_read_only') = 'off'").Scan(&primary, &durable); err != nil {
+		return nil, err
+	}
+	if !primary || !durable {
+		return nil, persistence.ErrInvalid
+	}
+	if _, err := conn.Exec(ctx, "SET synchronous_commit = on"); err != nil {
+		return nil, err
+	}
+	if _, err := conn.Exec(ctx, "SET statement_timeout = '10s'"); err != nil {
+		return nil, err
+	}
+	if _, err := conn.Exec(ctx, "SET lock_timeout = '2s'"); err != nil {
+		return nil, err
+	}
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock(hashtextextended($1, 0))", "bibliomatics-state-v1:"+scope).Scan(&acquired); err != nil {
+		return nil, err
+	}
+	if !acquired {
+		return nil, persistence.ErrConflict
+	}
+	_, err = read(ctx, conn, scope)
+	if create {
+		if err == nil {
+			return nil, persistence.ErrConflict
+		}
+		if !errors.Is(err, persistence.ErrAbsent) {
+			return nil, err
+		}
+	} else {
+		if err != nil {
+			return nil, err
+		}
+		s.initialized = true
+	}
+	ok = true
+	return s, nil
+}
+
+type queryer interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func revisionBytes(n uint64) []byte {
+	var raw [8]byte
+	binary.BigEndian.PutUint64(raw[:], n)
+	return raw[:]
+}
+
+func read(ctx context.Context, q queryer, scope string) (persistence.Generation, error) {
+	var g persistence.Generation
+	var revision []byte
+	var length int64
+	err := q.QueryRow(ctx, "SELECT revision, config, digest, octet_length(payload), substring(payload from 1 for $2) FROM public.bibliomatics_generation_v1 WHERE scope=$1", scope, persistence.MaxGenerationBytes+1).Scan(&revision, &g.Identity.Config, &g.Identity.Digest, &length, &g.Bytes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return persistence.Generation{}, persistence.ErrAbsent
+	}
+	if err != nil {
+		return persistence.Generation{}, err
+	}
+	if len(revision) != 8 || length != int64(len(g.Bytes)) || length > persistence.MaxGenerationBytes {
+		return persistence.Generation{}, persistence.ErrInvalid
+	}
+	g.Identity.Revision = binary.BigEndian.Uint64(revision)
+	if err := g.Validate(); err != nil {
+		return persistence.Generation{}, err
+	}
+	return g, nil
+}
+
+func (s *Session) ready() error {
+	if s.conn == nil || s.conn.IsClosed() {
+		return persistence.ErrClosed
+	}
+	if s.poisoned || s.conn.PgConn().PID() != s.pid {
+		return persistence.ErrUnknown
+	}
+	return nil
+}
+
+func (s *Session) Load(ctx context.Context) (persistence.Generation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ready(); err != nil {
+		return persistence.Generation{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	g, err := read(ctx, s.conn, s.scope)
+	if err != nil && s.initialized {
+		s.poisoned = true
+	}
+	return g, err
+}
+
+func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Identity, next persistence.Generation) (persistence.Outcome, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ready(); err != nil {
+		return persistence.Unknown, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return persistence.Refused, err
+	}
+	if err := persistence.ValidateSuccessor(expected, next); err != nil {
+		return persistence.Refused, err
+	}
+	if s.initialized == (expected == (persistence.Identity{})) {
+		return persistence.Refused, persistence.ErrConflict
+	}
+	tx, err := s.conn.Begin(ctx)
+	if err != nil {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(cleanup)
+	}()
+	current, err := read(ctx, tx, s.scope)
+	if err != nil && !errors.Is(err, persistence.ErrAbsent) {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
+	if current.Identity != expected {
+		if s.initialized && errors.Is(err, persistence.ErrAbsent) {
+			s.poisoned = true
+		}
+		return persistence.Refused, persistence.ErrConflict
+	}
+	unknown := func(err error) (persistence.Outcome, error) {
+		s.poisoned = true
+		return persistence.Unknown, errors.Join(persistence.ErrUnknown, err)
+	}
+	// Recheck primary and synchronous commit inside the transaction.
+	var durable bool
+	if err := tx.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() AND current_setting('synchronous_commit') = 'on' AND current_setting('fsync') = 'on'").Scan(&durable); err != nil || !durable {
+		return unknown(errors.Join(persistence.ErrInvalid, err))
+	}
+	var rows int64
+	if expected == (persistence.Identity{}) {
+		tag, err := tx.Exec(ctx, "INSERT INTO public.bibliomatics_generation_v1(scope, revision, config, digest, payload) VALUES($1,$2,$3,$4,$5)", s.scope, revisionBytes(next.Identity.Revision), next.Identity.Config, next.Identity.Digest, next.Bytes)
+		if err != nil {
+			return unknown(err)
+		}
+		rows = tag.RowsAffected()
+	} else {
+		tag, err := tx.Exec(ctx, "UPDATE public.bibliomatics_generation_v1 SET revision=$2, config=$3, digest=$4, payload=$5 WHERE scope=$1 AND revision=$6 AND config=$7 AND digest=$8", s.scope, revisionBytes(next.Identity.Revision), next.Identity.Config, next.Identity.Digest, next.Bytes, revisionBytes(expected.Revision), expected.Config, expected.Digest)
+		if err != nil {
+			return unknown(err)
+		}
+		rows = tag.RowsAffected()
+	}
+	if rows != 1 {
+		return unknown(persistence.ErrConflict)
+	}
+	if s.testHook != nil {
+		if err := s.testHook("before-commit"); err != nil {
+			return unknown(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return unknown(err)
+	}
+	s.initialized = true
+	if s.testHook != nil {
+		if err := s.testHook("after-commit"); err != nil {
+			return unknown(err)
+		}
+	}
+	return persistence.Committed, nil
+}
+
+func (s *Session) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conn == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := s.conn.Close(ctx)
+	s.conn = nil
+	return err
+}

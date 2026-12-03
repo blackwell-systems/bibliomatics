@@ -1,0 +1,53 @@
+name: Experimental PostgreSQL persistence checks
+on:
+  push:
+    branches: ['persistence/**']
+    paths:
+      - 'storage/postgres/**'
+      - 'internal/persistence/**'
+      - '.github/workflows/postgres-persistence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: storage/postgres
+    env:
+      BIBLIOMATICS_POSTGRES_TEST_DSN: postgres://fixture:fixture@127.0.0.1:5432/fixture?sslmode=disable&connect_timeout=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Resolve pinned candidate dependencies and verify formatting
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod tidy
+          go mod verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postgres-candidate-module-lock
+          path: |
+            storage/postgres/go.mod
+            storage/postgres/go.sum
+      - run: go vet -mod=readonly ./...
+      - run: go test -mod=readonly -race -count=3 -v ./...
