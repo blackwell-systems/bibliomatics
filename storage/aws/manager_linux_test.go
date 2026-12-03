@@ -196,3 +196,49 @@ observe:
 	}
 	t.Log("observed running container, simulated AWS transport loss, preserved interrupted history and exact absence receipt")
 }
+
+func TestAWSRemoteResults(t *testing.T) {
+	image:=os.Getenv("BIBLIOMATICS_AWS_PARSER_IMAGE")
+	mount:=os.Getenv("BIBLIOMATICS_AWS_MANAGER_MOUNT")
+	if image==""||mount=="" { t.Skip("requires actual Docker and disposable local filesystem") }
+	ctx:=context.Background()
+	root:=t.TempDir()
+	if err:=os.WriteFile(filepath.Join(root,"book.adoc"),[]byte("= Remote result fixture\n\n== Verification\n\nVerified parser.\n"),0600);err!=nil { t.Fatal(err) }
+	f:=newSessionFixture(64<<20,128)
+	b,p:=sessionParts(t,f,64<<20,128)
+	p.table="arn:aws:dynamodb:us-west-2:123456789012:table/fixture"
+	m,err:=NewRemoteResultManager(b,p,"us-west-2")
+	if err!=nil { t.Fatal(err) }
+	cfg:=operations.OperatorConfig{Root:root,Store:filepath.Join(mount,"aws-remote-results"),ImageID:image,Entry:"book.adoc",Inputs:[]string{"book.adoc"},AllowParse:true}
+	info,err:=m.Init(ctx,cfg)
+	if err!=nil { t.Fatal(err) }
+	s,err:=m.Open(ctx,cfg)
+	if err!=nil { t.Fatal(err) }
+	defer s.Close()
+	const key="aws-remote-result-0001"
+	first,err:=s.Run(ctx,info.InputSHA256,key)
+	if err!=nil||first.Replay||first.Job.State!=operations.Succeeded { t.Fatal(first,err) }
+	result,err:=s.Result(ctx,first.Job.ID)
+	if err!=nil||result.Receipt==nil { t.Fatal("missing result",err) }
+	if _,err:=os.Stat(filepath.Join(cfg.Store,"result-"+first.Job.ID+".json"));!os.IsNotExist(err) { t.Fatal("unexpected local result",err) }
+	list,err:=m.results.Inventory(ctx,128)
+	if err!=nil||len(list)!=1||list[0].JobID!=first.Job.ID { t.Fatal(list,err) }
+	if err:=s.Close();err!=nil { t.Fatal(err) }
+	local,err:=NewLocalManager(b,p,"us-west-2")
+	if err!=nil { t.Fatal(err) }
+	if other,err:=local.Open(ctx,cfg);err==nil { other.Close();t.Fatal("local-result profile opened remote store") }
+	s,err=m.Open(ctx,cfg)
+	if err!=nil { t.Fatal(err) }
+	defer s.Close()
+	replay,err:=s.Run(ctx,info.InputSHA256,key)
+	if err!=nil||!replay.Replay||replay.Job.ID!=first.Job.ID { t.Fatal(replay,err) }
+	again,err:=s.Result(ctx,first.Job.ID)
+	if err!=nil||again.ReceiptSHA256!=result.ReceiptSHA256||!bytes.Equal(again.Document,result.Document) { t.Fatal("receipt changed",err) }
+	f.mu.Lock()
+	f.objects["fixture/results/"+first.Job.ID]=[]byte("corrupted")
+	f.mu.Unlock()
+	if _,err:=s.Result(ctx,first.Job.ID);!errors.Is(err,operations.ErrQuarantined) { t.Fatal("corruption exposed result",err) }
+	if err:=s.Close();err!=nil { t.Fatal(err) }
+	if other,err:=m.Open(ctx,cfg);err==nil { other.Close();t.Fatal("corrupt remote result reopened") }
+	t.Log("remote immutable result, exact receipt/replay, profile refusal and corruption quarantine passed")
+}

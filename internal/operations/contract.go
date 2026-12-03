@@ -138,4 +138,5 @@ type Config struct {
 	SQLiteBounded   bool             `json:",omitempty"`
 	PostgresBinding string           `json:",omitempty"`
 	AWSBinding      string           `json:",omitempty"`
+	AWSRemoteResults bool            `json:",omitempty"`
 }

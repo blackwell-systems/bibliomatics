@@ -26,6 +26,23 @@ func OpenExperimentalAWSProvider(ctx context.Context, c OperatorConfig, deployme
 	return openOperatorWithProvider(ctx, c, factory)
 }
 
+// These distinct entry points never convert an existing local-result store.
+func InitExperimentalAWSRemoteResults(ctx context.Context, c OperatorConfig, deployment string, factory LocalStateProviderFactory) (StoreInfo, error) {
+	if !postgresDeploymentValid(deployment) || factory == nil {
+		return StoreInfo{}, ErrInvalid
+	}
+	c.awsBinding, c.awsRemoteResults = deployment, true
+	return initOperatorWithProvider(ctx, c, factory)
+}
+
+func OpenExperimentalAWSRemoteResults(ctx context.Context, c OperatorConfig, deployment string, factory LocalStateProviderFactory) (*OperatorSession, error) {
+	if !postgresDeploymentValid(deployment) || factory == nil {
+		return nil, ErrInvalid
+	}
+	c.awsBinding, c.awsRemoteResults = deployment, true
+	return openOperatorWithProvider(ctx, c, factory)
+}
+
 func (s *durableStore) attachAWSOwner(create bool) (string, error) {
 	if s.cfg.Storage != nil || s.cfg.SQLiteBounded || s.cfg.MaxRunning != 1 || s.cfg.PostgresBinding != "" {
 		return "", ErrDenied

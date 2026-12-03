@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sort"
 	"sync"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	dtypes "github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	stypes "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/blackwell-systems/bibliomatics/internal/persistence"
 )
 
@@ -221,4 +223,20 @@ func TestStatefulBudgetConcurrentAndInvalid(t *testing.T) {
 	if err!=nil || successes!=3 || f.puts!=3 || u.ChargedBytes!=9 || u.ChargedObjects!=3 { t.Fatal(successes,u,err) }
 	f.row["charged_bytes"]=&dtypes.AttributeValueMemberN{Value:"1.5"}
 	if _,err := OpenGenerationSession(ctx,b,p,true); !errors.Is(err,persistence.ErrInvalid) { t.Fatal("fractional budget accepted",err) }
+}
+
+func (f *sessionFixture) ListObjectsV2(_ context.Context,in *s3.ListObjectsV2Input,_ ...func(*s3.Options)) (*s3.ListObjectsV2Output,error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.offline { return nil,context.DeadlineExceeded }
+	if aws.ToString(in.ExpectedBucketOwner)!="123456789012" || aws.ToString(in.Prefix)!="fixture/results/" || in.MaxKeys==nil { return nil,errors.New("unsafe listing") }
+	var keys []string
+	for k:=range f.objects { if strings.HasPrefix(k,aws.ToString(in.Prefix)) { keys=append(keys,k) } }
+	sort.Strings(keys)
+	limit:=int(*in.MaxKeys)
+	truncated:=len(keys)>limit
+	if truncated { keys=keys[:limit] }
+	out:=&s3.ListObjectsV2Output{IsTruncated:aws.Bool(truncated),KeyCount:aws.Int32(int32(len(keys)))}
+	for _,key:=range keys { out.Contents=append(out.Contents,stypes.Object{Key:aws.String(key),Size:aws.Int64(int64(len(f.objects[key])))}) }
+	return out,nil
 }
