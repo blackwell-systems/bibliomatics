@@ -22,13 +22,19 @@ inspect() {
 }
 inspect --operation evidence > "$out/before-evidence.json"
 snapshot=$(jq -er 'select(.status=="current") | .receipt_sha256' "$out/before-evidence.json")
+inspect --operation knowledge-overview > "$out/graph.json"
+graph=$(jq -er --arg snapshot "$snapshot" 'select(.status=="current" and .evidence.receipt_sha256==$snapshot) | .data.graph_digest' "$out/graph.json")
+inspect --operation knowledge-atlas --snapshot "$snapshot" --graph-digest "$graph" > "$out/atlas.json"
+jq -e --arg graph "$graph" '.status=="current" and .data.graph_digest==$graph and .data.total_nodes==2' "$out/atlas.json"
+inspect --operation knowledge-coverage --snapshot "$snapshot" --graph-digest "$graph" --limit 16 > "$out/coverage-overlay.json"
+jq -e --arg graph "$graph" '.status=="current" and .data.base_digest==$graph and any(.data.rows[]; .id.key=="errors.Unwrap" and .state=="unplanned")' "$out/coverage-overlay.json"
 inspect --operation coverage-search --filter errors.Unwrap > "$out/gap.json"
 jq -e --arg snapshot "$snapshot" '.evidence.receipt_sha256==$snapshot and .status=="current" and any(.rows[]; .id=="errors.Unwrap" and .status=="unplanned")' "$out/gap.json"
 inspect --operation concept-edges --filter wrapping > "$out/prerequisites.json"
 jq -e --arg snapshot "$snapshot" '.evidence.receipt_sha256==$snapshot and any(.rows[]; .prerequisite=="error-value" and .dependent=="wrapping")' "$out/prerequisites.json"
 inspect --operation section-reference --snapshot "$snapshot" --filter wrapping > "$out/section.json"
 jq -e --arg snapshot "$snapshot" '.status=="current" and .evidence.receipt_sha256==$snapshot' "$out/section.json"
-# Fixed, human-authored reference solution; no arbitrary input is executed.
+# Fixed, scripted reference solution; no arbitrary input is executed.
 cat >> "$book/chapters/wrapping.adoc" <<'ADOC'
 
 The function `errors.Unwrap` returns the result of calling an error's

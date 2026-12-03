@@ -21,10 +21,10 @@
 
 ## Runnable reference task
 
-The public acceptance fixture has an unplanned `errors.Unwrap` declaration. The reference rehearsal finds that gap in the actual sealed publication, retrieves wrapping prerequisites and the section anchor, then creates a four-file draft in a temporary copy. The existing registered Go example is extended; the negative variant replaces the wrapping verb and must fail without changing expected output. The draft coverage report must still deny release, and the original receipt must remain current. The artifact includes the review diff, observed reports, outcome and checksums. Run after the public publishing acceptance setup:
+The public acceptance fixture has an unplanned `errors.Unwrap` declaration. The reference rehearsal finds that gap in the actual sealed publication, retrieves the bounded Atlas, coverage overlay, wrapping prerequisites and the section anchor, then creates a four-file draft in a temporary copy. The existing registered Go example is extended; the negative variant replaces the wrapping verb and must fail without changing expected output. The draft coverage report must still deny release, and the original receipt must remain current. The artifact includes the review diff, observed reports, outcome and checksums. Run after the public publishing acceptance setup:
 
 ```bash
 bash examples/acceptance/agent-rehearsal.sh
 ```
 
-The script requires a fresh `build/agent-rehearsal` output directory. This is a scripted, human-authored reference solution, not an actual model evaluation, a full rendered-edition rerun or a production authoring transaction. No model calls; no application to the original manuscript. Candidate checks are targeted reports, not a complete candidate publication receipt. A5 will evaluate independent agents against held-out variants with a separate rubric and actual transcripts.
+The script requires a fresh `build/agent-rehearsal` output directory. This is a fixed scripted reference solution, not an actual model evaluation, a full rendered-edition rerun or a production authoring transaction. No model calls; no application to the original manuscript. Candidate checks are targeted reports, not a complete candidate publication receipt. A5 will evaluate independent agents against held-out variants with a separate rubric and actual transcripts.

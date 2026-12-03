@@ -214,3 +214,5 @@ The supplemental `inspect --operation knowledge-coverage` candidate uses the sam
 The supplemental `knowledge-editorial` operation uses the same receipt/base digest and bounded page arguments. Registry availability, record identity and recorded status are explicit. An unresolved anchor is only unresolved in the selected entry. The overlay does not authenticate a claim or approval. Acceptance pending; neither supplement has new MCP tools yet.
 
 G2 candidate: `serve --job-binding /absolute/private/binding.json --allow-jobs supervise` opts into a single existing Linux Docker parser job owner in addition to the usual inspection binding. See [Studio job supervision](studio.md). Without both flags no execution owner is opened. The job credential is separate and must be kept private. Browser and lifecycle acceptance pending.
+
+Native `inspect --operation knowledge-atlas --snapshot RECEIPT_SHA256 --graph-digest GRAPH_SHA256` uses fixed projection limits (32 nodes, 128 edges; no explicit --limit). The A3 rehearsal adds actual CLI checks for Atlas and coverage overlay parity on the public sealed fixture. Acceptance pending for the CLI correction.

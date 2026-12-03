@@ -16,7 +16,8 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Server restart and production deployment/distribution review |
 | P4 AWS | Optional explicit Linux jobs executable, bounded state and S3-result profile; real Docker and stateful SDK doubles | Live AWS and IAM, version/physical accounting (#2) |
 | P5 migration | Three one-way offline routes and restricted activation resume; native SQLite/PostgreSQL, AWS SDK-double Docker | Live AWS acceptance (#2); other routes deferred |
-| G2 | Opt-in parser supervisor merged | Other operations, hosts, providers and wider UX |\n| A3–A5/G3–G5 | Planned / A3 reference candidate | Workflow, authoring, evaluation and supervision acceptance |
+| G2 | Opt-in parser supervisor merged | Other operations, hosts, providers and wider UX |
+| A3–A5/G3–G5 | Planned / A3 reference candidate | Workflow, authoring, evaluation and supervision acceptance |
 | R0 | No release | Explicit approval and distribution review |
 
 ## Persistence closure

@@ -60,6 +60,15 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 			req.MaxHops = opts.maxHops
 		}
 	})
+	if req.Operation == "knowledge-atlas" {
+		limitSet := false
+		f.Visit(func(v *flag.Flag) { limitSet = limitSet || v.Name == "limit" })
+		if limitSet {
+			fmt.Fprintln(errOut, "inspect: knowledge-atlas has fixed projection limits")
+			return 2
+		}
+		req.Limit = 0
+	}
 	if *node != -1 {
 		req.NodeIndex = node
 	}
@@ -115,7 +124,7 @@ func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
 	snapshot := f.String("snapshot", "", "receipt digest for pagination or reference resolution")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality, knowledge-overview, knowledge-nodes, knowledge-neighborhood, knowledge-impact")
+	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality, knowledge-overview, knowledge-nodes, knowledge-neighborhood, knowledge-impact, knowledge-atlas, knowledge-coverage, knowledge-editorial")
 	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")
