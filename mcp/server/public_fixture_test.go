@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -76,6 +77,26 @@ func TestPublicQuickstart(t *testing.T) {
 			var envelope service.QueryResult
 			if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Status != wantStatus {
 				t.Fatal(envelope, err)
+			}
+			if op.query == "concepts" {
+				var page struct {
+					Rows []struct {
+						ID string `json:"id"`
+					} `json:"rows"`
+				}
+				if err := json.Unmarshal(envelope.Payload, &page); err != nil || len(page.Rows) == 0 {
+					t.Fatal(page, err)
+				}
+				id := page.Rows[0].ID
+				uri := "booktool://workspace/receipts/" + envelope.Evidence.ReceiptSHA256 + "/concepts/" + base64.RawURLEncoding.EncodeToString([]byte(id))
+				resource, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
+				if err != nil || len(resource.Contents) != 1 {
+					t.Fatal(resource, err)
+				}
+				var r service.QueryResult
+				if err := json.Unmarshal([]byte(resource.Contents[0].Text), &r); err != nil || r.Status != "current" || r.Evidence.ReceiptSHA256 != envelope.Evidence.ReceiptSHA256 {
+					t.Fatal(r, err)
+				}
 			}
 			if op.query == "sections" {
 				var p service.SectionPage
