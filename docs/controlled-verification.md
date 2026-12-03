@@ -1,6 +1,6 @@
 # Controlled verification — A2 implementation plan
 
-Status: A2.0 nonexecuting contract candidate; no execution API implemented. G1 read-only preview and A2 execution authorization are independent. The existing CLI's trusted evidence runner is not an agent sandbox.
+Status: A2.0 verified and merged at c08d4b2; A2.1 input snapshot candidate. No execution API implemented. G1 read-only preview and A2 execution authorization are independent. The existing CLI's trusted evidence runner is not an agent sandbox.
 
 ## First supported operation
 
@@ -88,3 +88,9 @@ This model stores data in memory, does not read/write files, start processes, pe
 Uncertain cleanup or modeled manager interruption quarantines the ledger: replay/status/cancel remain available, but new admissions and starts fail closed. No recovery method clears quarantine; a future durable recovery procedure must independently reconcile ownership and cleanup first.
 
 The dedicated operation-contract CI uses Go 1.23.12 (the root module's supported Go 1.23 line), requires canonical formatting and vet, and runs the package's race tests three times. The full core and MCP rehearsals remain independent regression gates.
+
+## A2.1 input preparation candidate
+
+The first A2.1 primitive uses a fixed operator-supplied regular-file allowlist, canonical portable labels, and explicit file-count, per-file and aggregate byte limits. The maximum supported configuration is 1,024 files, 16 MiB per file and 128 MiB total. It rejects directory recursion, path traversal, symbolic links, special files, duplicate labels, case-fold and parent/file collisions, and Windows-reserved component names. The versioned manifest sorts relative names and hashes the exact file bytes; its digest is the input identity in the start request. Internal staging first verifies that identity, creates a fresh private directory outside the source tree, copies only allowed files, then independently rechecks source and staged content. A failed preparation attempts to remove its own fresh directory. No existing run is overwritten and no command executes.
+
+This is a bounded local preparation primitive for a trusted, non-hostile source and operator-owned staging directory. It is not a race-proof filesystem sandbox, does not establish hardlink isolation or power-loss durability, and has no cleanup-recovery manager. The eventual executor must use the staged snapshot read-only, avoid host credentials, enforce output limits during execution, and separately prove container cleanup. A2.0 remains independently verified: [contract](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47081352722), [core](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47081352735), [MCP](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47081352749).
