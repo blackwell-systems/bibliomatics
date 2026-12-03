@@ -788,6 +788,7 @@
     if(!jobToken){
       const item=record("Connect an authorized job owner",{scope:"Local parser-only preview"});
       item.append(element("p","Paste the private job credential printed only by an explicitly enabled operator launcher. The ordinary inspection URL grants no job authority.","muted"));
+      if(pendingJob)item.append(element("p","A prepared request remains in page memory. Reconnect before checking its durable state.","muted"));
       const label=element("label","Private job credential");label.htmlFor="job-token";
       const input=element("input");input.type="password";input.id="job-token";input.maxLength=64;input.autocomplete="off";input.spellcheck=false;
       item.append(label,input);
@@ -797,12 +798,14 @@
       });
       root.append(item);return;
     }
+    const connection=element("div",undefined,"actions");
+    jobButton(connection,"Disconnect job credential",()=>{jobToken="";jobMessage="";showJobs();});
+    root.append(connection);
     jobBusy(async()=>{
       const list=await jobCall({action:"list"});
       root.append(record("Durable queue",{revision:list.revision,quarantined:list.quarantined,jobs:list.jobs.length,scope:"controlled-parser-only"}));
       const controls=element("div",undefined,"record");
       controls.append(element("h3","Parser operation"));
-      jobButton(controls,"Disconnect job credential",()=>{jobToken="";pendingJob=null;jobMessage="";showJobs();});
       if(!list.quarantined){
         if(!pendingJob){
           jobButton(controls,"Prepare parser job",()=>jobBusy(async()=>{

@@ -108,6 +108,17 @@ jobs:
           node examples/acceptance/studio-boundaries.mjs
           build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
 
+      - name: Exercise explicitly authorized Studio job supervisor
+        run: |
+          docker build --tag bibliomatics-studio-parser:ci -f - . <<'DOCKERFILE'
+          FROM booktool-parser:local
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+          export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' bibliomatics-studio-parser:ci)"
+          export STUDIO_BROWSER="$(command -v google-chrome || command -v chromium)"
+          node examples/acceptance/studio-jobs.mjs
+          build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
+
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -174,5 +185,6 @@ jobs:
             build/studio-exports/
             build/studio-coverage.png
             build/studio-impact.png
+            build/studio-jobs.png
             examples/acceptance/package-lock.json
           if-no-files-found: error
