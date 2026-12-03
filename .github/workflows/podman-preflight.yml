@@ -6,6 +6,8 @@ on:
       - 'internal/operations/durable*'
       - 'internal/operations/state_generation*'
       - 'internal/operations/artifact*'
+      - 'internal/operations/scratch*'
+      - 'internal/operations/store_queries.go'
       - 'internal/operations/managed_parser.go'
       - 'internal/operations/reconcile.go'
       - 'internal/operations/podman_preflight*'
