@@ -17,7 +17,7 @@ func TestPodmanAggregateAncestry(t *testing.T) {
 	if !podmanAggregateDescendant(parent, parent+"/libpod-abc.scope") {
 		t.Fatal("valid descendant rejected")
 	}
-	for _, child := range []string{parent, parent+"-other/libpod.scope", parent+"/../libpod.scope", "/libpod.scope", "relative"} {
+	for _, child := range []string{parent, parent + "-other/libpod.scope", parent + "/../libpod.scope", "/libpod.scope", "relative"} {
 		if podmanAggregateDescendant(parent, child) {
 			t.Fatal("accepted unrelated cgroup", child)
 		}
