@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
@@ -104,4 +106,143 @@ func TestPodmanParserLifecycle(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPodmanScopeLock(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires nonroot owner")
+	}
+	b := podmanParserExperiment{scope: podmanTestScope(t)}
+	first, err := b.lockScope()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if second, err := b.lockScope(); !errors.Is(err, ErrCapacity) {
+		if second != nil {
+			second.Close()
+		}
+		t.Fatal("concurrent owner acquired scope", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.lockScope()
+	if err != nil {
+		t.Fatal("scope not released", err)
+	}
+	second.Close()
+	path := filepath.Join(b.scope.Home, ".bibliomatics-scope.lock")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/dev/null", path); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := b.lockScope(); !errors.Is(err, ErrBackendUnavailable) {
+		if f != nil {
+			f.Close()
+		}
+		t.Fatal("symlink lock accepted", err)
+	}
+}
+
+func TestPodmanLiveCancellation(t *testing.T) {
+	fixture := os.Getenv("BOOKTOOL_PODMAN_LIFECYCLE_SCOPE")
+	if fixture == "" {
+		t.Skip("requires disposable local Podman images")
+	}
+	scope := podmanScope{Home: filepath.Join(fixture, "home"), GraphRoot: filepath.Join(fixture, "graph"), RunRoot: filepath.Join(fixture, "run")}
+	executable, err := runtimeExecutableDigest(podmanExecutable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	identity, err := observePodmanScope(ctx, scope, executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := podmanParserExperiment{scope: scope, executable: executable, identity: identity}
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"cancel.adoc"}
+	if err := os.WriteFile(filepath.Join(string(root), names[0]), []byte("= Cancel\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	limits := SnapshotLimits{Files: 1, FileBytes: 1024, Bytes: 1024}
+	input, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := parserProfile{imageID: os.Getenv("BOOKTOOL_PODMAN_PROBE_IMAGE"), entry: names[0]}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type outcome struct {
+		result parserResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := runParserAttemptWithBackend(runCtx, b, p, root, parent, names, limits, input.Digest(), nil)
+		done <- outcome{result, err}
+	}()
+	// Observe a running workload, not merely a created container.
+	deadline, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	running := ""
+	for running == "" {
+		select {
+		case result := <-done:
+			t.Fatal("attempt ended before cancellation", result.err)
+		case <-deadline.Done():
+			cancel()
+			<-done
+			t.Fatal("no running workload observed")
+		default:
+		}
+		raw, err := b.command(deadline, controlLimit, "ps", "--filter", "status=running", "--no-trunc", "--format", "{{.ID}}")
+		if err == nil {
+			id := strings.TrimSpace(string(raw))
+			if digestPattern.MatchString(id) {
+				running = id
+			}
+		}
+		if running == "" {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if f, err := b.lockScope(); !errors.Is(err, ErrCapacity) {
+		if f != nil {
+			f.Close()
+		}
+		cancel()
+		<-done
+		t.Fatal("active scope admitted another owner", err)
+	}
+	cancel()
+	select {
+	case result := <-done:
+		if !errors.Is(result.err, context.Canceled) || len(result.result.Document) != 0 || errors.Is(result.err, ErrQuarantined) {
+			t.Fatal("cancellation not clean", result.err)
+		}
+	case <-time.After(100 * time.Second):
+		t.Fatal("cancellation cleanup exceeded deadline")
+	}
+	if id, err := b.list(ctx); err != nil || id != "" {
+		t.Fatal("canceled container remained", id, err)
+	}
+	if entries, err := os.ReadDir(string(parent)); err != nil || len(entries) != 0 {
+		t.Fatal("canceled staging remained", entries, err)
+	}
+	lock, err := b.lockScope()
+	if err != nil {
+		t.Fatal("scope lock not released after cleanup", err)
+	}
+	lock.Close()
 }

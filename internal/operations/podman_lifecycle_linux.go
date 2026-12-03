@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
@@ -97,10 +98,48 @@ func (b podmanParserExperiment) remove(id string) error {
 	return b.verifyScope(ctx)
 }
 
+// Serialize cooperating experimental owners of the same private scope.
+// Keep the lock inode in place across attempts. This does not establish
+// exclusive ownership against an unrelated Podman client or host mutation.
+func (b podmanParserExperiment) lockScope() (*os.File, error) {
+	if !b.scope.valid(os.Geteuid()) {
+		return nil, ErrBackendUnavailable
+	}
+	path := filepath.Join(b.scope.Home, ".bibliomatics-scope.lock")
+	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_CREAT|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0600)
+	if err != nil {
+		return nil, ErrBackendUnavailable
+	}
+	f := os.NewFile(uintptr(fd), path)
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0600 {
+		f.Close()
+		return nil, ErrBackendUnavailable
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || int(sys.Uid) != os.Geteuid() || sys.Nlink != 1 {
+		f.Close()
+		return nil, ErrBackendUnavailable
+	}
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrCapacity
+		}
+		return nil, ErrBackendUnavailable
+	}
+	return f, nil
+}
+
 func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfile, _ workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
 	if attempt != nil {
 		return parserResult{}, ErrDenied
 	}
+	lock, err := b.lockScope()
+	if err != nil {
+		return parserResult{}, err
+	}
+	defer lock.Close()
 	args, err := podmanCreateArgs(p, stage, os.Geteuid(), os.Getegid())
 	if err != nil {
 		return parserResult{}, err
