@@ -29,7 +29,8 @@ type Parser struct {
 	Version string `json:"version"`
 }
 
-// IncludeEvent describes the actual parser-resolved include directive, not a source range.\ntype IncludeEvent struct {
+// IncludeEvent describes the actual parser-resolved include directive, not a source range.
+type IncludeEvent struct {
 	Path string `json:"path"`
 	FromPath string `json:"from_path"`
 	FromLine *int `json:"from_line"`
