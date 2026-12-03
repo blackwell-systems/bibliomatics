@@ -36,3 +36,5 @@ The CLI flag metadata candidate reuses actual standard-library flag registration
 The candidate `commands --format reference` renders flag registrations for all command paths. Native CI emits the JSON catalog, Markdown flag reference and Bash completion as a single downloadable artifact, and verifies actual shell suggestions and delimiter boundaries. No workspace or dynamic values enter completion.
 
 D10 adds the optional [local Hugo preview](../site/README.md), built from tracked Markdown at HEAD, with read-only CI and rendered internal-link checks. Dedicated site workflow 47153512035 and integrated rehearsal 47153511776 passed on c26cfdd. No second maintained content tree, Pages enablement or deployment. Mermaid rendering, anchor verification, pinned site toolchain and accessibility acceptance remain separate tasks.
+
+D11 [self-verification](self-verification.md) passed its integrated rehearsal 47155137009 and site preview 47155136782 at 8be85fd. The actual command inventory and independently authored CLI table are reconciled using AsciiDoc projection, missing-row detection and draft release denial. No general Markdown parsing or editorial approval claim.

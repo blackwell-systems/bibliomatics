@@ -223,6 +223,8 @@ jobs:
         run: bash examples/api-reference/verify.sh
       - name: Verify Go, Python and Node manuscript examples
         run: bash examples/multi-language-book/verify.sh
+      - name: Verify Bibliomatics documentation using native parser and inventory coverage
+        run: bash scripts/verify-doc-self-check.sh
       - name: Verify documented inspection quickstart
         run: |
           {
@@ -275,6 +277,9 @@ jobs:
             build/inspection-overview.json
             build/inspection-sections.json
             build/inspection-stale.json
+            build/doc-self-check.*/current/coverage.json
+            build/doc-self-check.*/current/release.json
+            build/doc-self-check.*/missing/coverage.json
           if-no-files-found: error
       - name: Cross-compile standalone binary
         run: |

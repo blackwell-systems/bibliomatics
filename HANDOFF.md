@@ -29,7 +29,7 @@ This is a pre-release development checkpoint, not release approval. [Historical 
 - AWS 2acc70a: pinned SDK contract 47147353469 and packaging 47147353528 passed; actual AWS service acceptance not performed. Source normalization still requires review.
 - Migration b9c86aa: controlled 47147057709, MCP 47147057703 and packaging 47147057575 passed. No active import or cutover.
 - SQLite e47d1ba: Docker/SQLite/pressure 47144690151, rootless 47144689859 and packaging 47144689970 passed at restricted scope.
-- Multi-shell CLI 627b3eb failed compilation in generated PowerShell source; corrected at 5fb2f7c, verification pending.
-- D11 8be85fd site preview 47155136782 passed; integrated self-verification pending at recording.
+- Multi-shell CLI 627b3eb failed compilation in generated PowerShell source; corrected at 5fb2f7c; Go/parser/publishing passed but actual shell verification failed (47155994985). Do not promote until shell gate passes.
+- D11 8be85fd site preview 47155136782 and integrated self-verification 47155137009 passed; merged initial top-level CLI coverage projection. Nested/flag coverage remains.
 
 See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md) and [documentation](docs/documentation-roadmap.md). Keep root stdlib-only, optional adapters isolated, authority explicit, historical identifiers stable and private manuscripts out of public fixtures. No release tags or website deployment without authorization.
