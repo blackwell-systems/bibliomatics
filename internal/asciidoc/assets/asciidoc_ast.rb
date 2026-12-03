@@ -134,11 +134,11 @@ doc.find_by.each do |node|
   end
   if [:listing, :literal].include?(node.context)
     attrs['source'] = node.source
-  elsif node.respond_to?(:source) && node.content_model == :simple
-    attrs['prose_source'] = node.source
   elsif node.context == :image
     imagesdir = node.attr('imagesdir')
     attrs['imagesdir'] = imagesdir.to_s unless imagesdir.nil?
+  elsif node.respond_to?(:source) && node.content_model == :simple
+    attrs['prose_source'] = node.source
   end
   indices[node.object_id] = nodes.length
   nodes << {

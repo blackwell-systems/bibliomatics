@@ -62,3 +62,37 @@ jobs:
           /tmp/booktool parse --root tests/fixtures/asciidoc/semantic --entry book.adoc --image booktool-audit:local --attribute print-edition --output /tmp/parsed.json
           jq -e '.parser.name == "asciidoctor" and .includes == ["print.adoc","snippet.txt"] and any(.inline[]; .kind == "xref")' /tmp/parsed.json
           /tmp/booktool document --input /tmp/parsed.json
+      - name: Verify parser-authoritative validation and dependencies
+        run: |
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          cp -R tests/fixtures/asciidoc/semantic/. "$root/"
+          printf '%s\n' '{"schema_version":1,"profile":"strict-v1","entries":["book.adoc"],"concepts":"concepts.json","claims":"claims.json","findings":"findings.json","examples":"examples.json"}' > "$root/bookcheck.json"
+          printf '{}\n' > "$root/concepts.json"
+          for registry in claims findings examples; do printf '[]\n' > "$root/$registry.json"; done
+          for edition in print screen; do
+            attrs=()
+            if [ "$edition" = print ]; then attrs=(--attribute print-edition); fi
+            /tmp/booktool check --root "$root" --parser-image booktool-audit:local "${attrs[@]}" --run-examples --release --report /tmp/check-"$edition".json
+            /tmp/booktool dependencies --root "$root" --entry book.adoc --parser-image booktool-audit:local "${attrs[@]}" | jq -e --arg edition "$edition" '. == ["artwork/sample.svg", "book.adoc", ($edition + ".adoc"), "snippet.txt"]'
+          done
+          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --attribute print-edition --changed artwork/sample.svg --changed print.adoc | jq -e '.affected_entries == ["book.adoc"]'
+          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --attribute print-edition --changed screen.adoc | jq -e '.affected_entries == []'
+          rm "$root/artwork/sample.svg"
+          status=0
+          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --report /tmp/missing-asset.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "integrity" and (.message | contains("missing local dependency artwork/sample.svg")))' /tmp/missing-asset.json
+          status=0
+          /tmp/booktool check --root "$root" --parser-image nonexistent-booktool-parser:local --report /tmp/no-parser.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "integrity" and (.message | contains("parser failed")))' /tmp/no-parser.json
+          cp -R examples/quickstart/. "$root/"
+          sed -i 's@^// defines: greeting$@@; /^\[#hello\]$/a [booktool-defines=greeting]' "$root/book.adoc"
+          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/parsed-quickstart.json
+          jq -e '.blocking == 0' /tmp/parsed-quickstart.json
+          sed -i '/^\[booktool-defines=greeting\]$/d' "$root/book.adoc"
+          status=0
+          /tmp/booktool check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/missing-marker.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "concepts" and (.message | contains("missing definition marker")))' /tmp/missing-marker.json
