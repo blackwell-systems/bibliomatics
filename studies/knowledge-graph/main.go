@@ -194,8 +194,10 @@ func measure(r concepts.Report,raw []byte)(measurements,topology,error){
 	if err!=nil{return m,t,err}
 	decoded,err:=gcf.DecodeGeneric(generic)
 	if err!=nil{return m,t,err}
+	canonicalJSON,err:=json.Marshal(normalized)
+	if err!=nil{return m,t,err}
 	round,err:=json.Marshal(decoded)
-	if err!=nil||!bytes.Equal(fullJSON,round){return m,t,errors.New("generic full-record round-trip mismatch")}
+	if err!=nil||!bytes.Equal(canonicalJSON,round){return m,t,errors.New("generic full-record round-trip mismatch")}
 	combined,err:=json.Marshal(map[string]any{"graph":wire,"report_sha256":hex.EncodeToString(digest[:]),"report":string(raw)})
 	if err!=nil{return m,t,err}
 	return measurements{len(t.Nodes),len(t.Edges),len(r.Findings),hex.EncodeToString(digest[:]),len(base),len(wire),len(fullJSON),len(generic),len(combined)},t,nil
