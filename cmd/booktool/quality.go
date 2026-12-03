@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"flag"
 	"fmt"
 	"io"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/quality"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
 
@@ -45,7 +47,11 @@ func summarizeQuality(args []string, out, errOut io.Writer) int {
 		if err = evidence.ValidateReportOutputs(root, *plan, *run, *j, *h); err != nil {
 			return fail(errOut, "quality", err)
 		}
-		r, e = quality.SummarizeBound(root, *plan, *run)
+		inspection, err := service.NewInspection(root, *plan, *run)
+		if err != nil {
+			return fail(errOut, "quality", err)
+		}
+		r, e = inspection.QualitySummary(context.Background())
 	} else {
 		r, e = quality.Summarize(*dir)
 	}
