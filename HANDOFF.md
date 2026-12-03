@@ -143,3 +143,5 @@ Daemon safety candidate: durable engine ID binding before create, store-wide eng
 0219dcb merged after all three workflows passed; actual successful parallel parser artifacts verified. Added internal opt-in fixed systemd/cgroup-v2 slice profile, strict CPU/memory/swap/PID parent verification, fixed Docker cgroup-parent and actual two-container host membership CI. Not whole-host resource enforcement: manager/daemon overhead and physical staging/result disk still outside envelope. Await exact runtime gate.
 
 Daemon identity 8e3ede2 dedicated runtime passed; added actual outage acceptance on explicitly disposable GitHub-hosted runner: observe running identity, SIGSTOP daemon, cancel and require bounded interrupted/charged result, reject unavailable reconciliation, SIGCONT and restart same engine, reopen/reconcile and deny fresh admission. Runtime gate pending. Never run disruptive probe on shared/production host.
+
+The aggregate envelope candidate's first CI failed at gofmt alignment of parserProfile, not runtime. Corrected exact formatting; physical slice and actual daemon-outage acceptance remain pending.
