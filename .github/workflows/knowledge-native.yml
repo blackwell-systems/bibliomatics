@@ -1,0 +1,49 @@
+name: Native knowledge graph acceptance
+on:
+  push:
+    paths:
+      - 'internal/knowledge/**'
+      - 'internal/document/**'
+      - 'internal/concepts/**'
+      - 'internal/validation/**'
+      - 'examples/acceptance/**'
+      - '.github/workflows/knowledge-native.yml'
+  pull_request:
+    paths:
+      - 'internal/knowledge/**'
+      - 'internal/document/**'
+      - 'internal/concepts/**'
+      - 'internal/validation/**'
+      - 'examples/acceptance/**'
+      - '.github/workflows/knowledge-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  projection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify native graph
+        run: |
+          gofmt -d internal/knowledge
+          test -z "$(gofmt -l internal/knowledge)"
+          go test -race -v ./internal/knowledge
+          go test -run '^$' -bench BenchmarkCanonicalGraph -benchmem ./internal/knowledge
+      - name: Generate real parser and validation reports
+        run: |
+          mkdir -p build/graph-native
+          go build -o build/bibliomatics ./cmd/bibliomatics
+          docker build -t booktool-parser:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+          build/bibliomatics parse --root examples/acceptance --entry book.adoc --image booktool-parser:local --output build/graph-native/document.json
+          build/bibliomatics concepts --document build/graph-native/document.json --registry examples/acceptance/concepts.json --report build/graph-native/concepts.json --release
+          build/bibliomatics check --root examples/acceptance --parser-image booktool-parser:local --run-examples --release --report build/graph-native/diagnostics.json --dependency-report build/graph-native/dependency-graph.json
+          BIBLIOMATICS_KNOWLEDGE_FIXTURE="$PWD/build/graph-native" go test -count=1 -v -run '^TestPublicProjection$' ./internal/knowledge
