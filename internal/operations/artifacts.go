@@ -65,14 +65,19 @@ func (s *durableStore) inspectArtifacts(recovering bool) (int64, error) {
 	}
 	var used int64
 	seen := map[string]bool{}
+	locations := map[artifactLocation]bool{}
 	for _, entry := range entries {
 		id := entry.id
+		if !jobIDPattern.MatchString(id) || locations[entry] {
+			return 0, ErrQuarantined
+		}
+		locations[entry] = true
 		j, err := s.ledger.Status(id)
 		if err != nil {
 			return 0, ErrQuarantined
 		}
 		size, err := s.artifactIO.size(entry)
-		if err != nil {
+		if err != nil || size < 0 || size > maxResultBytes {
 			return 0, ErrQuarantined
 		}
 		if entry.staging {
@@ -92,7 +97,7 @@ func (s *durableStore) inspectArtifacts(recovering bool) (int64, error) {
 			return 0, ErrCapacity
 		}
 		raw, err := s.artifactIO.read(id)
-		if err != nil {
+		if err != nil || int64(len(raw)) != size {
 			return 0, ErrQuarantined
 		}
 		if _, err := decodeArtifact(j, raw); err != nil {

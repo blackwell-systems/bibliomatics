@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-func TestFilesystemArtifactStorageBoundary(t *testing.T) {
-	f := filesystemArtifactStorage{dir: t.TempDir()}
+func runArtifactPublicationConformance(t *testing.T, f artifactStorageIO) {
+	t.Helper()
 	id := strings.Repeat("a", 32)
 	raw := []byte("immutable result bytes")
 	var stages []string
@@ -33,10 +33,6 @@ func TestFilesystemArtifactStorageBoundary(t *testing.T) {
 	if err != nil || size != int64(len(raw)) {
 		t.Fatal(size, err)
 	}
-	before, err := os.Stat(filepath.Join(f.dir, resultFilename(id)))
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, candidate := range [][]byte{raw, []byte("different result")} {
 		if err := f.commit(id, candidate, nil); !errors.Is(err, ErrQuarantined) {
 			t.Fatal("existing artifact accepted", err)
@@ -44,10 +40,6 @@ func TestFilesystemArtifactStorageBoundary(t *testing.T) {
 	}
 	if err := f.discard(entries[0]); !errors.Is(err, ErrInvalid) {
 		t.Fatal("final artifact deletion allowed", err)
-	}
-	after, err := os.Stat(filepath.Join(f.dir, resultFilename(id)))
-	if err != nil || !os.SameFile(before, after) {
-		t.Fatal("committed inode changed", err)
 	}
 	got, err := f.read(id)
 	if err != nil || !bytes.Equal(got, raw) {
@@ -89,5 +81,23 @@ func TestFilesystemArtifactStorageStagingRecovery(t *testing.T) {
 	}
 	if _, err := f.inventory(); !errors.Is(err, ErrQuarantined) {
 		t.Fatal("malformed artifact inventory accepted", err)
+	}
+}
+
+func TestFilesystemArtifactStorageBoundary(t *testing.T) {
+	f := filesystemArtifactStorage{dir: t.TempDir()}
+	runArtifactPublicationConformance(t, f)
+	id := strings.Repeat("a", 32)
+	path := filepath.Join(f.dir, resultFilename(id))
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.commit(id, []byte("immutable result bytes"), nil); !errors.Is(err, ErrQuarantined) {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("committed inode changed", err)
 	}
 }

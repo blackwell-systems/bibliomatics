@@ -251,3 +251,5 @@ P1b stacked candidate: extract private artifactStorageIO and filesystem implemen
 P1c stacked candidate extracts private host-local scratch allocation and exact-identity cleanup, plus manager query/binding methods. No public storage selection, schema change, new remote ownership or automatic removal of uncertain work. Require exact native, controlled Docker, Podman and MCP tests before promotion.
 
 P2a stacked candidate adds exact expected-generation comparison (revision/config/canonical envelope digest), explicit refused/committed/unknown outcomes, and exact observation resolution classification. Existing owner lock and conservative poison/reopen semantics remain; no external adapter or automatic replay. Await P1 and P2 acceptance.
+
+P2b candidate adds reusable immutable-publication conformance, real same-revision stale-owner refusal and inconsistent inventory negatives. Retain original process-death, cancellation, reservation and runtime gates.
