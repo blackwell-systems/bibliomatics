@@ -3,8 +3,9 @@
   const $ = id => document.getElementById(id);
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
+  let jobToken="", pendingJob=null, jobMessage="";
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-atlas":"Knowledge Atlas","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact"};
+  const titles = {jobs:"Job supervision",overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-atlas":"Knowledge Atlas","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact"};
   const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
@@ -72,6 +73,7 @@
       $("notice").textContent="Enter a value to inspect the recorded snapshot.";
       return;
     }
+    if(req.operation==="jobs"){showJobs();return;}
     load(req);
   }
   function action(parent,label,request) {
@@ -757,6 +759,97 @@
     $("previous").hidden=!state.pages.length;
     $("page-number").textContent=(state.pages.length||state.next)?"Page "+(state.pages.length+1):"";
   }
+  async function jobCall(req){
+    const response=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+jobToken},body:JSON.stringify(req),cache:"no-store"});
+    if(!response.ok){
+      let message="Job request unavailable ("+response.status+").";
+      if(response.headers.get("Content-Type")?.startsWith("application/json"))message=(await response.json()).message||message;
+      throw new Error(message);
+    }
+    const data=await response.json();
+    if(data.schema_version!==1||data.action!==req.action)throw new Error("Unexpected job response.");
+    return data.payload;
+  }
+  function jobButton(parent,label,fn){
+    const b=element("button",label);b.addEventListener("click",()=>{if(!state.busy)fn();});parent.append(b);
+  }
+  async function jobBusy(fn){
+    if(state.busy)return;
+    state.busy=true;
+    $("results").setAttribute("aria-busy","true");
+    document.querySelectorAll("button, select, input").forEach(b=>b.disabled=true);
+    try{await fn();}catch(e){jobMessage=e.message; $("notice").textContent=jobMessage;}
+    finally{state.busy=false;$("results").setAttribute("aria-busy","false");document.querySelectorAll("button, select, input").forEach(b=>b.disabled=false);}
+  }
+  function showJobs(){
+    const root=$("results");root.replaceChildren();
+    $("status").textContent="Job supervision · separate authority";
+    $("notice").textContent=jobMessage||"Parser jobs do not update publication evidence or authorize release.";
+    if(!jobToken){
+      const item=record("Connect an authorized job owner",{scope:"Local parser-only preview"});
+      item.append(element("p","Paste the private job credential printed only by an explicitly enabled operator launcher. The ordinary inspection URL grants no job authority.","muted"));
+      const label=element("label","Private job credential");label.htmlFor="job-token";
+      const input=element("input");input.type="password";input.id="job-token";input.maxLength=64;input.autocomplete="off";input.spellcheck=false;
+      item.append(label,input);
+      jobButton(item,"Connect",()=>{
+        if(!/^[0-9a-f]{64}$/.test(input.value)){$("notice").textContent="Enter the 64-character private job credential.";return;}
+        jobToken=input.value;input.value="";jobMessage="";showJobs();
+      });
+      root.append(item);return;
+    }
+    jobBusy(async()=>{
+      const list=await jobCall({action:"list"});
+      root.append(record("Durable queue",{revision:list.revision,quarantined:list.quarantined,jobs:list.jobs.length,scope:"controlled-parser-only"}));
+      const controls=element("div",undefined,"record");
+      controls.append(element("h3","Parser operation"));
+      jobButton(controls,"Disconnect job credential",()=>{jobToken="";pendingJob=null;jobMessage="";showJobs();});
+      if(!list.quarantined){
+        if(!pendingJob){
+          jobButton(controls,"Prepare parser job",()=>jobBusy(async()=>{
+            const input=await jobCall({action:"input"});
+            if(input.operation!=="refresh_snapshot"||!/^[0-9a-f]{64}$/.test(input.input_sha256))throw new Error("Invalid input identity.");
+            const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+            pendingJob={schema_version:1,operation:input.operation,input_sha256:input.input_sha256,idempotency_key:key};
+            jobMessage="Prepared only; no job has been submitted.";
+          }).then(()=>showJobs()));
+        }else{
+          info(controls,"Input SHA-256",pendingJob.input_sha256);
+          info(controls,"Durable retry key",pendingJob.idempotency_key);
+          jobButton(controls,"Submit prepared job",()=>jobBusy(async()=>{
+            // Preserve the exact envelope on failure; never silently retry
+            // or replace its idempotency key.
+            const a=await jobCall({action:"submit",start:pendingJob});
+            jobMessage=(a.replay?"Replayed durable job ":"Admitted durable job ")+a.job.id;
+            pendingJob=null;
+          }).then(()=>showJobs()));
+          jobButton(controls,"Discard prepared request",()=>{
+            if(confirm("Discard this prepared request and its retry key? Check durable state first if submission may have committed.")){pendingJob=null;showJobs();}
+          });
+        }
+      }else controls.append(element("p","Owner quarantined. Preserve the store; operator recovery is required.","muted"));
+      root.append(controls);
+      for(const job of list.jobs){
+        const item=record(job.operation+" · "+job.state,{id:job.id,input_sha256:job.input_sha256,last_revision:job.last_revision,cancel_requested:job.cancel_requested});
+        if(["queued","running"].includes(job.state)&&!job.cancel_requested){
+          jobButton(item,"Request cancellation",()=>{
+            if(!confirm("Request cancellation of job "+job.id+"? Running cleanup may require operator recovery."))return;
+            jobBusy(async()=>{
+              const j=await jobCall({action:"cancel",id:job.id});
+              jobMessage="Recorded "+j.state+(j.cancel_requested?" · cancellation requested":"");
+            }).then(()=>showJobs());
+          });
+        }
+        jobButton(item,"Inspect parser receipt",()=>jobBusy(async()=>{
+          const receipt=await jobCall({action:"receipt",id:job.id});
+          item.querySelector(".job-receipt")?.remove();
+          const p=record("Parser receipt metadata",receipt);p.classList.add("job-receipt");item.append(p);
+        }));
+        root.append(item);
+      }
+      if(!list.jobs.length)root.append(element("p","No durable jobs recorded."));
+      $("notice").textContent=jobMessage||"Parser jobs are separate from publication verification. Refresh to check committed state.";
+    });
+  }
   async function load(req) {
     if(state.busy)return;
     state.busy=true;
@@ -797,7 +890,7 @@
   document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show({operation:b.dataset.view,...(b.dataset.filter?{filter:b.dataset.filter}:{})})));
   $("page-size").addEventListener("change",()=>{if(!state.busy){const req={...state.request};delete req.cursor;show(req,false)}});
   $("back").addEventListener("click",()=>{if(!state.busy&&state.history.length)show(state.history.pop(),false)});
-  $("refresh").addEventListener("click",()=>{if(!state.busy)load(state.request)});
+  $("refresh").addEventListener("click",()=>{if(!state.busy){if(state.operation==="jobs")showJobs();else load(state.request)}});
   $("next").addEventListener("click",()=>{if(!state.busy&&state.next){state.pages.push({...state.request});if(state.pages.length>256)state.pages.shift();state.request={...state.request,cursor:state.next};load(state.request)}});
   $("previous").addEventListener("click",()=>{if(!state.busy&&state.pages.length){state.request=state.pages.pop();load(state.request)}});
   $("filter-form").addEventListener("submit",e=>{

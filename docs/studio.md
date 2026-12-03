@@ -75,3 +75,14 @@ Compact routing refinement: the layered atlas centers a fixed-pitch node cluster
 Export SVG/PNG creates a browser download of the active Atlas, Constellation or Pedagogical Map, including theme, selection, counts, limits, warnings and a short receipt identifier. Before export the exact receipt and graph digest are rechecked; stale or unavailable evidence refuses the download and clears the rendered graph. SVG is reconstructed from a passive element and attribute allowlist with resolved presentation attributes and local marker references. It does not include scripts, launch credentials, external stylesheets or embedded fonts. The vector file includes full receipt/graph digests in metadata; PNG rasterizes the same standalone SVG at up to 2×, with a 4096-pixel dimension and 12-megapixel budget. No server filesystem writes, extra HTTP routes, CSP relaxation or frontend runtime dependency. Fonts are system fallbacks and may differ across viewers. Browser download and stale refusal acceptance pending.
 
 Visual review of actual acceptance artifact 15772069790 (run 47201970577): short adjacent routes and both exports passed browser acceptance. Sparse diagrams now reduce unused vertical space, and faded nodes retain more contrast. Large teaching-order graphs remain wide; use zoom or standalone SVG rather than treating a fit-to-window raster as universally legible. These refinements require their own acceptance.
+
+
+## Optional Linux parser job supervision (G2 candidate)
+
+Normal `serve` still opens inspection only. For an already initialized filesystem operator store with a reviewed local Docker image and the same root, entry and input allowlist, create a private trusted JSON binding outside the manuscript:
+
+```json
+{"schema_version":1,"store":"/absolute/private/jobs","image_id":"sha256:PINNED_IMAGE_ID","entry":"book.adoc","inputs":["book.adoc"]}
+```
+
+Add `--job-binding /absolute/private/binding.json --allow-jobs supervise` to the existing serve invocation. This opts into all four parser job grants on one live owner. No implicit initialization or alternate backend/provider selection. The terminal prints the private job credential separately; open Job supervision and paste it. The inspection URL alone cannot authorize job requests. Credentials remain in page memory. Prepare captures the exact current input fingerprint and a new retry key; Submit is explicit. An uncertain response preserves the prepared envelope for exact retry. Refresh reads committed state; cancellation is a request, not a guarantee of cleanup. Quarantine requires operator attention. Ctrl+C closes the listener and drains the owner. Parser receipts do not create or update publication evidence. This launcher/UI candidate is not accepted yet; Linux real-owner, browser and shutdown testing remain required.
