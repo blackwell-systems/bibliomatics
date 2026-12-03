@@ -34,6 +34,7 @@ type BlockText struct {
 	Anchor     string `json:"anchor,omitempty"`
 	SourcePath string `json:"path,omitempty"`
 	SourceLine *int   `json:"line,omitempty"`
+	Precision  string `json:"source_precision"`
 	Field      string `json:"field"`
 	Text       string `json:"text"`
 	Truncated  bool   `json:"truncated"`
@@ -111,7 +112,11 @@ func projectText(i int, n document.Node, field, value string, match int) (BlockT
 		}
 	}
 	text, truncated := excerpt(value, match)
-	return BlockText{NodeIndex: i, Kind: n.Kind, Anchor: n.ID, SourcePath: n.Path, SourceLine: n.Line, Field: field, Text: text, Truncated: truncated}, nil
+	precision := "unknown"
+	if n.Path != "" && n.Line != nil {
+		precision = "block"
+	}
+	return BlockText{NodeIndex: i, Kind: n.Kind, Anchor: n.ID, SourcePath: n.Path, SourceLine: n.Line, Precision: precision, Field: field, Text: text, Truncated: truncated}, nil
 }
 
 // SectionContent projects title/prose/listing source fields from the selected

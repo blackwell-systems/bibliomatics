@@ -19,6 +19,7 @@ const (
 	Internal      Code = "infrastructure_error"
 )
 
+var ErrRequestLimit = errors.New("inspection request exceeds byte limit")
 var ErrResponseLimit = errors.New("inspection response exceeds byte limit")
 
 var ErrUnavailable = errors.New("requested inspection data unavailable")
@@ -37,7 +38,7 @@ func ErrorCode(err error) Code {
 		return Stale
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return Canceled
-	case errors.Is(err, evidence.ErrReadBudget), errors.Is(err, ErrResponseLimit), errors.Is(err, evidence.ErrFileLimit):
+	case errors.Is(err, evidence.ErrReadBudget), errors.Is(err, ErrResponseLimit), errors.Is(err, ErrRequestLimit), errors.Is(err, evidence.ErrFileLimit):
 		return ResourceLimit
 	default:
 		return Internal

@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
 )
@@ -21,6 +23,26 @@ type QueryRequest struct {
 }
 
 const MaxQueryResponseBytes = 8 << 20
+const MaxQueryRequestBytes = 8 << 10
+
+// DecodeQueryRequest rejects unknown fields, trailing JSON and oversized
+// requests before they reach the shared dispatcher.
+func DecodeQueryRequest(data []byte) (QueryRequest, error) {
+	var req QueryRequest
+	if len(data) > MaxQueryRequestBytes {
+		return req, ErrRequestLimit
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		return QueryRequest{}, ErrInvalidPage
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF || req.Operation == "" {
+		return QueryRequest{}, ErrInvalidPage
+	}
+	return req, nil
+}
+
 
 // QueryResult wraps the same typed projections consumed by the CLI.
 // Payload is JSON data, not an instruction or an arbitrary file response.
