@@ -1,0 +1,97 @@
+package evidence
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+)
+
+// ErrArtifactChanged indicates that inspected bytes no longer match the
+// previously verified receipt.
+var ErrArtifactChanged = errors.New("artifact or receipt changed during inspection")
+
+// ErrArtifactMissing means the receipt did not record the requested file.
+var ErrArtifactMissing = errors.New("artifact is not recorded in receipt")
+
+const maxReceiptRead = 32 << 20
+
+func readLimited(ctx context.Context, path string, limit int64) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("expected regular evidence file")
+	}
+	if info.Size() > limit {
+		return nil, fmt.Errorf("evidence file exceeds inspection byte limit")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(contextReader{ctx: ctx, r: f}, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("evidence file exceeds inspection byte limit")
+	}
+	return b, ctx.Err()
+}
+
+func byteDigest(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// ReadVerifiedArtifact reads a bounded artifact from a previously verified
+// current receipt and checks the exact returned bytes against that receipt.
+// Callers must independently recheck freshness after interpreting the bytes.
+// Artifact names are trusted service configuration, never arbitrary client paths.
+func ReadVerifiedArtifact(ctx context.Context, root workspace.Root, run, name string, current Result, limit int64) ([]byte, error) {
+	if current.Status != "current" || !validHash(current.ReceiptSHA256) || !validPath(run) || !validPath(name) || limit <= 0 || limit > 64<<20 {
+		return nil, fmt.Errorf("invalid verified artifact request")
+	}
+	receiptPath, err := root.Resolve("", run+"/receipt.json")
+	if err != nil {
+		return nil, err
+	}
+	raw, err := readLimited(ctx, receiptPath, maxReceiptRead)
+	if err != nil {
+		return nil, err
+	}
+	if byteDigest(raw) != current.ReceiptSHA256 {
+		return nil, ErrArtifactChanged
+	}
+	var receipt Receipt
+	if err := decode(raw, &receipt); err != nil {
+		return nil, err
+	}
+	want, ok := receipt.Artifacts[name]
+	if !ok || !validHash(want) {
+		return nil, ErrArtifactMissing
+	}
+	artifactPath, err := root.Resolve("", run+"/artifacts/"+name)
+	if err != nil {
+		return nil, err
+	}
+	b, err := readLimited(ctx, artifactPath, limit)
+	if err != nil {
+		return nil, err
+	}
+	if byteDigest(b) != want {
+		return nil, ErrArtifactChanged
+	}
+	return b, nil
+}
