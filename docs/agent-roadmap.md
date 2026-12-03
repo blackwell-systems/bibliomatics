@@ -1,6 +1,6 @@
 # MCP and agent-native publishing roadmap
 
-**Status: A0 accepted; A1 verified development preview.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
+**Status: A0 accepted; A1 verified 23-tool read-only development preview; A2.0–A2.2 internal parser-only technical checkpoints verified.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
 
 ## Product boundary
 
@@ -17,14 +17,15 @@ flowchart TD
   P --> Q[Bounded snapshot queries]
   Q --> R[Receipt and sealed artifact identity]
   CLI --> V[Explicit trusted verification]
-  MCP -. A2 only .-> V
+  O[Internal durable parser manager] --> X[Restricted Linux parser]
+  MCP -. future explicit authority .-> O
 ```
 
-The shared CLI inspection dispatcher lives in internal/service. Keep the root module standard-library-only. The optional MCP module will live under the repository module path, use the same core checkout and record the exact revision in its artifacts. Adopt the official Go MCP SDK with a reviewed pinned version and committed checksums. Interoperability and ease of adoption take priority over dependency purity in the optional adapter; see [decision record](decisions/0001-mcp-sdk.md). Select protocol versions and features during implementation.
+The shared CLI inspection dispatcher lives in internal/service. Keep the root module standard-library-only. The optional MCP module lives under the repository module path, uses the same core checkout and records the exact revision in its artifacts. Adopt the official Go MCP SDK with a reviewed pinned version and committed checksums. Interoperability and ease of adoption take priority over dependency purity in the optional adapter; see [decision record](decisions/0001-mcp-sdk.md). Select protocol versions and features during implementation.
 
 Implemented service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. UI adapters use the same typed results and cannot reinterpret failure or stale evidence as success. Require parity tests on real synthetic fixtures; add browser and desktop parity cases as those adapters are introduced.
 
-## A1 — Local read-only MCP (in development)
+## A1 — Local read-only MCP (verified preview)
 
 Start with stdio and one fixed operator-bound workspace. Document installation and client configuration only after real interoperability checks; the initial target clients are Claude Code, Codex, Cursor and VS Code, not current compatibility claims. Do not trust caller-provided roots, arbitrary paths, command strings, environment variables, image names or output paths. Read only explicitly configured manuscript/registry/report inputs; do not expose arbitrary file reading, environment secrets, Git credentials or other workspace contents. Treat manuscript text and report messages as untrusted data. Do not interpret them as server instructions.
 
@@ -50,6 +51,8 @@ Resources use stable, workspace-scoped URIs for selected sections, concepts, API
 Acceptance: run applicable official MCP conformance scenarios, independent client tests and target-host installation checks. An SDK client initializes (where required by the negotiated revision), negotiates capabilities, lists tools/resources, reads a section, filters diagnostics and retrieves an inventory gap. Unknown IDs, oversized requests, path escapes, symlinks, malformed cursors, prompt-injection text and stale snapshots are covered by negative tests. Confirm no writes and no subprocess launches; verify clean protocol stdout and stderr-only operational logging.
 
 ## A2 — Controlled verification
+
+The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319). The next step is explicit operator CLI access; agent-facing start/cancel tools must not inherit inspection authority. Full publication receipts, other execution profiles and daemon-outage recovery remain separate.
 
 The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); integration verification and durable job/recovery gates remain separate. Do not expose the trusted command runner to agents.
 

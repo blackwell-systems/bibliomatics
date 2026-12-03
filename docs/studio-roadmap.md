@@ -1,6 +1,6 @@
 # Booktool Studio and local workbench roadmap
 
-**Status: G0 development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 dependency/API drill-down, raster previews, index-to-page navigation and capability reporting passed both full pipelines at 5403a38 and merged. Broader accessibility, browser and large-book review remain preview gates. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
+**Status: G0/G1 verified read-only development preview.** The initial embedded workbench and public Chrome/security rehearsal passed at cad9aec. Expanded G0 integration and the 20,000-node service benchmark passed at 1c064cc; wider browser performance/accessibility review remains. G1 dependency/API drill-down, raster previews, index-to-page navigation and capability reporting passed both full pipelines at 5403a38 and merged. Broader accessibility, browser and large-book review remain preview gates. See [G0 acceptance](studio-acceptance.md). The CLI, MCP, local browser workbench and optional desktop shell must use the same authoritative application services. This is not a second publishing engine.
 
 ## Product purpose
 
@@ -25,7 +25,8 @@ flowchart TD
   Desktop[Optional desktop shell: planned] -.-> Web
   S --> P[Workspace and capability policy]
   P --> Q[Bounded snapshot queries]
-  P -.-> V[Authorized operations: A2 planned]
+  P -. future explicit authority .-> V[Internal A2 parser manager: verified]
+  V --> L[Restricted Linux parser and durable job store]
   Q --> E[Semantic model and evidence]
   V --> E
   V --> T[Approved toolchains]
@@ -37,7 +38,7 @@ A0 is the common foundation: typed operations, cancellation, pagination, stable 
 
 Prefer standard-library Go HTTP, html/template, embedded HTML/CSS and small progressive JavaScript for the first workbench. Keep transport-independent presentation models and reusable assets. Introduce a larger frontend or PDF/graph library only after a demonstrated need, with pinned dependencies, license review, accessibility and performance tests. Avoid maintaining independent desktop and web UIs.
 
-## G0 — Read-only local web workbench (after A0; alongside A1)
+## G0 — Read-only local web workbench (verified preview)
 
 Candidate launcher: `booktool serve --root /path/to/book --plan verification.json --run-dir build/run-001 --edition light --allow all-read`. See [Studio guide](studio.md). Start with one operator-selected workspace and an existing evidence-bound snapshot; show a clear empty state when evidence is missing. The operator must use the CLI to generate fresh evidence in this phase.
 
@@ -57,7 +58,7 @@ Acceptance: launch a real local server against the public acceptance fixture; na
 
 Bind only to a loopback address, preferably an ephemeral port. Do not advertise on LAN interfaces. Use a high-entropy per-launch session credential, avoid persistent credential URLs and redact credentials from logs. Validate Host and Origin for the exact local endpoint; reject cross-origin requests, DNS rebinding and cross-site actions. Serve only explicitly registered views and artifact IDs; never expose a raw workspace file server, arbitrary absolute paths or directory listings. Require session authorization for API and artifact routes. Apply restrictive CSP, no external scripts/fonts/telemetry by default, safe content types, no untrusted HTML injection, and bounded request/response sizes. Escape manuscript and diagnostic text. Keep untrusted rendered HTML out of privileged application origins; prefer verified PDFs or raster previews. Test malicious manuscript content, traversal, symlinks, unauthorized requests, cross-origin access and stale artifacts. Localhost alone is not an authentication boundary.
 
-## G1 — Interactive publication inspection (in development)
+## G1 — Interactive publication inspection (verified preview)
 
 Add interactive concept graph navigation, dependency impact views, coverage drill-down, search across sections, index-term destination inspection, and side-by-side light/dark PDF inspection. Show physical page and printed label separately. Distinguish recorded link targets from precise hitbox association, text geometry indicators from clipping guarantees, and visual smoke checks from approved baselines.
 
@@ -67,7 +68,7 @@ Acceptance: navigate from a diagnostic to its source reference, from an API decl
 
 ## G2 — Authorized verification controls (after G0 and A2)
 
-Use the [controlled verification contract](controlled-verification.md); G2 transport controls remain disabled until the manager and isolated executor pass their respective acceptance gates.
+Use the [controlled verification contract](controlled-verification.md); The internal parser manager and restricted Linux executor have passed technical checks; G2 controls remain disabled pending operator CLI and explicit transport authority/acceptance.
 
 Expose the same capability-gated operations used by MCP: refresh snapshot, check manuscript, run registered examples, generate indexes, verify PDF and compare editions. A run manager displays queued/running/completed/failed/canceled states, progress where measurable, bounded logs and generated artifact references. Do not invent percentages for opaque subprocesses.
 

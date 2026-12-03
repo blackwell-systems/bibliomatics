@@ -1,6 +1,6 @@
 # Architecture and repository layout
 
-The available toolkit is a single standard-library-only Go CLI with a shared read-only application layer, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
+The available toolkit is a standard-library-only Go CLI with a shared read-only application layer and a separate internally verified controlled parser operation manager, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
 
     cmd/booktool/       unified CLI
     internal/
@@ -15,6 +15,7 @@ The available toolkit is a single standard-library-only Go CLI with a shared rea
       goinventory/     installed Go standard-package export-data provider
       indexing/        curated glossary and reference indexes
       service/         typed read-only queries, capabilities, pagination and dispatch
+      operations/      bounded parser execution, durable jobs and recovery (Linux profile)
       evidence/        trusted run receipts and artifact freshness
       quality/         JSON and HTML quality reports
       cache/           content-addressed render cache
@@ -94,7 +95,7 @@ The root module remains independently buildable and testable. The nested module 
 
 The Studio candidate is embedded in the root executable and uses a loopback-only HTTP endpoint with a random launch credential, exact Host and Origin checks and bounded read-only service requests. See [Studio](studio.md).
 
-### Recorded raster preview boundary (G1 candidate)
+### Recorded raster preview boundary (G1 verified preview)
 
 ```mermaid
 flowchart LR
@@ -109,3 +110,22 @@ flowchart LR
 ```
 
 Only the trusted run invokes the renderer. Studio requests a fixed edition and physical page under the receipt, validates the PDF identity and bounded PNG, then displays passive data images. The MCP catalog exposes metadata, not image bytes. No renderer, raw PDF viewer or workspace file serving is added to the HTTP adapter.
+
+### Controlled operation boundary (A2 internal implementation)
+
+```mermaid
+flowchart TD
+  O[Explicit operator authority] -. CLI interface next .-> M[Durable parser manager]
+  M --> S[Exclusive state store and job history]
+  M --> I[Allowlisted disposable inputs]
+  I --> X[Restricted Linux parser container]
+  X --> A[Validated immutable parser result]
+  A --> S
+  S --> P[Fresh parser-only receipt projection]
+  M --> R[Exact interrupted-container reconciliation]
+  R --> S
+  MCP[Read-only MCP] --> Q[Shared publication inspection]
+  UI[Read-only Studio] --> Q
+```
+
+The internal manager passed actual process-death and cancellation tests; it is not reachable through the current CLI/MCP/Studio execution interfaces. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.

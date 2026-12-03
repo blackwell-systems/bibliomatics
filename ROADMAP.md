@@ -2,6 +2,28 @@
 
 The native toolkit and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
+## Current implementation checkpoint
+
+Verified technical checkpoint: [5dc3f02](https://github.com/blackwell-systems/technical-book-toolkit/commit/5dc3f023ca846c84ec24c432725f1476888285a0). This is not a release tag.
+
+| Milestone | Status | Remaining gate |
+| --- | --- | --- |
+| C0–C4 | Technical acceptance | Maintainer artifact review and release decision |
+| A0 | Accepted shared inspection | Maintain adapter parity |
+| A1 | 23-tool read-only MCP preview | Named-client runtime and redistribution review |
+| G0/G1 | Verified local Studio preview | Wider browser/accessibility and large-publication review |
+| A2.0 | Verified operation contract | Keep execution authority separate from reads |
+| A2.1 | Verified restricted Linux parser | Supported-host and daemon-outage limits |
+| A2.2 | Verified internal durable parser manager | Operator recovery/receipt scope, CLI acceptance |
+| A2.3 | Operator CLI next; MCP controls planned | Explicit binding, capability denial and real client acceptance |
+| G2 | Planned execution controls | Shared execution service and browser security/UX |
+| A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
+| A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
+| R0 | No release | Explicit maintainer approval and distribution gates |
+| G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |
+
+A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973319), [core regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973396), [MCP regression](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47090973260). See [controlled verification](docs/controlled-verification.md) for the precise scope. Parser-only receipts are not full publication evidence. No agent or browser execution authority is enabled.
+
 ## Implemented and verified
 
 | Capability | Evidence |
@@ -27,7 +49,7 @@ The native toolkit and its public synthetic verification suite are operational. 
 
 ## Core completion: required before new interfaces
 
-The verified core is operational, not yet release-certified. Finish the following acceptance milestones in order. The agent and Studio roadmaps are design contracts only until these gates are met.
+The verified core is operational, not yet release-certified. The C0–C4 technical gates have enabled shared services and preview development; maintainer review and release authorization remain separate. The following table records the original core acceptance criteria.
 
 | ID | Milestone | Exit criteria | Status |
 | --- | --- | --- | --- |
@@ -41,7 +63,7 @@ The verified core is operational, not yet release-certified. Finish the followin
 
 Exact inline macro offsets, complete selected-line mapping, promoted API members, additional providers, custom reference mappings, full layout diagnostics and accessibility are tracked as extensions unless required by the supported acceptance fixture or necessary to prevent false verification. Do not claim support outside documented contracts. No second manuscript parser, no generalized renderer, and no model runtime.
 
-## Shared services and agent-native milestones: after C4
+## Shared services and agent-native milestones
 
 | ID | Work | Exit criteria |
 | --- | --- | --- |
@@ -55,7 +77,7 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 
 See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is technically accepted for fixed-workspace adapters (482be4b, [integrated CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47034588553)); the [shared inspection services](docs/shared-services.md) record the contracts and [A0 acceptance audit](docs/a0-acceptance.md) records the verification and scope boundaries.
 
-## Visual workbench and desktop milestones: after C4
+## Visual workbench and desktop milestones
 
 | ID | Work | Prerequisites | Exit criteria |
 | --- | --- | --- | --- |
@@ -66,7 +88,7 @@ See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and ac
 | G4 | Agent supervision and review | G2, A4 | Reviewable proposals and diffs, current evidence, explicit human decisions and recovery, with held-out evaluation. |
 | G5 | Optional authoring affordances | G4 and demonstrated demand | External editor integration first; no proprietary format or general-purpose editor. |
 
-See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. The [optional MCP module](mcp/README.md) is a verified development preview pending named-client and redistribution review; the [Studio workbench](docs/studio.md) passed initial browser acceptance and is in final G0 development. See [Studio acceptance](docs/studio-acceptance.md). No release tag is created by ordinary development.
+See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. The [optional MCP module](mcp/README.md) is a verified development preview pending named-client and redistribution review; the [Studio workbench](docs/studio.md) is a verified G0/G1 development preview with recorded browser and large-snapshot service tests. See [Studio acceptance](docs/studio-acceptance.md). No release tag is created by ordinary development.
 
 ## Public adoption gates
 

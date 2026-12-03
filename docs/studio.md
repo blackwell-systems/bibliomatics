@@ -28,11 +28,11 @@ Additional browser security tests use disposable synthetic sealed runs containin
 
 See the [G0 acceptance record](studio-acceptance.md) for verified revisions and outstanding scope.
 
-## Interactive inspection (G1 candidate)
+## Interactive inspection (G1 verified preview)
 
 Concept relationship rows show a directed prerequisite-to-dependent connection and allow either endpoint to be inspected. Definition, diagnostic and coverage references can resolve an exact recorded anchor to an enclosing section under the displayed receipt. Missing, duplicate or non-section references do not guess a target; inline-only anchors are not resolved by this initial operation. Search results with a recorded block anchor can use the same drill-down. This view shows one bounded page of edges, not a complete graph or inferred transitive closure.
 
-G1 also exposes bounded recorded print-index rows, named PDF destinations, and side-by-side light/dark page dimensions and extracted-text digests. These views require `pdf-light.json`, `pdf-dark.json`, `edition-comparison.json`, and corresponding sealed `light/book.pdf` / `dark/book.pdf` artifacts as appropriate. Each report's recorded PDF digest must match the exact receipt's artifact digest. Physical page numbers and printed labels are distinct. No raw PDF bytes are served. The raster preview candidate below supplies passive, precomputed page images. Missing reports or unrecorded PDFs are unavailable, not empty successful verification. Edition comparison is not visual or accessibility certification.
+G1 also exposes bounded recorded print-index rows, named PDF destinations, and side-by-side light/dark page dimensions and extracted-text digests. These views require `pdf-light.json`, `pdf-dark.json`, `edition-comparison.json`, and corresponding sealed `light/book.pdf` / `dark/book.pdf` artifacts as appropriate. Each report's recorded PDF digest must match the exact receipt's artifact digest. Physical page numbers and printed labels are distinct. No raw PDF bytes are served. The raster preview below supplies passive, precomputed page images. Missing reports or unrecorded PDFs are unavailable, not empty successful verification. Edition comparison is not visual or accessibility certification.
 
 G1 dependency relationships list recorded entry-to-input edges plus separate global exact/prefix rules. An entry-to-input edge is not a direct include hierarchy. The API declaration search is literal and case-insensitive over IDs, names and signatures and preserves recorded scope (language, library, version, target), disposition and review evidence. Both new operations are paginated and share the CLI/MCP contracts.
 

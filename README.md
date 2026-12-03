@@ -18,7 +18,7 @@ A book is more than a collection of prose files. Its code must run, references m
 - **Writing a book?** Run the [small example](docs/quickstart.md), then adapt its configuration to your own AsciiDoc manuscript.
 - **Building a publishing pipeline?** Follow the [adoption guide](docs/adoption.md) and [real publishing example](examples/acceptance/README.md).
 - **Inspecting existing verification evidence?** Try the [read-only inspection quickstart](docs/inspection-quickstart.md). No renderer is needed for this example.
-- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). The optional [MCP adapter](mcp/README.md) and [Studio workbench](docs/studio.md) are verified development previews. Neither is released.
+- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). The optional [MCP adapter](mcp/README.md) and [Studio workbench](docs/studio.md) are verified read-only development previews. The [controlled parser operation manager](docs/controlled-verification.md) has passed internal Linux execution and recovery tests; public execution controls are a separate milestone. None is released.
 
 ## Why booktool?
 
@@ -180,14 +180,15 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
 | [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
 | [MCP adapter (development)](mcp/README.md) | Source build, operator configuration, current limits |
-| [MCP roadmap](docs/agent-roadmap.md) | Core-first agent integration design and acceptance gates |
+| [MCP roadmap](docs/agent-roadmap.md) | Agent integration milestones and acceptance gates |
+| [Controlled verification](docs/controlled-verification.md) | Verified internal Linux parser, durable jobs, recovery and remaining interface gates |
 | [Application services](docs/services.md) | Verified read-only shared service foundation (A0) |
 | [Studio roadmap](docs/studio-roadmap.md) | Local web workbench, optional desktop shell and agent supervision |
 | [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. A1 (MCP) is in development; G0 (local Studio) is in development. See the [roadmap](ROADMAP.md). MCP's SDK and independent wire tests, host matrix and packaging passed; named-client tests and redistribution review remain outstanding. Studio has passed the initial real-browser and security rehearsal; navigation and larger-fixture acceptance work continues. The optional desktop application is planned. The existing standalone HTML quality dashboard is not an interactive management application.
+**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. A1 (23 read-only MCP tools) and G0/G1 (Studio inspection, dependency navigation and sealed PDF page previews) are verified development previews. A2.0–A2.2 have passed the internal parser-only operation, isolation, durable state, artifact and actual manager-crash recovery tests. CLI execution controls are the next interface milestone; MCP and Studio remain read-only. Named MCP client tests, redistribution review, broader browser accessibility/performance and daemon-outage recovery remain outstanding. The optional desktop application is planned. The existing standalone HTML quality dashboard is not an interactive management application.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

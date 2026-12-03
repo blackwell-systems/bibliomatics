@@ -11,6 +11,7 @@ Booktool verifies technical publications as code. Start with an existing example
 | Keep examples and concepts consistent | [Language adapters](adapters.md) | [Concepts](concepts.md), [inventory and coverage](inventory.md) |
 | Generate and verify a publication | [Public publishing fixture](../examples/acceptance/README.md) | [Rendering](rendering.md), [print indexing](print-index.md), [PDF verification](pdf-verification.md) |
 | Inspect a verification run | [Inspection quickstart](inspection-quickstart.md) | [Evidence](evidence.md), [quality](quality.md), [CLI](cli.md) |
+| Understand controlled parser verification | [Controlled verification](controlled-verification.md) | [Agent roadmap](agent-roadmap.md), [security](security.md) |
 | Integrate or contribute | [Architecture](architecture.md) | [Shared services](shared-services.md), [contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md) |
 
 ## What you need
@@ -38,4 +39,4 @@ For agent integration status and the distinction between stdio tests and officia
 
 [Studio acceptance record](studio-acceptance.md): browser verification, performance scope and outstanding gates.
 
-[Controlled verification plan](controlled-verification.md): A2 operation authority, isolation, state and acceptance gates (design only).
+[Controlled verification](controlled-verification.md): verified internal Linux parser execution, durable job state, receipt scope and conservative recovery; operator interface acceptance remains separate.
