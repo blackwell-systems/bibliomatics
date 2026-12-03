@@ -24,6 +24,7 @@ import (
 type Plan struct {
 	SchemaVersion int      `json:"schema_version"`
 	Edition       string   `json:"edition"`
+	Command       []string `json:"command"`
 	Inputs        []string `json:"inputs"`
 	Optional      []string `json:"optional_inputs"`
 	Required      []string `json:"required_artifacts"`
@@ -36,7 +37,7 @@ type Receipt struct {
 	Command       []string          `json:"command"`
 	Inputs        map[string]string `json:"inputs"`
 	Artifacts     map[string]string `json:"artifacts"`
-	ExitCode      int               `json:"exit_code"`
+	ExitCode      *int              `json:"exit_code"`
 	Failure       string            `json:"failure,omitempty"`
 }
 
@@ -120,6 +121,9 @@ func readPlan(root workspace.Root, name string) (Plan, string, error) {
 		return p, "", err
 	}
 	if err = validatePaths(p.Required); err != nil {
+		return p, "", err
+	}
+	if err = validateCommand(p.Command); err != nil {
 		return p, "", err
 	}
 	hash := sha256.Sum256(b)
@@ -215,7 +219,7 @@ func artifactSnapshot(run string) (map[string]string, error) {
 func requiredMissing(p Plan, files map[string]string) []string {
 	missing := []string{}
 	for _, name := range p.Required {
-		if sha, ok := files[name]; !ok || sha == "directory" || sha == "absent" {
+		if sha, ok := files[name]; !ok || sha == "directory" || sha == "absent" || sha == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" {
 			missing = append(missing, name)
 		}
 	}
@@ -236,6 +240,17 @@ func changes(before, after map[string]string, label string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func validateCommand(command []string) error {
+	count := 0
+	for _, arg := range command {
+		count += strings.Count(arg, "{output}")
+	}
+	if len(command) == 0 || command[0] == "" || count != 1 || strings.Contains(command[0], "{output}") {
+		return fmt.Errorf("command requires exactly one {output} argument placeholder")
+	}
+	return nil
 }
 
 func inside(parent, child string) bool {
@@ -280,7 +295,7 @@ func saveReceipt(dir string, r Receipt) error {
 
 // Run executes a trusted command with a single {output} placeholder. The command
 // must create the artifact directory itself. Existing runs are never reused.
-func Run(ctx context.Context, root workspace.Root, planName, name string, command []string, stdout, stderr io.Writer) error {
+func Run(ctx context.Context, root workspace.Root, planName, name string, stdout, stderr io.Writer) error {
 	p, planSHA, err := readPlan(root, planName)
 	if err != nil {
 		return err
@@ -289,13 +304,7 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, comman
 	if err != nil {
 		return err
 	}
-	count := 0
-	for _, arg := range command {
-		count += strings.Count(arg, "{output}")
-	}
-	if len(command) == 0 || command[0] == "" || count != 1 || strings.Contains(command[0], "{output}") {
-		return fmt.Errorf("command requires exactly one {output} argument placeholder")
-	}
+	command := p.Command
 	before, err := snapshot(root, p)
 	if err != nil {
 		return err
@@ -306,7 +315,8 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, comman
 	if err = os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
-	r := Receipt{SchemaVersion: 1, PlanSHA256: planSHA, Edition: p.Edition, Command: append([]string{}, command...), Inputs: before, Artifacts: map[string]string{}, ExitCode: -1}
+	exitCode := -1
+	r := Receipt{SchemaVersion: 1, PlanSHA256: planSHA, Edition: p.Edition, Command: append([]string{}, command...), Inputs: before, Artifacts: map[string]string{}, ExitCode: &exitCode}
 	args := make([]string, len(command))
 	for i, arg := range command {
 		args[i] = strings.ReplaceAll(arg, "{output}", filepath.Join(dir, "artifacts"))
@@ -317,10 +327,10 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, comman
 	if err != nil {
 		r.Failure = "command failed: " + err.Error()
 		if e, ok := err.(*exec.ExitError); ok {
-			r.ExitCode = e.ExitCode()
+			exitCode = e.ExitCode()
 		}
 	} else {
-		r.ExitCode = 0
+		exitCode = 0
 	}
 	if ctx.Err() != nil {
 		r.Failure = "verification canceled: " + ctx.Err().Error()
@@ -338,7 +348,7 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, comman
 	} else {
 		r.Artifacts = artifacts
 		if missing := requiredMissing(p, artifacts); len(missing) != 0 && r.Failure == "" {
-			r.Failure = "missing required artifacts: " + strings.Join(missing, ", ")
+			r.Failure = "missing or empty required artifacts: " + strings.Join(missing, ", ")
 		}
 	}
 	if err = saveReceipt(dir, r); err != nil {
@@ -352,6 +362,23 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, comman
 
 // Verify checks a receipt against the current plan, declared inputs and all
 // artifacts. It does not execute the recorded command or authenticate authors.
+func validHash(s string) bool {
+	b, err := hex.DecodeString(s)
+	return err == nil && len(b) == sha256.Size && s == strings.ToLower(s)
+}
+
+func validateSnapshot(m map[string]string, optional bool) error {
+	if m == nil || len(m) > 100000 {
+		return fmt.Errorf("invalid evidence snapshot")
+	}
+	for path, sha := range m {
+		if !validPath(path) || (!validHash(sha) && sha != "directory" && !(optional && sha == "absent")) {
+			return fmt.Errorf("invalid evidence snapshot entry %q", path)
+		}
+	}
+	return nil
+}
+
 func Verify(root workspace.Root, planName, name string) (Result, error) {
 	result := Result{SchemaVersion: 1, Status: "incomplete", Findings: []string{}}
 	p, sha, err := readPlan(root, planName)
@@ -378,8 +405,17 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 	if err = decode(b, &r); err != nil {
 		return result, err
 	}
-	if r.SchemaVersion != 1 || r.Edition == "" || r.Inputs == nil || r.Artifacts == nil || len(r.Command) == 0 || r.ExitCode < -1 || (r.ExitCode != 0 && r.Failure == "") {
+	if r.SchemaVersion != 1 || !validHash(r.PlanSHA256) || r.Edition == "" || r.Inputs == nil || r.Artifacts == nil || len(r.Command) == 0 || r.ExitCode == nil || *r.ExitCode < -1 || (*r.ExitCode != 0 && r.Failure == "") {
 		return result, fmt.Errorf("invalid evidence receipt")
+	}
+	if err = validateCommand(r.Command); err != nil {
+		return result, err
+	}
+	if err = validateSnapshot(r.Inputs, true); err != nil {
+		return result, err
+	}
+	if err = validateSnapshot(r.Artifacts, false); err != nil {
+		return result, err
 	}
 	if r.Failure != "" {
 		result.Status = "failed"
@@ -387,8 +423,8 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 		return result, nil
 	}
 	result.Status = "current"
-	if sha != r.PlanSHA256 || p.Edition != r.Edition {
-		result.Findings = append(result.Findings, "plan or edition changed")
+	if sha != r.PlanSHA256 || p.Edition != r.Edition || !reflect.DeepEqual(p.Command, r.Command) {
+		result.Findings = append(result.Findings, "plan, edition or command changed")
 	}
 	current, err := snapshot(root, p)
 	if err != nil {

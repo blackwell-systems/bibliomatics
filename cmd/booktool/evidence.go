@@ -14,7 +14,7 @@ import (
 
 func evidenceCommand(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(out, "Usage: booktool evidence run|verify --root DIR --plan PATH --run-dir PATH [-- command {output}]")
+		fmt.Fprintln(out, "Usage: booktool evidence run|verify --root DIR --plan PATH --run-dir PATH")
 		if len(args) == 0 {
 			return 2
 		}
@@ -36,8 +36,8 @@ func evidenceCommand(args []string, out, errOut io.Writer) int {
 		}
 		return 2
 	}
-	if *plan == "" || *dir == "" || (mode == "run" && f.NArg() == 0) || (mode == "verify" && f.NArg() != 0) {
-		fmt.Fprintln(errOut, "evidence: plan and run-dir required; run also requires a trusted command")
+	if *plan == "" || *dir == "" || f.NArg() != 0 {
+		fmt.Fprintln(errOut, "evidence: plan and run-dir required; command is defined by the trusted plan")
 		return 2
 	}
 	root, err := workspace.Open(*rootName)
@@ -47,7 +47,7 @@ func evidenceCommand(args []string, out, errOut io.Writer) int {
 	if mode == "run" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		if err := evidence.Run(ctx, root, *plan, *dir, f.Args(), out, errOut); err != nil {
+		if err := evidence.Run(ctx, root, *plan, *dir, out, errOut); err != nil {
 			return fail(errOut, "evidence", err)
 		}
 	}
