@@ -20,3 +20,5 @@ Review internal links, command examples and current availability claims. Keep th
 Keep the public documentation independent of any private publication. Never copy private examples, paths, reports, internal roadmaps or credentials into public issues, docs or CI. Use synthetic fixtures.
 
 For contributors and agents, see [CONTRIBUTING](../CONTRIBUTING.md) and [AGENTS](../AGENTS.md).
+
+The [documentation roadmap](documentation-roadmap.md) tracks user-focused learning paths and acceptance. The maintained navigation test also includes the glossary, installation, architecture views, agent workflow, demonstrations, handoff and llms.txt. Browser capture uses the public synthetic fixture only; never replace real captures with fabricated UI. The link check does not verify anchors, external URLs, Mermaid rendering or every CLI flag.

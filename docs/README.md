@@ -1,48 +1,45 @@
 # Bibliomatics documentation
 
-Bibliomatics verifies technical publications as code. The development executable is `bibliomatics`. Start with an existing example; you do not need to configure a complete rendering pipeline on day one.
+Bibliomatics verifies technical publications as code. Start with a small public example; no rendering pipeline is required for your first check.
 
-## Choose your path
+## Getting started
 
-| Your goal | Start here | Continue with |
-| --- | --- | --- |
-| Try the toolkit | [Quickstart](quickstart.md) | [Inspection quickstart](inspection-quickstart.md) |
-| Maintain an existing manuscript | [Adoption guide](adoption.md) | [Configuration](configuration.md), [policies](policies.md) |
-| Keep examples and concepts consistent | [Language adapters](adapters.md) | [Concepts](concepts.md), [inventory and coverage](inventory.md) |
-| Generate and verify a publication | [Public publishing fixture](../examples/acceptance/README.md) | [Rendering](rendering.md), [print indexing](print-index.md), [PDF verification](pdf-verification.md) |
-| Inspect a verification run | [Inspection quickstart](inspection-quickstart.md) | [Evidence](evidence.md), [quality](quality.md), [CLI](cli.md) |
-| Understand controlled parser verification | [Controlled verification](controlled-verification.md) | [Agent roadmap](agent-roadmap.md), [security](security.md) |
-| Integrate or contribute | [Architecture](architecture.md) | [Shared services](shared-services.md), [contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md) |
+| Your goal | Start here |
+| --- | --- |
+| Install and understand requirements | [Installation and compatibility](installation.md) |
+| Run your first check | [Quickstart](quickstart.md) |
+| Inspect recorded evidence without rendering | [Inspection quickstart](inspection-quickstart.md) |
+| Explore the visual workbench | [Studio](studio.md) and [real demonstration captures](demonstrations.md) |
+| Try an agent workflow | [First agent workflow](first-agent-workflow.md) |
+| Adopt an existing manuscript | [Adoption guide](adoption.md) |
 
-## What you need
+## How-to guides
 
-The project is pre-release; use a reviewed source revision. The core compiles with Go and has no third-party Go module dependencies. CI uses Go 1.27.4. Docker and a trusted local Asciidoctor image are needed for manuscript checking and parsing. Registered examples require the corresponding language runtime. PDF verification and rendering have separate prerequisites. The existing JSON inspection commands do not invoke any of those external tools.
+| Task | Guide |
+| --- | --- |
+| Configure a publication | [Configuration](configuration.md), [policies](policies.md) |
+| Verify source examples | [Language adapters](adapters.md) |
+| Declare concepts and prerequisites | [Concepts](concepts.md) |
+| Reconcile coverage | [Inventory and coverage](inventory.md) |
+| Generate and verify rendered editions | [Public publishing fixture](../examples/acceptance/README.md), [rendering](rendering.md), [print indexing](print-index.md), [PDF verification](pdf-verification.md) |
+| Integrate trusted checks in CI | [Evidence](evidence.md), [quality](quality.md), [public fixture](../examples/acceptance/README.md) |
+| Configure a local agent client | [MCP clients](mcp-clients.md), [adapter guide](../mcp/README.md) |
+| Run restricted Linux parser jobs | [Operator jobs](operator-jobs.md), [Podman setup](podman-operator-setup.md) |
+| Investigate a problem | [Troubleshooting](troubleshooting.md) |
 
-The published release workflow rehearses Linux, macOS and Windows builds; current cross-compilation is not proof of end-to-end support on every target host. The documented shell walkthroughs use Bash on a POSIX environment. See [releases](releases.md) and [security](security.md).
+## Concepts and architecture
+
+- [Glossary](glossary.md), [architecture views](architecture-views.md) and [implementation architecture](architecture.md).
+- [Document model](document-model.md), [parser validation](parser-validation.md) and [shared services](shared-services.md).
+- [Security](security.md), [controlled verification](controlled-verification.md), [coordinated parallel execution](parallel-execution.md) and [execution backends](execution-backends.md). Internal two-slot and combined-envelope acceptance is merged; public multi-agent scheduling and whole-host guarantees remain gated.
+- [Persistence overview](persistence-overview.md), [contract](persistence-contract.md), [provider evaluation](persistence-providers.md) and [roadmap](persistence-roadmap.md). Local filesystem is the default; SQLite experimental integration is accepted internally, not a public selection option.
 
 ## Reference and status
 
-- [CLI reference](cli.md): options, examples and exit status.
-- [Parser validation](parser-validation.md) and [document model](document-model.md): semantic contract.
-- [Troubleshooting](troubleshooting.md): safe recovery from common failures.
-- [Roadmap](../ROADMAP.md), [core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md): verified scope.
-- [MCP adapter](../mcp/README.md), [MCP roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md): verified development previews, not released.
-- [Architecture decisions](decisions/0001-mcp-sdk.md): official SDK decision.
+- [CLI reference](cli.md), [configuration](configuration.md), [MCP adapter](../mcp/README.md), [MCP interoperability](mcp-interoperability.md).
+- [Core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md), [Studio acceptance](studio-acceptance.md), [execution benchmarks](execution-benchmarks.md).
+- [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
+- [Release policy](releases.md), [name migration](name-migration.md), [SDK decision](decisions/0001-mcp-sdk.md).
+- [Contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md), [current handoff](../HANDOFF.md).
 
-Return to the [project README](../README.md) for the complete capability list. Automated results never grant publication approval.
-
-For agent integration status and the distinction between stdio tests and official HTTP conformance, see [MCP interoperability](mcp-interoperability.md).
-
-[Configure an MCP client](mcp-clients.md) for the development-preview stdio adapter.
-
-[Studio development preview](studio.md): local browser inspection of a sealed run.
-
-[Studio acceptance record](studio-acceptance.md): browser verification, performance scope and outstanding gates.
-
-[Controlled verification](controlled-verification.md): verified internal Linux parser execution, durable job state, receipt scope and conservative recovery. [Operator jobs](operator-jobs.md) documents the verified Linux CLI preview. [Coordinated parallel execution](parallel-execution.md) defines the upcoming shared owner and worker-pool acceptance gates.
-
-[Execution backends](execution-backends.md): accepted Docker and rootless Podman foreground profiles; [Podman operator setup](podman-operator-setup.md) and [execution benchmarks](execution-benchmarks.md). [Name migration](name-migration.md): merged pre-release transition to Bibliomatics.
-
-[Pluggable durable persistence](persistence-roadmap.md): active state, artifact and scratch extraction roadmap, adapter conformance and ownership guarantees.
-
-[Persistence contract](persistence-contract.md) records the accepted filesystem boundaries; [provider evaluation](persistence-providers.md) documents the proposed SQLite, PostgreSQL, DynamoDB, S3 and offline migration paths.
+The core has no third-party Go module dependencies. Use the [installation guide](installation.md) to select the required external tools and review host limits. The toolkit and its read-only previews are pre-release. Automated evidence never grants publication approval. Return to the [project README](../README.md).

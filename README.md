@@ -20,9 +20,9 @@ The core has no third-party Go module dependencies. Bibliomatics is independent 
 
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
-## Try Bibliomatics
+## Bibliomatics in action
 
-The [public publishing example](examples/acceptance/README.md) demonstrates a multi-chapter technical publication with executable examples, light and dark PDFs, numeric print indexes and deliberately failing checks. For a smaller first run, use the quickstart below. You can inspect a sealed run in the CLI, [Studio](docs/studio.md), or [MCP](mcp/README.md) without rerunning its verification.
+The [public publishing example](examples/acceptance/README.md) demonstrates a multi-chapter technical publication with executable examples, light and dark PDFs, numeric print indexes and deliberately failing checks. See [actual Studio captures and reproducible demonstrations](docs/demonstrations.md). For a smaller first run, use the quickstart below. You can inspect a sealed run in the CLI, [Studio](docs/studio.md), or [MCP](mcp/README.md) without rerunning its verification.
 
 ## Quickstart
 

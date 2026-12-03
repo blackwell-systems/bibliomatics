@@ -78,6 +78,7 @@ try {
   await waitText("#view-title","Concept relationships");
   await waitText("#results","error-value");
   await page.waitForSelector(".edge-node button");
+  await page.screenshot({path:"build/studio-concepts.png"});
   await page.click(".edge-node button");
   await waitText("#view-title","Concepts");
   await waitText("#results","error-value");
@@ -92,6 +93,7 @@ try {
   await page.click("#filter-form button");
   await waitText("#status","Evidence: current");
   await waitText("#results","unplanned");
+  await page.screenshot({path:"build/studio-coverage.png"});
   const coverage=JSON.parse(await readFile("build/acceptance/artifacts/coverage.json","utf8"));
   const declaration=coverage.rows.find(row=>row.section);
   assert(declaration,"fixture must contain a documented declaration");
@@ -105,6 +107,7 @@ try {
   await waitText("#results","depends on");
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Affected entries").click());
   await waitText("#results","book.adoc");
+  await page.screenshot({path:"build/studio-impact.png"});
   await page.setViewport({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.setViewport({width:1280,height:900});
