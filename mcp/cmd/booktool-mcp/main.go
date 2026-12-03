@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/service"
 	"github.com/blackwell-systems/technical-book-toolkit/mcp/server"
@@ -30,7 +31,7 @@ func run() int {
 		}
 		return 2
 	}
-	if f.NArg() != 0 || *root == "" || *plan == "" || *runDir == "" || *edition == "" || *allow == "" {
+	if f.NArg() != 0 || !filepath.IsAbs(*root) || *plan == "" || *runDir == "" || *edition == "" || *allow == "" {
 		fmt.Fprintln(os.Stderr, "booktool-mcp: --root, --plan, --run-dir, --edition and --allow required")
 		return 2
 	}

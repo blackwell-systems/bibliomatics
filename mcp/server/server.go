@@ -77,7 +77,7 @@ func New(cfg Config) (*mcp.Server, error) {
 	})
 	for _, op := range selected {
 		s.AddTool(&mcp.Tool{
-			Name: op.name, Description: op.description, InputSchema: inputSchema(op),
+			Name: op.name, Description: op.description, InputSchema: inputSchema(op), OutputSchema: outputSchema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			if req == nil || req.Params == nil {
@@ -165,6 +165,22 @@ func inputSchema(op operation) map[string]any {
 		schema["required"] = op.required
 	}
 	return schema
+}
+
+func outputSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"schema_version": map[string]any{"type": "integer", "const": 1},
+			"operation":      map[string]any{"type": "string"},
+			"status":         map[string]any{"type": "string"},
+			"evidence":       map[string]any{"type": "object"},
+			"artifacts":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"payload":        map[string]any{"type": "object"},
+		},
+		"required": []string{"schema_version", "operation", "status", "evidence", "artifacts", "payload"},
+		"additionalProperties": false,
+	}
 }
 
 // Decode the raw argument object before dispatch. Reject duplicate keys and

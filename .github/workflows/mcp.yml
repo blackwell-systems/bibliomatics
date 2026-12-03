@@ -33,12 +33,10 @@ jobs:
       - name: Verify module lock
         run: |
           go mod tidy
-          cat go.mod
-          cat go.sum
           git diff --exit-code -- go.mod go.sum
           test -z "$(git ls-files --others --exclude-standard -- go.sum)"
       - run: go mod verify
       - run: go vet -mod=readonly ./...
-      - run: go test -mod=readonly -race ./...
       - run: go build -mod=readonly -o /tmp/booktool-mcp ./cmd/booktool-mcp
+      - run: BOOKTOOL_MCP_TEST_BINARY=/tmp/booktool-mcp go test -mod=readonly -race ./...
       - run: /tmp/booktool-mcp --help

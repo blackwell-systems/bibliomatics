@@ -30,4 +30,4 @@ Fixed overview, evidence and quality resource URIs are registered only when the 
 
 Limits: 64 KiB inbound protocol frame, 8 KiB tool arguments, 2 MiB encoded result before protocol representation, one concurrent service call, 30-second cooperative query deadline, plus core evidence limits. No remote server, multi-tenant sandbox or named-client compatibility claim.
 
-See the [SDK decision](../docs/decisions/0001-mcp-sdk.md) and [A1 roadmap](../docs/agent-roadmap.md). SDK lock generation, independent SDK client tests, real fixture checks, cross-platform execution, conformance and release packaging are acceptance work.
+See the [SDK decision](../docs/decisions/0001-mcp-sdk.md) and [A1 roadmap](../docs/agent-roadmap.md). The pinned module lock is committed; CI checks it with go mod tidy and go mod verify. SDK client subprocess tests cover current and legacy protocol revisions, structured results, resources, parity and denial/stale behavior. Their results, real fixture checks, cross-platform execution, conformance and release packaging are acceptance work.
