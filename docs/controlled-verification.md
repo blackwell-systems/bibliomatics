@@ -1,6 +1,6 @@
 # Controlled verification — A2 implementation plan
 
-Status: design contract, no execution API implemented. G1 read-only preview and A2 execution authorization are independent. The existing CLI's trusted evidence runner is not an agent sandbox.
+Status: A2.0 nonexecuting contract candidate; no execution API implemented. G1 read-only preview and A2 execution authorization are independent. The existing CLI's trusted evidence runner is not an agent sandbox.
 
 ## First supported operation
 
@@ -78,3 +78,9 @@ Start with deterministic, auditable operation states, not percentage progress fo
 Verify denial before any filesystem or executor side effect; duplicate and conflicting keys; unauthorized operation IDs; attempted path/argument/environment injection; stale or changed copied inputs; exhausted admission and disk quotas; output truncation; oversized logs; canceled queued and running jobs; descendant cleanup; manager interruption; invalid artifact output; failed verification; and successful runs that never overwrite previous evidence. Test both the actual host backend and the manager independently. Publish exact tested host/toolchain limits and avoid generalized sandbox claims.
 
 See [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [trust boundaries](security.md) and [evidence](evidence.md).
+
+## A2.0 implementation checkpoint
+
+`internal/operations` is a standalone standard-library-only admission and state model. The strict version-1 JSON decoder accepts exactly `schema_version`, `operation`, `input_sha256`, and `idempotency_key`; labels are bounded ASCII, digests lowercase SHA-256. The operator supplies immutable binding/plan/toolchain digests and explicit permissions. Only parser-kind registrations are currently accepted. The ledger checks authority and current input identity before admission, preserves exact replay within a binding/operation, rejects conflicts, and bounds queue, running slots and retained jobs. Running cancellation stays pending until a trusted internal completion reports cleanup; uncertain cleanup becomes interrupted. Only zero exit, matching input and a valid evidence digest plus confirmed cleanup can model success. The digest is a placeholder for verified executor evidence, not itself proof of execution. The transition tests exercise concurrency, terminal states and modeled interruption.
+
+This model stores data in memory, does not read/write files, start processes, persist state or authorize actual work. Its interruption transition is not actual restart recovery. A2.1 and A2.2 must implement and verify those boundaries before the model can be used by CLI, MCP or Studio. There is no new public command or transport tool.
