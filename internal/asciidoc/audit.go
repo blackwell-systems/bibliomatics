@@ -58,10 +58,10 @@ const maxDiagnosticBytes = 1 << 20
 // boundedOutput retains a fixed amount of output and cancels the operation
 // when a process exceeds its budget. It never grows beyond the limit.
 type boundedOutput struct {
-	buffer bytes.Buffer
-	limit int
+	buffer   bytes.Buffer
+	limit    int
 	overflow bool
-	cancel context.CancelFunc
+	cancel   context.CancelFunc
 }
 
 func (b *boundedOutput) Write(p []byte) (int, error) {
@@ -75,62 +75,7 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-var containerID = regexp.MustCompile(`^[a-f0-9]{64}package asciidoc
-
-import (
-	"bytes"
-	"context"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"regexp"
-	"strings"
-	"time"
-
-	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
-	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
-)
-
-type AuditReport struct {
-	Entry                 string         `json:"entry"`
-	Attributes            []string       `json:"attributes"`
-	Image                 string         `json:"image"`
-	NodesByKind           map[string]int `json:"nodes_by_kind"`
-	AnchorCount           int            `json:"anchor_count"`
-	DiagnosticsBySeverity map[string]int `json:"diagnostics_by_severity"`
-	Findings              []string       `json:"findings"`
-	Scope                 string         `json:"scope"`
-}
-
-func auditCommand(root, extractor, image, entry string, attributes []string) ([]string, error) {
-	if os.Getuid() < 0 || os.Getgid() < 0 {
-		return nil, fmt.Errorf("Docker audit requires a POSIX host")
-	}
-	if strings.Contains(root, ",") || strings.Contains(extractor, ",") {
-		return nil, fmt.Errorf("mount paths must not contain commas")
-	}
-	if image == "" || strings.HasPrefix(image, "-") {
-		return nil, fmt.Errorf("invalid local parser image")
-	}
-	args := []string{"docker", "run", "--rm", "--pull=never", "--network=none", "--read-only", "--memory=1g", "--memory-swap=1g", "--cpus=2", "--pids-limit=128", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "--env", "HOME=/tmp", "--mount", "type=bind,source=" + root + ",target=/book,readonly", "--mount", "type=bind,source=" + extractor + ",target=/extractor.rb,readonly", "--entrypoint", "ruby", image, "/extractor.rb", "/book", entry}
-	for _, a := range attributes {
-		args = append(args, "--attribute", a)
-	}
-	return args, nil
-}
-func summarize(d document.Document, image string, attributes []string) AuditReport {
-	r := AuditReport{Entry: d.Entry, Attributes: append([]string{}, attributes...), Image: image, NodesByKind: map[string]int{}, AnchorCount: len(d.Anchors()), DiagnosticsBySeverity: map[string]int{}, Findings: d.Findings(), Scope: "structural extraction only; not render, scanner parity, or migration certification"}
-	for _, n := range d.Nodes {
-		r.NodesByKind[n.Kind]++
-	}
-	for _, v := range d.Diagnostics {
-		r.DiagnosticsBySeverity[v.Severity]++
-	}
-	return r
-}
-
-)
+var containerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // cleanupContainer uses Docker's own CID file, never a caller-supplied name.
 func cleanupContainer(cidfile string) error {

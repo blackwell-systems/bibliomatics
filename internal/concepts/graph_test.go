@@ -43,3 +43,11 @@ func TestEvents(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestGraphLimits(t *testing.T) {
+	registry := map[string]Concept{"large": {Requires: make([]string, 500001)}}
+	r := Analyze(registry, nil, nil, false)
+	if len(r.Findings) != 1 || len(r.Topological) != 0 || len(r.Edges) != 0 {
+		t.Fatal(r)
+	}
+}

@@ -168,3 +168,26 @@ jobs:
           /tmp/booktool check --root "$root" --report /tmp/escape-target.json || status=$?
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "cross-reference" and (.message | contains("escapes book root")))' /tmp/escape-target.json
+      - name: Reject symlink include aliases and duplicate anchors
+        run: |
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          printf '= Alias\n\ninclude::alias.adoc[]\n' > "$root/book.adoc"
+          printf 'Included prose.\n' > "$root/part.adoc"
+          ln -s part.adoc "$root/alias.adoc"
+          status=0
+          /tmp/booktool parse --root "$root" --entry book.adoc --image booktool-audit:local --output /tmp/alias.json 2>/tmp/alias.err || status=$?
+          test "$status" = 1
+          grep -Fq 'symlink include unsupported' /tmp/alias.err
+          mkdir "$root/real"
+          ln -s real "$root/linked"
+          printf '= Optional\n\ninclude::linked/missing.adoc[opts=optional]\n' > "$root/book.adoc"
+          status=0
+          /tmp/booktool parse --root "$root" --entry book.adoc --image booktool-audit:local 2>/tmp/optional-alias.err || status=$?
+          test "$status" = 1
+          grep -Fq 'symlink include unsupported' /tmp/optional-alias.err
+          printf '= Duplicates\n\n[#same]\n== First\n\n[#same]\n== Second\n' > "$root/book.adoc"
+          status=0
+          /tmp/booktool parse --root "$root" --entry book.adoc --image booktool-audit:local --output /tmp/duplicate.json || status=$?
+          test "$status" = 1
+          jq -e '.diagnostics | any(.severity == "WARN" or .severity == "ERROR")' /tmp/duplicate.json

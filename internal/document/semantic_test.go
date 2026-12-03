@@ -46,6 +46,11 @@ func TestSourceProvenance(t *testing.T) {
 	}
 	for _, invalid := range []string{
 		strings.Replace(data, `"source_line":3`, `"source_line":4`, 1),
+		strings.Replace(data, `"path":"book.adoc"`, `"path":"../escape"`, 1),
+		strings.Replace(data, `"path":"book.adoc"`, `"path":"not-consumed.adoc"`, 1),
+		strings.Replace(data, `"source_path":"book.adoc"`, `"source_path":"part.adoc"`, 1),
+		strings.Replace(data, `"from_path":"book.adoc"`, `"from_path":"unknown.adoc"`, 1),
+		strings.Replace(data, `"state":"present"`, `"state":"missing_optional"`, 1),
 		strings.Replace(data, `"from_path":"book.adoc"`, `"from_path":"../escape"`, 1),
 		strings.Replace(data, `"state":"present"`, `"state":"unknown"`, 1),
 		strings.Replace(data, `"link":1`, `"link":0`, 1),

@@ -23,3 +23,18 @@ func TestResolve(t *testing.T) {
 		}
 	}
 }
+
+func TestPortablePaths(t *testing.T) {
+	root, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"C:/secret", "C:relative", "dir\\file", "file:stream", "bad\x00name"} {
+		if _, err := root.Resolve("", name); err == nil {
+			t.Fatal("accepted ambiguous path", name)
+		}
+	}
+	if _, err := root.Resolve(filepath.Join(string(root), ".."), filepath.Base(string(root))+"/book.adoc"); err == nil {
+		t.Fatal("accepted outside base")
+	}
+}
