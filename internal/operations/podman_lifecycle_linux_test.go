@@ -218,6 +218,13 @@ func TestPodmanLiveCancellation(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
+	payload, monitor, err := observePodmanWorkload(deadline, b, running)
+	if err != nil {
+		cancel()
+		<-done
+		t.Fatal("live payload/monitor observation failed", err)
+	}
+	t.Logf("actual rootless payload cgroup: %s; conmon cgroup: %s", payload.Cgroup, monitor.Cgroup)
 	if f, err := b.lockScope(); !errors.Is(err, ErrCapacity) {
 		if f != nil {
 			f.Close()
@@ -237,6 +244,13 @@ func TestPodmanLiveCancellation(t *testing.T) {
 	}
 	if id, err := b.list(ctx); err != nil || id != "" {
 		t.Fatal("canceled container remained", id, err)
+	}
+	cleanup, stopCleanup := context.WithTimeout(ctx, 10*time.Second)
+	defer stopCleanup()
+	for _, observed := range []podmanProcessObservation{payload, monitor} {
+		if err := waitPodmanProcessEnded(cleanup, observed); err != nil {
+			t.Fatal("observed process survived cancellation", err)
+		}
 	}
 	if entries, err := os.ReadDir(string(parent)); err != nil || len(entries) != 0 {
 		t.Fatal("canceled staging remained", entries, err)
