@@ -55,3 +55,7 @@ Acceptance: wrong manifest/schema/config, duplicate entries, altered bytes, part
 ## Gates
 
 P2 conformance and provider-facing ownership/transaction contract review are prerequisites to P3/P4 integration. P3/P4 real-provider tests and P5 explicit cutover acceptance precede a public selection API. Direct OCI and public multi-host scheduling are separate projects.
+
+### P3a/P3b implementation checkpoint
+
+The isolated Linux/CGO SQLite prototype now uses go-sqlite3 v1.14.32 in a separate module, pinned and verified in its dedicated CI. It preserves full unsigned revisions and validates metadata against canonical core bytes. The P3b candidate keeps the manager's stable parent owner lock, uses a distinct provider lock in the reserved state-provider-sqlite-v1 subdirectory, and closes the provider before releasing parent ownership. Default opens refuse the provider namespace and provider opens refuse filesystem generations. The factory is a trusted internal acceptance seam, not public selection. Actual Docker and rootless owner-service integration and a disposable 32 MiB ext4 ENOSPC fixture are candidates awaiting CI. Physical manager demand accounting must separately include SQLite pages, journals, scratch and artifacts; no combined envelope is claimed. No cloud adapters or migration implementation yet.
