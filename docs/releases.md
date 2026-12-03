@@ -20,3 +20,7 @@ Never move a published tag. Use a new version for fixes. Release assets do not i
 ## Optional MCP adapter candidate
 
 The nested MCP module has a separate nonpublishing workflow. After native host checks pass, it builds six target binaries, emits checksums and commit identity, lists Go modules and target dependencies, and collects third-party notices. A separate job verifies the downloaded candidate. The candidate artifact is `bibliomatics-mcp-candidate`; it is not part of the current core tag publication workflow. Review the dependency notices and obtain explicit release authorization before publishing the adapter. See the [adapter guide](../mcp/README.md).
+
+## Optional persistence modules
+
+The [SQLite jobs-only preview](../storage/sqlite/CLI-PREVIEW.md) is separately built and accepted at restricted experimental scope, not part of the core release archives. The [PostgreSQL module](../storage/postgres/README.md) has accepted storage and internal local-owner integration; its separate CLI and active disconnect recovery remain blocked. The [AWS module](../storage/aws/README.md) has SDK contract acceptance only. Each optional distribution requires exact source acceptance, dependency and security review, appropriate notices (including SQLite/CGO where applicable), packaging and explicit authorization. Passing the core tag rehearsal does not publish or approve optional adapters. The local Hugo preview likewise has no deployment authorization.
