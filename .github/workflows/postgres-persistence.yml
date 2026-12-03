@@ -135,3 +135,21 @@ jobs:
           "$bin" jobs list "${common[@]}" --state-provider postgres | jq -e '.quarantined == false and (.jobs | length) == 1'
           test ! -e "$fixture/jobs/state.json"
           test ! -e "$fixture/jobs/state.next"
+          export BIBLIOMATICS_POSTGRES_SCOPE=cli-migration-fixture
+          source=(--root "$fixture/book" --store "$fixture/source" --image-id "$image" --entry book.adoc --input book.adoc --allow parse)
+          stage="$fixture/migration-stage"
+          target=(--root "$fixture/book" --store "$stage.postgres" --image-id "$image" --entry book.adoc --input book.adoc --allow parse --state-provider postgres)
+          "$fixture/bibliomatics" jobs init "${source[@]}" > "$fixture/source-init.json"
+          sourceinput=$(jq -er .input_sha256 "$fixture/source-init.json")
+          "$fixture/bibliomatics" jobs run "${source[@]}" --input-sha256 "$sourceinput" --key postgres-migration-cli-0001 > "$fixture/source-run.json"
+          sourceid=$(jq -er .job.id "$fixture/source-run.json")
+          "$fixture/bibliomatics" jobs result "${source[@]}" --id "$sourceid" > "$fixture/source-result.json"
+          if "$bin" migrate filesystem-to-postgres "${source[@]}" --stage "$stage" --destination "$stage.postgres"; then exit 1; fi
+          test ! -e "$stage"
+          "$bin" migrate filesystem-to-postgres "${source[@]}" --stage "$stage" --destination "$stage.postgres" --confirm retire-filesystem-source | jq -e '.status == "cutover-complete"'
+          if "$fixture/bibliomatics" jobs list "${source[@]}"; then exit 1; fi
+          "$bin" jobs run "${target[@]}" --input-sha256 "$sourceinput" --key postgres-migration-cli-0001 | jq -e --arg id "$sourceid" '.replay == true and .job.id == $id'
+          "$bin" jobs result "${target[@]}" --id "$sourceid" > "$fixture/target-result.json"
+          cmp "$fixture/source-result.json" "$fixture/target-result.json"
+          if "$bin" migrate resume-filesystem-to-postgres "${source[@]}" --stage "$stage" --destination "$stage.postgres" --confirm activate-retired-postgres-destination; then exit 1; fi
+          "$bin" jobs run "${target[@]}" --input-sha256 "$sourceinput" --key postgres-migration-cli-0002 | jq -e '.replay == false and .job.state == "succeeded"'

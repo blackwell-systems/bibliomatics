@@ -2,7 +2,7 @@
 
 **Decision:** keep the existing filesystem-backed durable manager as the default, and separate persistence from execution backend selection before exposing public execution-enabled MCP/Studio or multi-host job ownership.
 
-**Status:** P0–P2 accepted; SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage, internal local-owner Docker manager, active-attempt disconnect recovery and separate jobs-only executable are accepted experimentally. P4 AWS request contracts and P5 inert migration staging merged. The internal one-way filesystem-to-SQLite cutover and bounded AWS storage-only session are merged experimentally. The root default remains filesystem, no general public provider API or automatic migration. The in-memory ledger is backed by canonical durable generations; physical runtime limits and scratch remain separate. See [persistence contract](persistence-contract.md).
+**Status:** See the [current compatibility matrix](persistence-profiles.md) before the historical checkpoints below. P0–P2 accepted; SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage, internal local-owner Docker manager, active-attempt disconnect recovery and separate jobs-only executable are accepted experimentally. P4 AWS request contracts and P5 inert migration staging merged. The internal one-way filesystem-to-SQLite cutover and bounded AWS storage-only session are merged experimentally. The root default remains filesystem, no general public provider API or automatic migration. The in-memory ledger is backed by canonical durable generations; physical runtime limits and scratch remain separate. See [persistence contract](persistence-contract.md).
 
 ## Architectural boundaries
 
@@ -14,9 +14,9 @@ flowchart TD
   M --> W[ScratchStore: private local execution workspace]
   S --> F[Filesystem - existing]
   S -. accepted experimental .-> Q[SQLite / PostgreSQL local owner]
-  S -. transport contract only .-> D[DynamoDB]
+  S -. accepted experimental .-> D[DynamoDB + S3 generations]
   A --> B[Local filesystem - existing]
-  A -. transport contract only .-> O[S3]
+  A -. accepted experimental .-> O[S3 results]
   W --> K[Host-local bounded filesystem]
   M --> R[Reviewed Docker or rootless Podman execution]
   R --> W
@@ -134,3 +134,5 @@ All three are candidates until combined native, controlled, rootless, MCP and pa
 Filesystem-to-AWS internal local-result migration candidate: fresh preprovisioned scope and zero counters, explicit historical seed separate from normal revision-one initialization, budgeted immutable payload, exact readback, owner-bound pointer creation and pending local owner inode publication only after source retirement. Docker plus stateful SDK doubles; no live AWS, remote-result migration, public AWS migration command, or interrupted remote activation recovery accepted yet.
 
 Remote migration/resume candidate: optional PostgreSQL and AWS executables expose explicit filesystem-to-provider cutover and resume-filesystem-to-provider, requiring original registration, exact paths and distinct confirmation tokens. Resume never seeds or resets state; only fully retired source plus exact pending-only destination, with no active owner name. The two-hardlink intermediate state is deliberately refused for manual review. AWS migration is local-result only. Native PostgreSQL and real Docker/SDK-double recovery fixtures inject failure after retirement; candidate CI pending. No cloud resources or live AWS acceptance.
+
+See [persistence profile and migration scope](persistence-profiles.md) for the current compatibility matrix, evidence and explicit exclusions. Remote migration and activation-resume passed primary AWS SDK-double Docker and native PostgreSQL tests on d4b7133 ([AWS](https://github.com/blackwell-systems/bibliomatics/actions/runs/47179439846), [PostgreSQL](https://github.com/blackwell-systems/bibliomatics/actions/runs/47179439717)); strict Go formatting regressions were corrected on c68c379. A separate built PostgreSQL CLI cutover acceptance step now verifies actual source retirement, exact replay/result and fresh execution. Combined regression and new executable acceptance remain pending.
