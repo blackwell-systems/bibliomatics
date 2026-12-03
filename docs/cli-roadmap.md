@@ -6,7 +6,7 @@ Decision: retain the Go standard library and existing command semantics. Cobra i
 | --- | --- | --- |
 | CLI0 | Typed top-level registry, existing handler dispatch, static command catalog | Accepted: integrated rehearsal 47151466435 passed |
 | CLI1 | Shared flag construction for execution, help and structured metadata; hierarchical help | Accepted: integrated 47152425681 and controlled 47152425509 passed |
-| CLI2 | Completion for Bash, Zsh, Fish and PowerShell; no dynamic workspace access | Bash accepted (47153007775); Zsh, Fish and PowerShell 7 adapters implemented candidate; interactive acceptance pending |
+| CLI2 | Completion for Bash, Zsh, Fish and PowerShell; no dynamic workspace access | Bash accepted (47153007775); Zsh, Fish and PowerShell 7 adapters implemented candidate; real interpreter checks added; broader interactive acceptance pending |
 | CLI3 | Generated complete command reference and machine-readable flag schema | Generated catalog, shared JSON flags and full Markdown flag reference accepted (47153007775) |
 | CLI4 | Compatibility, diagnostic consistency and platform tests | Initial registry and catalog tests; full acceptance pending |
 

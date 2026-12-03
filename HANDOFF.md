@@ -35,3 +35,5 @@ CLI1 candidate on cli/native-flag-metadata: all leaf and nested action flag defi
 CLI2/CLI3 candidate adds static Bash completion and generated per-path flag reference with native CI artifact. Zsh/Fish/PowerShell and full acceptance remain pending; no changes to authority or root dependencies.
 
 CLI2/CLI3 Bash and reference accepted at 08a898f (47153007775). Multi-shell candidate adds bounded static Go candidate matching plus Zsh/Fish/PowerShell 7 adapters; exact CI and interactive acceptance pending. No dependency or authority changes.
+
+Multi-shell candidate extends CI beyond syntax: Zsh adapter mock compadd, Fish complete -C, PowerShell TabExpansion2 and action/value boundary checks. These tests require actual installed interpreters and must pass on the exact commit before promotion. PowerShell parameter AST handling is restricted to literal option names; no evaluation of user expressions.

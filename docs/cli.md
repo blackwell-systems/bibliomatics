@@ -47,7 +47,7 @@ bibliomatics completion --shell bash > bibliomatics.bash
 source ./bibliomatics.bash
 ```
 
-The script completes registered command, action and flag names only. It does not read workspace data, complete values, infer credentials or run verification. It stops at positional arguments and `--`. Zsh, Fish and PowerShell 7 wrappers can also be generated with `--shell zsh`, `--shell fish`, or `--shell powershell`. These wrappers invoke the metadata-only candidate matcher with already-tokenized arguments, not a publication command. Shell syntax and matcher behavior are checked in CI; interactive acceptance remains separate. Source reviewed scripts using the corresponding shell. Regenerate after changing binary versions.
+The script completes registered command, action and flag names only. It does not read workspace data, complete values, infer credentials or run verification. It stops at positional arguments and `--`. Zsh, Fish and PowerShell 7 wrappers can also be generated with `--shell zsh`, `--shell fish`, or `--shell powershell`. These wrappers invoke the metadata-only candidate matcher with already-tokenized arguments, not a publication command. CI checks syntax, matcher behavior and real interpreter adapters; wider interactive terminal/platform acceptance remains separate. Source reviewed scripts using the corresponding shell. Regenerate after changing binary versions.
 
 ## Check a manuscript
 
