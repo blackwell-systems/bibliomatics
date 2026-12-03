@@ -94,3 +94,25 @@ jobs:
         run: |
           export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
           go test -race -run '^(TestRestrictedParser(IsolationProbes|Cancellation)|TestManagedParser(ProcessDeath|Cancellation)|TestLiveOperatorCancellation|TestTwoSlotParserOverlap|TestParallelLiveDispatch|TestParallelUncertainAttemptStopsPeer|TestLiveDependencyFailure|TestParallelProcessDeathRecovery|TestParallelInputGenerations|TestParallelAgentContention)$' -v ./internal/operations
+
+      - name: Verify physical aggregate container envelope
+        run: |
+          test "$(docker info --format '{{.CgroupDriver}} {{.CgroupVersion}}')" = 'systemd 2'
+          sudo tee /run/systemd/system/booktool.slice >/dev/null <<'UNIT'
+          [Unit]
+          Description=Disposable booktool CI aggregate envelope
+          [Slice]
+          CPUAccounting=yes
+          MemoryAccounting=yes
+          TasksAccounting=yes
+          CPUQuota=200%
+          MemoryMax=512M
+          MemorySwapMax=0
+          TasksMax=128
+          UNIT
+          sudo systemctl daemon-reload
+          sudo systemctl start booktool.slice
+          trap 'sudo systemctl stop booktool.slice; sudo rm -f /run/systemd/system/booktool.slice; sudo systemctl daemon-reload' EXIT
+          export BOOKTOOL_TEST_HOST_ENVELOPE=1
+          export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
+          go test -race -run '^TestAggregateHostEnvelope$' -v ./internal/operations

@@ -33,8 +33,9 @@ var (
 // parserProfile is operator-owned and deliberately not a transport request.
 // Only a reviewed, local image containing the fixed parser script is supported.
 type parserProfile struct {
-	imageID string
-	entry   string
+	imageID       string
+	entry         string
+	hostEnvelope bool
 }
 
 func (p parserProfile) valid() bool {
@@ -103,7 +104,7 @@ func parserCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, er
 	if !p.valid() || !filepath.IsAbs(stage) || strings.ContainsAny(stage, ",\r\n\x00") || uid <= 0 || gid < 0 {
 		return nil, ErrInvalid
 	}
-	return []string{
+	args := []string{
 		"create", "--pull=never", "--network=none", "--ipc=none",
 		"--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
 		"--memory=256m", "--memory-swap=256m", "--cpus=1", "--pids-limit=64",
@@ -115,7 +116,11 @@ func parserCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, er
 		"--workdir=/input", "--env=HOME=/tmp", "--env=TMPDIR=/tmp",
 		"--entrypoint=/usr/local/bin/ruby", p.imageID,
 		"/opt/booktool/asciidoc_ast.rb", "/input", p.entry,
-	}, nil
+	}
+	if p.hostEnvelope {
+		args = append([]string{"create", "--cgroup-parent=" + parserSlice}, args[1:]...)
+	}
+	return args, nil
 }
 
 // Docker versions may omit empty Config.Volumes altogether. Parse the
@@ -248,6 +253,11 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 		}
 		docker.expected = identity
 	}
+	if p.hostEnvelope {
+		if err := verifyHostEnvelope(ctx, docker); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
+	}
 	// An image-declared volume would introduce an unbounded writable mount.
 	raw, err := docker.control(ctx, "image", "inspect", "--format", "{{.Id}} {{json .Config}}", p.imageID)
 	if err != nil {
@@ -295,6 +305,11 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 			return parserResult{}, err
 		}
 	}
+	if p.hostEnvelope {
+		if err := verifyHostEnvelope(ctx, docker); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
+	}
 	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	stdout := &cappedStream{limit: parserOutputLimit, cancel: cancel}
@@ -330,6 +345,11 @@ func runParserAttempt(ctx context.Context, p parserProfile, root, parent workspa
 		}
 		if m.Digest() != expected {
 			return parserResult{}, ErrStale
+		}
+	}
+	if p.hostEnvelope {
+		if err := verifyHostEnvelope(ctx, docker); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
 		}
 	}
 	return parserResult{Document: append([]byte(nil), stdout.buffer.Bytes()...)}, nil
