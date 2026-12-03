@@ -131,13 +131,20 @@ type Row struct {
 	Disposition string `json:"disposition"`
 }
 
+// CheckScope records what the check command requested, not an assertion that all work passed.
+type CheckScope struct {
+	ExamplesRequested bool `json:"examples_requested"`
+	ReleaseMode       bool `json:"release_mode"`
+}
+
 type Report struct {
 	SchemaVersion   int      `json:"schema_version"`
 	Profile         string   `json:"profile"`
 	PolicySignature string   `json:"policy_signature"`
 	Diagnostics     []Row    `json:"diagnostics"`
 	StaleBaseline   []string `json:"stale_baseline"`
-	Blocking        int      `json:"blocking"`
+	Blocking        int         `json:"blocking"`
+	CheckScope      *CheckScope `json:"check_scope,omitempty"`
 }
 
 type Baseline struct {

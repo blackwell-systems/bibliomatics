@@ -54,7 +54,12 @@ func Summarize(dir string) (Report, error) {
 		return "fail"
 	}
 	type diagnostics struct {
-		Blocking    *int `json:"blocking"`
+		Blocking      *int     `json:"blocking"`
+		StaleBaseline []string `json:"stale_baseline"`
+		CheckScope    *struct {
+			ExamplesRequested *bool `json:"examples_requested"`
+			ReleaseMode       *bool `json:"release_mode"`
+		} `json:"check_scope"`
 		Diagnostics []struct {
 			Disposition string `json:"disposition"`
 		} `json:"diagnostics"`
@@ -66,7 +71,7 @@ func Summarize(dir string) (Report, error) {
 	if d == nil {
 		add("Manuscript and examples", "not-run", "No diagnostic report")
 	} else {
-		if d.Blocking == nil || *d.Blocking < 0 || d.Diagnostics == nil {
+		if d.Blocking == nil || *d.Blocking < 0 || d.Diagnostics == nil || d.StaleBaseline == nil || d.CheckScope == nil || d.CheckScope.ExamplesRequested == nil || d.CheckScope.ReleaseMode == nil {
 			return r, fmt.Errorf("invalid diagnostic report")
 		}
 		counts := map[string]int{}
@@ -78,10 +83,14 @@ func Summarize(dir string) (Report, error) {
 				return r, fmt.Errorf("invalid diagnostic disposition")
 			}
 		}
-		if *d.Blocking < counts["blocking"] {
+		if *d.Blocking != counts["blocking"]+len(d.StaleBaseline) {
 			return r, fmt.Errorf("inconsistent blocking count")
 		}
-		add("Manuscript and examples", status(*d.Blocking == 0), fmt.Sprintf("%d blocking; %d warnings; %d baseline", *d.Blocking, counts["warning"], counts["baseline"]))
+		s := status(*d.Blocking == 0)
+		if *d.Blocking == 0 && !*d.CheckScope.ExamplesRequested {
+			s = "incomplete"
+		}
+		add("Manuscript and examples", s, fmt.Sprintf("%d blocking; %d warnings; %d baseline; example execution requested: %t; release mode: %t", *d.Blocking, counts["warning"], counts["baseline"], *d.CheckScope.ExamplesRequested, *d.CheckScope.ReleaseMode))
 	}
 	type document struct {
 		Nodes    *int     `json:"nodes"`

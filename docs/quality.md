@@ -74,3 +74,7 @@ The report never grants publication approval: `release_approved` remains false. 
 Smoke comparisons of a PDF against itself are not approved-baseline comparisons and must not be saved under the approved baseline report names.
 
 The [quickstart](quickstart.md) generates a real example dashboard with both completed and not-run stages. Private-book reports may contain private manuscript diagnostics; do not publish them without permission.
+
+## Check scope
+
+The diagnostic report emitted by check records check_scope.examples_requested and check_scope.release_mode. The combined manuscript/example stage is incomplete when the report has no blocking findings but example execution was not requested. Blocking findings always fail the stage. Reports missing check scope or inconsistent blocking/stale-baseline accounting are rejected. A requested example run does not independently prove report freshness or that every API was exercised. Use explicit release-mode verification and the remaining publication gates.

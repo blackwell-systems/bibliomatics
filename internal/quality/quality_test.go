@@ -29,7 +29,7 @@ func TestQuality(t *testing.T) {
 	if e != nil || r.ReleaseApproved || len(r.Stages) != 10 || r.Stages[2].Status != "incomplete" || r.Stages[6].Status != "not-run" || r.Stages[7].Status != "not-run" || r.Stages[8].Status != "not-run" || r.Stages[9].Status != "not-run" {
 		t.Fatal(r, e)
 	}
-	if e = os.WriteFile(filepath.Join(dir, "diagnostics.json"), []byte(`{"blocking":1,"diagnostics":[{"disposition":"blocking"}]}`), 0600); e != nil {
+	if e = os.WriteFile(filepath.Join(dir, "diagnostics.json"), []byte(`{"blocking":1,"diagnostics":[{"disposition":"blocking"}],"stale_baseline":[],"check_scope":{"examples_requested":true,"release_mode":true}}`), 0600); e != nil {
 		t.Fatal(e)
 	}
 	r, e = Summarize(dir)
@@ -65,5 +65,33 @@ func TestPDFPreflightStage(t *testing.T) {
 	}
 	if _, err := Summarize(dir); err == nil {
 		t.Fatal("accepted inconsistent PDF report")
+	}
+}
+
+func TestSkippedExamplesAreIncomplete(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "diagnostics.json")
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{`{"blocking":0,"diagnostics":[],"stale_baseline":[],"check_scope":{"examples_requested":false,"release_mode":false}}`, "incomplete"},
+		{`{"blocking":0,"diagnostics":[],"stale_baseline":[],"check_scope":{"examples_requested":true,"release_mode":false}}`, "pass"},
+		{`{"blocking":1,"diagnostics":[],"stale_baseline":["old"],"check_scope":{"examples_requested":false,"release_mode":false}}`, "fail"},
+		{`{"blocking":0,"diagnostics":[],"stale_baseline":[]}`, ""},
+		{`{"blocking":0,"diagnostics":[],"stale_baseline":[],"check_scope":{"release_mode":false}}`, ""},
+		{`{"blocking":1,"diagnostics":[],"stale_baseline":[],"check_scope":{"examples_requested":true,"release_mode":false}}`, ""},
+	} {
+		if err := os.WriteFile(name, []byte(tc.input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Summarize(dir)
+		if tc.want == "" {
+			if err == nil {
+				t.Fatalf("accepted malformed diagnostic report: %s", tc.input)
+			}
+		} else if err != nil || r.Stages[0].Status != tc.want {
+			t.Fatal(r, err)
+		}
 	}
 }

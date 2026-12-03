@@ -100,6 +100,7 @@ func checkBook(args []string, out, errOut io.Writer) int {
 	if e != nil {
 		return fail(errOut, "check", e)
 	}
+	result.CheckScope = &policy.CheckScope{ExamplesRequested: *execute, ReleaseMode: *release}
 	for _, d := range result.Diagnostics {
 		fmt.Fprintf(errOut, "%s [%s] %s: %s (%s)\n", d.Severity, d.Rule, d.Where, d.Message, d.Disposition)
 	}

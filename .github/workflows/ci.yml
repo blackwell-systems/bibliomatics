@@ -198,6 +198,11 @@ jobs:
           ./build/booktool index --input build/quickstart/document.json --concepts examples/quickstart/concepts.json --subjects examples/quickstart/subjects.json --json build/quickstart/indexes.json --adoc build/quickstart/indexes.adoc
           ./build/booktool quality --build-dir build/quickstart --json build/quickstart/quality.json --html build/quickstart/quality.html
           jq -e '.release_approved == false and .stages[0].status == "pass" and .stages[1].status == "pass" and .stages[2].status == "not-run" and .stages[3].status == "pass"' build/quickstart/quality.json
+          mkdir -p build/quickstart/skipped
+          ./build/booktool check --root examples/quickstart --report build/quickstart/skipped/diagnostics.json
+          jq -e '.blocking == 0 and .check_scope.examples_requested == false' build/quickstart/skipped/diagnostics.json
+          ./build/booktool quality --build-dir build/quickstart/skipped --json build/quickstart/skipped/quality.json --html build/quickstart/skipped/quality.html
+          jq -e '.stages[0].status == "incomplete" and .release_approved == false' build/quickstart/skipped/quality.json
           cp -R examples/quickstart build/quickstart/broken-book
           printf 'incorrect output\n' > build/quickstart/broken-book/stdout.txt
           status=0

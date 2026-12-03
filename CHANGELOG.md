@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Core-first MCP roadmap; shared native/Docker release verification and nonpublishing package rehearsal.
+- Correct print-index term separator handling and explicitly report skipped example execution as incomplete.
+
 - PDF edition comparisons for matching-pagination themes and strict repeat-build byte identity, with separate quality dashboard stages.
 
 - Optional qpdf-backed internal link annotation resolution, ordered numeric print-index reconciliation with explicit column regions, and an opt-in converter destination sidecar.
