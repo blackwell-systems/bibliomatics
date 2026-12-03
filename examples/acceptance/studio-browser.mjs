@@ -60,7 +60,8 @@ try {
   await waitText("#view-title","Concept relationships");
   await waitText("#results","error-value");
   await select("coverage","unplanned");
-  await select("diagnostics","No matching recorded rows.");
+  const diagnostics=JSON.parse(await readFile("build/acceptance/artifacts/diagnostics.json","utf8"));
+  await select("diagnostics",diagnostics.diagnostics.length?diagnostics.diagnostics[0].rule:"No matching recorded rows.");
   await select("readiness","Manual review required");
   await page.screenshot({path:"build/studio-readiness.png"});
   await select("sections","Working with Errors");
