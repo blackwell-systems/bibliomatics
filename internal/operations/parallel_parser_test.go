@@ -483,3 +483,181 @@ func TestLiveDependencyFailure(t *testing.T) {
 		t.Fatal(got, replay, err)
 	}
 }
+
+func parallelRecoveryConfig(root workspace.Root, image string) (parserProfile, []string, SnapshotLimits, Config, error) {
+	p, names, limits, cfg, err := recoveryFixture(root, image)
+	cfg.MaxRunning, cfg.MaxRetained = 2, 6
+	budget := parserDemand(limits)
+	for i := range budget {
+		budget[i] *= 2
+	}
+	cfg.Resources = &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}
+	return p, names, limits, cfg, err
+}
+
+func TestParallelCrashHelper(t *testing.T) {
+	dir := os.Getenv("BOOKTOOL_PARALLEL_CRASH_DIR")
+	if dir == "" {
+		t.Skip("subprocess helper")
+	}
+	root, err := workspace.Open(os.Getenv("BOOKTOOL_PARALLEL_CRASH_ROOT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, names, limits, cfg, err := parallelRecoveryConfig(root, os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := createStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := newManagedParserWithSlots(s, root, p, names, limits, cfg.Registrations[0].Operation, 2)
+	if err != nil {
+		s.Close()
+		t.Fatal(err)
+	}
+	live := startLiveOperator(&OperatorSession{manager: m})
+	defer live.Close()
+	ctx := context.Background()
+	input, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"parallel-crash-0001", "parallel-crash-0002"} {
+		req := request(key)
+		req.InputSHA256 = input.Digest()
+		if _, err := live.Submit(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The parent observes both actual running containers before killing
+	// this owner. No graceful close or synthetic interruption is used.
+	time.Sleep(40 * time.Second)
+	t.Fatal("parent did not terminate parallel owner")
+}
+
+func TestParallelProcessDeathRecovery(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
+	if image == "" {
+		t.Skip("requires disposable isolation probe image")
+	}
+	root, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(string(root), "cancel.adoc"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, names, limits, cfg, err := parallelRecoveryConfig(root, image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "jobs")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestParallelCrashHelper$")
+	cmd.Env = append(os.Environ(), "BOOKTOOL_PARALLEL_CRASH_DIR="+dir, "BOOKTOOL_PARALLEL_CRASH_ROOT="+string(root))
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	var jobs []Job
+wait:
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("two running persisted attempts not observed")
+		case <-ticker.C:
+			state, err := readStateFile(filepath.Join(dir, "state.json"))
+			if err != nil || len(state.Jobs) != 2 {
+				continue
+			}
+			a, b := state.Jobs[0].Job, state.Jobs[1].Job
+			if a.State != Running || b.State != Running || a.Reservation == nil || b.Reservation == nil ||
+				!digestPattern.MatchString(a.ContainerID) || !digestPattern.MatchString(b.ContainerID) || a.ContainerID == b.ContainerID {
+				continue
+			}
+			raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "ps", "--no-trunc", "--filter", "label=org.booktool.binding="+a.BindingSHA256, "--format", "{{.ID}}").Output()
+			if err != nil {
+				continue
+			}
+			ids := strings.Fields(string(raw))
+			if len(ids) == 2 && ((ids[0] == a.ContainerID && ids[1] == b.ContainerID) || (ids[1] == a.ContainerID && ids[0] == b.ContainerID)) {
+				jobs = []Job{a, b}
+				break wait
+			}
+		}
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("parallel owner did not terminate abruptly")
+	}
+	s, err := openStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := newManagedParserWithSlots(s, root, p, names, limits, cfg.Registrations[0].Operation, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prior := range jobs {
+		j, err := s.Status(prior.ID)
+		if err != nil || j.State != Interrupted || j.ContainerID != prior.ContainerID || j.Reservation == nil {
+			t.Fatal(j, err)
+		}
+		obs, err := m.reconcileInterrupted(context.Background(), j.ID)
+		if err != nil || !obs.Absent || obs.ContainerID != prior.ContainerID {
+			t.Fatal(obs, err)
+		}
+		j, err = s.Status(prior.ID)
+		if err != nil || j.Recovery == nil || j.Reservation == nil || j.State != Interrupted {
+			t.Fatal(j, err)
+		}
+		if _, err := s.readResult(j.ID); !errors.Is(err, ErrTransition) {
+			t.Fatal("interrupted artifact exposed", err)
+		}
+	}
+	used, err := reservedResources(cfg, s.ledger.jobs)
+	if err != nil || used != cfg.Resources.Budget || !s.ledger.quarantined {
+		t.Fatal("parallel uncertain charges lost", used, err)
+	}
+	seen := map[string]bool{}
+	for _, key := range []string{"parallel-crash-0001", "parallel-crash-0002"} {
+		req := request(key)
+		req.InputSHA256 = jobs[0].InputSHA256
+		j, replay, err := m.admit(context.Background(), req)
+		if err != nil || !replay || j.State != Interrupted || seen[j.ID] {
+			t.Fatal(j, replay, err)
+		}
+		seen[j.ID] = true
+	}
+	req := request("parallel-crash-0003")
+	req.InputSHA256 = jobs[0].InputSHA256
+	if _, _, err := m.admit(context.Background(), req); !errors.Is(err, ErrQuarantined) {
+		t.Fatal("reconciled parallel store accepted new work", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	for _, prior := range jobs {
+		j, err := reopened.Status(prior.ID)
+		if err != nil || j.Recovery == nil || j.Reservation == nil || j.State != Interrupted {
+			t.Fatal("parallel recovery observation lost", j, err)
+		}
+	}
+}

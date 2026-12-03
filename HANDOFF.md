@@ -129,3 +129,5 @@ Expanded actual Docker acceptance: three jobs with FIFO dispatch at two slots an
 e20c3f7 merged after all workflows succeeded. Expanded 96aeb4c operation runtime gate passed actual overlap, three-job FIFO, memory-constrained dispatch and uncertain-peer containment. P2 candidate: identical read-only parser/input overlap only, internal bounded immutable predecessor graph, dependency-aware replay/restore/start, unsuccessful predecessor cancels dependent without execution. Public start request unchanged. Await CI.
 
 P2 expanded Docker acceptance: real successful predecessor/dependent sequencing with verified result, and two-slot canceled ancestor propagation through two queued descendants with no attempt identity/reservation and durable replay. Await CI.
+
+96aeb4c merged after all workflows passed. Added actual two-slot manager process death acceptance: observes both real containers, kills owner, interrupts both, reconciles exact IDs, retains both charges and keys, denies new work, persists cleanup observations across second reopen. No daemon outage claim. Await CI.
