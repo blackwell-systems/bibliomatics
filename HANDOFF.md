@@ -27,6 +27,12 @@ Default filesystem state/artifacts, optional SQLite and PostgreSQL local-result 
 
 Outstanding production acceptance is tracked in [#2](https://github.com/blackwell-systems/bibliomatics/issues/2): actual PostgreSQL server restart, authorized live AWS and IAM evidence, version/physical accounting, dependency/security/notices, supported distribution and explicit release approval. Whole-host resource envelope remains [#1](https://github.com/blackwell-systems/bibliomatics/issues/1). These are release gates, not additional P0–P5 features. No resources or credentials are requested or provisioned.
 
+## Knowledge graph study
+
+
+**Next exploratory workstream: [KG0–KG5 publication knowledge graph and GCF feasibility](docs/knowledge-graph-study.md).** Inventory and pinned-codec review are recorded; an isolated initial topology/metadata experiment is awaiting CI. Complete the study before committing to graph-driven agent workflow architecture. No GCF adoption decision, public graph API, graph database or execution authority change. Security and release acceptance continue independently.
+
+
 ## Next work in order
 
 1. Release-readiness review and security/dependency/distribution audit; track deployment evidence in #2 and whole-host boundaries in #1.

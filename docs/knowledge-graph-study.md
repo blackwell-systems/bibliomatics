@@ -1,0 +1,80 @@
+# Publication knowledge graph feasibility (KG0–KG5)
+
+**Status:** KG0 inventory complete at the pinned repository checkpoint; KG1–KG3 initial experiment committed for verification. No production graph contract, GCF dependency or new MCP tool approved. KG4 model evaluation and KG5 decision are not complete.
+
+## Research question
+
+Can an evidence-aware graph projection of existing publication data improve bounded agent inspection and change-impact analysis, and can GCF reduce the cost of transferring that graph without weakening semantic fidelity? These are distinct hypotheses: useful graph queries may justify a projection even if GCF is rejected; GCF generic encoding may help even if graph-profile encoding does not.
+
+## KG0: source inventory
+
+Bibliomatics checkpoint [b0dd0c8](https://github.com/blackwell-systems/bibliomatics/commit/b0dd0c8e6b78720beeaf7f780db5b53e6727ba88).
+
+| Existing authority | Source | Relations or evidence | Limits |
+| --- | --- | --- | --- |
+| Parsed document | `internal/document/document.go`, `semantic.go` | Block parent, anchor, inline owner/target, include provenance and consumed source | Node indices are snapshot-local; inline events are not unique byte ranges; unowned inline events explicit |
+| Declared concept graph | `internal/concepts/graph.go` | Prerequisite → dependent, definition anchors, ordered definition/use events, layers, findings | Author declarations, not inferred conceptual truth; complete ordering withheld on cycles |
+| Dependency impact | `internal/validation/dependency_graph.go`, `internal/service/dependencies.go` | Configured entry → required/missing optional file; literal global dependencies/prefixes; affected-entry query | Not full renderer graph; path labels do not authorize file reads |
+| API coverage | `internal/inventory`, `internal/goinventory`, `docs/inventory.md` | Symbol identity, coverage disposition, section/review association | Coverage is not proof of correctness |
+| Editorial registries | `internal/validation/registries.go`, `internal/service/editorial.go` | Claim/finding entries, registry state and evidence links where explicit | Preserve unavailable, policy-off, not-configured and recorded states |
+| Verification | `internal/evidence/evidence.go`, `internal/quality/quality.go` | Receipt → input/artifact digests, edition, plan, outcomes | Integrity record, not signature, approval or authorization |
+| Inspection | `internal/service/query.go`, `report_page.go` | Bound snapshot, status, evidence/artifacts, explicit capability, pagination | 8 MiB query response ceiling and 8 KiB request ceiling; no arbitrary file reads |
+| Execution | `internal/operations`, `internal/persistence` | Job/attempt, idempotency, result/receipt and runtime identity | Authoritative durable state stays independent; graph is not admission or execution authority |
+
+No inferred edge should silently gain the status of declared or observed evidence. Preserve missing/unknown/stale and negative findings. Existing independent validators remain authoritative. Start with concepts/anchors; add verified include, cross-reference, coverage, claim and receipt links only after explicit identity/provenance joins can be demonstrated.
+
+## KG1: proposed graph projection
+
+Use a pure, deterministic, snapshot-scoped typed projection; do not introduce a graph database. Node identity is typed, namespaced and bound to the publication/edition/snapshot. Keep source identifiers readable where possible; encode whitespace/reserved characters reversibly. Never use GCF local IDs as durable entity IDs. Distinguish stable author IDs from snapshot-local block indices and unresolved anchors. Directed predicates have documented direction. Preserve source report identity, evidence locator/precision, original relationship states, ordering, finding status and coverage gaps. Graph traversals must have explicit hop/node/edge/byte bounds, cancellation, stable order and completeness/truncation metadata. A partial graph must not imply absence.
+
+```mermaid
+flowchart TD
+  D[Validated document and concept reports] --> P[Deterministic typed projection]
+  A[Dependency and coverage reports] -. later .-> P
+  E[Editorial and verified evidence] -. later .-> P
+  P --> J[Canonical JSON baseline]
+  P --> T[Bounded topology projection]
+  T --> G[Experimental GCF graph codec]
+  J --> M[Future read-only inspection]
+  G -. optional after decision .-> M
+  S[Existing durable job state and owner] --> X[Execution authority]
+```
+
+Initial experiment only: concepts and definition anchors, prerequisite → dependent and concept → definition-anchor edges; exact report retained as a sidecar. Use actual parsed public synthetic fixtures and a reversed teaching-order negative case. An identical topology must not hide different findings or source order. Report-only experiment is offline, not a sealed snapshot service or production API.
+
+## KG2: GCF compatibility review
+
+Reviewed pinned [GCF SPEC.md](https://github.com/blackwell-systems/gcf/blob/6a9bf17dedf0d6a28b192bd8ed2d0bab9ac32863/SPEC.md) sections 5–6a, 10, 12, 16–17 and [Go implementation](https://github.com/blackwell-systems/gcf-go/blob/60359da93a77656bb146b8824724725b7c571777/gcf.go). The graph profile has sequential/session-local IDs, extensible kinds, whitespace-free qualified name and discovery provenance, two-decimal relevance score, distance groups, typed directed edges with limited diff status. Arrow `@target<@source predicate` is directed toward target. The encoder sorts by distance/score, and filters out dangling edges; therefore validate endpoint closure and exact decoded topology independently. It does not serialize the optional Go Symbol signature/components in this encoder. No arbitrary per-node or per-edge metadata in that profile; a graph-only encoding cannot replace full publication semantics.
+
+| Candidate | Fidelity boundary | Study decision |
+| --- | --- | --- |
+| Compact JSON | Full typed fields and evidence | Baseline; keep canonical source representation |
+| GCF generic | Arbitrary structured record, verify strict round trip on publication data | Candidate; compare full semantic record |
+| GCF graph | Fixed topology fields; limited provenance tokens | Candidate for bounded topology only |
+| GCF graph + exact metadata sidecar | Topology plus original evidence | Measure total bytes/tokens including sidecar and framing |
+| Session/delta | Cross-turn reuse of local IDs and pack roots | Later experiment only; require exact snapshot/edition/capability binding and resync |
+
+Unknown/unranked score is a study placeholder 0.00, not confidence, importance or probability; all nodes in the full-graph experiment are targets, not measured query distances. Do not conflate GCF pack roots with Bibliomatics snapshot identity. No untrusted instructions, commands, arbitrary query paths, graph-driven approvals or execution privileges.
+
+## Research phases and gates
+
+| Phase | Deliverable | Acceptance |
+| --- | --- | --- |
+| KG0 | Source inventory, semantic boundaries | Reviewed source paths and explicit gaps (this document) |
+| KG1 | Typed read-only projection prototype | Determinism, collision/endpoint validation, exact report provenance; negative findings never erased; reference parity |
+| KG2 | Pinned official Go codec experiment | Decoded topology equality, fail closed on dangling/duplicate IDs, escaping, no silent loss; generic full record fidelity |
+| KG3 | Reproducible format and query benchmarks | Small public fixtures + generated sparse/dense larger cases; identical topology, compact JSON baseline, full-record baseline, graph plus metadata total; actual token counts by named pinned tokenizer, latency/allocations, cold/warm and overlapping query sequences |
+| KG4 | Held-out agent evaluation | Fixed prompts and answer schema; blind randomized paired arms; same models/settings/data/budgets; graph task accuracy, provenance correctness, missing/unknown honesty, unsafe overclaim rate, tokens and latency; record failures and uncertainty |
+| KG5 | Decision record | Adopt projection only if useful; adopt optional GCF only if fidelity and cost/accuracy gates pass; otherwise keep JSON and defer |
+
+Proposed pre-registered evaluation gates (maintainer may refine before KG4): 100% deterministic topology/provenance checks, no fabricated evidence or authorization in any format, no observed material accuracy regression versus compact JSON (paired interval reported), and at least 20% median *total input token* reduction on representative graph queries to justify GCF integration. Not a claim that these thresholds have been met. Count schema instructions, IDs, sidecar, framing and resync traffic; compare to bounded JSON subgraphs, not padded full manuscripts. Use at least two independently chosen model families and multiple runs per held-out case. No model calls or API spend authorized by this study setup.
+
+Tasks: direct/transitive prerequisites, reverse impact, definition location and use order, changed dependency impact with missing optional and global prefixes, coverage disposition, claims with unavailable evidence, stale receipt, truncated traversal and malicious manuscript instructions. Add cross-edition anchor collisions and Unicode/whitespace IDs. Ground truth comes from existing validators, not model judgments.
+
+## Reproduce initial experiment
+
+See [study harness](../studies/knowledge-graph/README.md). Only public synthetic material; no private manuscript, credentials or cloud provisioning. Initial experiment measures UTF-8 bytes and official-codec round-trip equality, not tokens or model accuracy. Study module and pinned checkout are isolated from the default root and release artifacts. GCF code is inspected at the pinned revision; upstream benchmark claims do not establish results for Bibliomatics.
+
+## Decision boundary
+
+Do not delay unrelated security fixes or release acceptance (#1/#2). Before execution-enabled MCP/Studio graph-driven workflow design, conclude KG5 with a written integrate/defer/reject decision. No new provider or durable graph persistence, vector database, agent execution policy, public API or production GCF import until separately approved.

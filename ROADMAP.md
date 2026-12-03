@@ -2,7 +2,7 @@
 
 The publication engineering core and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
-## Current priority: production readiness and agent integration
+## Current priority: knowledge graph feasibility and production readiness
 
 The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted. Docker remains the default; Podman is an explicit Linux single-slot foreground option.
 
@@ -11,6 +11,10 @@ The primary foreground [Docker and rootless Podman phase](docs/execution-backend
 Outstanding production acceptance is tracked in [#2](https://github.com/blackwell-systems/bibliomatics/issues/2): actual PostgreSQL server restart, authorized live AWS and IAM evidence, version/physical accounting, dependency/security/notices, supported distribution and explicit release approval. Whole-host resource envelope remains [#1](https://github.com/blackwell-systems/bibliomatics/issues/1). These are release gates, not additional P0–P5 features. No resources or credentials are requested or provisioned.
 
 Prioritize release/security review, named-client MCP acceptance and shared execution authority, documentation quality and then planned Studio supervision. Do not expand provider or migration scope without demonstrated demand.
+
+
+
+**Next exploratory workstream: [KG0–KG5 publication knowledge graph and GCF feasibility](docs/knowledge-graph-study.md).** Inventory and pinned-codec review are recorded; an isolated initial topology/metadata experiment is awaiting CI. Complete the study before committing to graph-driven agent workflow architecture. No GCF adoption decision, public graph API, graph database or execution authority change. Security and release acceptance continue independently.
 
 The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
 
@@ -44,6 +48,7 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | CLI0–CLI4 | [Native CLI](docs/cli-roadmap.md): registry, flags, help, four shell adapters, generated reference accepted | Wider platform and compatibility checks |
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
+| KG0–KG5 | [Knowledge graph feasibility](docs/knowledge-graph-study.md): inventory, projection and format study | Fidelity, token/latency, agent accuracy and explicit adoption decision |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |

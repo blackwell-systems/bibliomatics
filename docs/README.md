@@ -1,5 +1,7 @@
 # Bibliomatics documentation
 
+**Next exploratory workstream: [KG0–KG5 publication knowledge graph and GCF feasibility](knowledge-graph-study.md).** Inventory and pinned-codec review are recorded; an isolated initial topology/metadata experiment is awaiting CI. Complete the study before committing to graph-driven agent workflow architecture. No GCF adoption decision, public graph API, graph database or execution authority change. Security and release acceptance continue independently.
+
 Bibliomatics verifies technical publications as code. Start with a small public example; no rendering pipeline is required for your first check.
 
 ## Getting started
