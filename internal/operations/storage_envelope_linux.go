@@ -203,6 +203,6 @@ func inspectStorageEnvelope(path string) (storageObservation, error) {
 	identity := bytesDigest([]byte(fmt.Sprintf("booktool-storage-v1\x00%s\x00%s\x00%s\x00%v\x00%d\x00%d", path, mount.id, mount.device, fs.Fsid, st.Dev, st.Ino)))
 	return storageObservation{
 		storageEnvelope: storageEnvelope{Identity: identity, Bytes: total, Inodes: fs.Files},
-		AvailableBytes: available, AvailableInodes: fs.Ffree,
+		AvailableBytes:  available, AvailableInodes: fs.Ffree,
 	}, nil
 }
