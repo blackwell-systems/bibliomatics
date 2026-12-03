@@ -21,12 +21,13 @@ import (
 //go:embed web/index.html web/studio.css web/studio.js
 var assets embed.FS
 
-// Handler exposes only embedded assets and the shared inspection dispatcher.
+// Handler exposes embedded assets and explicitly bound shared dispatchers.
 type Handler struct {
 	host   string
 	token  string
 	query  func(context.Context, service.QueryRequest) (service.QueryResult, error)
 	active chan struct{}
+	jobs   *jobEndpoint
 }
 
 func New(host string, inspection *service.Inspection) (*Handler, error) {
@@ -67,6 +68,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/query":
 		h.serveQuery(w, r)
+	case "/api/jobs":
+		if h.jobs == nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.jobs.serve(w, r, h.host)
 	case "/", "/studio.css", "/studio.js":
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
