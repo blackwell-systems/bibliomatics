@@ -6,6 +6,7 @@ on:
       - 'storage/aws/**'
       - 'internal/persistence/**'
       - 'internal/operations/**'
+      - 'internal/operatorcli/**'
       - '.github/workflows/aws-persistence.yml'
   workflow_dispatch:
 permissions:
@@ -37,6 +38,7 @@ jobs:
             storage/aws/go.sum
             storage/aws/transport.go
             storage/aws/transport_test.go
+      - run: go build -mod=readonly -o /tmp/bibliomatics-aws ./cmd/bibliomatics-aws
       - run: go vet -mod=readonly ./...
       - run: go test -mod=readonly -race -v ./...
   manager-docker:

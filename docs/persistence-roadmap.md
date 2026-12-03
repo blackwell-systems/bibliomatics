@@ -116,3 +116,5 @@ Live acceptance harness follow-up: use the actual bounded session with a fresh 1
 AWS remote-result candidate adds a separately bound profile, bounded complete S3 current-result inventory, immutable publication and exact receipt/replay with real Docker and SDK doubles. No silent migration from local results. Live AWS, physical/version accounting, orphan fault acceptance and operator tooling remain separate gates. CI pending.
 
 Remote orphan fault fixtures added for lost result-write acknowledgment and failed terminal generation pointer update. The previous controlled suite stopped at formatting; corrected struct field layout and extended fault coverage in the next candidate. No native AWS execution.
+
+AWS jobs-only executable candidate adds explicit selection, independently supplied short-lived credentials, fixed deployment/result profile, endpoint override refusal and redacted operational errors. Build and CLI refusal acceptance pending; actual service authorization remains external.

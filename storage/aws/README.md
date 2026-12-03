@@ -23,3 +23,5 @@ Active-loss follow-up: a real slow Docker parser is observed running before the 
 Remote-result manager candidate is a separate explicit deployment profile. It uses create-only, budgeted S3 result publication, verified readback, complete bounded current-object inventory and the core's unchanged receipt/orphan checks; scratch remains local. It refuses mixed local result files and wrong profiles. No deletion, migration, version inventory, physical billing or live AWS acceptance. CI pending.
 
 Remote result follow-up adds actual Docker fixtures with SDK-double failure after S3 result creation and before final pointer commit; requires retained charged orphan, unavailable receipt, interrupted replay and no new admission. CI pending.
+
+Separate experimental Linux AWS executable candidate: see [CLI preview](CLI-PREVIEW.md). Explicit provider, restricted environment credentials and explicit result profile; no default module dependency. Build and refusal tests pending; no live service invocation.

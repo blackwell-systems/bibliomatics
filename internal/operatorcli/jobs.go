@@ -61,7 +61,37 @@ func RunPostgres(args []string, out, errOut io.Writer, load PostgresLauncher) in
 	})
 }
 
+// AWSLauncher loads a trusted fixed deployment only after explicit CLI
+// validation. It is internal, not a transport-selectable provider registry.
+type AWSLauncher func() (func(context.Context, operations.OperatorConfig) (operations.StoreInfo, error), func(context.Context, operations.OperatorConfig) (*operations.OperatorSession, error), error)
+
+func RunAWS(args []string, out, errOut io.Writer, load AWSLauncher) int {
+	if load == nil {
+		return fail(errOut, "jobs", operations.ErrInvalid)
+	}
+	return run(args, out, errOut, "aws", func(ctx context.Context, c operations.OperatorConfig) (operations.StoreInfo, error) {
+		init, _, err := load()
+		if err != nil || init == nil {
+			return operations.StoreInfo{}, operations.ErrDenied
+		}
+		return init(ctx, c)
+	}, func(ctx context.Context, c operations.OperatorConfig) (*operations.OperatorSession, error) {
+		_, open, err := load()
+		if err != nil || open == nil {
+			return nil, operations.ErrDenied
+		}
+		return open(ctx, c)
+	})
+}
+
 func run(args []string, out, errOut io.Writer, providerKind string, init initializer, open opener) (code int) {
+	// Do not expose provider SDK errors (which can include deployment details).
+	report := func(w io.Writer, cmd string, err error) int {
+		if providerKind == "aws" {
+			return fail(w, cmd, operations.ErrQuarantined)
+		}
+		return fail(w, cmd, err)
+	}
 	if len(args) > 0 && args[0] == "preflight" {
 		if providerKind != "" {
 			fmt.Fprintln(errOut, "jobs: experimental database previews support only Docker")
@@ -119,7 +149,7 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 		}
 		report, err := readPodmanProfile(*profile)
 		if err != nil {
-			return fail(errOut, "jobs profile", err)
+			return report(errOut, "jobs profile", err)
 		}
 		cfg.PodmanReport = &report
 	} else if (cfg.Backend != "" && cfg.Backend != "docker") || cfg.RuntimeMount != "" || *profile != "" {
@@ -131,24 +161,24 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 	defer stop()
 	emit := func(value any) int {
 		if err := json.NewEncoder(out).Encode(value); err != nil {
-			return fail(errOut, "jobs", err)
+			return report(errOut, "jobs", err)
 		}
 		return 0
 	}
 	if action == "init" {
 		info, err := init(ctx, cfg)
 		if err != nil {
-			return fail(errOut, "jobs init", err)
+			return report(errOut, "jobs init", err)
 		}
 		return emit(info)
 	}
 	s, err := open(ctx, cfg)
 	if err != nil {
-		return fail(errOut, "jobs", err)
+		return report(errOut, "jobs", err)
 	}
 	defer func() {
 		if err := s.Close(); err != nil && code == 0 {
-			code = fail(errOut, "jobs close", err)
+			code = report(errOut, "jobs close", err)
 		}
 	}()
 	var value any
@@ -172,7 +202,7 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 			}
 		}
 		if err != nil {
-			return fail(errOut, "jobs run", err)
+			return report(errOut, "jobs run", err)
 		}
 		if run.Job.State != operations.Succeeded {
 			return 1
@@ -180,7 +210,7 @@ func run(args []string, out, errOut io.Writer, providerKind string, init initial
 		return 0
 	}
 	if err != nil {
-		return fail(errOut, "jobs "+action, err)
+		return report(errOut, "jobs "+action, err)
 	}
 	return emit(value)
 }
