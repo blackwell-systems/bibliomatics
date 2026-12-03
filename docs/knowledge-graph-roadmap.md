@@ -105,3 +105,6 @@ K5/K6 integrated gates passed together and merged at f36426a. K7 adjacency brows
 | K7.5 | Theme/format controls and safe standalone SVG/PNG export preserving truncation/coverage |
 
 The initial atlas is a bounded induced selection of concept labels and prerequisite edges, with explicit total/returned counts and missing coverage. Unordered residual nodes may be cyclic or downstream of a cycle. Layers are computed only from displayed relations; they are not chapter order or a verified learning sequence. Native and browser acceptance pending.
+
+
+K7.1 native acceptance [47198097499](https://github.com/blackwell-systems/bibliomatics/actions/runs/47198097499) passed; publishing reached the atlas but failed on the Puppeteer node-count assertion (undefined result). K7.2 candidate corrects that test and adds in-atlas selection, label search, bounded displayed-graph reachability highlighting, discrete zoom/scroll/centering, and explicit drill-down. Browser and integrated acceptance pending. No global concept query, drag-panning, or radial layout yet.

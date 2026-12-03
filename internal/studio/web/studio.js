@@ -150,6 +150,9 @@
   function renderAtlas(root,envelope,d,identity) {
     const {columns,residual}=atlasLayout(d);
     const frame=element("div",undefined,"atlas-frame");
+    frame.tabIndex=0;
+    frame.setAttribute("role","region");
+    frame.setAttribute("aria-label","Scrollable concept atlas");
     const tools=element("div",undefined,"actions atlas-tools");
     const theme=element("button","Paper theme");
     theme.addEventListener("click",()=>{
@@ -162,8 +165,86 @@
       presentation.textContent=active?"Exit presentation":"Presentation mode";
       presentation.setAttribute("aria-pressed",String(active));
     });
-    tools.append(theme,presentation);
+    const zoom=element("select");zoom.id="atlas-zoom";
+    const zoomLabel=element("label","Zoom");zoomLabel.htmlFor=zoom.id;
+    for(const [value,label] of [["fit","Fit"],["125","125%"],["175","175%"],["250","250%"]]){
+      const option=element("option",label);option.value=value;zoom.append(option);
+    }
+    zoom.addEventListener("change",()=>{
+      frame.classList.remove("atlas-zoom-125","atlas-zoom-175","atlas-zoom-250");
+      if(zoom.value!=="fit")frame.classList.add("atlas-zoom-"+zoom.value);
+    });
+    const pan=element("button","Center view");
+    pan.addEventListener("click",()=>{frame.scrollLeft=(frame.scrollWidth-frame.clientWidth)/2;frame.scrollTop=(frame.scrollHeight-frame.clientHeight)/2;});
+    tools.append(theme,presentation,zoomLabel,zoom,pan);
     root.append(tools);
+    const selection=element("div",undefined,"atlas-selection");
+    const searchLabel=element("label","Find concept");searchLabel.htmlFor="atlas-search";
+    const search=element("input");search.id="atlas-search";search.maxLength=256;search.placeholder="Filter concept labels";
+    const selectLabel=element("label","Concept");selectLabel.htmlFor="atlas-select";
+    const select=element("select");select.id="atlas-select";
+    const modeLabel=element("label","Highlight");modeLabel.htmlFor="atlas-mode";
+    const mode=element("select");mode.id="atlas-mode";
+    for(const [value,label] of [["all","All relationships"],["upstream","Prerequisites"],["downstream","Dependents"]]){
+      const option=element("option",label);option.value=value;mode.append(option);
+    }
+    const inspectButton=element("button","Inspect selected concept");
+    const summary=element("p",undefined,"atlas-selection-summary");summary.setAttribute("aria-live","polite");
+    selection.append(searchLabel,search,selectLabel,select,modeLabel,mode,inspectButton,summary);
+    root.append(selection);
+    let selected="";
+    const nodeElements=new Map(),edgeElements=[];
+    function reachable(start,reverse){
+      const seen=new Set([start]),queue=[start];
+      while(queue.length){
+        const k=queue.shift();
+        for(const e of d.edges){
+          const from=reverse?e.target.key:e.source.key,to=reverse?e.source.key:e.target.key;
+          if(from===k&&!seen.has(to)){seen.add(to);queue.push(to);}
+        }
+      }
+      seen.delete(start);return seen;
+    }
+    function refreshSelection(){
+      const upstream=selected?reachable(selected,true):new Set();
+      const downstream=selected?reachable(selected,false):new Set();
+      const active=mode.value==="upstream"?upstream:downstream;
+      const focus=selected&&mode.value!=="all";
+      for(const [k,n] of nodeElements){
+        n.classList.toggle("atlas-selected",k===selected);
+        n.classList.toggle("atlas-muted",!!focus&&k!==selected&&!active.has(k));
+        n.classList.toggle("atlas-upstream",mode.value==="upstream"&&upstream.has(k));
+        n.classList.toggle("atlas-downstream",mode.value==="downstream"&&downstream.has(k));
+        n.setAttribute("aria-pressed",String(k===selected));
+      }
+      for(const {source,target,element:n} of edgeElements){
+        const onPath=!!focus&&(source===selected||active.has(source))&&(target===selected||active.has(target));
+        n.classList.toggle("atlas-muted",!!focus&&!onPath);
+        n.classList.toggle("atlas-highlight",onPath);
+        n.classList.toggle("atlas-downstream-edge",onPath&&mode.value==="downstream");
+      }
+      inspectButton.hidden=!selected;
+      summary.textContent=selected?selected+" · "+upstream.size+" prerequisites · "+downstream.size+" dependents in displayed graph.":"Select a concept to trace displayed prerequisite relationships.";
+    }
+    function updateOptions(){
+      select.replaceChildren();
+      const blank=element("option","Select a concept");blank.value="";select.append(blank);
+      const needle=search.value.toLowerCase();
+      for(const n of d.nodes){
+        if(n.key!==selected&&!n.key.toLowerCase().includes(needle))continue;
+        const o=element("option",n.key);o.value=n.key;select.append(o);
+      }
+      select.value=selected;
+    }
+    function choose(k){selected=k;updateOptions();refreshSelection();}
+    search.addEventListener("input",updateOptions);
+    select.addEventListener("change",()=>choose(select.value));
+    mode.addEventListener("change",refreshSelection);
+    inspectButton.addEventListener("click",()=>{
+      const id=d.nodes.find(n=>n.key===selected);
+      if(id&&!state.busy)show(walkRequest(identity,id,"both","prerequisite_of"));
+    });
+    updateOptions();
     const W=Math.max(960,columns.length*212+64);
     const H=Math.max(540,Math.max(1,...columns.map(c=>c.length))*64+208);
     const svg=svgElement("svg",{viewBox:"0 0 "+W+" "+H,role:"group","aria-label":"Concept prerequisites, directed from prerequisite to dependent",class:"atlas-svg"});
@@ -183,7 +264,7 @@
       const unresolved=residual.length&&i===columns.length-1;
       add("text",{x,y:139,"text-anchor":"middle",class:"atlas-layer"},unresolved?"UNORDERED":"LAYER "+String(i+1).padStart(2,"0"));
       add("line",{x1:x,y1:151,x2:x,y2:H-74,class:"atlas-guide"});
-      for(let j=0;j<list.length;j++)positions.set(list[j],{x,y:182+j*64});
+      for(let j=0;j<list.length;j++)positions.set(list[j],{x,y:(H+86)/2+(j-(list.length-1)/2)*64});
     }
     for(const e of d.edges){
       const a=positions.get(e.source.key),b=positions.get(e.target.key);
@@ -193,17 +274,19 @@
       const path=a.x===b.x
         ? "M"+(a.x+84)+" "+a.y+" C"+(a.x+106)+" "+(a.y+22)+","+(b.x+106)+" "+(b.y-22)+","+(b.x+84)+" "+b.y
         : "M"+start+" "+a.y+" C"+(start+(forward?bend:-bend))+" "+a.y+","+(end+(forward?-bend:bend))+" "+b.y+","+end+" "+b.y;
-      add("path",{d:path,class:"atlas-edge","marker-end":"url(#atlas-arrow)"});
+      const line=add("path",{d:path,class:"atlas-edge","marker-end":"url(#atlas-arrow)"});
+      edgeElements.push({source:e.source.key,target:e.target.key,element:line});
     }
     for(const id of d.nodes){
       const p=positions.get(id.key);
-      const group=svgElement("g",{class:"atlas-node",tabindex:0,role:"button","aria-label":"Inspect concept "+id.key});
+      const group=svgElement("g",{class:"atlas-node",tabindex:0,role:"button","aria-label":"Select concept "+id.key,"aria-pressed":"false"});
       group.append(svgElement("title",{},id.key),svgElement("rect",{x:p.x-84,y:p.y-21,width:168,height:42,rx:5,class:"atlas-node-box"}));
       const label=Array.from(id.key);
       group.append(svgElement("text",{x:p.x,y:p.y+4,"text-anchor":"middle",class:"atlas-node-label"},label.length>20?label.slice(0,19).join("")+"…":id.key));
-      const inspect=()=>{if(!state.busy){document.body.classList.remove("atlas-presentation");show(walkRequest(identity,id,"both","prerequisite_of"));}};
-      group.addEventListener("click",inspect);
-      group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();inspect();}});
+      const pick=()=>{if(!state.busy)choose(id.key);};
+      group.addEventListener("click",pick);
+      group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick();}});
+      nodeElements.set(id.key,group);
       svg.append(group);
     }
     if(!d.nodes.length)add("text",{x:W/2,y:H/2,"text-anchor":"middle",class:"atlas-subtitle"},"No recorded concepts");
@@ -212,6 +295,7 @@
     add("text",{x:W-32,y:H-36,"text-anchor":"end",class:"atlas-kicker"},d.truncated?"PARTIAL PROJECTION":"RECORDED CONCEPT SUBGRAPH");
     if(residual.length)add("text",{x:32,y:H-15,class:"atlas-warning"},"Unordered nodes: a cycle or a dependency on one in this projection.");
     frame.append(svg);root.append(frame);
+    refreshSelection();
     if(d.truncated)root.append(element("p","Partial projection: omitted concepts or edges can change apparent layers. Browse graph nodes for further inspection.","muted"));
     root.append(element("p","Layer order is derived from displayed prerequisite edges, not manuscript chapter order. Recorded evidence is not release approval.","muted"));
   }

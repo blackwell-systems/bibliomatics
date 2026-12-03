@@ -105,8 +105,17 @@ try {
   await graphClick("Presentation mode");
   await page.waitForSelector("body.atlas-presentation");
   await graphClick("Exit presentation");
-  await page.focus('.atlas-node[aria-label="Inspect concept error-value"]');
+  await page.focus('.atlas-node[aria-label="Select concept error-value"]');
   await page.keyboard.press("Enter");
+  await waitText(".atlas-selection-summary","1 dependents");
+  await page.select("#atlas-mode","downstream");
+  await page.waitForSelector(".atlas-downstream-edge");
+  await page.type("#atlas-search","wrap");
+  assert(await page.evaluate(()=>Array.from(document.querySelectorAll("#atlas-select option")).some(o=>o.value==="wrapping")));
+  await page.select("#atlas-zoom","175");
+  await page.waitForSelector(".atlas-zoom-175");
+  await page.select("#atlas-zoom","fit");
+  await graphClick("Inspect selected concept");
   await waitText("#view-title","Graph neighborhood");
   await waitText("#results","prerequisite_of");
   await graphClick("Graph overview");

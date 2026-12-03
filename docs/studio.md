@@ -51,3 +51,8 @@ The Knowledge graph view uses the same receipt-bound dispatcher as CLI and MCP. 
 ## Knowledge Atlas (K7.1 candidate)
 
 Open the atlas from Knowledge graph. It displays the recorded concept-only prerequisite subgraph using native SVG, deterministic layers, ink/paper editorial themes and keyboard-selectable concept nodes. Selection reopens the receipt-bound neighborhood inspector. Presentation mode hides workspace chrome; the graph itself retains visible counts, partial-projection status and unordered-node warning. The initial view selects the first 32 canonical concept labels and up to 128 prerequisite edges with both endpoints present, capped at 1 MiB; it does not infer unrecorded relations or equate visual layers with manuscript order. Larger graphs may need focused exploration. The atlas currently lives in Studio via the shared dispatcher; no additional MCP tool, image export or frontend dependency. Dedicated radial, pedagogical, pan/zoom and SVG/PNG export work remains planned. Browser captures are pending acceptance.
+
+
+### Atlas interaction (K7.2 candidate)
+
+Search filters displayed concept labels, including the currently selected label. Selecting a node by pointer, keyboard or selector retains the atlas and highlights upstream prerequisites or downstream dependents using only returned edges. Counts are local to the displayed graph; cycles are visited once. A separate Inspect selected concept action invokes the receipt-bound neighborhood service. Fit/125%/175%/250% zoom, scrollable focusable canvas and centering support larger layouts. Theme and presentation mode remain available; selected paths use restrained violet/teal. No claim of global search or full transitive closure on truncated inputs. Browser checks pending.
