@@ -133,3 +133,5 @@ P2 expanded Docker acceptance: real successful predecessor/dependent sequencing 
 96aeb4c merged after all workflows passed. Added actual two-slot manager process death acceptance: observes both real containers, kills owner, interrupts both, reconciles exact IDs, retains both charges and keys, denies new work, persists cleanup observations across second reopen. No daemon outage claim. Await CI.
 
 Both 8beda00 and 66bdd38 runtime gates stopped at TestLiveDependencySuccess: the second submission raced the first departure from the one-entry queue and correctly received ErrCapacity. Added explicit wait for queue departure; no scheduler or queue limit weakened. Re-run all actual runtime tests before acceptance.
+
+Added actual parallel input-generation/mount isolation and 64-call concurrent admission contention probes with two running containers, exact replay, bounded queue, conflicting replay and shutdown checks. Public profile remains single-slot; no MCP acceptance claim. Await CI.

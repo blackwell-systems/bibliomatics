@@ -93,4 +93,4 @@ jobs:
       - name: Verify enforced restrictions, bounded streams and cleanup
         run: |
           export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
-          go test -race -run '^(TestRestrictedParser(IsolationProbes|Cancellation)|TestManagedParser(ProcessDeath|Cancellation)|TestLiveOperatorCancellation|TestTwoSlotParserOverlap|TestParallelLiveDispatch|TestParallelUncertainAttemptStopsPeer|TestLiveDependencyFailure|TestParallelProcessDeathRecovery)$' -v ./internal/operations
+          go test -race -run '^(TestRestrictedParser(IsolationProbes|Cancellation)|TestManagedParser(ProcessDeath|Cancellation)|TestLiveOperatorCancellation|TestTwoSlotParserOverlap|TestParallelLiveDispatch|TestParallelUncertainAttemptStopsPeer|TestLiveDependencyFailure|TestParallelProcessDeathRecovery|TestParallelInputGenerations|TestParallelAgentContention)$' -v ./internal/operations

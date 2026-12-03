@@ -4,11 +4,14 @@ package operations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -658,6 +661,251 @@ wait:
 		j, err := reopened.Status(prior.ID)
 		if err != nil || j.Recovery == nil || j.Reservation == nil || j.State != Interrupted {
 			t.Fatal("parallel recovery observation lost", j, err)
+		}
+	}
+}
+
+func inputMount(t *testing.T, j Job, store string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "/usr/bin/docker", "--host", "unix:///var/run/docker.sock", "container", "inspect", "--format", "{{json .Mounts}}", j.ContainerID).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mounts []struct {
+		Type        string
+		Source      string
+		Destination string
+		RW          bool
+	}
+	if err := json.Unmarshal(raw, &mounts); err != nil {
+		t.Fatal(err)
+	}
+	for _, mount := range mounts {
+		if mount.Destination != "/input" {
+			continue
+		}
+		parent := filepath.Join(store, "work-"+j.ID)
+		relative, err := filepath.Rel(parent, mount.Source)
+		if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || mount.RW || mount.Type != "bind" {
+			t.Fatal("unexpected attempt mount", mount, err)
+		}
+		return mount.Source
+	}
+	t.Fatal("missing input mount")
+	return ""
+}
+
+func TestParallelInputGenerations(t *testing.T) {
+	m, cfg, req := parallelFixture(t, false)
+	live := startLiveOperator(&OperatorSession{manager: m})
+	defer live.Close()
+	ctx := context.Background()
+	a, err := live.Submit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLiveRunningContainer(t, live, a.Job.ID)
+	req.Idempotency = "parallel-input-0002"
+	b, err := live.Submit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLiveRunningContainer(t, live, b.Job.ID)
+	aj, err := live.Status(a.Job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bj, err := live.Status(b.Job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap, bp := inputMount(t, aj, m.store.dir), inputMount(t, bj, m.store.dir)
+	if ap == bp {
+		t.Fatal("attempts shared staging path")
+	}
+	for _, path := range []string{ap, bp} {
+		stage, err := workspace.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		input, err := CaptureInputs(ctx, stage, m.names, m.limits)
+		if err != nil || input.Digest() != req.InputSHA256 {
+			t.Fatal("staged identity differs", err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(string(m.root), "cancel.adoc"), []byte("= Changed generation\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{ap, bp} {
+		raw, err := os.ReadFile(filepath.Join(path, "cancel.adoc"))
+		if err != nil || string(raw) != "= Fixture\n" && string(raw) != "fixture" {
+			t.Fatal("source mutation changed staged copy", string(raw), err)
+		}
+	}
+	info, err := live.Input(ctx)
+	if err != nil || info.InputSHA256 == req.InputSHA256 {
+		t.Fatal("source mutation not detected", info, err)
+	}
+	req.InputSHA256, req.Idempotency = info.InputSHA256, "parallel-input-0003"
+	c, err := live.Submit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := live.Cancel(a.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitLive(t, live, a.Job.ID, func(j Job) bool { return j.State == Canceled })
+	// Force the same admission guard directly, under the manager lock, to
+	// prove incompatibility independently of dispatcher polling timing.
+	m.mu.Lock()
+	_, guardErr := m.store.prepareExecution(c.Job.ID, req.InputSHA256)
+	m.mu.Unlock()
+	if !errors.Is(guardErr, ErrCapacity) {
+		t.Fatal("new generation allowed alongside old peer", guardErr)
+	}
+	cj, err := live.Status(c.Job.ID)
+	if err != nil || cj.State != Queued || cj.Reservation != nil {
+		t.Fatal(cj, err)
+	}
+	if _, err := live.Cancel(b.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	bj = waitLive(t, live, b.Job.ID, func(j Job) bool { return j.State == Canceled })
+	waitLiveRunningContainer(t, live, c.Job.ID)
+	cj, err = live.Status(c.Job.ID)
+	if err != nil || cj.History[1].Revision <= bj.History[len(bj.History)-1].Revision {
+		t.Fatal("new generation started before prior cleanup", cj, err)
+	}
+	cp := inputMount(t, cj, m.store.dir)
+	raw, err := os.ReadFile(filepath.Join(cp, "cancel.adoc"))
+	if err != nil || string(raw) != "= Changed generation\n" {
+		t.Fatal("new attempt did not stage new generation", string(raw), err)
+	}
+	if err := live.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(m.store.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, j := range []Job{aj, bj, cj} {
+		got, err := s.Status(j.ID)
+		if err != nil || got.State != Canceled || got.Reservation != nil {
+			t.Fatal(got, err)
+		}
+		if _, err := os.Stat(filepath.Join(s.dir, "work-"+j.ID)); !os.IsNotExist(err) {
+			t.Fatal("attempt scratch remained", err)
+		}
+	}
+}
+
+func TestParallelAgentContention(t *testing.T) {
+	m, cfg, req := parallelFixture(t, false)
+	live := startLiveOperator(&OperatorSession{manager: m})
+	defer live.Close()
+	ctx := context.Background()
+	a, err := live.Submit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLiveRunningContainer(t, live, a.Job.ID)
+	req.Idempotency = "contention-running-02"
+	b, err := live.Submit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLiveRunningContainer(t, live, b.Job.ID)
+	type reply struct {
+		admission Admission
+		err       error
+	}
+	burst := func(shared bool) []reply {
+		var wg sync.WaitGroup
+		replies := make(chan reply, 32)
+		for i := 0; i < cap(replies); i++ {
+			r := req
+			r.Idempotency = "contention-shared-01"
+			if !shared {
+				r.Idempotency = fmt.Sprintf("contention-unique-%04d", i)
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				admitted, err := live.Submit(ctx, r)
+				replies <- reply{admitted, err}
+			}()
+		}
+		wg.Wait()
+		close(replies)
+		out := make([]reply, 0, cap(replies))
+		for r := range replies {
+			out = append(out, r)
+		}
+		return out
+	}
+	sharedID, uniqueID := "", ""
+	fresh := 0
+	for _, r := range burst(true) {
+		if r.err != nil || r.admission.Job.State != Queued {
+			t.Fatal(r)
+		}
+		if sharedID == "" {
+			sharedID = r.admission.Job.ID
+		}
+		if r.admission.Job.ID != sharedID {
+			t.Fatal("duplicate shared admission")
+		}
+		if !r.admission.Replay {
+			fresh++
+		}
+	}
+	if fresh != 1 {
+		t.Fatal("expected one shared admission", fresh)
+	}
+	denied := 0
+	for _, r := range burst(false) {
+		if errors.Is(r.err, ErrCapacity) {
+			denied++
+			continue
+		}
+		if r.err != nil || r.admission.Replay || uniqueID != "" || r.admission.Job.State != Queued {
+			t.Fatal("queue overcommitted", r)
+		}
+		uniqueID = r.admission.Job.ID
+	}
+	if uniqueID == "" || denied != 31 {
+		t.Fatal("unexpected contention outcomes", uniqueID, denied)
+	}
+	conflict := req
+	conflict.Idempotency, conflict.InputSHA256 = "contention-shared-01", digest("f")
+	if _, err := live.Submit(ctx, conflict); !errors.Is(err, ErrConflict) {
+		t.Fatal("changed replay accepted under contention", err)
+	}
+	list, err := live.List()
+	if err != nil || len(list.Jobs) != 4 || list.Quarantined {
+		t.Fatal(list, err)
+	}
+	if err := live.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(m.store.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, id := range []string{a.Job.ID, b.Job.ID, sharedID, uniqueID} {
+		j, err := s.Status(id)
+		if err != nil || j.State != Canceled || j.Reservation != nil {
+			t.Fatal(j, err)
+		}
+	}
+	for _, id := range []string{sharedID, uniqueID} {
+		j, err := s.Status(id)
+		if err != nil || j.ExecutionName != "" {
+			t.Fatal("queued job launched during shutdown", j, err)
 		}
 	}
 }
