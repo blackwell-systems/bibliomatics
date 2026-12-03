@@ -45,3 +45,5 @@ Record the resolved commit; pin it for repeatable adoption. The core uses only t
 Cross-compilation is not evidence of end-to-end host compatibility. Do not assume an optional adapter or controlled runtime works solely because the core binary builds.
 
 Next: [first verification](quickstart.md), [read-only inspection](inspection-quickstart.md), [troubleshooting](troubleshooting.md).
+
+An optional [SQLite-enabled jobs-only operator](../storage/sqlite/CLI-PREVIEW.md) can be built separately on reviewed Linux/CGO for the experimental dedicated ext4 Docker profile. It is not the default CLI or a supported distributed release.

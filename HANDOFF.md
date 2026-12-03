@@ -17,7 +17,7 @@ This is a pre-release development checkpoint, not release approval. [Historical 
 ## Next engineering steps
 
 1. Complete combined-main verification and review pending CLI multi-shell and documentation self-check candidates.
-2. Accept the separate SQLite-enabled operator candidate; review broader physical accounting and distribution. Do not silently switch existing stores.
+2. The optional SQLite jobs-only executable has passed its restricted gates; review broader accounting and distribution before release. Do not silently switch existing stores.
 3. Integrate PostgreSQL under the authoritative owner lifecycle; verify connection/server death, role isolation and TLS.
 4. Verify actual AWS conditional storage behavior, IAM and accounting before integrating the remote transports; no automatic cloud provisioning.
 5. Finish offline migration import, source retirement and explicit activation. Preserve exact history, replay and artifacts; no dual execution authority.
@@ -36,4 +36,6 @@ See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [persistence](docs/persistence-r
 
 SQLite candidate 8063684: first page-budget workflow 47156533327 passed, observed combined DB/journal allocated peak 16,826,368 bytes across three runs (fixture, not universal bound). Subsequent candidate adds exact-generation sync and dedicated-mount Docker headroom profile with pressure denial/replay; all five exact candidate gates passed; merged at restricted internal scope. No public provider selection. Earlier provider formatting failure corrected. Main PostgreSQL 47156261811, AWS 47156261794, controlled 47156261826, SQLite 47156261797 passed; MCP 47156261791 passed.
 
-SQLite CLI candidate 4829537 remains separate pending actual executable and combined regression checks. PostgreSQL next: durable table/role validation and native connection loss tests before manager integration. Do not permit remote ownership transfer solely because an advisory lock becomes available.
+SQLite CLI 4829537 merged at experimental scope: actual executable and pressure 47158864791, packaging 47158864863, MCP 47158864754 passed; controlled and rootless on cc89484 passed (47158718430, 47158718589). PostgreSQL next: durable table/role validation and native connection loss tests before manager integration. Do not permit remote ownership transfer solely because an advisory lock becomes available.
+
+PostgreSQL storage-only hardening 1c79446 passed actual PostgreSQL TLS/role/termination acceptance 47159902658 and packaging 47159902657; merged at storage-only scope. New local-owner candidate da7bee1 is on persistence/postgres-local-owner, with distinct namespace, config identity tied to deployment and private lock inode, exact-generation checks before manager actions, and disposable TLS PostgreSQL/Docker execution/connection death/copy-refusal fixture. It is based on the earlier PostgreSQL branch, so preserve the SQLite CLI merge when integrating. Exact tests pending; do not claim distributed fencing, cross-host failover, or production support. No external resources or release.

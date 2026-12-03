@@ -26,4 +26,6 @@ func acquireStoreLock(string, bool) (*os.File, error) {
 
 func dedicatedStoreEnvelope(string) (*storageEnvelope, error) { return nil, ErrBackendUnavailable }
 
-func bindPostgresLocalOwner(string, *os.File, string) (string, error) { return "", ErrBackendUnavailable }
+func bindPostgresLocalOwner(string, *os.File, string) (string, error) {
+	return "", ErrBackendUnavailable
+}

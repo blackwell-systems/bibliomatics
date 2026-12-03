@@ -215,7 +215,7 @@ func describeFlags(entry commandEntry, action string) []flagDescription {
 	flags := []flagDescription{}
 	f.VisitAll(func(v *flag.Flag) {
 		kind, repeatable := "value", false
-		if _, ok := v.Value.(*values); ok {
+		if _, ok := v.Value.(interface{ RepeatableString() }); ok {
 			kind, repeatable = "string", true
 		} else if getter, ok := v.Value.(flag.Getter); ok {
 			switch getter.Get().(type) {
