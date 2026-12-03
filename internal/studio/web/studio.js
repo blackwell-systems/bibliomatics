@@ -24,6 +24,7 @@
     return item;
   }
   const choices = {diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
+  const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","dependencies","dependency-impact","editorial","editorial-registry"]);
   function show(req, remember=true) {
     if(state.busy)return;
     if(remember) {
@@ -31,6 +32,11 @@
       state.history.push(previous);
       if(state.history.length>32)state.history.shift();
     }
+    req={...req};
+    const paged=pageable.has(req.operation);
+    if(paged)req.limit=Number($("page-size").value);
+    $("page-size").hidden=!paged;
+    $("page-size-label").hidden=!paged;
     state.operation=req.operation;
     state.request={...req};
     state.pages=[];
@@ -138,7 +144,7 @@
     $("results").setAttribute("aria-busy","true");
     $("status").textContent="Checking evidence…";
     $("notice").textContent="Reading the bound receipt.";
-    document.querySelectorAll("button").forEach(b=>b.disabled=true);
+    document.querySelectorAll("button, select, input").forEach(b=>b.disabled=true);
     try{
       const response=await fetch("/api/query",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store"});
       if(!response.ok){
@@ -154,7 +160,7 @@
     }finally{
       state.busy=false;
       $("results").setAttribute("aria-busy","false");
-      document.querySelectorAll("button").forEach(b=>b.disabled=false);
+      document.querySelectorAll("button, select, input").forEach(b=>b.disabled=false);
     }
   }
   if(!/^[0-9a-f]{64}$/.test(token)){
@@ -164,6 +170,7 @@
     return;
   }
   document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show({operation:b.dataset.view})));
+  $("page-size").addEventListener("change",()=>{if(!state.busy){const req={...state.request};delete req.cursor;show(req,false)}});
   $("back").addEventListener("click",()=>{if(!state.busy&&state.history.length)show(state.history.pop(),false)});
   $("refresh").addEventListener("click",()=>{if(!state.busy)load(state.request)});
   $("next").addEventListener("click",()=>{if(!state.busy&&state.next){state.pages.push({...state.request});state.request={...state.request,cursor:state.next};load(state.request)}});

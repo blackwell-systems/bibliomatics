@@ -45,7 +45,21 @@ try {
   assert.equal(await page.evaluate(()=>location.hash),"");
   assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
   await page.screenshot({path:"build/studio-overview.png"});
+  await page.focus(".skip");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"main");
   await select("sections","Working with Errors");
+  await page.select("#page-size","1");
+  await waitText("#page-number","Page 1");
+  assert.equal((await page.$("#results article")).length,1);
+  await page.click("#next");
+  await waitText("#page-number","Page 2");
+  await waitText("#results","error-values");
+  await page.click("#previous");
+  await waitText("#page-number","Page 1");
+  await waitText("#results","Working with Errors");
+  await page.select("#page-size","50");
+  await waitText("#results","wrapping");
   for(const anchor of ["error-values","wrapping"]){
     await page.waitForFunction(a=>Array.from(document.querySelectorAll("#results article")).some(e=>e.textContent.includes(a)),{},anchor);
     await page.evaluate(a=>Array.from(document.querySelectorAll("#results article")).find(e=>e.textContent.includes(a)).querySelector("button").click(),anchor);
@@ -53,13 +67,22 @@ try {
     await waitText("#status","Evidence: current");
     await page.waitForSelector("#results pre");
     if(anchor==="error-values")await waitText("#results","errors.New");
-    await select("sections","Working with Errors");
+    await page.click("#back");
+    await waitText("#view-title","Manuscript");
+    await waitText("#results","Working with Errors");
   }
   await select("concepts","wrapping");
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results article")).find(e=>e.textContent.includes("wrapping")&&e.querySelector("button")).querySelector("button").click());
   await waitText("#view-title","Concept relationships");
   await waitText("#results","error-value");
   await select("coverage","unplanned");
+  await page.select("#filter-choice","unplanned");
+  await page.click("#filter-form button");
+  await waitText("#status","Evidence: current");
+  await waitText("#results","unplanned");
+  await page.setViewport({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.setViewport({width:1280,height:900});
   const diagnostics=JSON.parse(await readFile("build/acceptance/artifacts/diagnostics.json","utf8"));
   await select("diagnostics",diagnostics.diagnostics.length?diagnostics.diagnostics[0].rule:"No matching recorded rows.");
   await select("readiness","Manual review required");

@@ -28,6 +28,9 @@ func TestSectionPages(t *testing.T) {
 	if p.Sections[0].SourceLine == nil || *p.Sections[0].SourceLine != 1 || p.Sections[0].SourcePath != "book.adoc" {
 		t.Fatal("lost source attribution", p)
 	}
+	if p.Sections[0].Depth != 0 || p.Sections[0].ParentSection != nil {
+		t.Fatal("incorrect top-level hierarchy", p)
+	}
 	cursor := p.NextCursor
 	p, err = s.ListSections(ctx, SectionRequest{Limit: 1, Cursor: cursor})
 	if err != nil || len(p.Sections) != 1 || p.Sections[0].NodeIndex != 2 || p.Sections[0].Anchor != "" || p.Sections[0].SourceLine != nil || p.NextCursor == "" {
@@ -36,6 +39,9 @@ func TestSectionPages(t *testing.T) {
 	p, err = s.ListSections(ctx, SectionRequest{Limit: 1, Cursor: p.NextCursor})
 	if err != nil || len(p.Sections) != 1 || p.Sections[0].Anchor != "last" || p.NextCursor != "" {
 		t.Fatal(p, err)
+	}
+	if p.Sections[0].Depth != 1 || p.Sections[0].ParentSection == nil || *p.Sections[0].ParentSection != 2 {
+		t.Fatal("nested section lost parent across pages", p)
 	}
 	if err := os.WriteFile(filepath.Join(string(root), "book.adoc"), []byte("new source"), 0600); err != nil {
 		t.Fatal(err)

@@ -18,6 +18,504 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
       - run: go vet ./...
       - run: BOOKTOOL_REQUIRE_POPPLER=1 go test -race ./...
+      - name: Measure large synthetic publication inspection
+        run: go test ./internal/service -run '^
+      - run: go build -o /tmp/booktool ./cmd/booktool
+      - run: /tmp/booktool --help
+      - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
+      - name: Extract bundled parser and validate real document
+        run: |
+          /tmp/booktool assets --dir /tmp/booktool-assets
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/book.adoc > /tmp/document.json
+          /tmp/booktool document --input /tmp/document.json --report /tmp/document-report.json
+          for edition in print screen; do
+            ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute "$edition-edition" > /tmp/"$edition".json
+            /tmp/booktool document --input /tmp/"$edition".json
+          done
+      - name: Verify semantic parser snapshot
+        run: |
+          root=tests/fixtures/asciidoc/semantic
+          for edition in print screen; do
+            attrs=()
+            if [ "$edition" = print ]; then attrs=(--attribute print-edition); fi
+            ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc "${attrs[@]}" > /tmp/semantic-"$edition".json
+            /tmp/booktool document --input /tmp/semantic-"$edition".json --report /tmp/semantic-"$edition"-check.json
+            jq -e --arg edition "$edition" '
+              .parser.name == "asciidoctor" and .parser.version == "2.0.23" and
+              .includes == [($edition + ".adoc"), "snippet.txt"] and
+              (.anchors | index("inline-target") != null and index($edition + "-only") != null) and
+              any(.nodes[]; .kind == "listing" and .attributes.source == "first\nlast") and
+              any(.inline[]; .kind == "xref" and .attributes.refid == "inline-target") and
+              any(.inline[]; .kind == "indexterm" and .attributes.visible == true) and
+              any(.inline[]; .kind == "indexterm" and .attributes.visible == false) and
+              any(.inline[]; .kind == "footnote" and .attributes.index != null) and
+              any(.inline[]; .kind == "image" and .target == "sample.svg" and .attributes.imagesdir == "artwork")
+            ' /tmp/semantic-"$edition".json
+            jq -e --arg edition "$edition" 'any(.include_events[]; .path == ($edition + ".adoc") and .from_path == "book.adoc" and .from_line > 0 and .state == "present") and any(.include_events[]; .path == "snippet.txt" and .selection.tags == "first;last")' /tmp/semantic-"$edition".json
+            /tmp/booktool document --input /tmp/semantic-"$edition".json --includes | jq -e --arg edition "$edition" '. == ["book.adoc", ($edition + ".adoc"), "snippet.txt"]'
+          done
+          root=$(mktemp -d)
+          printf '= Broken reference\n\nSee <<missing-target>>.\n' > "$root/book.adoc"
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > /tmp/semantic-broken.json
+          status=0
+          /tmp/booktool document --input /tmp/semantic-broken.json --report /tmp/semantic-broken-check.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.findings[]; contains("missing-target"))' /tmp/semantic-broken-check.json
+      - name: Build local parser image
+        run: |
+          docker build --tag booktool-parser:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+      - name: Native end-to-end manuscript, examples and indexes
+        run: |
+          root=$(mktemp -d)
+          cat > "$root/book.adoc" <<'DOC'
+          [#base]
+          [booktool-defines=base]
+          == Base
+
+          See <<next>>.
+
+          include::next.adoc[]
+          DOC
+          cat > "$root/next.adoc" <<'DOC'
+          [#next]
+          [booktool-requires=base]
+          == Next
+
+          [source,go]
+          ----
+          include::demo.go[tag=main]
+          ----
+          DOC
+          cat > "$root/demo.go" <<'GO'
+          package main
+          import "fmt"
+          // tag::main[]
+          func main(){fmt.Println("hello")}
+          // end::main[]
+          GO
+          printf 'hello\n' > "$root/stdout.txt"
+          printf '%s\n' '{"base":{"defined_at":"base","requires":[]}}' > "$root/concepts.json"
+          printf '%s\n' '[{"id":"demo","sources":["demo.go"],"language":"go","args":["demo.go"],"stdout":"stdout.txt"}]' > "$root/examples.json"
+          printf '[]\n' > "$root/claims.json"
+          printf '[]\n' > "$root/findings.json"
+          printf '[]\n' > "$root/subjects.json"
+          printf '%s\n' '{"schema_version":1,"profile":"strict-v1","entries":["book.adoc"],"concepts":"concepts.json","claims":"claims.json","findings":"findings.json","examples":"examples.json","languages":{"go":{"adapter":"go","version":"1.27"}}}' > "$root/bookcheck.json"
+          /tmp/booktool check --parser-image booktool-parser:local --root "$root" --run-examples --release --report "$root/diagnostics.json"
+          /tmp/booktool dependencies --parser-image booktool-parser:local --root "$root" --entry book.adoc | jq -e '. == ["book.adoc","demo.go","next.adoc"]'
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > "$root/document.json"
+          /tmp/booktool document --input "$root/document.json" --report "$root/document-check.json"
+          /tmp/booktool index --input "$root/document.json" --concepts "$root/concepts.json" --subjects "$root/subjects.json" --json "$root/indexes.json" --adoc "$root/indexes.adoc"
+          /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
+          jq -e '.release_approved == false and .stages[0].status == "pass"' "$root/quality.json"
+          printf 'wrong\n' > "$root/stdout.txt"
+          if /tmp/booktool check --parser-image booktool-parser:local --root "$root" --run-examples --report "$root/diagnostics.json"; then
+            echo "incorrect golden output passed"; exit 1
+          fi
+          jq -e '.blocking > 0 and any(.diagnostics[]; .rule == "example-execution")' "$root/diagnostics.json"
+      - name: Verify language-independent coverage and nested extraction
+        run: |
+          ruby /tmp/booktool-assets/asciidoc_ast.rb tests/fixtures/asciidoc/nested book.adoc > /tmp/nested.json
+          /tmp/booktool document --input /tmp/nested.json
+          jq -e 'any(.inline[]; .kind == "xref" and .source_precision == "block" and .source_path == "book.adoc" and .source_line > 0)' /tmp/nested.json
+          /tmp/booktool concepts --document /tmp/nested.json --registry tests/fixtures/asciidoc/nested/concepts.json --report /tmp/concept-graph.json --dot /tmp/concept-graph.dot --release
+          jq -e '.topological_order == ["target","title"] and .findings == [] and (.edges|length)==1' /tmp/concept-graph.json
+          jq -e 'any(.nodes[]; .kind == "listing" and .attributes.source == "nested listing") and any(.nodes[]; (.attributes.prose_source // "") | contains("nested list item")) and any(.inline[]; .kind == "xref" and .attributes.refid == "target")' /tmp/nested.json
+          for language in go javascript; do
+            root=$(mktemp -d)
+            jq --arg language "$language" '.scope.language=$language' tests/fixtures/inventory/inventory.json > "$root/inventory.json"
+            /tmp/booktool inventory --input "$root/inventory.json" > "$root/fingerprints.json"
+            jq '{schema_version:1,scope,rows:[.rows[] | select(.id=="demo.run") | {id,status:"drafted",section:"target"}]}' "$root/fingerprints.json" > "$root/plan.json"
+            /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"
+            jq -e '.total == 3 and .unplanned == 2 and .complete == false and .errors == []' "$root/coverage.json"
+            if /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json" --release; then exit 1; fi
+            jq '{schema_version:1,scope,rows:[.rows[] | if .id=="demo.old" then {id,status:"excluded",rationale:"Synthetic deprecated API",reviewer:"fixture",evidence:"synthetic approval",fingerprint} else {id,status:"complete",section:"target",reviewer:"fixture",evidence:"synthetic review",fingerprint} end]}' "$root/fingerprints.json" > "$root/plan.json"
+            /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json" --release
+            jq -e '.complete == true and .states.complete == 2 and .states.excluded == 1' "$root/coverage.json"
+            printf '{}\n' > "$root/concepts.json"
+            printf '[]\n' > "$root/subjects.json"
+            /tmp/booktool index --input /tmp/nested.json --concepts "$root/concepts.json" --subjects "$root/subjects.json" --coverage "$root/coverage.json" --json "$root/indexes.json"
+            jq -e '.packages|length==1' "$root/indexes.json"
+            jq -e '.apis|length==1' "$root/indexes.json"
+            /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
+            jq -e '.stages[2].status == "reported-complete" and .release_approved == false' "$root/quality.json"
+            jq '.symbols[0].signature="changed declaration"' "$root/inventory.json" > "$root/changed.json"
+            if /tmp/booktool coverage --inventory "$root/changed.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"; then exit 1; fi
+            jq -e '.states.invalid == 1 and .complete == false' "$root/coverage.json"
+          done
+      - name: Verify actual Go export-data provider
+        run: |
+          /tmp/booktool inventory --go-package io --go-package strings --output /tmp/go-inventory.json
+          jq -e '.scope.language == "go" and .scope.library == "stdlib:io,strings" and any(.symbols[]; .id == "io.Reader.Read" and .kind == "method") and any(.symbols[]; .id == "strings.Cut" and .kind == "function") and any(.symbols[]; .id == "strings.Builder" and .kind == "type")' /tmp/go-inventory.json
+          /tmp/booktool inventory --input /tmp/go-inventory.json | jq -e 'all(.rows[]; (.fingerprint|length)==64)'
+          if /tmp/booktool inventory --go-package '...'; then exit 1; fi
+      - name: Verify exact parser preprocessing
+        run: |
+          jq -e 'any(.nodes[]; .id == "sample-section") and any(.nodes[]; .id == "example-listing")' /tmp/document.json
+          for edition in print screen; do
+            jq -e --arg edition "$edition" 'any(.nodes[]; .id == ($edition + "-section")) and any(.nodes[]; .id == "tag-listing" and .attributes.source == "first()\nthird()") and any(.nodes[]; .id == "range-listing" and .attributes.source == "second\nthird") and any(.nodes[]; .kind == "image" and .attributes.imagesdir == "artwork" and .attributes.target == ($edition + ".svg"))' /tmp/"$edition".json
+          done
+          if ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute allow-uri-read; then
+            echo "URI reads enabled"; exit 1
+          fi
+      - name: Verify native Asciidoctor print-index extension
+        run: |
+          cat > /tmp/print-index.adoc <<'DOC'
+          = Example
+
+          == First
+
+          A ((String)) is text.
+          Another ((string)) in this section.
+
+          == Second
+
+          A ((string)) elsewhere. (((Separator)))
+          DOC
+          BOOKTOOL_PRINT_INDEX_TARGETS=/tmp/print-index-targets.json ruby -I /tmp/booktool-assets -r print_index -e 'puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)' /tmp/print-index.adoc > /tmp/print-index.html
+          jq -e '.schema_version == 1 and .heading == "tbk-print-index" and (.entries|length)==2 and ([.entries[].destinations[]]|length)==3' /tmp/print-index-targets.json
+          while IFS= read -r id; do
+            grep -Fq "href=\"#$id\"" /tmp/print-index.html
+            grep -Fq "id=\"$id\"" /tmp/print-index.html
+          done < <(jq -r '.entries[].destinations[]' /tmp/print-index-targets.json)
+          test "$(grep -o 'class="tbk-index-entry"' /tmp/print-index.html | wc -l)" = 2
+          test "$(grep -o 'class="tbk-index-anchor"' /tmp/print-index.html | wc -l)" = 4
+          test "$(grep -o 'class="tbk-index-page"' /tmp/print-index.html | wc -l)" = 3
+          ruby -I /tmp/booktool-assets -r print_index -e 'Asciidoctor.convert("((First))"); puts Asciidoctor.convert("((Second))")' > /tmp/independent.html
+          grep -q Second /tmp/independent.html
+          ! grep -q First /tmp/independent.html
+      - name: Verify documented quickstart
+        run: |
+          mkdir -p build
+          go build -o build/booktool ./cmd/booktool
+          ./build/booktool check --root examples/quickstart --run-examples --release --report build/quickstart/diagnostics.json
+          ./build/booktool dependencies --root examples/quickstart --entry book.adoc | jq -e '. == ["book.adoc","hello.go"]'
+          ./build/booktool assets --dir build/quickstart/assets
+          ruby build/quickstart/assets/asciidoc_ast.rb examples/quickstart book.adoc > build/quickstart/document.json
+          ./build/booktool document --input build/quickstart/document.json --registry examples/quickstart/claims.json --registry examples/quickstart/findings.json --report build/quickstart/document-check.json
+          ./build/booktool index --input build/quickstart/document.json --concepts examples/quickstart/concepts.json --subjects examples/quickstart/subjects.json --json build/quickstart/indexes.json --adoc build/quickstart/indexes.adoc
+          ./build/booktool quality --build-dir build/quickstart --json build/quickstart/quality.json --html build/quickstart/quality.html
+          jq -e '.release_approved == false and .stages[0].status == "pass" and .stages[1].status == "pass" and .stages[2].status == "not-run" and .stages[3].status == "pass"' build/quickstart/quality.json
+          mkdir -p build/quickstart/skipped
+          ./build/booktool check --root examples/quickstart --report build/quickstart/skipped/diagnostics.json
+          jq -e '.blocking == 0 and .check_scope.examples_requested == false' build/quickstart/skipped/diagnostics.json
+          ./build/booktool quality --build-dir build/quickstart/skipped --json build/quickstart/skipped/quality.json --html build/quickstart/skipped/quality.html
+          jq -e '.stages[0].status == "incomplete" and .release_approved == false' build/quickstart/skipped/quality.json
+          cp -R examples/quickstart build/quickstart/broken-book
+          printf 'incorrect output\n' > build/quickstart/broken-book/stdout.txt
+          status=0
+          ./build/booktool check --root build/quickstart/broken-book --run-examples --report build/quickstart/failure.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "example-execution" and .message == "stdout differs from golden" and .disposition == "blocking")' build/quickstart/failure.json
+      - name: Verify documented inspection quickstart
+        run: |
+          {
+            go version
+            docker image inspect --format '{{.Id}}' booktool-parser:local
+          } > build/quickstart-toolchain.txt
+          build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
+          inspect() { build/booktool inspect --plan examples/quickstart/verification.json --run-dir build/inspection-demo "$@"; }
+          inspect --edition quickstart --operation overview | tee build/inspection-overview.json
+          inspect --operation sections | tee build/inspection-sections.json
+          jq -e --slurpfile doc build/inspection-demo/artifacts/document.json '.status=="current" and .data.entry=="book.adoc" and .data.sections==([$doc[0].nodes[] | select(.kind=="section")]|length) and .data.sections>0' build/inspection-overview.json
+          jq -e --slurpfile overview build/inspection-overview.json '.status=="current" and .total==$overview[0].data.sections and any(.sections[]; .anchor=="hello" and .title=="Greeting")' build/inspection-sections.json
+          inspect --operation search --query greeting | jq -e '.status=="current" and (.data.blocks|length)>0'
+          inspect --operation dependency-impact --filter hello.go | jq -e '.status=="current" and .rows==[{"entry":"book.adoc"}]'
+          inspect --operation readiness | jq -e '.status=="current" and .manual_review_required and .release_approved==false'
+          inspect --operation overview --envelope | jq -e '.schema_version==1 and .operation=="overview" and .payload.status=="current"'
+          printf '\\n' >> build/inspection-demo/artifacts/diagnostics.json
+          status=0
+          inspect --operation sections > build/inspection-stale.json || status=$?
+          test "$status" = 1
+          jq -e '.status=="stale" and .sections==[]' build/inspection-stale.json
+      - name: Exercise local Studio HTTP interface
+        run: |
+          # The documented walkthrough deliberately changed its report.
+          # Use the existing sealed run to test stale withholding.
+          build/booktool serve --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo --edition quickstart --allow all-read > build/studio-launch.tmp 2> build/studio-stderr.tmp &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f build/studio-launch.tmp build/studio-stderr.tmp' EXIT
+          for i in $(seq 1 100); do
+            if grep -q '^http://127.0.0.1:' build/studio-launch.tmp; then break; fi
+            sleep .1
+          done
+          url=$(grep '^http://127.0.0.1:' build/studio-launch.tmp)
+          endpoint=${url%%/#*}
+          token=${url##*#}
+          curl --fail --silent "$endpoint/" | grep -F 'Publication workbench'
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Content-Type: application/json' -H "Origin: $endpoint" --data '{"operation":"overview"}' "$endpoint/api/query")
+          test "$status" = 403
+          curl --fail --silent -H 'Content-Type: application/json' -H "Origin: $endpoint" -H "Authorization: Bearer $token" --data '{"operation":"sections"}' "$endpoint/api/query" | jq -e '.status=="stale" and .payload.sections==[]'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickstart-reports
+          path: |
+            build/quickstart/diagnostics.json
+            build/quickstart/document-check.json
+            build/quickstart/indexes.json
+            build/quickstart/indexes.adoc
+            build/quickstart/quality.json
+            build/quickstart/quality.html
+            build/inspection-overview.json
+            build/inspection-sections.json
+            build/inspection-stale.json
+          if-no-files-found: error
+      - name: Cross-compile standalone binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/booktool-linux-arm64 ./cmd/booktool
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /tmp/booktool-darwin-arm64 ./cmd/booktool
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/booktool-windows-amd64.exe ./cmd/booktool
+ -bench '^BenchmarkLargeInspection
+      - run: go build -o /tmp/booktool ./cmd/booktool
+      - run: /tmp/booktool --help
+      - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
+      - name: Extract bundled parser and validate real document
+        run: |
+          /tmp/booktool assets --dir /tmp/booktool-assets
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/book.adoc > /tmp/document.json
+          /tmp/booktool document --input /tmp/document.json --report /tmp/document-report.json
+          for edition in print screen; do
+            ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute "$edition-edition" > /tmp/"$edition".json
+            /tmp/booktool document --input /tmp/"$edition".json
+          done
+      - name: Verify semantic parser snapshot
+        run: |
+          root=tests/fixtures/asciidoc/semantic
+          for edition in print screen; do
+            attrs=()
+            if [ "$edition" = print ]; then attrs=(--attribute print-edition); fi
+            ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc "${attrs[@]}" > /tmp/semantic-"$edition".json
+            /tmp/booktool document --input /tmp/semantic-"$edition".json --report /tmp/semantic-"$edition"-check.json
+            jq -e --arg edition "$edition" '
+              .parser.name == "asciidoctor" and .parser.version == "2.0.23" and
+              .includes == [($edition + ".adoc"), "snippet.txt"] and
+              (.anchors | index("inline-target") != null and index($edition + "-only") != null) and
+              any(.nodes[]; .kind == "listing" and .attributes.source == "first\nlast") and
+              any(.inline[]; .kind == "xref" and .attributes.refid == "inline-target") and
+              any(.inline[]; .kind == "indexterm" and .attributes.visible == true) and
+              any(.inline[]; .kind == "indexterm" and .attributes.visible == false) and
+              any(.inline[]; .kind == "footnote" and .attributes.index != null) and
+              any(.inline[]; .kind == "image" and .target == "sample.svg" and .attributes.imagesdir == "artwork")
+            ' /tmp/semantic-"$edition".json
+            jq -e --arg edition "$edition" 'any(.include_events[]; .path == ($edition + ".adoc") and .from_path == "book.adoc" and .from_line > 0 and .state == "present") and any(.include_events[]; .path == "snippet.txt" and .selection.tags == "first;last")' /tmp/semantic-"$edition".json
+            /tmp/booktool document --input /tmp/semantic-"$edition".json --includes | jq -e --arg edition "$edition" '. == ["book.adoc", ($edition + ".adoc"), "snippet.txt"]'
+          done
+          root=$(mktemp -d)
+          printf '= Broken reference\n\nSee <<missing-target>>.\n' > "$root/book.adoc"
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > /tmp/semantic-broken.json
+          status=0
+          /tmp/booktool document --input /tmp/semantic-broken.json --report /tmp/semantic-broken-check.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.findings[]; contains("missing-target"))' /tmp/semantic-broken-check.json
+      - name: Build local parser image
+        run: |
+          docker build --tag booktool-parser:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+      - name: Native end-to-end manuscript, examples and indexes
+        run: |
+          root=$(mktemp -d)
+          cat > "$root/book.adoc" <<'DOC'
+          [#base]
+          [booktool-defines=base]
+          == Base
+
+          See <<next>>.
+
+          include::next.adoc[]
+          DOC
+          cat > "$root/next.adoc" <<'DOC'
+          [#next]
+          [booktool-requires=base]
+          == Next
+
+          [source,go]
+          ----
+          include::demo.go[tag=main]
+          ----
+          DOC
+          cat > "$root/demo.go" <<'GO'
+          package main
+          import "fmt"
+          // tag::main[]
+          func main(){fmt.Println("hello")}
+          // end::main[]
+          GO
+          printf 'hello\n' > "$root/stdout.txt"
+          printf '%s\n' '{"base":{"defined_at":"base","requires":[]}}' > "$root/concepts.json"
+          printf '%s\n' '[{"id":"demo","sources":["demo.go"],"language":"go","args":["demo.go"],"stdout":"stdout.txt"}]' > "$root/examples.json"
+          printf '[]\n' > "$root/claims.json"
+          printf '[]\n' > "$root/findings.json"
+          printf '[]\n' > "$root/subjects.json"
+          printf '%s\n' '{"schema_version":1,"profile":"strict-v1","entries":["book.adoc"],"concepts":"concepts.json","claims":"claims.json","findings":"findings.json","examples":"examples.json","languages":{"go":{"adapter":"go","version":"1.27"}}}' > "$root/bookcheck.json"
+          /tmp/booktool check --parser-image booktool-parser:local --root "$root" --run-examples --release --report "$root/diagnostics.json"
+          /tmp/booktool dependencies --parser-image booktool-parser:local --root "$root" --entry book.adoc | jq -e '. == ["book.adoc","demo.go","next.adoc"]'
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > "$root/document.json"
+          /tmp/booktool document --input "$root/document.json" --report "$root/document-check.json"
+          /tmp/booktool index --input "$root/document.json" --concepts "$root/concepts.json" --subjects "$root/subjects.json" --json "$root/indexes.json" --adoc "$root/indexes.adoc"
+          /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
+          jq -e '.release_approved == false and .stages[0].status == "pass"' "$root/quality.json"
+          printf 'wrong\n' > "$root/stdout.txt"
+          if /tmp/booktool check --parser-image booktool-parser:local --root "$root" --run-examples --report "$root/diagnostics.json"; then
+            echo "incorrect golden output passed"; exit 1
+          fi
+          jq -e '.blocking > 0 and any(.diagnostics[]; .rule == "example-execution")' "$root/diagnostics.json"
+      - name: Verify language-independent coverage and nested extraction
+        run: |
+          ruby /tmp/booktool-assets/asciidoc_ast.rb tests/fixtures/asciidoc/nested book.adoc > /tmp/nested.json
+          /tmp/booktool document --input /tmp/nested.json
+          jq -e 'any(.inline[]; .kind == "xref" and .source_precision == "block" and .source_path == "book.adoc" and .source_line > 0)' /tmp/nested.json
+          /tmp/booktool concepts --document /tmp/nested.json --registry tests/fixtures/asciidoc/nested/concepts.json --report /tmp/concept-graph.json --dot /tmp/concept-graph.dot --release
+          jq -e '.topological_order == ["target","title"] and .findings == [] and (.edges|length)==1' /tmp/concept-graph.json
+          jq -e 'any(.nodes[]; .kind == "listing" and .attributes.source == "nested listing") and any(.nodes[]; (.attributes.prose_source // "") | contains("nested list item")) and any(.inline[]; .kind == "xref" and .attributes.refid == "target")' /tmp/nested.json
+          for language in go javascript; do
+            root=$(mktemp -d)
+            jq --arg language "$language" '.scope.language=$language' tests/fixtures/inventory/inventory.json > "$root/inventory.json"
+            /tmp/booktool inventory --input "$root/inventory.json" > "$root/fingerprints.json"
+            jq '{schema_version:1,scope,rows:[.rows[] | select(.id=="demo.run") | {id,status:"drafted",section:"target"}]}' "$root/fingerprints.json" > "$root/plan.json"
+            /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"
+            jq -e '.total == 3 and .unplanned == 2 and .complete == false and .errors == []' "$root/coverage.json"
+            if /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json" --release; then exit 1; fi
+            jq '{schema_version:1,scope,rows:[.rows[] | if .id=="demo.old" then {id,status:"excluded",rationale:"Synthetic deprecated API",reviewer:"fixture",evidence:"synthetic approval",fingerprint} else {id,status:"complete",section:"target",reviewer:"fixture",evidence:"synthetic review",fingerprint} end]}' "$root/fingerprints.json" > "$root/plan.json"
+            /tmp/booktool coverage --inventory "$root/inventory.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json" --release
+            jq -e '.complete == true and .states.complete == 2 and .states.excluded == 1' "$root/coverage.json"
+            printf '{}\n' > "$root/concepts.json"
+            printf '[]\n' > "$root/subjects.json"
+            /tmp/booktool index --input /tmp/nested.json --concepts "$root/concepts.json" --subjects "$root/subjects.json" --coverage "$root/coverage.json" --json "$root/indexes.json"
+            jq -e '.packages|length==1' "$root/indexes.json"
+            jq -e '.apis|length==1' "$root/indexes.json"
+            /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
+            jq -e '.stages[2].status == "reported-complete" and .release_approved == false' "$root/quality.json"
+            jq '.symbols[0].signature="changed declaration"' "$root/inventory.json" > "$root/changed.json"
+            if /tmp/booktool coverage --inventory "$root/changed.json" --plan "$root/plan.json" --document /tmp/nested.json --report "$root/coverage.json"; then exit 1; fi
+            jq -e '.states.invalid == 1 and .complete == false' "$root/coverage.json"
+          done
+      - name: Verify actual Go export-data provider
+        run: |
+          /tmp/booktool inventory --go-package io --go-package strings --output /tmp/go-inventory.json
+          jq -e '.scope.language == "go" and .scope.library == "stdlib:io,strings" and any(.symbols[]; .id == "io.Reader.Read" and .kind == "method") and any(.symbols[]; .id == "strings.Cut" and .kind == "function") and any(.symbols[]; .id == "strings.Builder" and .kind == "type")' /tmp/go-inventory.json
+          /tmp/booktool inventory --input /tmp/go-inventory.json | jq -e 'all(.rows[]; (.fingerprint|length)==64)'
+          if /tmp/booktool inventory --go-package '...'; then exit 1; fi
+      - name: Verify exact parser preprocessing
+        run: |
+          jq -e 'any(.nodes[]; .id == "sample-section") and any(.nodes[]; .id == "example-listing")' /tmp/document.json
+          for edition in print screen; do
+            jq -e --arg edition "$edition" 'any(.nodes[]; .id == ($edition + "-section")) and any(.nodes[]; .id == "tag-listing" and .attributes.source == "first()\nthird()") and any(.nodes[]; .id == "range-listing" and .attributes.source == "second\nthird") and any(.nodes[]; .kind == "image" and .attributes.imagesdir == "artwork" and .attributes.target == ($edition + ".svg"))' /tmp/"$edition".json
+          done
+          if ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute allow-uri-read; then
+            echo "URI reads enabled"; exit 1
+          fi
+      - name: Verify native Asciidoctor print-index extension
+        run: |
+          cat > /tmp/print-index.adoc <<'DOC'
+          = Example
+
+          == First
+
+          A ((String)) is text.
+          Another ((string)) in this section.
+
+          == Second
+
+          A ((string)) elsewhere. (((Separator)))
+          DOC
+          BOOKTOOL_PRINT_INDEX_TARGETS=/tmp/print-index-targets.json ruby -I /tmp/booktool-assets -r print_index -e 'puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)' /tmp/print-index.adoc > /tmp/print-index.html
+          jq -e '.schema_version == 1 and .heading == "tbk-print-index" and (.entries|length)==2 and ([.entries[].destinations[]]|length)==3' /tmp/print-index-targets.json
+          while IFS= read -r id; do
+            grep -Fq "href=\"#$id\"" /tmp/print-index.html
+            grep -Fq "id=\"$id\"" /tmp/print-index.html
+          done < <(jq -r '.entries[].destinations[]' /tmp/print-index-targets.json)
+          test "$(grep -o 'class="tbk-index-entry"' /tmp/print-index.html | wc -l)" = 2
+          test "$(grep -o 'class="tbk-index-anchor"' /tmp/print-index.html | wc -l)" = 4
+          test "$(grep -o 'class="tbk-index-page"' /tmp/print-index.html | wc -l)" = 3
+          ruby -I /tmp/booktool-assets -r print_index -e 'Asciidoctor.convert("((First))"); puts Asciidoctor.convert("((Second))")' > /tmp/independent.html
+          grep -q Second /tmp/independent.html
+          ! grep -q First /tmp/independent.html
+      - name: Verify documented quickstart
+        run: |
+          mkdir -p build
+          go build -o build/booktool ./cmd/booktool
+          ./build/booktool check --root examples/quickstart --run-examples --release --report build/quickstart/diagnostics.json
+          ./build/booktool dependencies --root examples/quickstart --entry book.adoc | jq -e '. == ["book.adoc","hello.go"]'
+          ./build/booktool assets --dir build/quickstart/assets
+          ruby build/quickstart/assets/asciidoc_ast.rb examples/quickstart book.adoc > build/quickstart/document.json
+          ./build/booktool document --input build/quickstart/document.json --registry examples/quickstart/claims.json --registry examples/quickstart/findings.json --report build/quickstart/document-check.json
+          ./build/booktool index --input build/quickstart/document.json --concepts examples/quickstart/concepts.json --subjects examples/quickstart/subjects.json --json build/quickstart/indexes.json --adoc build/quickstart/indexes.adoc
+          ./build/booktool quality --build-dir build/quickstart --json build/quickstart/quality.json --html build/quickstart/quality.html
+          jq -e '.release_approved == false and .stages[0].status == "pass" and .stages[1].status == "pass" and .stages[2].status == "not-run" and .stages[3].status == "pass"' build/quickstart/quality.json
+          mkdir -p build/quickstart/skipped
+          ./build/booktool check --root examples/quickstart --report build/quickstart/skipped/diagnostics.json
+          jq -e '.blocking == 0 and .check_scope.examples_requested == false' build/quickstart/skipped/diagnostics.json
+          ./build/booktool quality --build-dir build/quickstart/skipped --json build/quickstart/skipped/quality.json --html build/quickstart/skipped/quality.html
+          jq -e '.stages[0].status == "incomplete" and .release_approved == false' build/quickstart/skipped/quality.json
+          cp -R examples/quickstart build/quickstart/broken-book
+          printf 'incorrect output\n' > build/quickstart/broken-book/stdout.txt
+          status=0
+          ./build/booktool check --root build/quickstart/broken-book --run-examples --report build/quickstart/failure.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.diagnostics[]; .rule == "example-execution" and .message == "stdout differs from golden" and .disposition == "blocking")' build/quickstart/failure.json
+      - name: Verify documented inspection quickstart
+        run: |
+          {
+            go version
+            docker image inspect --format '{{.Id}}' booktool-parser:local
+          } > build/quickstart-toolchain.txt
+          build/booktool evidence run --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo
+          inspect() { build/booktool inspect --plan examples/quickstart/verification.json --run-dir build/inspection-demo "$@"; }
+          inspect --edition quickstart --operation overview | tee build/inspection-overview.json
+          inspect --operation sections | tee build/inspection-sections.json
+          jq -e --slurpfile doc build/inspection-demo/artifacts/document.json '.status=="current" and .data.entry=="book.adoc" and .data.sections==([$doc[0].nodes[] | select(.kind=="section")]|length) and .data.sections>0' build/inspection-overview.json
+          jq -e --slurpfile overview build/inspection-overview.json '.status=="current" and .total==$overview[0].data.sections and any(.sections[]; .anchor=="hello" and .title=="Greeting")' build/inspection-sections.json
+          inspect --operation search --query greeting | jq -e '.status=="current" and (.data.blocks|length)>0'
+          inspect --operation dependency-impact --filter hello.go | jq -e '.status=="current" and .rows==[{"entry":"book.adoc"}]'
+          inspect --operation readiness | jq -e '.status=="current" and .manual_review_required and .release_approved==false'
+          inspect --operation overview --envelope | jq -e '.schema_version==1 and .operation=="overview" and .payload.status=="current"'
+          printf '\\n' >> build/inspection-demo/artifacts/diagnostics.json
+          status=0
+          inspect --operation sections > build/inspection-stale.json || status=$?
+          test "$status" = 1
+          jq -e '.status=="stale" and .sections==[]' build/inspection-stale.json
+      - name: Exercise local Studio HTTP interface
+        run: |
+          # The documented walkthrough deliberately changed its report.
+          # Use the existing sealed run to test stale withholding.
+          build/booktool serve --root . --plan examples/quickstart/verification.json --run-dir build/inspection-demo --edition quickstart --allow all-read > build/studio-launch.tmp 2> build/studio-stderr.tmp &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f build/studio-launch.tmp build/studio-stderr.tmp' EXIT
+          for i in $(seq 1 100); do
+            if grep -q '^http://127.0.0.1:' build/studio-launch.tmp; then break; fi
+            sleep .1
+          done
+          url=$(grep '^http://127.0.0.1:' build/studio-launch.tmp)
+          endpoint=${url%%/#*}
+          token=${url##*#}
+          curl --fail --silent "$endpoint/" | grep -F 'Publication workbench'
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Content-Type: application/json' -H "Origin: $endpoint" --data '{"operation":"overview"}' "$endpoint/api/query")
+          test "$status" = 403
+          curl --fail --silent -H 'Content-Type: application/json' -H "Origin: $endpoint" -H "Authorization: Bearer $token" --data '{"operation":"sections"}' "$endpoint/api/query" | jq -e '.status=="stale" and .payload.sections==[]'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickstart-reports
+          path: |
+            build/quickstart/diagnostics.json
+            build/quickstart/document-check.json
+            build/quickstart/indexes.json
+            build/quickstart/indexes.adoc
+            build/quickstart/quality.json
+            build/quickstart/quality.html
+            build/inspection-overview.json
+            build/inspection-sections.json
+            build/inspection-stale.json
+          if-no-files-found: error
+      - name: Cross-compile standalone binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/booktool-linux-arm64 ./cmd/booktool
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /tmp/booktool-darwin-arm64 ./cmd/booktool
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/booktool-windows-amd64.exe ./cmd/booktool
+ -benchtime=3x -benchmem
       - run: go build -o /tmp/booktool ./cmd/booktool
       - run: /tmp/booktool --help
       - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
