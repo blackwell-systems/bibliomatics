@@ -78,3 +78,5 @@ The [quickstart](quickstart.md) generates a real example dashboard with both com
 ## Check scope
 
 The diagnostic report emitted by check records check_scope.examples_requested and check_scope.release_mode. The combined manuscript/example stage is incomplete when the report has no blocking findings but example execution was not requested. Blocking findings always fail the stage. Reports missing check scope or inconsistent blocking/stale-baseline accounting are rejected. A requested example run does not independently prove report freshness or that every API was exercised. Use explicit release-mode verification and the remaining publication gates.
+
+Use the [evidence-bound dashboard](evidence.md) to require current run evidence before interpreting the stage reports. The unbound dashboard does not establish freshness.

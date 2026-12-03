@@ -8,9 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/pdfverify"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
 
 type Stage struct {
@@ -20,10 +23,11 @@ type Stage struct {
 }
 
 type Report struct {
-	SchemaVersion   int     `json:"schema_version"`
-	ReleaseApproved bool    `json:"release_approved"`
-	Stages          []Stage `json:"stages"`
-	Notice          string  `json:"notice"`
+	SchemaVersion   int              `json:"schema_version"`
+	ReleaseApproved bool             `json:"release_approved"`
+	Stages          []Stage          `json:"stages"`
+	Notice          string           `json:"notice"`
+	Evidence        *evidence.Result `json:"evidence,omitempty"`
 }
 
 func load[T any](dir, name string) (*T, error) {
@@ -202,3 +206,47 @@ var page = template.Must(template.New("quality").Parse(`<!doctype html><html lan
 <h1>Technical book quality report</h1><p>{{.Notice}}</p><table><thead><tr><th>Stage</th><th>Status</th><th>Detail</th></tr></thead><tbody>{{range .Stages}}<tr><td>{{.Stage}}</td><td>{{.Status}}</td><td>{{.Detail}}</td></tr>{{end}}</tbody></table></html>`))
 
 func RenderHTML(w io.Writer, r Report) error { return page.Execute(w, r) }
+
+// SummarizeBound refuses to interpret report contents from a noncurrent run.
+// Check again after reading the reports to detect intervening modifications.
+func SummarizeBound(root workspace.Root, plan, run string) (Report, error) {
+	first, err := evidence.Verify(root, plan, run)
+	if err != nil {
+		return Report{}, err
+	}
+	notCurrent := func(e evidence.Result) Report {
+		return Report{
+			SchemaVersion: 1,
+			Stages: []Stage{{"Verification evidence", e.Status, strings.Join(e.Findings, "; ")}},
+			Notice: "Individual reports were not accepted as current evidence; no release approval granted.",
+			Evidence: &e,
+		}
+	}
+	if first.Status != "current" {
+		return notCurrent(first), nil
+	}
+	dir, err := root.Resolve("", run+"/artifacts")
+	if err != nil {
+		return Report{}, err
+	}
+	r, err := Summarize(dir)
+	if err != nil {
+		return r, err
+	}
+	second, err := evidence.Verify(root, plan, run)
+	if err != nil {
+		return Report{}, err
+	}
+	if second.Status != "current" {
+		return notCurrent(second), nil
+	}
+	if second.ReceiptSHA256 != first.ReceiptSHA256 {
+		second.Status = "stale"
+		second.Findings = append(second.Findings, "receipt changed while summarizing")
+		return notCurrent(second), nil
+	}
+	r.Evidence = &second
+	r.Stages = append(r.Stages, Stage{"Verification evidence", "current", "Declared inputs, plan and artifacts match completed receipt "+second.ReceiptSHA256})
+	r.Notice = "Evidence is current for the declared plan and recorded inputs; report semantics and human approval remain separate. Undeclared dependencies and unmeasured toolchain changes are not certified."
+	return r, nil
+}

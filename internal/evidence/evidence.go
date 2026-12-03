@@ -44,6 +44,8 @@ type Receipt struct {
 type Result struct {
 	SchemaVersion int      `json:"schema_version"`
 	Status        string   `json:"status"`
+	ReceiptSHA256 string   `json:"receipt_sha256,omitempty"`
+	Edition       string   `json:"edition,omitempty"`
 	Findings      []string `json:"findings"`
 }
 
@@ -401,6 +403,8 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 	if err != nil {
 		return result, err
 	}
+	hash := sha256.Sum256(b)
+	result.ReceiptSHA256 = hex.EncodeToString(hash[:])
 	var r Receipt
 	if err = decode(b, &r); err != nil {
 		return result, err
@@ -417,6 +421,7 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 	if err = validateSnapshot(r.Artifacts, false); err != nil {
 		return result, err
 	}
+	result.Edition = r.Edition
 	if r.Failure != "" {
 		result.Status = "failed"
 		result.Findings = append(result.Findings, r.Failure)
@@ -445,4 +450,45 @@ func Verify(root workspace.Root, planName, name string) (Result, error) {
 		result.Status = "stale"
 	}
 	return result, nil
+}
+
+// ValidateReportOutputs restricts bound dashboard output to new or existing
+// regular paths in the trusted workspace outside all sealed inputs and run data.
+func ValidateReportOutputs(root workspace.Root, planName, name string, outputs ...string) error {
+	p, _, err := readPlan(root, planName)
+	if err != nil {
+		return err
+	}
+	if _, err = runPath(root, name, planName, p); err != nil {
+		return err
+	}
+	protected := append(append(append([]string{}, p.Inputs...), p.Optional...), planName, name)
+	for _, output := range outputs {
+		abs, err := filepath.Abs(output)
+		if err != nil {
+			return err
+		}
+		rel, err := root.Relative(abs)
+		if err != nil || !validPath(rel) {
+			return fmt.Errorf("bound report output must be within workspace: %s", output)
+		}
+		for _, path := range protected {
+			if inside(path, rel) || inside(rel, path) {
+				return fmt.Errorf("bound report output overlaps protected path %s", path)
+			}
+		}
+		resolved, err := root.Resolve("", rel)
+		if err != nil {
+			return err
+		}
+		if info, err := os.Lstat(resolved); err == nil {
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("report output is not a regular file")
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		protected = append(protected, rel)
+	}
+	return nil
 }

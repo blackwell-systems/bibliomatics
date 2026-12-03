@@ -173,3 +173,19 @@ func TestPlanBoundaries(t *testing.T) {
 		t.Fatal("accepted invalid command")
 	}
 }
+
+func TestBoundOutputPaths(t *testing.T) {
+	root, _ := setup(t, "pass")
+	path := func(name string) string { return filepath.Join(string(root), name) }
+	if err := ValidateReportOutputs(root, "plan.json", "run", path("dashboard.json"), path("dashboard.html")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"run/report.json", "inputs/report.json", "toolchain.txt", "optional.adoc", "plan.json", "../outside.json"} {
+		if err := ValidateReportOutputs(root, "plan.json", "run", path(name)); err == nil {
+			t.Fatal("accepted protected output", name)
+		}
+	}
+	if err := ValidateReportOutputs(root, "plan.json", "run", path("report.json"), path("report.json")); err == nil {
+		t.Fatal("accepted duplicate output")
+	}
+}

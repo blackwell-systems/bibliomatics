@@ -20,6 +20,13 @@ fi
 "$tool" assets --dir "$out/assets"
 "$tool" check --root "$here" --parser-image "$image" --run-examples --release --report "$out/diagnostics.json"
 "$tool" dependencies --root "$here" --parser-image "$image" --entry book.adoc --manifest > "$out/dependencies.json"
+# Verify the actual parser dependency closure is represented by this plan.
+if [ -n "$expected_identity" ]; then
+  jq -e --slurpfile plan "$here/evidence-plan.json" '
+    all(.required[]; ("examples/acceptance/" + .) as $p | any($plan[0].inputs[]; . as $i | $p == $i or ($p | startswith($i + "/")))) and
+    all(.missing_optional[]; ("examples/acceptance/" + .) as $p | any($plan[0].optional_inputs[]; . == $p))
+  ' "$out/dependencies.json"
+fi
 "$tool" parse --root "$here" --entry book.adoc --image "$image" --output "$out/document.json"
 "$tool" document --input "$out/document.json" --registry "$here/claims.json" --registry "$here/findings.json" --report "$out/document-check.json"
 "$tool" concepts --document "$out/document.json" --registry "$here/concepts.json" --report "$out/concepts.json" --dot "$out/concepts.dot" --release

@@ -43,6 +43,15 @@ Verification does not execute the command. It compares the current plan and decl
 
 Only current returns exit 0; other statuses return 1. Invalid or inaccessible plans/receipts fail with a diagnostic. A result describes content equality at inspection time, not approval or universal correctness. A current receipt can correctly contain incomplete editorial coverage, a negative test result, or missing human approval if that is the planned workflow. The quality dashboard still describes the individual report semantics.
 
+## Evidence-bound quality dashboard
+
+```bash
+booktool quality --evidence-root . --evidence-plan verification.json \
+  --evidence-run build/run-001 --json build/current-quality.json --html build/current-quality.html
+```
+
+Bound mode replaces `--build-dir` with the run's sealed artifacts directory. It verifies the receipt before and after reading the reports and records its digest. A stale, failed or incomplete receipt produces only an evidence-status dashboard and exit 1; it does not reuse individual stage results. Current evidence adds a separate stage and still never grants release approval. Write the dashboard outside the sealed run and declared inputs, within the workspace. Unbound quality remains an artifact-only summary without freshness claims.
+
 Receipts are not signed or authenticated. They are designed for trusted operators and CI, not hostile writers, hostile plans or concurrent malicious modifications. Do not use a current receipt as proof of independently executed commands, authenticated reviewers, undeclared dependencies, or publication approval. Preserve receipts and artifacts as a bundle; do not write additional files into the sealed artifact directory after completion. The root module adds no third-party dependencies.
 
 See the [public acceptance fixture](../examples/acceptance/README.md) for a complete real-render example.

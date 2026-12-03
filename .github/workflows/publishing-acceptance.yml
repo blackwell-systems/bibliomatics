@@ -38,7 +38,9 @@ jobs:
           bash examples/acceptance/identify.sh build/booktool examples/acceptance/node_modules/.bin/vivliostyle > build/acceptance-toolchain.txt
           build/booktool evidence run --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
           build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/acceptance-evidence.json
-          jq -e '.status == "current" and .findings == []' build/acceptance-evidence.json
+          jq -e '.status == "current" and .findings == [] and (.receipt_sha256|length)==64' build/acceptance-evidence.json
+          build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/bound-quality.json --html build/bound-quality.html
+          jq -e '.evidence.status == "current" and .stages[10].status == "current" and .release_approved == false' build/bound-quality.json
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -47,6 +49,10 @@ jobs:
             build/booktool evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/stale-evidence.json || status=$?
             test "$status" = 1
             jq -e '.status == "stale" and (.findings|length)>0' build/stale-evidence.json
+            status=0
+            build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/stale-quality.json --html build/stale-quality.html || status=$?
+            test "$status" = 1
+            jq -e '.evidence.status == "stale" and (.stages|length)==1 and .release_approved == false' build/stale-quality.json
           }
           source=examples/acceptance/chapters/values.adoc
           cp "$source" "$RUNNER_TEMP/values.adoc"
@@ -68,5 +74,9 @@ jobs:
             build/acceptance/
             build/acceptance-toolchain.txt
             build/acceptance-evidence.json
+            build/bound-quality.json
+            build/bound-quality.html
+            build/stale-evidence.json
+            build/stale-quality.json
             examples/acceptance/package-lock.json
           if-no-files-found: error
