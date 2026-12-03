@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -33,6 +34,9 @@ type Manifest struct {
 	Margin        float64           `json:"text_margin_pt"`
 	Destinations  map[string]int    `json:"destinations"`
 	Text          []TextExpectation `json:"text"`
+	InternalLinks bool `json:"internal_links"`
+	MinInternalLinks int `json:"min_internal_links"`
+	PrintIndex *PrintIndex `json:"print_index,omitempty"`
 }
 type Finding struct {
 	Rule    string `json:"rule"`
@@ -49,6 +53,8 @@ type Report struct {
 	WordsPerPage  []int          `json:"words_per_page"`
 	Findings      []Finding      `json:"findings"`
 	Passed        bool           `json:"passed"`
+	Links *Links `json:"links,omitempty"`
+	Index []IndexResult `json:"print_index,omitempty"`
 }
 
 func ReadManifest(name string) (Manifest, error) {
@@ -70,6 +76,14 @@ func ReadManifest(name string) (Manifest, error) {
 func (m Manifest) Validate() error {
 	if m.SchemaVersion != 1 || m.Pages < 0 || m.MinWords < 0 || m.Margin < 0 || math.IsNaN(m.Margin) || math.IsInf(m.Margin, 0) {
 		return fmt.Errorf("invalid PDF verification manifest")
+	}
+	if m.MinInternalLinks < 0 || (m.MinInternalLinks > 0 && !m.InternalLinks) {
+		return fmt.Errorf("invalid internal link expectations")
+	}
+	if m.PrintIndex != nil {
+		if err := m.PrintIndex.validate(m.Pages); err != nil {
+			return err
+		}
 	}
 	for name, page := range m.Destinations {
 		if strings.TrimSpace(name) == "" || page < 1 || strings.ContainsAny(name, "\r\n\"") || (m.Pages > 0 && page > m.Pages) {
@@ -319,6 +333,20 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 			r.add("expected-text", x.Page, "expected page is absent")
 		}
 	}
+	if m.InternalLinks {
+		data, err = run(ctx, "qpdf", "--json=2", "--json-key=pages", "--json-key=qpdf", "--json-stream-data=none", file)
+		if err != nil {
+			return r, err
+		}
+		if err = r.inspectLinks(data,m.MinInternalLinks); err != nil {
+			return r, err
+		}
+	}
+	if m.PrintIndex != nil {
+		if err = r.inspectIndex(ctx,file,*m.PrintIndex); err != nil {
+			return r, err
+		}
+	}
 	after, err := fingerprint(file)
 	if err != nil || after != r.PDFSHA256 {
 		return r, fmt.Errorf("PDF changed during verification")
@@ -365,6 +393,28 @@ func ReadReport(name string) (Report, error) {
 		if f.Rule == "" || f.Message == "" || f.Page < 0 {
 			return r, fmt.Errorf("invalid PDF finding")
 		}
+	}
+	if r.Expectations.InternalLinks != (r.Links != nil) || (r.Links != nil && (r.Links.Internal < 0 || r.Links.External < 0 || r.Links.Invalid < 0 || (r.Passed && (r.Links.Invalid != 0 || r.Links.Internal < r.Expectations.MinInternalLinks)))) {
+		return r, fmt.Errorf("inconsistent internal link report")
+	}
+	if r.Expectations.PrintIndex != nil {
+		if len(r.Index) != len(r.Expectations.PrintIndex.Entries) {
+			return r, fmt.Errorf("inconsistent print-index result count")
+		}
+		for i, row := range r.Index {
+			e := r.Expectations.PrintIndex.Entries[i]
+			if row.Page != e.Page || row.Term != e.Term || (r.Passed && !row.Passed) {
+				return r, fmt.Errorf("inconsistent print-index result")
+			}
+			if row.Passed {
+				want, err := expectedLabels(*r.Expectations.PrintIndex,e,r.Destinations)
+				if err != nil || !slices.Equal(want,row.Expected) || !slices.Equal(row.Expected,row.Actual) || row.Page > r.Pages {
+					return r, fmt.Errorf("inconsistent print-index labels")
+				}
+			}
+		}
+	} else if len(r.Index) != 0 {
+		return r, fmt.Errorf("unexpected print-index results")
 	}
 	if r.Passed {
 		if r.Expectations.Pages > 0 && r.Expectations.Pages != r.Pages {
