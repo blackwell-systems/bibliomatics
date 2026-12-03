@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -90,7 +91,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return r.r.Read(p)
+	return r.readBudgeted(p)
 }
 
 func digestContext(ctx context.Context, path string) (string, error) {
@@ -117,6 +118,10 @@ func digestContext(ctx context.Context, path string) (string, error) {
 }
 
 func readPlan(root workspace.Root, name string) (Plan, string, error) {
+	return readPlanContext(context.Background(), root, name)
+}
+
+func readPlanContext(ctx context.Context, root workspace.Root, name string) (Plan, string, error) {
 	var p Plan
 	if !validPath(name) {
 		return p, "", fmt.Errorf("invalid plan path")
@@ -128,7 +133,7 @@ func readPlan(root workspace.Root, name string) (Plan, string, error) {
 	if !workspace.Regular(path) {
 		return p, "", fmt.Errorf("expected regular plan file")
 	}
-	b, err := os.ReadFile(path)
+	b, err := readLimited(ctx, path, 1<<20)
 	if err != nil {
 		return p, "", err
 	}
@@ -431,7 +436,7 @@ func VerifyContext(ctx context.Context, root workspace.Root, planName, name stri
 		return Result{}, err
 	}
 	result = Result{SchemaVersion: 1, Status: "incomplete", Findings: []string{}}
-	p, sha, err := readPlan(root, planName)
+	p, sha, err := readPlanContext(ctx, root, planName)
 	if err != nil {
 		return result, err
 	}
@@ -444,10 +449,7 @@ func VerifyContext(ctx context.Context, root workspace.Root, planName, name stri
 		result.Findings = append(result.Findings, "no completed receipt")
 		return result, nil
 	}
-	if _, err = digestContext(ctx, receipt); err != nil {
-		return result, err
-	}
-	b, err := os.ReadFile(receipt)
+	b, err := readLimited(ctx, receipt, maxReceiptRead)
 	if err != nil {
 		return result, err
 	}
@@ -480,12 +482,18 @@ func VerifyContext(ctx context.Context, root workspace.Root, planName, name stri
 		result.Findings = append(result.Findings, "plan, edition or command changed")
 	}
 	current, err := snapshotContext(ctx, root, p)
+	if errors.Is(err, ErrReadBudget) {
+		return Result{}, err
+	}
 	if err != nil {
 		result.Findings = append(result.Findings, "input inspection failed: "+err.Error())
 	} else {
 		result.Findings = append(result.Findings, changes(r.Inputs, current, "input")...)
 	}
 	artifacts, err := artifactSnapshotContext(ctx, dir)
+	if errors.Is(err, ErrReadBudget) {
+		return Result{}, err
+	}
 	if err != nil {
 		result.Findings = append(result.Findings, "artifact inspection failed: "+err.Error())
 	} else {
