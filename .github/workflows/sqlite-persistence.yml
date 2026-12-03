@@ -5,6 +5,7 @@ on:
     paths:
       - 'storage/sqlite/**'
       - 'internal/persistence/**'
+      - 'internal/operations/**'
       - '.github/workflows/sqlite-persistence.yml'
   workflow_dispatch:
 permissions:
@@ -32,3 +33,27 @@ jobs:
           go mod verify
       - run: go vet -mod=readonly -tags sqlite_omit_load_extension ./...
       - run: go test -mod=readonly -tags sqlite_omit_load_extension -race -count=3 -v ./...
+  manager-docker:
+    needs: sqlite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Build reviewed local parser image
+        run: |
+          docker build --tag booktool-isolated-parser:sqlite-ci -f - . <<'DOCKERFILE'
+          FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+          DOCKERFILE
+      - name: Exercise real parser, SQLite state and restart-stable receipt
+        run: |
+          export BIBLIOMATICS_SQLITE_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:sqlite-ci)"
+          cd storage/sqlite
+          go test -mod=readonly -tags sqlite_omit_load_extension -race -run '^TestSQLiteManagerIntegration$' -v ./...

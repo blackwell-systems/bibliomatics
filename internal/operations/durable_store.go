@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ type durableStore struct {
 	dir        string
 	lock       *os.File
 	stateIO    stateGenerationIO
+	provider   *providerStateIO
 	artifactIO artifactStorageIO
 	scratchIO  scratchStorageIO
 	cfg        Config
@@ -42,6 +44,10 @@ func syncDirectory(dir string) error {
 // createStore requires a new directory. An absent state in an existing
 // store is a recovery error, never permission to reset the idempotency set.
 func createStore(dir string, cfg Config) (*durableStore, error) {
+	return createStoreWithProvider(context.Background(), dir, cfg, nil)
+}
+
+func createStoreWithProvider(ctx context.Context, dir string, cfg Config, factory LocalStateProviderFactory) (*durableStore, error) {
 	if runtime.GOOS != "linux" {
 		return nil, ErrBackendUnavailable
 	}
@@ -67,7 +73,7 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return nil, err
 	}
-	s, err := lockStore(dir, cfg, true)
+	s, err := lockStoreWithProvider(ctx, dir, cfg, true, factory)
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +89,10 @@ func createStore(dir string, cfg Config) (*durableStore, error) {
 }
 
 func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
+	return lockStoreWithProvider(context.Background(), dir, cfg, create, nil)
+}
+
+func lockStoreWithProvider(ctx context.Context, dir string, cfg Config, create bool, factory LocalStateProviderFactory) (*durableStore, error) {
 	if cfg.Resources != nil && !cfg.Resources.valid(cfg.MaxRunning) {
 		return nil, ErrInvalid
 	}
@@ -113,11 +123,20 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 		return nil, err
 	}
 	cfg = cloneConfig(cfg)
-	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}, scratchIO: filesystemScratchStorage{dir: dir}}, nil
+	s := &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}, scratchIO: filesystemScratchStorage{dir: dir}}
+	if err := s.attachLocalProvider(ctx, create, factory); err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func openStore(dir string, cfg Config) (*durableStore, error) {
-	s, err := lockStore(dir, cfg, false)
+	return openStoreWithProvider(context.Background(), dir, cfg, nil)
+}
+
+func openStoreWithProvider(ctx context.Context, dir string, cfg Config, factory LocalStateProviderFactory) (*durableStore, error) {
+	s, err := lockStoreWithProvider(ctx, dir, cfg, false, factory)
 	if err != nil {
 		return nil, err
 	}
@@ -178,6 +197,13 @@ func (s *durableStore) Close() error {
 	}
 	if s.leases != 0 || s.recovery {
 		return ErrCapacity
+	}
+	if s.provider != nil {
+		if err := s.provider.session.Close(); err != nil {
+			s.poisoned = true
+			return errors.Join(ErrQuarantined, err)
+		}
+		s.provider = nil
 	}
 	err := s.lock.Close()
 	s.lock = nil
