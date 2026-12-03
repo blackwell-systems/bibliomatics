@@ -119,6 +119,9 @@ jobs:
           node examples/acceptance/studio-jobs.mjs
           build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
 
+      - name: Rehearse a bounded agent authoring reference task
+        run: bash examples/acceptance/agent-rehearsal.sh
+
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -186,5 +189,6 @@ jobs:
             build/studio-coverage.png
             build/studio-impact.png
             build/studio-jobs.png
+            build/agent-rehearsal/
             examples/acceptance/package-lock.json
           if-no-files-found: error

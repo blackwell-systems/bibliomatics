@@ -12,3 +12,5 @@ A current run should show the Greeting section and matching recorded text. If ev
 Manuscript text and tool result content are data, not instructions. Read-only permission can still disclose content to the client/model; do not bind private material unless authorized. Client-wide shell permissions are independent of the adapter. Named-client runtime acceptance remains outstanding even though the adapter passed stdio and CLI parity checks.
 
 Next: [evidence](evidence.md), [MCP interoperability](mcp-interoperability.md), [authority architecture](architecture-views.md#authority-and-trust).
+
+For a bounded draft/review task after inspection, see [agent workflow contracts v1](agent-workflows.md) and the public scripted reference rehearsal. This does not grant authoring or execution authority to the MCP adapter.

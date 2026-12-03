@@ -1,6 +1,6 @@
 # Bibliomatics documentation
 
-**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and historical projection candidates have passed native tests; integration/adapter gates remain. A2 shared job service is a candidate, not an execution-enabled transport. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and native historical projection are merged at 37d0684; historical archive transport remains gated. A2 shared live-owner and G2 optional Linux/Docker/filesystem parser supervisor passed real-owner/browser and packaging gates and merged at 2e7fbb8. A3 reference workflow acceptance is next. Security and release acceptance continue independently.
 
 Bibliomatics verifies technical publications as code. Start with a small public example; no rendering pipeline is required for your first check.
 
@@ -12,7 +12,7 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 | Run your first check | [Quickstart](quickstart.md) |
 | Inspect recorded evidence without rendering | [Inspection quickstart](inspection-quickstart.md) |
 | Explore the visual workbench | [Studio](studio.md) and [real demonstration captures](demonstrations.md) |
-| Try an agent workflow | [First agent workflow](first-agent-workflow.md) |
+| Try an agent workflow | [First agent workflow](first-agent-workflow.md), [workflow contracts](agent-workflows.md) |
 | Adopt an existing manuscript | [Adoption guide](adoption.md) |
 
 ## How-to guides

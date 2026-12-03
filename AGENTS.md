@@ -12,3 +12,5 @@ Read [README](README.md), [architecture](docs/architecture.md), [roadmap](ROADMA
 - Do not publish releases, change approval baselines or assume release authorization from technical acceptance.
 
 This file guides development of the toolkit; it does not grant an agent permissions in a consumer's book workspace.
+
+For consumer publication tasks, use the versioned [agent workflow contracts](docs/agent-workflows.md). They are guidance, not authority. Keep fixture reference solutions separate from actual agent evaluations.

@@ -16,7 +16,7 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Server restart and production deployment/distribution review |
 | P4 AWS | Optional explicit Linux jobs executable, bounded state and S3-result profile; real Docker and stateful SDK doubles | Live AWS and IAM, version/physical accounting (#2) |
 | P5 migration | Three one-way offline routes and restricted activation resume; native SQLite/PostgreSQL, AWS SDK-double Docker | Live AWS acceptance (#2); other routes deferred |
-| A3–A5/G2–G5 | Planned | Workflow, authoring, evaluation and supervision acceptance |
+| G2 | Opt-in parser supervisor merged | Other operations, hosts, providers and wider UX |\n| A3–A5/G3–G5 | Planned / A3 reference candidate | Workflow, authoring, evaluation and supervision acceptance |
 | R0 | No release | Explicit approval and distribution review |
 
 ## Persistence closure
@@ -30,7 +30,7 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 ## Knowledge graph study
 
 
-**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and historical projection candidates have passed native tests; integration/adapter gates remain. A2 shared job service is a candidate, not an execution-enabled transport. Security and release acceptance continue independently.
+**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and native historical projection are merged at 37d0684; historical archive transport remains gated. A2 shared live-owner and G2 optional Linux/Docker/filesystem parser supervisor passed real-owner/browser and packaging gates and merged at 2e7fbb8. A3 reference workflow acceptance is next. Security and release acceptance continue independently.
 
 
 ## Next work in order
