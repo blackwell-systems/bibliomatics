@@ -34,7 +34,9 @@ jobs:
           go-version: '1.27.4'
           cache: false
       - name: Verify formatting
-        run: test -z "$(gofmt -l cmd server)"
+        run: |
+          gofmt -l cmd server
+          test -z "$(gofmt -l cmd server)"
       - name: Verify module lock
         run: |
           go mod tidy
