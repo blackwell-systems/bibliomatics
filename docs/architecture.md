@@ -152,3 +152,5 @@ The internal manager passed actual process-death and cancellation tests; the Lin
 The in-memory operation ledger already has a durable filesystem-backed owner; state is not memory-only. See [pluggable persistence roadmap](persistence-roadmap.md) for the planned transactional state store, immutable artifact store and host-local scratch boundaries. Execution runtime and persistence selection are independent trusted-operator decisions. A database or object store does not replace physical runtime storage limits or prove local process cleanup.
 
 The [P0 persistence contract](persistence-contract.md) inventories the current ownership, commit, artifact and scratch paths and fixes the P1 extraction order. The first state-generation I/O seam retains filesystem ownership in the core; it is not a transferable database lease.
+
+P1a is accepted: the state-generation seam is internal and preserves the canonical filesystem protocol. Artifact and scratch interfaces are still candidates, not externally selectable adapters.

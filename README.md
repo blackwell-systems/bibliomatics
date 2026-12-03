@@ -207,7 +207,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Studio | Verified read-only development preview; wider browser/accessibility review remains |
 | Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
 | Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
-| Durable persistence | Verified local filesystem baseline; internal storage-boundary extraction in development |
+| Durable persistence | Verified local filesystem baseline and extracted state-generation I/O; artifact and scratch extraction in development |
 | Agent-controlled execution and transactional authoring | Planned |
 | Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
 | Stable release | Not yet published |

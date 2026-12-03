@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Extracted private filesystem state-generation I/O with canonical byte, revision, exact replay, and crash-boundary regression coverage. Existing state format and owner-lock semantics remain unchanged.
+
 - Coordinated Bibliomatics name migration: repository, Go modules, CLI and optional MCP binary names, packaging and branding.
 - Verified restricted Linux foreground operator jobs with Docker (default) or explicit rootless Podman, durable filesystem-backed state, exact replay, immutable parser results, cancellation and fail-closed recovery.
 - Internal two-slot runtime, bounded job-store filesystem, supervisor and combined resource-envelope acceptance; public multi-slot scheduling and whole-host containment remain outside scope.
