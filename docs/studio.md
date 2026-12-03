@@ -12,7 +12,7 @@ build/booktool serve --root . \
 
 Open the private launch URL printed in your terminal. The server listens on an ephemeral IPv4 loopback port; it does not open a browser automatically or expose a LAN listener. Keep the URL private. Its random credential is passed in the fragment, removed from the visible URL by the browser and held only in page memory. Reloading loses the credential; reopen the original private launch URL. Stop with Ctrl+C.
 
-The initial views include overview, manuscript sections and bounded text, search, diagnostics, concepts and their recorded relationships, API coverage, dependencies and affected entries, editorial registry, quality, readiness and evidence. Use the navigation, filters and next-page buttons. Current evidence is not release approval. Missing or stale snapshots suppress projections; generate new evidence separately using the trusted CLI. Refresh in Studio rechecks the recorded run, not the manuscript parser.
+The initial views include overview, manuscript sections and bounded text, search, diagnostics, concepts and their recorded relationships, API coverage, dependencies and affected entries, editorial registry, quality, readiness and evidence. Use the navigation, typed status filters, previous/next-page buttons and back-to-previous-view control. Sections show recorded nesting depth and their nearest section ancestor, including when the ancestor is on another page. The skip link and focusable headings support keyboard navigation. Current evidence is not release approval. Missing or stale snapshots suppress projections; generate new evidence separately using the trusted CLI. Refresh in Studio rechecks the recorded run, not the manuscript parser.
 
 ## Security boundary
 

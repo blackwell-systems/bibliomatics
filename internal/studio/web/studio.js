@@ -3,9 +3,9 @@
   const $ = id => document.getElementById(id);
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
-  const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness",evidence:"Evidence"};
-  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID"};
+  const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness",evidence:"Evidence"};
+  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
     if(text!==undefined)e.textContent=String(text);
@@ -23,9 +23,18 @@
     for(const [k,v] of Object.entries(fields))if(v!==null&&v!==undefined&&v!=="")info(item,k,v);
     return item;
   }
-  function show(req) {
+  const choices = {diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
+  function show(req, remember=true) {
+    if(state.busy)return;
+    if(remember) {
+      const previous={...state.request};delete previous.cursor;
+      state.history.push(previous);
+      if(state.history.length>32)state.history.shift();
+    }
     state.operation=req.operation;
     state.request={...req};
+    state.pages=[];
+    $("back").hidden=!state.history.length;
     state.next="";
     $("view-title").textContent=titles[req.operation]||req.operation;
     $("view-title").focus();
@@ -35,10 +44,24 @@
     });
     $("filter-form").hidden=!(req.operation in filters);
     $("filter-label").textContent=filters[req.operation]||"Filter";
+    const options=choices[req.operation];
+    $("filter").hidden=!!options;
+    $("filter-choice").hidden=!options;
+    $("filter-label").htmlFor=options?"filter-choice":"filter";
     $("filter").value=req.query||req.filter||"";
+    $("filter-choice").replaceChildren();
+    if(options){
+      for(const value of ["",...options]){
+        const opt=element("option",value||"All");opt.value=value;$("filter-choice").append(opt);
+      }
+      $("filter-choice").value=req.filter||"";
+    }
     $("results").replaceChildren();
     $("next").hidden=true;
+    $("previous").hidden=true;
+    $("page-number").textContent="";
     if((req.operation==="search"&&!req.query)||(req.operation==="dependency-impact"&&!req.filter)){
+      $("status").textContent="Not queried";
       $("notice").textContent="Enter a value to inspect the recorded snapshot.";
       return;
     }
@@ -70,7 +93,8 @@
     }
     if(Array.isArray(p.sections)){
       for(const s of p.sections){
-        const item=record(s.title||"(Untitled section)",{anchor:s.anchor,path:s.path,line:s.line,precision:s.source_precision});
+        const item=record(s.title||"(Untitled section)",{anchor:s.anchor,path:s.path,line:s.line,precision:s.source_precision,depth:s.depth,parent_section:s.parent_section});
+        item.classList.add("section-depth-"+Math.min(4,s.depth||0));
         action(item,"Inspect section",{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:s.node_index});
         root.append(item);
       }
@@ -100,13 +124,18 @@
     if(!root.childNodes.length)root.append(element("p","No matching recorded rows."));
     state.next=p.next_cursor||p.data?.next_cursor||"";
     $("next").hidden=!state.next;
+    $("previous").hidden=!state.pages.length;
+    $("page-number").textContent=(state.pages.length||state.next)?"Page "+(state.pages.length+1):"";
   }
   async function load(req) {
     if(state.busy)return;
     state.busy=true;
     state.next="";
     $("next").hidden=true;
+    $("previous").hidden=true;
+    $("page-number").textContent="";
     $("results").replaceChildren();
+    $("results").setAttribute("aria-busy","true");
     $("status").textContent="Checking evidence…";
     $("notice").textContent="Reading the bound receipt.";
     document.querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -124,6 +153,7 @@
       $("results").replaceChildren();
     }finally{
       state.busy=false;
+      $("results").setAttribute("aria-busy","false");
       document.querySelectorAll("button").forEach(b=>b.disabled=false);
     }
   }
@@ -134,13 +164,15 @@
     return;
   }
   document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show({operation:b.dataset.view})));
-  $("refresh").addEventListener("click",()=>load(state.request));
-  $("next").addEventListener("click",()=>{if(state.next){state.request={...state.request,cursor:state.next};load(state.request)}});
+  $("back").addEventListener("click",()=>{if(!state.busy&&state.history.length)show(state.history.pop(),false)});
+  $("refresh").addEventListener("click",()=>{if(!state.busy)load(state.request)});
+  $("next").addEventListener("click",()=>{if(!state.busy&&state.next){state.pages.push({...state.request});state.request={...state.request,cursor:state.next};load(state.request)}});
+  $("previous").addEventListener("click",()=>{if(!state.busy&&state.pages.length){state.request=state.pages.pop();load(state.request)}});
   $("filter-form").addEventListener("submit",e=>{
     e.preventDefault();
     if(state.busy)return;
     const key=state.operation==="search"?"query":"filter";
-    show({operation:state.operation,[key]:$("filter").value});
+    show({operation:state.operation,[key]:choices[state.operation]?$("filter-choice").value:$("filter").value});
   });
-  show({operation:"overview"});
+  show({operation:"overview"},false);
 })();

@@ -26,12 +26,14 @@ type SectionRequest struct {
 // NodeIndex is stable within the receipt, even for absent or duplicate anchors.
 // SourcePath and SourceLine are reported only when the parser provides them.
 type Section struct {
-	NodeIndex  int    `json:"node_index"`
-	Anchor     string `json:"anchor,omitempty"`
-	Title      string `json:"title"`
-	SourcePath string `json:"path,omitempty"`
-	SourceLine *int   `json:"line,omitempty"`
-	Precision  string `json:"source_precision"`
+	NodeIndex     int    `json:"node_index"`
+	Anchor        string `json:"anchor,omitempty"`
+	Title         string `json:"title"`
+	SourcePath    string `json:"path,omitempty"`
+	SourceLine    *int   `json:"line,omitempty"`
+	Precision     string `json:"source_precision"`
+	Depth         int    `json:"depth"`
+	ParentSection *int   `json:"parent_section,omitempty"`
 }
 
 type SectionPage struct {
@@ -123,13 +125,26 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 		return SectionPage{}, ErrResponseLimit
 	}
 	page.Entry = doc.Entry
+	// Track the nearest section ancestor, including through non-section nodes.
+	// Parent indices precede children in a validated document.
+	ancestor := make([]int, len(doc.Nodes))
+	depth := make([]int, len(doc.Nodes))
 	for i := 0; i < len(doc.Nodes); i++ {
 		if err := ctx.Err(); err != nil {
 			return SectionPage{}, err
 		}
 		n := doc.Nodes[i]
+		parent := -1
+		if n.Parent != nil {
+			parent = ancestor[*n.Parent]
+		}
+		ancestor[i] = parent
 		if n.Kind != "section" {
 			continue
+		}
+		ancestor[i] = i
+		if parent >= 0 {
+			depth[i] = depth[parent] + 1
 		}
 		ordinal := page.Total
 		page.Total++
@@ -150,7 +165,11 @@ func (s *Inspection) ListSections(ctx context.Context, req SectionRequest) (page
 		if n.Path != "" && n.Line != nil {
 			precision = "block"
 		}
-		page.Sections = append(page.Sections, Section{NodeIndex: i, Anchor: n.ID, Title: n.Title, SourcePath: n.Path, SourceLine: n.Line, Precision: precision})
+		var parentSection *int
+		if parent >= 0 {
+			parentSection = &parent
+		}
+		page.Sections = append(page.Sections, Section{NodeIndex: i, Anchor: n.ID, Title: n.Title, SourcePath: n.Path, SourceLine: n.Line, Precision: precision, Depth: depth[i], ParentSection: parentSection})
 	}
 	if req.Offset > page.Total {
 		return SectionPage{}, ErrInvalidPage
