@@ -117,6 +117,11 @@ jobs:
           export BOOKTOOL_ISOLATION_PROBE_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolation-probe:ci)"
           go test -race -run '^TestAggregateHostEnvelope$' -v ./internal/operations
 
+      - name: Verify actual explicitly pinned runtime and restart-stable handle
+        run: |
+          export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"
+          go test -race -run '^TestPinnedBackendIntegration$' -v ./internal/operations
+
       - name: Verify actual supervisor service kernel envelope
         run: |
           fixture=$(mktemp -d)
