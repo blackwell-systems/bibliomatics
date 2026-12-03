@@ -33,7 +33,7 @@ func TestDurableStoreReplayAndOwnership(t *testing.T) {
 	if _, err := s.begin(j.ID, req.InputSHA256); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.finish(j.ID, completion{exitCode: 0, cleanupProven: true, inputSHA256: req.InputSHA256, evidenceSHA256: digest("e")}); err != nil {
+	if _, err := s.finishDocument(j.ID, req.InputSHA256, "book.adoc", []string{"book.adoc"}, fixtureParserResult()); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

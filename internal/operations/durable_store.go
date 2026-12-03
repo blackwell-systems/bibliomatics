@@ -128,6 +128,9 @@ func openStore(dir string, cfg Config) (*durableStore, error) {
 		return nil, err
 	}
 	s.ledger, s.revision = l, state.Revision
+	if _, err := s.inspectArtifacts(true); err != nil {
+		return nil, err
+	}
 	// A leftover candidate was never committed by rename. Do not promote
 	// it. Remove only the fixed private regular staging file under the lock.
 	next := filepath.Join(dir, "state.next")
@@ -302,5 +305,11 @@ func (s *durableStore) Cancel(id string) (Job, error) {
 }
 
 func (s *durableStore) finish(id string, c completion) (Job, error) {
-	return s.transition(func(l *Ledger) (Job, error) { return l.finish(id, c) })
+	return s.transition(func(l *Ledger) (Job, error) {
+		// Durable success requires a synced artifact, never a supplied digest.
+		if c.evidenceSHA256 != "" {
+			return Job{}, ErrInvalid
+		}
+		return l.finish(id, c)
+	})
 }
