@@ -3,7 +3,9 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -178,6 +180,9 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 	if err := reopened.Close(); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("filesystem-migration", func(t *testing.T) {
+		testPostgresMigration(t, ctx, secure, role+"-migration", operator, deployment)
+	})
 	t.Run("active-connection-loss", func(t *testing.T) {
 		slowImage := os.Getenv("BIBLIOMATICS_POSTGRES_SLOW_PARSER_IMAGE")
 		if slowImage == "" {
@@ -312,4 +317,102 @@ observe:
 		t.Fatal("reconciliation cleared quarantine", err)
 	}
 	t.Log("observed running container, terminated database session, preserved interrupted history and exact absence receipt")
+}
+
+func testPostgresMigration(t *testing.T, ctx context.Context, secure *pgx.ConnConfig, scope string, cfg operations.OperatorConfig, deployment string) {
+	t.Helper()
+	source := cfg
+	source.Store = filepath.Join(t.TempDir(), "source")
+	stage := filepath.Join(t.TempDir(), "stage")
+	dest := source
+	dest.Store = stage + ".postgres"
+	factory := func(ctx context.Context, _ string, create bool) (persistence.Session, error) {
+		return ConnectRestricted(ctx, secure, scope, create)
+	}
+	seed := func(ctx context.Context, _ string, g persistence.Generation) error {
+		return SeedRestrictedMigration(ctx, secure, scope, g)
+	}
+	info, err := operations.InitOperator(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := operations.OpenOperator(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	const key = "postgres-migration-fixture-0001"
+	first, err := owner.Run(ctx, info.InputSHA256, key)
+	if err != nil || first.Replay || first.Job.State != operations.Succeeded {
+		t.Fatal(first, err)
+	}
+	result, err := owner.Result(ctx, first.Job.ID)
+	if err != nil || result.Receipt == nil {
+		t.Fatal(result, err)
+	}
+	history, err := owner.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := operations.MigrateExperimentalPostgres(ctx, source, dest, stage, deployment, seed, factory); err == nil {
+		t.Fatal("active source migrated")
+	}
+	if err := owner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The seed seam observes that no manager lock is visible even after
+	// remote historical generation publication.
+	observedInert := false
+	inertSeed := func(ctx context.Context, dir string, g persistence.Generation) error {
+		if err := seed(ctx, dir, g); err != nil {
+			return err
+		}
+		if other, err := operations.OpenExperimentalPostgresProvider(ctx, dest, deployment, factory); err == nil {
+			other.Close()
+			return errors.New("destination active before retirement")
+		}
+		observedInert = true
+		return nil
+	}
+	if err := operations.MigrateExperimentalPostgres(ctx, source, dest, stage, deployment, inertSeed, factory); err != nil || !observedInert {
+		t.Fatal("cutover failed", err)
+	}
+	if other, err := operations.OpenOperator(source); err == nil {
+		other.Close()
+		t.Fatal("retired source reopened")
+	}
+	if other, err := operations.OpenOperator(dest); err == nil {
+		other.Close()
+		t.Fatal("wrong provider opened")
+	}
+	migrated, err := operations.OpenExperimentalPostgresProvider(ctx, dest, deployment, factory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer migrated.Close()
+	after, err := migrated.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeJSON, _ := json.Marshal(history)
+	afterJSON, _ := json.Marshal(after)
+	if !bytes.Equal(beforeJSON, afterJSON) {
+		t.Fatal("history changed")
+	}
+	replay, err := migrated.Run(ctx, info.InputSHA256, key)
+	if err != nil || !replay.Replay || replay.Job.ID != first.Job.ID {
+		t.Fatal(replay, err)
+	}
+	again, err := migrated.Result(ctx, first.Job.ID)
+	if err != nil || again.ReceiptSHA256 != result.ReceiptSHA256 || !bytes.Equal(again.Document, result.Document) {
+		t.Fatal("receipt changed", err)
+	}
+	next, err := migrated.Run(ctx, info.InputSHA256, "postgres-migration-fixture-0002")
+	if err != nil || next.Replay || next.Job.State != operations.Succeeded {
+		t.Fatal(next, err)
+	}
+	if err := operations.MigrateExperimentalPostgres(ctx, source, dest, stage, deployment, seed, factory); err == nil {
+		t.Fatal("second cutover accepted")
+	}
+	t.Log("native PostgreSQL cutover preserved exact history and receipts; source retired; fresh destination work passed")
 }

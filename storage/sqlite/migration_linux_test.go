@@ -6,14 +6,21 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/blackwell-systems/bibliomatics/internal/operations"
+	"github.com/blackwell-systems/bibliomatics/internal/persistence"
 )
 
-func TestSQLiteOfflineMigration(t *testing.T) {
+func TestSQLiteOfflineMigration(t *testing.T) { testSQLiteMigration(t, false) }
+
+func TestSQLiteRetiredActivationResume(t *testing.T) { testSQLiteMigration(t, true) }
+
+func testSQLiteMigration(t *testing.T, resume bool) {
+	t.Helper()
 	mount := os.Getenv("BIBLIOMATICS_SQLITE_MANAGER_MOUNT")
 	image := os.Getenv("BIBLIOMATICS_SQLITE_PARSER_IMAGE")
 	if mount == "" || image == "" {
@@ -26,7 +33,7 @@ func TestSQLiteOfflineMigration(t *testing.T) {
 	}
 	source := operations.OperatorConfig{Root: root, Store: filepath.Join(t.TempDir(), "source"), ImageID: image,
 		Entry: "book.adoc", Inputs: []string{"book.adoc"}, AllowParse: true}
-	stage := filepath.Join(mount, "migration-stage")
+	stage := filepath.Join(mount, t.Name()+"-stage")
 	dest := source
 	dest.Store = stage + ".sqlite"
 	info, err := operations.InitOperator(ctx, source)
@@ -57,8 +64,34 @@ func TestSQLiteOfflineMigration(t *testing.T) {
 	if err := owner.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := operations.MigrateExperimentalSQLite(ctx, source, dest, stage, SeedMigration, LocalFactory); err != nil {
+	if resume {
+		calls := 0
+		failSecond := func(ctx context.Context, dir string, create bool) (persistence.Session, error) {
+			calls++
+			if calls == 2 {
+				return nil, errors.New("fixture failure after source retirement")
+			}
+			return LocalFactory(ctx, dir, create)
+		}
+		if err := operations.MigrateExperimentalSQLite(ctx, source, dest, stage, SeedMigration, failSecond); !errors.Is(err, operations.ErrQuarantined) || calls != 2 {
+			t.Fatal("retirement boundary was not reached", calls, err)
+		}
+		if s, err := operations.OpenExperimentalBoundedLocalProvider(ctx, dest, LocalFactory); err == nil {
+			s.Close()
+			t.Fatal("inert destination opened before resume")
+		}
+		if s, err := operations.OpenOperator(source); err == nil {
+			s.Close()
+			t.Fatal("retired source opened before resume")
+		}
+		if err := operations.ResumeExperimentalSQLiteActivation(ctx, source, dest, stage, LocalFactory); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := operations.MigrateExperimentalSQLite(ctx, source, dest, stage, SeedMigration, LocalFactory); err != nil {
 		t.Fatal(err)
+	}
+	if err := operations.ResumeExperimentalSQLiteActivation(ctx, source, dest, stage, LocalFactory); err == nil {
+		t.Fatal("existing destination lock accepted for activation")
 	}
 	if s, err := operations.OpenOperator(source); err == nil {
 		s.Close()

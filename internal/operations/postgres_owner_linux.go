@@ -13,14 +13,18 @@ import (
 // A local owner identity is not a distributed fencing token. Never clone,
 // relocate or transfer this store; a new host must not recover its runtime.
 func bindPostgresLocalOwner(dir string, lock *os.File, deployment string) (string, error) {
-	if !postgresDeploymentValid(deployment) || lock == nil {
+	return bindPostgresLocalOwnerAt(dir, lock, deployment, "owner.lock")
+}
+
+func bindPostgresLocalOwnerAt(dir string, lock *os.File, deployment, name string) (string, error) {
+	if !postgresDeploymentValid(deployment) || lock == nil || (name != "owner.lock" && name != migrationPendingOwner) {
 		return "", ErrInvalid
 	}
 	st, err := lock.Stat()
 	if err != nil || !privateFile(st) {
 		return "", ErrInvalid
 	}
-	pathInfo, err := os.Lstat(filepath.Join(dir, "owner.lock"))
+	pathInfo, err := os.Lstat(filepath.Join(dir, name))
 	if err != nil || !os.SameFile(st, pathInfo) {
 		return "", ErrInvalid
 	}

@@ -15,7 +15,7 @@ import (
 
 func run(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errOut, "Usage: bibliomatics-sqlite jobs [options]")
+		fmt.Fprintln(errOut, "Usage: bibliomatics-sqlite <jobs|migrate> [options]")
 		return 2
 	}
 	switch args[0] {
@@ -23,8 +23,10 @@ func run(args []string, out, errOut io.Writer) int {
 		return operatorcli.RunSQLite([]string{"--help"}, out, errOut, sqlite.LocalFactory)
 	case "jobs":
 		return operatorcli.RunSQLite(args[1:], out, errOut, sqlite.LocalFactory)
+	case "migrate":
+		return operatorcli.RunSQLiteMigration(args[1:], out, errOut, sqlite.SeedMigration, sqlite.LocalFactory)
 	default:
-		fmt.Fprintln(errOut, "bibliomatics-sqlite: only the experimental jobs command is available")
+		fmt.Fprintln(errOut, "bibliomatics-sqlite: only experimental jobs and offline migration are available")
 		return 2
 	}
 }

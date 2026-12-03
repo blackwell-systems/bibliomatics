@@ -2,6 +2,7 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -195,6 +196,33 @@ func (s *Session) Load(ctx context.Context) (persistence.Generation, error) {
 }
 
 func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Identity, next persistence.Generation) (persistence.Outcome, error) {
+	return s.compareAndCommit(ctx, expected, next, false)
+}
+
+// SeedRestrictedMigration imports one historical generation only into a
+// new restricted scope. Normal commits cannot initialize at a later revision.
+func SeedRestrictedMigration(ctx context.Context, cfg *pgx.ConnConfig, scope string, g persistence.Generation) error {
+	if err := g.Validate(); err != nil {
+		return err
+	}
+	s, err := ConnectRestricted(ctx, cfg, scope, true)
+	if err != nil {
+		return err
+	}
+	out, err := s.compareAndCommit(ctx, persistence.Identity{}, g, true)
+	if err == nil && out != persistence.Committed {
+		err = persistence.ErrUnknown
+	}
+	if err == nil {
+		got, loadErr := s.Load(ctx)
+		if loadErr != nil || got.Identity != g.Identity || !bytes.Equal(got.Bytes, g.Bytes) {
+			err = errors.Join(persistence.ErrUnknown, loadErr)
+		}
+	}
+	return errors.Join(err, s.Close())
+}
+
+func (s *Session) compareAndCommit(ctx context.Context, expected persistence.Identity, next persistence.Generation, importing bool) (persistence.Outcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ready(); err != nil {
@@ -205,7 +233,14 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	if err := ctx.Err(); err != nil {
 		return persistence.Refused, err
 	}
-	if err := persistence.ValidateSuccessor(expected, next); err != nil {
+	if importing {
+		if !s.restricted || s.initialized || expected != (persistence.Identity{}) {
+			return persistence.Refused, persistence.ErrConflict
+		}
+		if err := next.Validate(); err != nil {
+			return persistence.Refused, err
+		}
+	} else if err := persistence.ValidateSuccessor(expected, next); err != nil {
 		return persistence.Refused, err
 	}
 	if s.initialized == (expected == (persistence.Identity{})) {

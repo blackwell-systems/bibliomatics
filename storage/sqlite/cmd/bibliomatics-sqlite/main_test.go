@@ -39,3 +39,22 @@ func TestExplicitSQLitePreviewSelection(t *testing.T) {
 		t.Fatal(code, out.String(), errs.String())
 	}
 }
+
+func TestMigrationRefusalBeforeMutation(t *testing.T) {
+	root := t.TempDir()
+	parent := t.TempDir()
+	source := filepath.Join(parent, "source")
+	stage := filepath.Join(parent, "stage")
+	base := []string{"migrate", "filesystem-to-sqlite", "--root", root, "--store", source, "--image-id", "sha256:" + strings.Repeat("a", 64), "--entry", "book.adoc", "--input", "book.adoc", "--allow", "parse", "--stage", stage, "--destination", stage + ".sqlite"}
+	for _, extra := range [][]string{nil, {"--confirm", "wrong"}, {"--confirm", "retire-filesystem-source", "--backend", "podman"}} {
+		var out, errs bytes.Buffer
+		if code := run(append(append([]string(nil), base...), extra...), &out, &errs); code != 2 || out.Len() != 0 {
+			t.Fatal(code, out.String(), errs.String())
+		}
+		for _, path := range []string{source, stage, stage + ".sqlite"} {
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Fatal("refused migration mutated path", err)
+			}
+		}
+	}
+}
