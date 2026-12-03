@@ -18,3 +18,5 @@ A 128 MiB additional headroom check and the logical page ceiling are conservativ
 ## One-way offline migration candidate
 
 Use `bibliomatics-sqlite migrate filesystem-to-sqlite` with the original Docker registration, `--store SOURCE --stage STAGE --destination STAGE.sqlite --confirm retire-filesystem-source`. The source must be quiescent, the stage and destination must be new, and the destination must be on a dedicated ext4 mount. Stop all source operators first. This is irreversible activation, not a backup. Preserve all three directories if interrupted; never retry, remove locks or recreate them. See [migration](../../docs/persistence-migration.md). CLI acceptance pending.
+
+The restricted resume candidate permits `migrate resume-filesystem-to-sqlite` with the same paths and registration plus `--confirm activate-retired-sqlite-destination`, only when the source is already fully retired and the destination has no owner lock. Do not use it to retry other failure phases. An existing or ambiguous activation must be reviewed without removing any file. Native acceptance pending.

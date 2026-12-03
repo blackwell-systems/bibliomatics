@@ -20,7 +20,7 @@ type SQLiteMigrationSeeder func(context.Context, string, persistence.Generation)
 // quiescent default Docker filesystem store into a newly created bounded
 // SQLite Docker store. The destination must be stage+".sqlite". Never
 // delete, recreate or relocate these directories to retry an uncertain
-// migration. No automatic recovery or public CLI is provided.
+// migration. No automatic recovery is provided.
 func MigrateExperimentalSQLite(ctx context.Context, source, destination OperatorConfig, stage string, seed SQLiteMigrationSeeder, factory LocalStateProviderFactory) error {
 	if seed == nil || factory == nil || destination.Store != stage+".sqlite" ||
 		source.Store == destination.Store || source.Store == stage ||
@@ -140,32 +140,7 @@ func MigrateExperimentalSQLite(ctx context.Context, source, destination Operator
 	if err := verifyInertSQLiteDestination(ctx, to, g, in, factory); err != nil {
 		return fail(err)
 	}
-	marker, err := json.Marshal(struct {
-		Version     int
-		Destination string
-		Config      string
-		Digest      string
-	}{1, to.dir, g.Identity.Config, g.Identity.Digest})
-	if err != nil {
-		return fail(err)
-	}
-	if err := writeMigrationFile(filepath.Join(from.dir, "migration.activation"), marker); err != nil {
-		return fail(err)
-	}
-	if err := syncDirectory(from.dir); err != nil {
-		return fail(err)
-	}
-	// Publish the sole destination manager lock only after the source
-	// has no active state and its retirement is durable.
-	lock, err := acquireStoreLock(filepath.Join(to.dir, "owner.lock"), true)
-	if err != nil {
-		return fail(err)
-	}
-	err = errors.Join(lock.Sync(), syncDirectory(to.dir), syncDirectory(filepath.Dir(to.dir)))
-	if err = errors.Join(err, lock.Close()); err != nil {
-		return fail(err)
-	}
-	return nil
+	return activateRetiredSQLite(from.dir, to, g)
 }
 
 func verifyInertSQLiteDestination(ctx context.Context, to operatorBinding, want persistence.Generation, in migrationExport, factory LocalStateProviderFactory) error {
@@ -206,6 +181,130 @@ func verifyInertSQLiteDestination(ctx context.Context, to operatorBinding, want 
 	closeErr := session.Close()
 	if err != nil || closeErr != nil || got.Identity != want.Identity || !bytes.Equal(got.Bytes, want.Bytes) {
 		return errors.Join(ErrInvalid, err, closeErr)
+	}
+	return nil
+}
+
+// ResumeExperimentalSQLiteActivation is deliberately narrower than retrying
+// a cutover. It accepts only an already durably retired source and an exact
+// inert destination. An existing destination lock is never removed or
+// treated as an invitation to resume. No source restoration or reseeding.
+func ResumeExperimentalSQLiteActivation(ctx context.Context, source, destination OperatorConfig, stage string, factory LocalStateProviderFactory) error {
+	if factory == nil || destination.Store != stage+".sqlite" || source.Store == destination.Store || source.Store == stage ||
+		(source.Backend != "" && source.Backend != "docker") || (destination.Backend != "" && destination.Backend != "docker") {
+		return ErrInvalid
+	}
+	from, err := bindOperator(source)
+	if err != nil {
+		return err
+	}
+	to, err := bindOperator(destination)
+	if err != nil {
+		return err
+	}
+	if configIdentity(from.config) != configIdentity(to.config) {
+		return ErrConflict
+	}
+	if err := bindBoundedLocalProvider(&to, destination, true); err != nil {
+		return err
+	}
+	for _, dir := range []string{from.dir, to.dir, stage} {
+		st, err := os.Lstat(dir)
+		if err != nil || !privateDirectory(st) {
+			return ErrDenied
+		}
+		actual, err := filepath.EvalSymlinks(dir)
+		if err != nil || actual != dir {
+			return ErrDenied
+		}
+	}
+	lock, err := acquireStoreLock(filepath.Join(from.dir, "owner.lock"), false)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	fail := func(err error) error { return errors.Join(ErrQuarantined, err) }
+	in, err := readMigrationStage(from.config, stage)
+	if err != nil {
+		return fail(err)
+	}
+	if err := verifyRetirementLocked(from.dir, stage, in); err != nil {
+		return fail(err)
+	}
+	expected := map[string]bool{"owner.lock": true, migrationRetirementMarker: true, migrationRetiredState: true, "migration.activation": true}
+	for id := range in.results {
+		expected[resultFilename(id)] = true
+	}
+	entries, err := os.ReadDir(from.dir)
+	if err != nil {
+		return fail(err)
+	}
+	for _, entry := range entries {
+		if !expected[entry.Name()] {
+			return ErrQuarantined
+		}
+	}
+	stored, err := decodeState(in.state)
+	if err != nil {
+		return fail(err)
+	}
+	stored.ConfigSHA256 = configIdentity(to.config)
+	if _, err := restoreLedger(to.config, stored); err != nil {
+		return fail(err)
+	}
+	raw, err := encodeState(stored)
+	if err != nil {
+		return fail(err)
+	}
+	g, err := providerGeneration(raw)
+	if err != nil {
+		return fail(err)
+	}
+	if err := verifyInertSQLiteDestination(ctx, to, g, in, factory); err != nil {
+		return fail(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	return activateRetiredSQLite(from.dir, to, g)
+}
+
+// Called only under the original source lock after exact retirement and
+// inert destination verification. Existing intent must match byte for byte.
+func activateRetiredSQLite(source string, to operatorBinding, g persistence.Generation) error {
+	fail := func(err error) error { return errors.Join(ErrQuarantined, err) }
+	marker, err := json.Marshal(struct {
+		Version     int
+		Destination string
+		Config      string
+		Digest      string
+	}{1, to.dir, g.Identity.Config, g.Identity.Digest})
+	if err != nil {
+		return fail(err)
+	}
+	path := filepath.Join(source, "migration.activation")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		if err := writeMigrationFile(path, marker); err != nil {
+			return fail(err)
+		}
+	} else if err != nil {
+		return fail(err)
+	} else {
+		got, err := readPrivateBounded(path, 16<<10)
+		if err != nil || !bytes.Equal(got, marker) {
+			return ErrQuarantined
+		}
+	}
+	if err := syncDirectory(source); err != nil {
+		return fail(err)
+	}
+	lock, err := acquireStoreLock(filepath.Join(to.dir, "owner.lock"), true)
+	if err != nil {
+		return fail(err)
+	}
+	err = errors.Join(lock.Sync(), syncDirectory(to.dir), syncDirectory(filepath.Dir(to.dir)))
+	if err = errors.Join(err, lock.Close()); err != nil {
+		return fail(err)
 	}
 	return nil
 }

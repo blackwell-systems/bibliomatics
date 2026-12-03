@@ -109,7 +109,7 @@ jobs:
           export BIBLIOMATICS_SQLITE_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:sqlite-mount)"
           export BIBLIOMATICS_SQLITE_MANAGER_MOUNT="$mountpoint"
           cd storage/sqlite
-          go test -mod=readonly -tags sqlite_omit_load_extension -race -run '^TestSQLite(ManagerDedicatedMount|OfflineMigration)$' -v ./...
+          go test -mod=readonly -tags sqlite_omit_load_extension -race -run '^TestSQLite(ManagerDedicatedMount|OfflineMigration|RetiredActivationResume)$' -v ./...
       - name: Exercise separately built SQLite operator on a fresh dedicated mount
         run: |
           fixture=$(mktemp -d)
