@@ -8,6 +8,10 @@ The combined-envelope acceptance is merged. Prioritize [backend-neutral and daem
 
 The project name is now **Bibliomatics**, with `bibliomatics` as the executable and `bibliomatics-mcp` as the optional adapter. Complete verification of the [coordinated pre-release name migration](docs/name-migration.md) before substantial new backend implementation, keeping the CLI, Go modules, distribution, documentation and tooling consistent. This is a cross-cutting migration, not a new execution milestone.
 
+## Cross-cutting priority: pluggable durable persistence
+
+[Persistence roadmap P0–P5](docs/persistence-roadmap.md) decouples durable job state, immutable artifacts and host-local scratch from the current filesystem implementation. Preserve existing recovery/transaction guarantees and the standard-library-only default. Schedule contract extraction alongside backend parity and before public execution controls or multi-host ownership; physical Podman storage limits remain an independent requirement.
+
 ## Current implementation checkpoint
 
 Verified merged technical checkpoint: [e413783](https://github.com/blackwell-systems/bibliomatics/commit/e413783bd90b35b97f30f011674f5f53758c6a1f). This is not a release tag.
@@ -26,6 +30,7 @@ Verified merged technical checkpoint: [e413783](https://github.com/blackwell-sys
 | A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
 | E0–E5 | [Execution backends](docs/execution-backends.md): next engineering priority | Neutral contract; daemonless Podman; independent parity; direct OCI feasibility; operator profile selection |
+| P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): proposed | Transaction and ownership contract, filesystem extraction, conformance, optional adapters |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): source and repository migration candidate | Full acceptance of renamed build and distribution |
 | A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
 | R0 | No release | Explicit maintainer approval and distribution gates |
