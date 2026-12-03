@@ -436,3 +436,50 @@ wait:
 		t.Fatal("uncertain reservation lost", used, err)
 	}
 }
+
+func TestLiveDependencyFailure(t *testing.T) {
+	m, cfg, req := parallelFixture(t, false)
+	live := startLiveOperator(&OperatorSession{manager: m})
+	defer live.Close()
+	a, err := live.Submit(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLiveRunningContainer(t, live, a.Job.ID)
+	req.Idempotency = "parallel-live-0002"
+	b, err := live.submitAfter(context.Background(), req, []string{a.Job.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second slot is free but the predecessor is still running.
+	j, err := live.Status(b.Job.ID)
+	if err != nil || j.State != Queued || j.Reservation != nil {
+		t.Fatal(j, err)
+	}
+	req.Idempotency = "parallel-live-0003"
+	c, err := live.submitAfter(context.Background(), req, []string{b.Job.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := live.Cancel(a.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{b.Job.ID, c.Job.ID} {
+		j := waitLive(t, live, id, func(j Job) bool { return j.State.Terminal() })
+		if j.State != Canceled || j.ExecutionName != "" || j.Reservation != nil || len(j.History) != 2 {
+			t.Fatal("dependent attempt started despite canceled ancestor", j)
+		}
+	}
+	if err := live.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(m.store.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, replay, err := s.admitAfter(req, "", []string{b.Job.ID})
+	if err != nil || !replay || got.ID != c.Job.ID || got.State != Canceled {
+		t.Fatal(got, replay, err)
+	}
+}

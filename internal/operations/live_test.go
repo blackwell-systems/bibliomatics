@@ -237,3 +237,33 @@ func waitLiveRunningContainer(t *testing.T, live *LiveOperator, id string) {
 		return err == nil && string(raw) == j.ContainerID+"\n"
 	})
 }
+
+func TestLiveDependencySuccess(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATED_PARSER_IMAGE")
+	if image == "" {
+		t.Skip("requires reviewed parser fixture")
+	}
+	_, live, info := liveFixture(t, image, "book.adoc", []string{"book.adoc"})
+	req := StartRequest{SchemaVersion: 1, Operation: info.Operation, InputSHA256: info.InputSHA256, Idempotency: "dependency-live-0001"}
+	a, err := live.Submit(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Idempotency = "dependency-live-0002"
+	b, err := live.submitAfter(context.Background(), req, []string{a.Job.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := waitLive(t, live, a.Job.ID, func(j Job) bool { return j.State.Terminal() })
+	second := waitLive(t, live, b.Job.ID, func(j Job) bool { return j.State.Terminal() })
+	if first.State != Succeeded || second.State != Succeeded || first.History[len(first.History)-1].Revision >= second.History[1].Revision {
+		t.Fatal("dependency was not durably sequenced", first, second)
+	}
+	out, err := live.Result(context.Background(), second.ID)
+	if err != nil || out.Status != "current" {
+		t.Fatal(out.Status, err)
+	}
+	if err := live.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -127,3 +127,5 @@ Merged c604231 after all three exact workflows succeeded. Refactored live manage
 Expanded actual Docker acceptance: three jobs with FIFO dispatch at two slots and memory-constrained one-slot behavior; shutdown drains; injected unexpected scratch directory on one prepared attempt while peer runs requires persistent quarantine, peer cancellation/cleanup and retained reservation after reopen. Await exact CI.
 
 e20c3f7 merged after all workflows succeeded. Expanded 96aeb4c operation runtime gate passed actual overlap, three-job FIFO, memory-constrained dispatch and uncertain-peer containment. P2 candidate: identical read-only parser/input overlap only, internal bounded immutable predecessor graph, dependency-aware replay/restore/start, unsuccessful predecessor cancels dependent without execution. Public start request unchanged. Await CI.
+
+P2 expanded Docker acceptance: real successful predecessor/dependent sequencing with verified result, and two-slot canceled ancestor propagation through two queued descendants with no attempt identity/reservation and durable replay. Await CI.
