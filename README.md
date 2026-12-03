@@ -177,7 +177,7 @@ The [public publishing example](examples/acceptance/README.md) demonstrates an a
 
 ## Platform architecture
 
-The core is a native Go application with no third-party Go module dependencies. The separately built [SQLite operator preview](storage/sqlite/CLI-PREVIEW.md) and optional [PostgreSQL module](storage/postgres/README.md) isolate external dependencies. See [persistence overview](docs/persistence-overview.md) for exact scope. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
+The core is a native Go application with no third-party Go module dependencies. The separately built [SQLite operator preview](storage/sqlite/CLI-PREVIEW.md) and optional [PostgreSQL operator preview](storage/postgres/CLI-PREVIEW.md) isolate external dependencies. See [persistence overview](docs/persistence-overview.md) for exact scope. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
 
 ```mermaid
 flowchart TD
@@ -211,7 +211,7 @@ The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiD
 | Studio | Verified read-only development preview; wider browser/accessibility review remains |
 | Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
 | Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
-| Durable persistence | Filesystem default; experimental SQLite jobs-only executable and internal PostgreSQL local-owner integration accepted; AWS transport contracts only; no distributed ownership |
+| Durable persistence | Filesystem default; experimental SQLite jobs-only executable and experimental PostgreSQL jobs-only executable and local-owner integration accepted; AWS transport contracts only; no distributed ownership |
 | Agent-controlled execution and transactional authoring | Planned |
 | Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
 | Stable release | Not yet published |

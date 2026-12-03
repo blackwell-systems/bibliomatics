@@ -13,7 +13,7 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | A2/E0–E5 | Restricted foreground Docker and explicit rootless Podman; internal parallel combined envelope | Public multi-slot and execution-enabled transports; broader host boundary |
 | P0–P2 | Filesystem state/artifact/scratch boundaries, conditional generations | Maintain regression parity |
 | P3 SQLite | Internal Docker/Podman, dedicated ext4 Docker, separate explicit jobs-only executable | Distribution review, broader accounting; no SQLite CLI Podman |
-| P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Active-attempt disconnect and separate executable blocked |
+| P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Server restart and production deployment/distribution review |
 | P4 AWS | Immutable payload/pointer protocol and SDK request contracts | Real AWS service acceptance, IAM, accounting and manager integration |
 | P5 migration | Canonical export and inert staging | Import, retirement, activation, no dual authority |
 | A3–A5/G2–G5 | Planned | Workflow, authoring, evaluation and supervision acceptance |
@@ -21,12 +21,12 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 
 ## Current blockers
 
-The active-attempt disconnect fixtures on 17ca185 and c098967 passed formatting and reached real Docker execution, but failed the assertion `interrupted attempt published result` ([owner run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47164046547), [CLI run](https://github.com/blackwell-systems/bibliomatics/actions/runs/47164071373)). This does not yet establish that a success artifact was published: review the result projection and authoritative history before deciding whether the assertion or runtime contract is wrong. No promotion until the precise no-success/no-artifact/reconciliation contract passes. The separate binary acceptance step has not run on this checkpoint.
+PostgreSQL active disconnect and launcher acceptance passed. AWS live testing needs approved preprovisioned disposable resources and short-lived credentials. SQLite cutover candidate pending native and regression gates; no automatic migration.
 
 ## Next work in order
 
-1. Resolve active PostgreSQL disconnect recovery; verify exact interrupted replay, artifact visibility and recovery without renewed authority. Accept optional PostgreSQL binary only after real executable tests and combined regressions.
-2. Verify actual AWS conditional storage, deployment identity, IAM and retained/orphan accounting; no automatic provisioning or cross-host execution.
+1. Verify actual AWS service acceptance with a reviewed disposable deployment; implement conservative retained/orphan accounting before manager integration.
+2. Review AWS deployment identity and IAM, then local-owner integration; no automatic provisioning or cross-host execution.
 3. Implement safe migration import, source retirement and explicit activation, preserving exact history and artifacts.
 4. Finish documentation visual/anchor/accessibility gates and named-client MCP acceptance; then A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision.
 
@@ -41,3 +41,9 @@ The active-attempt disconnect fixtures on 17ca185 and c098967 passed formatting 
 See [master roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md), [documentation](docs/documentation-roadmap.md), [agent roadmap](docs/agent-roadmap.md) and [Studio](docs/studio-roadmap.md). Preserve root stdlib-only, explicit authority, historical identifiers and public synthetic fixtures. No new release, external deployment or distributed takeover is authorized.
 
 The interrupted-result assertion was traced to the existing inspectResult contract: an interrupted job returns an unavailable projection without a receipt, document or success digest, not an error. The combined PostgreSQL CLI/recovery candidate now checks those exact fields, durable interrupted history and exact reconciliation. No promotion until real native and regression acceptance passes.
+
+### PostgreSQL active-disconnect and optional operator checkpoint
+
+[0dd2a93](https://github.com/blackwell-systems/bibliomatics/commit/0dd2a93420947cf2157ae934dbbfe31a6eef2720) passed [actual PostgreSQL, active Docker disconnect, reconciliation and separate executable](https://github.com/blackwell-systems/bibliomatics/actions/runs/47168221350), [integrated packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47168221624) and [AWS contracts](https://github.com/blackwell-systems/bibliomatics/actions/runs/47168221381). Shared launcher code passed SQLite and MCP on 436f988 (47163709550, 47163709683). Merged at restricted experimental scope. The interrupted job returns an unavailable inspection without receipt/document/success digest; the prior failing assertion expected an error instead. The actual slow parser test confirms no successful acknowledgment, exact interrupted history/replay, explicit absence reconciliation and persistent quarantine. The optional jobs-only PostgreSQL launcher requires explicit selection, trusted verified TLS configuration, local owner and Docker. No automatic takeover, immediate watchdog, live production deployment or distribution approval.
+
+AWS opt-in actual service acceptance harness 0ebdd12 compiled and passed ordinary SDK request-contract checks (47168460611); live test deliberately skipped absent explicit disposable scope and credentials. No external resources provisioned. Migration retirement a39cf0e passed controlled 47168827952; stacked one-way filesystem-to-SQLite cutover 21faaa8 is in acceptance. No public migration or automatic recovery.

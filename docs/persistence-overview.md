@@ -19,7 +19,7 @@ flowchart TD
 
 State records what was admitted and what happened. Artifacts retain verified result bytes. Scratch supports temporary execution and recovery; uncertain scratch must not be removed speculatively. Durable acknowledgment must precede a successful response. An uncertain transaction stops dispatch until authoritative state and runtime effects are reconciled.
 
-SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage and the internal Docker local-owner manager are accepted experimentally; the separate PostgreSQL executable and active-attempt disconnect recovery are not accepted. AWS DynamoDB/S3 request contracts and offline export/inert staging are merged; no live AWS acceptance, cross-host ownership or migration activation.
+SQLite is available as a separately built experimental Linux/CGO jobs-only executable, with explicit selection and a dedicated ext4 Docker profile. The internal SQLite rootless Podman integration is not exposed by that executable. PostgreSQL storage, internal local-owner Docker manager, active-attempt disconnect recovery and separate jobs-only executable are accepted experimentally. AWS DynamoDB/S3 request contracts and offline export/inert staging are merged; no live AWS acceptance, cross-host ownership or migration activation.
 
 For exact contracts and evidence: [persistence contract](persistence-contract.md), [provider design](persistence-providers.md), [roadmap](persistence-roadmap.md), [operator recovery](operator-jobs.md).
 
@@ -27,4 +27,6 @@ The separate SQLite Docker profile has passed dedicated ext4 pressure tests. Its
 
 The optional [SQLite jobs-only executable](../storage/sqlite/CLI-PREVIEW.md) has passed its restricted experimental build and real execution checks. The default CLI still uses filesystem state only. No supported distribution or migration is approved.
 
-PostgreSQL has passed native connection-termination at transaction boundaries, permanent-relation, restricted-role, TLS and local owner-marker acceptance. Active parser disconnect recovery is blocked; see [roadmap](persistence-roadmap.md). The database advisory lock is not distributed runtime fencing.
+PostgreSQL has passed native connection termination, permanent-relation, restricted-role, TLS, local owner-marker and active parser disconnect recovery; see [roadmap](persistence-roadmap.md). The database advisory lock is not distributed runtime fencing.
+
+The [separate PostgreSQL operator](../storage/postgres/CLI-PREVIEW.md) is now a verified experimental jobs-only executable. The default CLI remains filesystem-only; no supported production deployment or migration command.

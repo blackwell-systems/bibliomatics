@@ -31,7 +31,7 @@ Record the resolved commit; pin it for repeatable adoption. The core uses only t
 | MCP | Separately built optional adapter, explicit workspace binding and compatible client; see [MCP clients](mcp-clients.md) |
 | Controlled Docker jobs | Supported Linux host, local Docker daemon and reviewed image; see [operator jobs](operator-jobs.md) |
 | Controlled Podman jobs | Supported rootless Linux, reviewed systemd/cgroup/storage profile and explicit preflight; see [Podman setup](podman-operator-setup.md) |
-| Persistence | Default private local filesystem; separate experimental SQLite Linux/CGO executable; internal PostgreSQL manager accepted, launcher gated; AWS contracts only |
+| Persistence | Default private local filesystem; separate experimental SQLite Linux/CGO executable; separate experimental PostgreSQL jobs-only executable; AWS contracts only |
 
 ## Platform scope
 
@@ -48,4 +48,4 @@ Next: [first verification](quickstart.md), [read-only inspection](inspection-qui
 
 An optional [SQLite-enabled jobs-only operator](../storage/sqlite/CLI-PREVIEW.md) can be built separately on reviewed Linux/CGO for the experimental dedicated ext4 Docker profile. It is not the default CLI or a supported distributed release.
 
-The [PostgreSQL module](../storage/postgres/README.md) is optional and has no accepted separate CLI yet. Do not build a pending candidate as a production operator. The default binary remains independent of database drivers. See [persistence roadmap](persistence-roadmap.md) for acceptance status.
+The [PostgreSQL jobs-only executable](../storage/postgres/CLI-PREVIEW.md) is separately built on reviewed Linux and accepted experimentally. Do not deploy as a supported production operator. The default binary remains independent of database drivers. See [persistence roadmap](persistence-roadmap.md) for acceptance status.
