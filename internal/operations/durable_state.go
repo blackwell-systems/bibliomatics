@@ -117,7 +117,7 @@ func restoreLedger(cfg Config, s storedState) (*Ledger, error) {
 }
 
 func validStoredJob(j Job, quarantined bool) bool {
-	if j.BackendKind != "" && j.BackendKind != "docker" {
+	if j.BackendKind != "" && j.BackendKind != "docker" && j.BackendKind != "podman" {
 		return false
 	}
 	if j.BackendKind != "" && j.ContainerID != "" && j.DaemonSHA256 == "" {

@@ -32,10 +32,11 @@ type parserProfile struct {
 	entry        string
 	hostEnvelope bool
 	backend      backendIdentity
+	podman       podmanScope
 }
 
 func (p parserProfile) valid() bool {
-	return p.backend.valid() && strings.HasPrefix(p.imageID, "sha256:") &&
+	return p.backend.valid() && p.validBackendScope() && strings.HasPrefix(p.imageID, "sha256:") &&
 		digestPattern.MatchString(strings.TrimPrefix(p.imageID, "sha256:")) &&
 		validInputPath(p.entry) && strings.HasSuffix(p.entry, ".adoc")
 }
@@ -95,12 +96,14 @@ type parserBackend interface {
 	reconcile(context.Context, string, Job, parserProfile) (recoveryObservation, error)
 }
 
-// The existing Docker profile is the only selectable implementation. There
-// is no fallback. Additional backend identity and state compatibility must
-// be designed before introducing any other implementation.
+// Only fixed internal operator profiles are selectable. No public Podman
+// configuration or automatic fallback is provided.
 func selectedParserBackend(p parserProfile) parserBackend {
-	if !p.backend.valid() {
+	if !p.backend.valid() || !p.validBackendScope() {
 		return nil
+	}
+	if p.backend.Kind == "podman" {
+		return selectPodmanBackend(p)
 	}
 	return dockerParserBackend{identity: p.backend}
 }

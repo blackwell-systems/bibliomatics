@@ -19,7 +19,7 @@ func effectiveBackendKind(kind string) string {
 }
 
 func validRegisteredRuntime(kind, scope string) bool {
-	return kind == "" && scope == "" || kind == "docker" && digestPattern.MatchString(scope)
+	return kind == "" && scope == "" || (kind == "docker" || kind == "podman") && digestPattern.MatchString(scope)
 }
 
 func runtimeMatchesRegistration(j Job, r Registration) bool {
@@ -29,7 +29,7 @@ func runtimeMatchesRegistration(j Job, r Registration) bool {
 
 func (j Job) runtimeHandle() (runtimeHandle, error) {
 	kind := effectiveBackendKind(j.BackendKind)
-	if kind != "docker" || !jobIDPattern.MatchString(j.ID) || j.ExecutionName != "booktool-job-"+j.ID ||
+	if (kind != "docker" && kind != "podman") || !jobIDPattern.MatchString(j.ID) || j.ExecutionName != "booktool-job-"+j.ID ||
 		!digestPattern.MatchString(j.ContainerID) || !digestPattern.MatchString(j.DaemonSHA256) {
 		return runtimeHandle{}, ErrQuarantined
 	}

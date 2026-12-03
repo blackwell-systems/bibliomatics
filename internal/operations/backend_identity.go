@@ -21,7 +21,7 @@ type backendIdentity struct {
 
 func (b backendIdentity) valid() bool {
 	return b == (backendIdentity{}) ||
-		(b.Kind == "docker" && b.PolicyVersion == 1 &&
+		((b.Kind == "docker" || b.Kind == "podman") && b.PolicyVersion == 1 &&
 			digestPattern.MatchString(b.ExecutableSHA256) &&
 			digestPattern.MatchString(b.RuntimeScopeSHA256))
 }

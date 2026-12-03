@@ -4,6 +4,7 @@ package operations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,9 +17,9 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
-// Experimental, non-durable acceptance backend. It cannot be selected by
-// the manager. No attempt callbacks, host envelope claim or recovery
-// authority are supported yet. The operator exclusively owns this scope.
+// Experimental local rootless backend. Internal single-slot registration
+// only; the operator exclusively owns this scope. No public selection,
+// aggregate host envelope or bounded runtime-storage claim.
 type podmanParserExperiment struct {
 	scope      podmanScope
 	executable string
@@ -26,6 +27,13 @@ type podmanParserExperiment struct {
 }
 
 var _ parserBackend = podmanParserExperiment{}
+
+func selectPodmanBackend(p parserProfile) parserBackend {
+	if !p.validBackendScope() || p.backend.Kind != "podman" {
+		return nil
+	}
+	return podmanParserExperiment{scope: p.podman, executable: p.backend.ExecutableSHA256, identity: p.backend.RuntimeScopeSHA256}
+}
 
 func (b podmanParserExperiment) available() error {
 	if !b.scope.valid(os.Geteuid()) || !digestPattern.MatchString(b.identity) {
@@ -49,7 +57,7 @@ func (b podmanParserExperiment) command(ctx context.Context, limit int, args ...
 // Podman keep-id maps the nonroot host owner to the same container UID/GID
 // so the private staged 0600 files are readable without changing ownership.
 func podmanCreateArgs(p parserProfile, stage string, uid, gid int) ([]string, error) {
-	if !p.valid() || p.backend != (backendIdentity{}) || p.hostEnvelope ||
+	if !p.valid() || (p.backend != (backendIdentity{}) && p.backend.Kind != "podman") || p.hostEnvelope ||
 		!filepath.IsAbs(stage) || strings.ContainsAny(stage, ",\r\n\x00") || uid <= 0 || gid <= 0 {
 		return nil, ErrInvalid
 	}
@@ -133,6 +141,11 @@ func (b podmanParserExperiment) lockScope() (*os.File, error) {
 
 func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfile, _ workspace.Root, stage string, attempt *attemptBinding, verify func([]byte) error) (result parserResult, err error) {
 	if attempt != nil {
+		if p.backend.Kind != "podman" || p.backend.ExecutableSHA256 != b.executable ||
+			p.backend.RuntimeScopeSHA256 != b.identity || p.podman != b.scope {
+			return parserResult{}, ErrDenied
+		}
+	} else if p.backend != (backendIdentity{}) {
 		return parserResult{}, ErrDenied
 	}
 	lock, err := b.lockScope()
@@ -161,12 +174,28 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 	if err := b.verifyScope(ctx); err != nil {
 		return parserResult{}, err
 	}
+	if attempt != nil {
+		if err := attempt.bindDaemon(b.identity); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
+		args = append([]string{"create", "--name", "booktool-job-" + attempt.jobID,
+			"--label=org.booktool.job=" + attempt.jobID, "--label=org.booktool.binding=" + attempt.binding}, args[1:]...)
+	}
 	raw, err = b.command(ctx, controlLimit, args...)
 	id = strings.TrimSpace(string(raw))
 	if err != nil || !digestPattern.MatchString(id) {
 		return parserResult{}, fmt.Errorf("%w: ambiguous Podman create", ErrQuarantined)
 	}
 	defer func() {
+		if attempt != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if e := b.verifyOwned(cleanupCtx, id, attempt.jobID, attempt.binding, p.imageID); e != nil {
+				err = errors.Join(err, e)
+				result = parserResult{}
+				return
+			}
+		}
 		if e := b.remove(id); e != nil {
 			err = errors.Join(err, e)
 			result = parserResult{}
@@ -177,6 +206,14 @@ func (b podmanParserExperiment) executeStaged(ctx context.Context, p parserProfi
 	}
 	if current, err := b.list(ctx); err != nil || current != id {
 		return parserResult{}, ErrQuarantined
+	}
+	if attempt != nil {
+		if err := b.verifyOwned(ctx, id, attempt.jobID, attempt.binding, p.imageID); err != nil {
+			return parserResult{}, err
+		}
+		if err := attempt.recordID(id); err != nil {
+			return parserResult{}, errors.Join(ErrQuarantined, err)
+		}
 	}
 	raw, err = b.command(ctx, parserOutputLimit, "start", "--attach", id)
 	if err != nil {
@@ -239,6 +276,62 @@ func validatePodmanExit(raw []byte) error {
 	}
 }
 
-func (podmanParserExperiment) reconcile(context.Context, string, Job, parserProfile) (recoveryObservation, error) {
-	return recoveryObservation{}, ErrBackendUnavailable
+func podmanOwned(raw []byte, id, job, binding, image string) bool {
+	fields := strings.SplitN(strings.TrimSpace(string(raw)), " ", 4)
+	if len(fields) != 4 || fields[0] != id || fields[1] != "booktool-job-"+job ||
+		"sha256:"+strings.TrimPrefix(fields[2], "sha256:") != image {
+		return false
+	}
+	var labels map[string]string
+	return json.Unmarshal([]byte(fields[3]), &labels) == nil &&
+		labels["org.booktool.restricted-parser"] == "true" &&
+		labels["org.booktool.job"] == job && labels["org.booktool.binding"] == binding
+}
+
+func (b podmanParserExperiment) verifyOwned(ctx context.Context, id, job, binding, image string) error {
+	if err := b.verifyScope(ctx); err != nil {
+		return err
+	}
+	raw, err := b.command(ctx, controlLimit, "container", "inspect", "--format", "{{.Id}} {{.Name}} {{.Image}} {{json .Config.Labels}}", id)
+	if err != nil || !podmanOwned(raw, id, job, binding, image) {
+		return ErrQuarantined
+	}
+	return nil
+}
+
+// Recovery only records same-scope exact-ID absence; it never replays,
+// clears quarantine, releases retained resources or removes uncertain scratch.
+func (b podmanParserExperiment) reconcile(ctx context.Context, _ string, j Job, p parserProfile) (recoveryObservation, error) {
+	h, err := j.runtimeHandle()
+	if err != nil || j.State != Interrupted || h.Kind != "podman" ||
+		h.ScopeSHA256 != b.identity || p.backend.Kind != "podman" ||
+		p.backend.RuntimeScopeSHA256 != b.identity || p.backend.ExecutableSHA256 != b.executable ||
+		p.podman != b.scope || p.imageID != "sha256:"+j.ToolchainSHA256 {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	lock, err := b.lockScope()
+	if err != nil {
+		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
+	}
+	defer lock.Close()
+	if err := b.verifyScope(ctx); err != nil {
+		return recoveryObservation{}, err
+	}
+	current, err := b.list(ctx)
+	if err != nil || (current != "" && current != h.ID) {
+		return recoveryObservation{}, ErrQuarantined
+	}
+	if current == "" {
+		if err := b.verifyScope(ctx); err != nil {
+			return recoveryObservation{}, err
+		}
+		return recoveryObservation{ContainerID: h.ID, Absent: true}, nil
+	}
+	if err := b.verifyOwned(ctx, h.ID, j.ID, j.BindingSHA256, p.imageID); err != nil {
+		return recoveryObservation{}, err
+	}
+	if err := b.remove(h.ID); err != nil {
+		return recoveryObservation{}, err
+	}
+	return recoveryObservation{ContainerID: h.ID, Removed: true, Absent: true}, nil
 }

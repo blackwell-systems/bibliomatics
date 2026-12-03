@@ -44,10 +44,15 @@ func parserRegistration(root workspace.Root, p parserProfile, names []string, li
 		Limits       SnapshotLimits   `json:"limits"`
 		HostEnvelope bool             `json:"host_envelope,omitempty"`
 		Backend      *backendIdentity `json:"backend,omitempty"`
+		Podman       *podmanScope     `json:"podman,omitempty"`
 	}{Version: 1, Entry: p.entry, Inputs: sorted, Limits: limits, HostEnvelope: p.hostEnvelope}
 	if p.backend != (backendIdentity{}) {
 		plan.Version = 2
 		plan.Backend = &p.backend
+	}
+	if p.backend.Kind == "podman" {
+		plan.Version = 3
+		plan.Podman = &p.podman
 	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -83,6 +88,9 @@ func newManagedParser(s *durableStore, root workspace.Root, p parserProfile, nam
 func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserProfile, names []string, limits SnapshotLimits, operation string, slots int) (*managedParser, error) {
 	if s == nil || slots < 1 || slots > 2 {
 		return nil, ErrInvalid
+	}
+	if p.backend.Kind == "podman" && (slots != 1 || s.cfg.Resources == nil || s.cfg.Storage != nil || s.cfg.Supervisor) {
+		return nil, ErrDenied
 	}
 	binding, registration, err := parserRegistration(root, p, names, limits, operation)
 	if err != nil {

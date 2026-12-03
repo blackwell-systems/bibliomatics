@@ -32,6 +32,7 @@ func TestRuntimeExecutableIdentity(t *testing.T) {
 
 func TestBackendSelectionFailsClosed(t *testing.T) {
 	for _, b := range []backendIdentity{
+		{Kind: "unknown", PolicyVersion: 1, ExecutableSHA256: digest("a"), RuntimeScopeSHA256: digest("b")},
 		{Kind: "podman", PolicyVersion: 1, ExecutableSHA256: digest("a"), RuntimeScopeSHA256: digest("b")},
 		{Kind: "docker", PolicyVersion: 2, ExecutableSHA256: digest("a"), RuntimeScopeSHA256: digest("b")},
 		{Kind: "docker", PolicyVersion: 1, ExecutableSHA256: digest("a")},

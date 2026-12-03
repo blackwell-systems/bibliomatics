@@ -17,13 +17,6 @@ import (
 const podmanExecutable = "/usr/bin/podman"
 const podmanInfoLimit = 256 << 10
 
-// Experimental inspection only. These directories are preprovisioned by
-// the trusted operator, never selected by an operation request. No container
-// creation, image pull, backend selection or recovery authority is granted.
-type podmanScope struct {
-	Home, GraphRoot, RunRoot string
-}
-
 type podmanInfo struct {
 	Host struct {
 		OS              string `json:"os"`
