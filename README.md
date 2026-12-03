@@ -163,11 +163,12 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Rendering](docs/rendering.md) | Dependency-aware caching and PDF comparisons |
 | [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
 | [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
+| [MCP roadmap (planned)](docs/agent-roadmap.md) | Core-first agent integration design and acceptance gates |
 | [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks core completion before MCP implementation. The agent interface is planned, not available.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

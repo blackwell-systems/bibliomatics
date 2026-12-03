@@ -24,17 +24,34 @@ The native toolkit and its public synthetic verification suite are operational. 
 | Embedded Asciidoctor extensions and isolated audit | Real Docker smoke test |
 | Binary release workflow | Implemented; not yet exercised by an approved release tag |
 
-## Next milestones
+## Core completion: required before MCP implementation
 
-| Priority | Work | Completion criteria |
+The verified core is operational, not yet release-certified. Finish the following acceptance milestones in order. The agent roadmap is a design contract only until these gates are met.
+
+| ID | Milestone | Exit criteria | Status |
+| --- | --- | --- | --- |
+| C0 | Release verification and packaging | Full native and Docker suites run on the release ref; the same six-target package job runs on main and in a nonpublishing rehearsal; checksums, native smoke test and build identity recorded. | Implementation checkpoint; CI evidence required |
+| C1 | Representative public publishing pipeline | Self-contained multi-chapter publication; real inventory, executable examples, concepts, indexes, actual paged-media rendering with named destinations and numeric index verification, two themes, uncached repeat builds and negative regressions. Pin renderer/toolchain; record actual artifacts. | Next |
+| C2 | Evidence integrity | Bind reports to source/dependency snapshots, edition, policy and toolchain identity; detect missing, stale, failed and incomplete stages; never infer approval. Test mutations and interrupted builds. | Pending |
+| C3 | Core safety and contract closure | Bound parser output and graph traversal, validate source attribution and duplicate anchors, enforce workspace paths, make unsupported required cases explicit, and audit trust/redistribution boundaries. | Pending |
+| C4 | Core acceptance | All required checks pass on the same commit, documentation matches actual commands, package rehearsal succeeds, and real-render artifacts receive explicit maintainer review. | Pending |
+
+### Scope discipline
+
+Exact inline macro offsets, complete selected-line mapping, promoted API members, additional providers, custom reference mappings, full layout diagnostics and accessibility are tracked as extensions unless required by the supported acceptance fixture or necessary to prevent false verification. Do not claim support outside documented contracts. No second manuscript parser, no generalized renderer, and no model runtime.
+
+## Agent-native milestones: after C4
+
+| ID | Work | Exit criteria |
 | --- | --- | --- |
-| 1 | Semantic coverage | Expand exact nested-source and selected-line mappings, reference output mappings and renderer asset-base contracts. |
-| 2 | Complete inline and source provenance | Block-attributed inline events and unowned callback counts are implemented; close exact macro locations, duplicate IDs and specialized contexts. |
-| 3 | Inventory provider depth | Source-level deprecation metadata, promoted members, additional languages and explicit target matrices; validate inventory completeness within documented provider scope. |
-| 4 | Rendered publication verification | Renderer-integrated print-index verification, broader annotation/action support, figure and listing layout diagnostics, accessibility, and independent renderer build rehearsals. |
-| 5 | Comprehensive public publishing demonstration | Integrate concepts, real inventory coverage, example execution, rendering and reviewed visual comparisons in self-contained fixtures. |
-| 6 | First stable release | Documented contracts, redistribution-rights review, exercised binary release workflow and independently reproducible integration tests. Apache 2.0 licensing is in place. |
+| A0 | Shared typed application services | CLI and future MCP share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
+| A1 | Local read-only MCP | Optional Go SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources and client integration tests; no subprocesses or writes. |
+| A2 | Controlled verification | Operator-approved parser/example/render execution, fixed toolchain identities, isolated work, quotas, cancellation, fresh evidence and auditable results. |
+| A3 | Agent skills and workflows | Versioned authoring, review and coverage workflows exercised against the public acceptance book. |
+| A4 | Evidence and authoring transactions | Reviewable patches, snapshot preconditions, atomic application, human-controlled approvals and recovery. |
+| A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
+| R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core and optional MCP may release separately. |
 
-Other manuscript formats and further language integrations are demand-driven. Full publishing orchestration and editorial approval remain consumer responsibilities.
+See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. MCP implementation begins only after C4. No release tag is created by ordinary development.
 
 See [handoff](HANDOFF.md) for the precise development checkpoint.

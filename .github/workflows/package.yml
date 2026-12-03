@@ -1,0 +1,49 @@
+name: Native binary packaging
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Build six native binaries and checksums
+        shell: bash
+        run: |
+          version="v$(cat VERSION)"
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "$version"
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(gofmt -l cmd internal examples)"
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*}
+            arch=${target#*/}
+            name="booktool-$version-$os-$arch"
+            if [ "$os" = windows ]; then name="$name.exe"; fi
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/$name" ./cmd/booktool
+            test -s "dist/$name"
+          done
+          "dist/booktool-$version-linux-amd64" --help
+          cp LICENSE dist/LICENSE.txt
+          cp "$(go env GOROOT)/LICENSE" dist/GO-LICENSE.txt
+          if [ -f "$(go env GOROOT)/PATENTS" ]; then
+            cp "$(go env GOROOT)/PATENTS" dist/GO-PATENTS.txt
+          fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$(git rev-parse HEAD)" > dist/BUILD-INFO.txt
+          go version >> dist/BUILD-INFO.txt
+          (cd dist && sha256sum booktool-* LICENSE.txt GO-*.txt BUILD-INFO.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+          test "$(find dist -maxdepth 1 -type f -name 'booktool-*' | wc -l)" -eq 6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolkit-release
+          path: dist/
+          if-no-files-found: error

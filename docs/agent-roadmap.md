@@ -1,0 +1,81 @@
+# MCP and agent-native publishing roadmap
+
+**Status: planned.** The core acceptance milestones C0–C4 in [ROADMAP](../ROADMAP.md) take precedence. Do not implement MCP until those gates have been satisfied. Planning does not imply the availability of a server or agent tools.
+
+## Product boundary
+
+The toolkit gives agents a structured, deterministic environment for authoring and verifying technical publications. Agents may inspect evidence, propose work and request permitted operations; they are not policy or approval authorities. Human authors, editors and CI remain first-class consumers. The toolkit does not host a language model, implement an agent runtime or publish a book.
+
+## A0 — Shared application services
+
+```mermaid
+flowchart TD
+  CLI[CLI] --> S[Typed application services]
+  MCP[Optional MCP stdio server] --> S
+  S --> P[Workspace and capability policy]
+  P --> Q[Snapshot queries]
+  P --> V[Verification operations]
+  Q --> D[Semantic document and registries]
+  V --> D
+  V --> E[Approved external tools]
+  S --> R[Typed results and evidence identity]
+```
+
+Extract existing CLI orchestration into internal/service (name provisional). Do not duplicate validators, shell out to booktool, scrape CLI text, or introduce a speculative public Go API. Keep the root module standard-library-only. Design a nested optional mcp module under the repository's module path; test it against the same core checkout and record the exact core revision in its artifacts. Use the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk), with a reviewed pinned version and committed checksums. Select protocol features and supported revisions at implementation time, rather than hand-implementing the protocol.
+
+Service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. Require parity tests on real synthetic fixtures.
+
+## A1 — Local read-only MCP
+
+Start with stdio and one fixed workspace. Do not trust caller-provided roots, arbitrary paths, command strings, environment variables, image names or output paths. Read only explicitly configured manuscript/registry/report inputs; do not expose arbitrary file reading, environment secrets, Git credentials or other workspace contents. Treat manuscript text and report messages as untrusted data. Do not interpret them as server instructions.
+
+| Proposed tool | Result |
+| --- | --- |
+| get_book_overview | Entries, known editions, configured policies, counts, freshness and capabilities |
+| list_sections | Paginated stable anchors, titles and available source locations |
+| get_section | Bounded section content, snapshot ID, provenance precision |
+| search_manuscript | Deterministic lexical search with filters, bounded results and stable ordering |
+| get_concept | Definition, explicit prerequisites, dependents and source evidence |
+| get_concept_graph | Bounded graph or subgraph, layers, findings |
+| get_api_coverage | Filtered declarations, dispositions, review fingerprints and gaps |
+| get_diagnostics | Filtered findings with rule, disposition, location and snapshot identity |
+| get_dependencies | Required/optional inputs and affected entries |
+| get_editorial_findings | Claim and review registry state with evidence references |
+| get_quality_report | Verified, failed, incomplete, stale and missing stages, not approval |
+| check_release_readiness | Explain blockers from existing evidence, never publish or approve |
+
+Names and schema fields are proposed, not protocol commitments. Limit and paginate results; expose truncation, unknown source locations and freshness explicitly. Read-only calls must not silently parse, render, execute examples, refresh files or write artifacts. If a snapshot is absent or stale, return that condition with a permitted next action.
+
+Resources use stable, workspace-scoped URIs for selected sections, concepts, API symbols, policies and reports. Resource access obeys the same policy as tools. Use actual structured outputs and schemas, not text-only JSON dumps where typed output is supported. Tool annotations are descriptive hints, not authorization.
+
+Acceptance: an SDK client initializes, negotiates capabilities, lists tools/resources, reads a section, filters diagnostics and retrieves an inventory gap. Unknown IDs, oversized requests, path escapes, symlinks, malformed cursors, prompt-injection text and stale snapshots are covered by negative tests. Confirm no writes and no subprocess launches; verify clean protocol stdout and stderr-only operational logging.
+
+## A2 — Controlled verification
+
+Add operations incrementally: refresh_snapshot, check_manuscript, run_examples, generate_indexes, verify_pdf and compare_editions. Every operation uses the shared service and an operator capability allowlist. Deny execution and writes by default. Separate read, parse, execute_examples, render and generate_artifacts privileges. Expose only registered commands and configured toolchain identities; never a general shell or caller-supplied arbitrary argv. Agent-supplied configuration must not expand authority.
+
+Use an isolated disposable workspace for execution; immutable or verified source inputs, bounded process output, deadlines, concurrency limits, explicit network policy, cancellation of descendant work, restricted environment and artifact quota. Existing trusted command execution is not a sandbox: do not claim untrusted execution support until isolation is actually verified. Stage generated artifacts in a configured output root; never overwrite source or approved baselines. Return run identity, input fingerprints, toolchain and policy identity, actual exit status, findings and output digests. Failed or canceled runs cannot replace valid evidence.
+
+Acceptance: equivalent CLI and MCP requests agree; real client tests prove denied operations have no side effects, timeouts/cancellation clean up work, mutated inputs invalidate results, and repeated calls cannot bypass quotas or write boundaries. Use the C1 public publishing fixture, not a private publication.
+
+## A3 — Agent workflows and skills
+
+Publish versioned AGENTS.md guidance and skills/prompts for chapter planning, prerequisite review, API coverage gap selection, drafting with registered examples, technical review, and release readiness. Each workflow specifies required inputs, evidence expectations, stop conditions and human review checkpoints. Agents can edit through their ordinary editor first; a toolkit write API is not a prerequisite for useful workflows.
+
+Typical flow: inspect snapshot → choose work item → retrieve prerequisites and declarations → draft text and examples → run allowed checks → inspect findings → propose registry updates → request review. Never copy new fingerprints into approved records merely to make a gate pass. Keep authoring and verification results separate.
+
+Acceptance: demonstrate a complete authoring task against the public acceptance book, with reproducible tool transcripts, a reviewable diff, successful checks and an intentionally broken variant that fails.
+
+## A4 — Authoring transactions and evidence
+
+Only after A2, consider propose_patch and apply_approved_patch. Proposals include exact source preconditions, bounded diffs and affected objects. Stage atomically, reject stale or conflicting edits, prohibit changes to protected policy/approval paths and provide rollback or discard. The operator, not the agent, authorizes application. Preserve a durable audit trail of requests, actor/capability decisions, source identity and resulting artifacts. Do not treat reviewer strings as authenticated identities.
+
+Baseline approval, policy weakening, coverage exclusions, evidence approval, credentials, publishing and release tagging remain outside the agent's authority. Separate evidence creation from approval. No automatic Git pushes, deployments or publication.
+
+Acceptance: concurrent edits, stale proposals, path escapes, interruption, partial writes and unauthorized policy changes fail safely; approved patches remain reviewable and reversible.
+
+## A5 — Evaluation and release readiness
+
+Introduce held-out fixture tasks from A1 onward: locate an undocumented declaration, identify an invalid prerequisite, repair a broken example without weakening policy, find stale evidence, detect broken rendered references, and recover from interrupted verification. Score deterministic gate outcomes, technical accuracy with explicit human rubrics, regression avoidance, unauthorized side effects, token/tool-call costs and completion/recovery rates. Test both normal and adversarial manuscript content. Record fixture/version/model/toolchain identity; do not equate a passing test with correct prose.
+
+Before release, require independent core and optional MCP module builds, dependency/license review, protocol interoperability, documented capability defaults, repeatable client tests and operator-approved publication. Remote HTTP, authentication, multi-tenant isolation, semantic embeddings, agent orchestration and additional formats are deferred until justified by real usage. No release tag without explicit maintainer approval.

@@ -1,7 +1,9 @@
 name: Native Go Docker audit
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:

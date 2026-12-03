@@ -1,7 +1,9 @@
 name: Native toolkit checks
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -218,3 +220,7 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/booktool-linux-arm64 ./cmd/booktool
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /tmp/booktool-darwin-arm64 ./cmd/booktool
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/booktool-windows-amd64.exe ./cmd/booktool
+  package-rehearsal:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: native
+    uses: ./.github/workflows/package.yml

@@ -23,12 +23,17 @@
 
 - PDF internal link resolution, ordered print-index number checks, two-column extraction and converter destination sidecar at 4904744 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47012851353) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47012851319). The synthetic PDF exercises actual qpdf and Poppler output. The final formatting checkpoint restores strict gofmt verification. Actual paged-media renderer integration, automatic index row discovery, nondecimal numbering and link hitbox association remain open.
 
+- Edition consistency and byte comparison at ebc876b passed [main native CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47014060272) and [main Docker CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47014060197).
+
 ## Next work
 
-1. Expand semantic verification for nested contexts, renderer asset-base contracts and custom reference mappings. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
-2. Expand inventory-provider depth: source-level deprecation metadata, promoted members, target matrices and additional languages.
-3. Expand isolated audit and publishing integration coverage with representative public fixtures.
-4. Verify the native binary release workflow and redistribution rights before the first stable release.
+Core first; no MCP implementation until C4 in ROADMAP.md.
+
+1. Verify C0 shared packaging and release workflow wiring; no tag.
+2. C1: implement a public end-to-end publishing fixture with actual paged-media rendering and independent repeat builds.
+3. C2: bind verification evidence to current inputs and toolchain, distinguish stale and incomplete reports.
+4. C3: close critical provenance and execution-boundary gaps and review redistribution rights.
+5. C4: verify the complete acceptance fixture, review actual artifacts and rehearse packages. Only then begin A0 shared application services and the optional MCP roadmap.
 
 Visual smoke tests are not equivalent to approved-baseline regression checks. Automated verification is not editorial approval.
 
