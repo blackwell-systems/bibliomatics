@@ -22,6 +22,7 @@ type Diagnostic struct {
 	Severity string  `json:"severity"`
 	Message  *string `json:"message"`
 }
+
 // Parser identifies the implementation that produced the semantic snapshot.
 type Parser struct {
 	Name    string `json:"name"`

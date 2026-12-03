@@ -8,11 +8,12 @@
 - Strict, standard and compatibility policies, typed configuration, diagnostic fingerprints and explicit count-aware debt baselines.
 - Source scanning, dependency discovery, concept prerequisites, claim/evidence records and editorial findings.
 - Trusted command, Go, Python, Node.js and Cargo/Rust example adapters.
-- Versioned document model and embedded native Asciidoctor block extractor.
+- Versioned semantic document model, embedded Asciidoctor extractor and native isolated parse command.
+- Edition-specific consumed include paths, parser-registered anchors, inline conversion events and local inline reference validation.
 - Curated glossary, subject, package and API indexes; inline paged-media print-index anchors and CSS page counters.
 - JSON/HTML quality reports, content-addressed render cache and PDF raster comparison.
 - Read-only isolated Docker audit and native binary release workflow.
 - Verified native CI, real Asciidoctor integration, isolated Docker audits and the public synthetic quickstart.
 - Public quickstart, CLI and architecture guides with a runnable synthetic book.
 
-No stable release has been tagged. Full inline parsing, scanner/parser parity, language-neutral API inventory providers and real legacy adoption remain open. See [roadmap](ROADMAP.md).
+No stable release has been tagged. Complete inline/source provenance, migration of the remaining scanner checks to parser authority, language-neutral API inventory providers and real legacy adoption remain open. See [roadmap](ROADMAP.md).

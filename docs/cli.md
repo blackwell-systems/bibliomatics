@@ -7,7 +7,8 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | Command | Required inputs | Output |
 | --- | --- | --- |
 | `check` | Book root containing configuration and declared sources | Diagnostics; optional JSON report |
-| `document` | Version 1 document JSON | Structural findings; optional JSON report |
+| `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
+| `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
 | `dependencies` | Book configuration and standalone entry | JSON array of root-relative paths |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
@@ -29,6 +30,18 @@ booktool check --changed book/chapter.adoc --changed examples/demo.go
 See [configuration](configuration.md) and [policies](policies.md).
 
 ## Inspect documents and dependencies
+
+Use the isolated parser when a local trusted Asciidoctor image is available:
+
+```bash
+booktool parse --root . --entry book/book.adoc \
+  --image YOUR_LOCAL_PARSER_IMAGE --output build/document.json
+booktool document --input build/document.json --includes
+```
+
+`--attribute` is repeatable for edition selection. Include provenance is not a complete renderer dependency graph. `parse` returns nonzero on recorded findings; full snapshots may contain private content. See [document model](document-model.md).
+
+The equivalent extraction can be performed explicitly in a controlled Ruby environment:
 
 ```bash
 booktool assets --dir build/asciidoc-assets

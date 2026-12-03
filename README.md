@@ -97,7 +97,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
 | Editorial verification | Explicit concept prerequisites, claim/evidence records, review findings and release-mode checks. |
 | Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
-| Parsed document model | Versioned format-neutral JSON, real Asciidoctor block extraction, edition attributes and parser diagnostics. |
+| Parsed document model | Versioned format-neutral JSON, actual consumed includes, parser-registered anchors, semantic inline events, edition attributes and parser diagnostics. |
 | Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
 | Incremental builds | Declared dependency discovery, affected-entry reporting and content-addressed render caching. |
 | Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
@@ -109,7 +109,8 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | Command | Purpose |
 | --- | --- |
 | `booktool check` | Validate the manuscript, editorial registries and registered examples. |
-| `booktool document` | Validate parser output and registry anchors. |
+| `booktool parse` | Extract a semantic document snapshot using isolated Asciidoctor. |
+| `booktool document` | Validate parser output and registry anchors; report consumed include paths. |
 | `booktool dependencies` | Discover declared inputs for a standalone manuscript entry. |
 | `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |
@@ -145,7 +146,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Full scanner/parser parity, inline AST extraction, language-neutral API inventory providers and real legacy-book adoption remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Migration of source checks to parser authority, complete inline/source provenance, language-neutral API inventory providers and real legacy-book adoption remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 
