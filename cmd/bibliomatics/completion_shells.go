@@ -31,16 +31,7 @@ Register-ArgumentCompleter -Native -CommandName bibliomatics -ScriptBlock {
         if ($element.Extent.EndOffset -ge $cursorPosition) { break }
         if ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
             $prior += $element.Value
-        } elseif ($element -is [System.Management.Automation.Language.CommandParameterAst] -and $element.Extent.Text -match '^--?[a-z-]+
-    }
-    $prefix = [string]$wordToComplete
-    $candidates = & bibliomatics completion --candidates -- @prior $prefix
-    foreach ($candidate in $candidates) {
-        [System.Management.Automation.CompletionResult]::new($candidate, $candidate, 'ParameterValue', $candidate)
-    }
-}
-`
-) {
+        } elseif ($element -is [System.Management.Automation.Language.CommandParameterAst] -and $element.Extent.Text -match '^--?[a-z-]+$') {
             $prior += $element.Extent.Text
         } else { return }
     }
