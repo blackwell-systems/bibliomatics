@@ -14,6 +14,8 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `inventory` | Inventory JSON or explicit Go standard package selection | Fingerprints or raw inventory JSON |
 | `coverage` | Inventory, plan, document snapshot and report path | Reconciliation report and release exit status |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
+| `serve` | Fixed workspace, evidence plan/run, edition and read authority | Local read-only Studio preview |
+| `jobs` | Linux, fixed operator parser binding, private store and explicit parse authority | Durable foreground job management and result inspection |
 | `inspect` | Fixed workspace, evidence plan/run, optional snapshot and offset | Bounded section metadata from current evidence |
 | `evidence` | Trusted verification plan, workspace and fresh run directory | Completed receipt and current/stale/failed/incomplete result |
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |

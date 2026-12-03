@@ -10,8 +10,8 @@ import (
 )
 
 // Keep the public command table aligned with actual CLI help.
-func TestReadmeCommandTable(t *testing.T) {
-	readme, err := os.ReadFile("../../README.md")
+func TestCLICommandTable(t *testing.T) {
+	reference, err := os.ReadFile("../../docs/cli.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,17 +24,17 @@ func TestReadmeCommandTable(t *testing.T) {
 		t.Fatal("CLI usage format changed; review documentation test")
 	}
 	documented := map[string]bool{}
-	for _, match := range regexp.MustCompile("(?m)^\\| `booktool ([a-z-]+)` \\|").FindAllStringSubmatch(string(readme), -1) {
+	for _, match := range regexp.MustCompile("(?m)^\\| `([a-z-]+)` \\|").FindAllStringSubmatch(string(reference), -1) {
 		documented[match[1]] = true
 	}
 	for _, command := range strings.Split(usage[1], "|") {
 		if !documented[command] {
-			t.Errorf("command %q missing from README command table", command)
+			t.Errorf("command %q missing from CLI reference command table", command)
 		}
 		delete(documented, command)
 	}
 	for command := range documented {
-		t.Errorf("README documents unknown command %q", command)
+		t.Errorf("CLI reference documents unknown command %q", command)
 	}
 }
 
