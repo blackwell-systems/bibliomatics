@@ -19,7 +19,7 @@ class PrintIndexTest(unittest.TestCase):
                 encoding="utf-8",
             )
             result = subprocess.run(
-                ["ruby", "-I", str(root), "-r", "print_index", "-e",
+                ["ruby", "-I", str(root / "technical_book_toolkit" / "assets"), "-r", "print_index", "-e",
                  "puts Asciidoctor.convert_file(ARGV[0], to_file: false, header_footer: true)", str(src)],
                 text=True, capture_output=True, check=False,
             )
@@ -41,7 +41,7 @@ class PrintIndexTest(unittest.TestCase):
     def test_document_state_is_independent(self):
         root = Path(__file__).resolve().parents[1]
         result = subprocess.run(
-            ["ruby", "-I", str(root), "-r", "print_index", "-e",
+            ["ruby", "-I", str(root / "technical_book_toolkit" / "assets"), "-r", "print_index", "-e",
              'Asciidoctor.convert("((First))"); puts Asciidoctor.convert("((Second))")'],
             text=True, capture_output=True, check=False,
         )

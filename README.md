@@ -20,7 +20,7 @@ See subsequent implementation and tests for supported commands and limitations.
 
 ## Repository and development
 
-Python implementations live in `technical_book_toolkit/`; root Python scripts remain stable compatibility entry points. Ruby and CSS integrations remain at their existing paths. Run `python -m unittest discover -s tests -v` from the repository root. See [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and [development handoff](HANDOFF.md).
+All runtime code lives in `technical_book_toolkit/`; invoke commands with `python -m technical_book_toolkit.MODULE`. Ruby and CSS assets live in `technical_book_toolkit/assets/`. For a consumer checkout, put the pinned toolkit checkout on `PYTHONPATH`. No pre-release compatibility shims are supported. Run `python -m unittest discover -s tests -v` from the repository root. See [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and [development handoff](HANDOFF.md).
 
 ## Documentation
 

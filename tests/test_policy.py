@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from policy import Diagnostic, Policy, evaluate, read_baseline, write_baseline
+from technical_book_toolkit.policy import Diagnostic, Policy, evaluate, read_baseline, write_baseline
 
 
 class PolicyTest(unittest.TestCase):

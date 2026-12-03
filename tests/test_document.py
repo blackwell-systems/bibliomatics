@@ -4,8 +4,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from document import Document
-from doccheck import validate
+from technical_book_toolkit.document import Document
+from technical_book_toolkit.doccheck import validate
 
 
 class DocumentTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class DocumentTest(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("TEST_ASCIIDOCTOR"), "Ruby/Asciidoctor integration is opt-in")
     def test_asciidoctor(self):
         root = Path(__file__).resolve().parents[1]
-        result = subprocess.run(["ruby", str(root / "asciidoc_ast.rb"), str(root),
+        result = subprocess.run(["ruby", str(root / "technical_book_toolkit" / "assets" / "asciidoc_ast.rb"), str(root),
                                  "tests/fixtures/asciidoc/book.adoc"],
                                 check=True, capture_output=True, text=True)
         doc = Document.load(json.loads(result.stdout))
@@ -50,7 +50,7 @@ class DocumentTest(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("TEST_ASCIIDOCTOR"), "Ruby/Asciidoctor integration is opt-in")
     def test_edition_attributes_and_preprocessed_listings(self):
         root = Path(__file__).resolve().parents[1]
-        cmd = ["ruby", str(root / "asciidoc_ast.rb"), str(root),
+        cmd = ["ruby", str(root / "technical_book_toolkit" / "assets" / "asciidoc_ast.rb"), str(root),
                "tests/fixtures/asciidoc/editions/book.adoc"]
         for edition in ("print", "screen"):
             with self.subTest(edition=edition):

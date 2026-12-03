@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adapters import LanguageRegistry
-from bookcheck import Check
+from technical_book_toolkit.adapters import LanguageRegistry
+from technical_book_toolkit.bookcheck import Check
 
 
 class ExtraAdapterTest(unittest.TestCase):

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bookcheck import Check
+from technical_book_toolkit.bookcheck import Check
 
 
 class BookCheckTest(unittest.TestCase):

@@ -4,8 +4,8 @@ The version 1 JSON contract has format, entry, nodes and diagnostics. Each node 
 
 Asciidoctor integration:
 
-    ruby asciidoc_ast.rb /path/to/book book/book.adoc > document.json
-    python3 doccheck.py document.json --registry metadata/coverage.json
+    ruby technical_book_toolkit/assets/asciidoc_ast.rb /path/to/book book/book.adoc > document.json
+    python3 -m technical_book_toolkit.doccheck document.json --registry metadata/coverage.json
 
 Requires Ruby with Asciidoctor installed, or the consumer's existing pinned Docker image. Parse trusted sources; the book should use a read-only mount and disable network access while parsing. The extractor uses real Asciidoctor includes, attributes and block parsing, records source locations, performs conversion to collect parser warnings, and exports block structure. It does not yet export an inline AST or fully enumerate references, index terms, footnotes and inline images. The older source scanner remains in use for prose rules, tagged source checks, explicit concept declarations, examples and dependency discovery.
 

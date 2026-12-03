@@ -8,6 +8,6 @@
 - Explicit glossary, subject, package and API indexes, plus inline paged-media index anchors and CSS page counters.
 - Quality dashboard, content-addressed render cache and PDF raster comparison.
 - Unit and integration tests for core features.
-- Organized Python package with compatibility entry points and developer documentation.
+- Organized a single Python package with module entry points and colocated Ruby/CSS assets; removed pre-release compatibility shims.
 
 The source scanner supports a documented AsciiDoc subset. Full inline parsing, native API inventory adapters, more manuscript formats, legacy migrations and consumer PDF page-reference verification are not complete. No claim of production-ready full-format support.

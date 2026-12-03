@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from legacy_audit import audit, parser_command
+from technical_book_toolkit.legacy_audit import audit, parser_command
 
 
 class LegacyAuditTest(unittest.TestCase):
@@ -16,7 +16,7 @@ class LegacyAuditTest(unittest.TestCase):
                      "--security-opt=no-new-privileges"):
             self.assertIn(flag, cmd)
         self.assertIn("type=bind,source=/copy,target=/book,readonly", cmd)
-        self.assertIn("type=bind,source=/toolkit/asciidoc_ast.rb,target=/extractor.rb,readonly", cmd)
+        self.assertIn("type=bind,source=/toolkit/assets/asciidoc_ast.rb,target=/extractor.rb,readonly", cmd)
         self.assertEqual(cmd[-4:], ["--attribute", "edition=dark", "--attribute", "imagesdir=."])
 
     def test_summary_does_not_export_listing_content(self):
@@ -27,7 +27,7 @@ class LegacyAuditTest(unittest.TestCase):
             payload = {"schema_version": 1, "format": "asciidoc", "entry": "book.adoc",
                        "nodes": [{"kind": "listing", "attributes": {"source": "private example"}}],
                        "diagnostics": []}
-            with patch("legacy_audit.subprocess.run", return_value=subprocess.CompletedProcess(
+            with patch("technical_book_toolkit.legacy_audit.subprocess.run", return_value=subprocess.CompletedProcess(
                     [], 0, stdout=json.dumps(payload))) as run:
                 report = audit(root, root, "parser:pin", "book.adoc", ["edition=dark"])
             self.assertEqual(report["nodes_by_kind"], {"listing": 1})
@@ -41,7 +41,7 @@ class LegacyAuditTest(unittest.TestCase):
             root = outer / "checkout"
             root.mkdir()
             (outer / "outside.adoc").touch()
-            with patch("legacy_audit.subprocess.run") as run:
+            with patch("technical_book_toolkit.legacy_audit.subprocess.run") as run:
                 with self.assertRaises(ValueError):
                     audit(root, root, "parser:pin", "../outside.adoc", [])
                 run.assert_not_called()

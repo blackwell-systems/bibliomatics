@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rendercache import render
-from visualcheck import compare_pages, read_ppm
+from technical_book_toolkit.rendercache import render
+from technical_book_toolkit.visualcheck import compare_pages, read_ppm
 
 
 class RenderTest(unittest.TestCase):

@@ -1,6 +1,6 @@
 # Configuration and supported checks
 
-Run from a trusted book checkout: python3 /path/to/bookcheck.py --root . --run-examples
+Run from a trusted book checkout: PYTHONPATH=/path/to/toolkit python3 -m technical_book_toolkit.bookcheck --root . --run-examples
 
 The JSON config (bookcheck.json) names manuscript entry files, root-relative include path attributes, registries, prose rules, and listing limits. The validator recursively follows simple AsciiDoc includes. Use one canonical entry for global IDs and prerequisite ordering. For separate preview entries, run the checker with a separate config; do not list the same manuscript twice.
 

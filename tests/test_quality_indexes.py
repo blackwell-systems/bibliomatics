@@ -1,7 +1,7 @@
 import unittest
-from document import Document
-from indexbook import build_indexes, adoc
-from quality import summarize, render_html
+from technical_book_toolkit.document import Document
+from technical_book_toolkit.indexbook import build_indexes, adoc
+from technical_book_toolkit.quality import summarize, render_html
 
 
 class IndexQualityTest(unittest.TestCase):

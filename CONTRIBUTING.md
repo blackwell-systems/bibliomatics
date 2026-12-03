@@ -17,10 +17,10 @@ Go, Node and Cargo/Rust runtimes are needed to exercise their actual execution t
 
 ## Change conventions
 
-- Add Python implementation under technical_book_toolkit/; root Python shims preserve checkout consumers.
+- Add Python implementation under technical_book_toolkit/ and runtime assets under technical_book_toolkit/assets/. Use package-qualified imports and module commands; do not add duplicate root scripts.
 - Add a focused regression test, using synthetic fixtures under tests/fixtures/ for parser cases.
 - Document configuration, schema or public behavior changes in the corresponding docs/ guide.
-- Preserve versioned policy semantics, report formats and CLI paths unless deliberately making a breaking release.
+- Before the first stable release, improve interfaces directly rather than retaining obsolete entry points. After release, document intentional breaking changes.
 - Never weaken an integrity or executed-example gate to make a check green.
 - Record exact verification scope; skipped tests, self-comparison and static review are not equivalent to end-to-end verification.
 - Update ROADMAP.md and HANDOFF.md when milestone status changes. Keep CHANGELOG.md current.

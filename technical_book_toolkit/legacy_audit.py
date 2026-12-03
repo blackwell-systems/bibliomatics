@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from technical_book_toolkit.document import Document
+from .document import Document
 
 
 def parser_command(root, toolkit, image, entry, attributes):
@@ -18,7 +18,7 @@ def parser_command(root, toolkit, image, entry, attributes):
         "--cap-drop=ALL", "--security-opt=no-new-privileges",
         "--user", f"{os.getuid()}:{os.getgid()}", "--env", "HOME=/tmp",
         "--mount", f"type=bind,source={root},target=/book,readonly",
-        "--mount", f"type=bind,source={toolkit / 'asciidoc_ast.rb'},target=/extractor.rb,readonly",
+        "--mount", f"type=bind,source={toolkit / 'assets' / 'asciidoc_ast.rb'},target=/extractor.rb,readonly",
         "--entrypoint", "ruby", image, "/extractor.rb", "/book", entry,
         *[part for attr in attributes for part in ("--attribute", attr)],
     ]

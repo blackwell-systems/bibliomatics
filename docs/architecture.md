@@ -15,10 +15,11 @@ technical_book_toolkit/  Python implementations
   quality.py             consolidated JSON and HTML reports
   rendercache.py         declared-input render caching
   visualcheck.py         raster comparison of PDF pages
-*.py                     stable checkout-based compatibility entry points
-asciidoc_ast.rb          Asciidoctor block-model adapter
-print_index.rb           Asciidoctor print-index converter
-print_index.css          consumer-included paged-media CSS
+  legacy_audit.py        isolated structural audit
+  assets/
+    asciidoc_ast.rb      Asciidoctor block-model adapter
+    print_index.rb       Asciidoctor print-index converter
+    print_index.css      consumer-included paged-media CSS
 tests/                   unit and integration tests; synthetic fixtures
 docs/                    architecture, contracts and operational guides
 .github/workflows/       CI and gated release
@@ -26,7 +27,7 @@ VERSION / CHANGELOG.md   release metadata
 ROADMAP.md / HANDOFF.md  capabilities, limitations and next actions
 ```
 
-The root Python files are deliberately retained as compatibility shims, not a second implementation. New Python logic belongs in the package, with relative imports for internal modules. Both root script invocation and python -m technical_book_toolkit.MODULE are supported. Existing Ruby and CSS paths remain stable because consumers reference them directly. Installation packaging and third-party plugin loading are not yet supported.
+The package is the only runtime location. Use python -m technical_book_toolkit.MODULE and package-qualified imports; consumer checkouts add the pinned toolkit root to PYTHONPATH. No pre-release compatibility shims are maintained. Installation packaging and third-party plugin loading are not yet supported.
 
 ## Data flow
 
@@ -40,7 +41,7 @@ The root Python files are deliberately retained as compatibility shims, not a se
 
 ## Compatibility and version boundaries
 
-The release version, policy version, document schema, book renderer and visual design evolve independently. Never change a book's typography or published content as a side effect of validator adoption. Preserve root entry points, report contracts and existing command semantics until a documented breaking release. Prefer additive fields and regression tests. Use compatibility-v1 and explicitly approved debt for legacy adoption; integrity failures cannot be waived.
+The release version, policy version, document schema, book renderer and visual design evolve independently. Never change a book's typography or published content as a side effect of validator adoption. Optimize pre-release interfaces directly. After the first stable release, document breaking contract changes. Prefer additive fields and regression tests. Use compatibility-v1 and explicitly approved debt for legacy adoption; integrity failures cannot be waived.
 
 ## Trust boundary
 

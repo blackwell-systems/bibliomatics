@@ -5,5 +5,5 @@ indexbook.py consumes the shared document model, a concept registry with optiona
 quality.py reads named JSON reports in a build directory and writes a standalone HTML and JSON summary. Absent reports are marked not-run, coverage gaps incomplete, and smoke visual comparisons never count as approved baseline comparisons. This is informational, not a gate or a release certificate. Use a fresh build directory or delete stale reports before a run; artifact freshness is the caller's responsibility. Existing individual checks remain authoritative. Reports may contain private manuscript diagnostics; do not publish them publicly without permission.
 
 Example:
-    python3 indexbook.py build/document.json --concepts metadata/concepts.json --subjects metadata/subjects.json --coverage metadata/coverage.json --json build/indexes.json --adoc build/indexes.adoc
-    python3 quality.py --build-dir build --json build/quality.json --html build/quality.html
+    python3 -m technical_book_toolkit.indexbook build/document.json --concepts metadata/concepts.json --subjects metadata/subjects.json --coverage metadata/coverage.json --json build/indexes.json --adoc build/indexes.adoc
+    python3 -m technical_book_toolkit.quality --build-dir build --json build/quality.json --html build/quality.html

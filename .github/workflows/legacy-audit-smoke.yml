@@ -30,7 +30,7 @@ jobs:
           import sys
           import tempfile
 
-          audit = Path("legacy_audit.py").resolve()
+          audit = "technical_book_toolkit.legacy_audit"
           image = "toolkit-legacy-smoke:local"
           with tempfile.TemporaryDirectory(prefix="toolkit-audit-") as directory:
               root = Path(directory)
@@ -61,7 +61,7 @@ jobs:
 
               def run(entry, edition, expected_status):
                   result = subprocess.run(
-                      [sys.executable, str(audit), str(root), entry,
+                      [sys.executable, "-m", audit, str(root), entry,
                        "--image", image, "-a", f"edition={edition}"],
                       capture_output=True, text=True, timeout=60,
                   )
