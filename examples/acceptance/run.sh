@@ -88,6 +88,21 @@ render dark dark
 render repeat light
 cp "$out/light/preflight.json" "$out/pdf-light.json"
 cp "$out/dark/preflight.json" "$out/pdf-dark.json"
+# Generate passive, bounded page rasters during the trusted publishing run.
+# The reader never invokes Poppler. Fixed labels avoid arbitrary paths.
+for edition in light dark; do
+  dir="$out/$edition"
+  mkdir "$dir/preview"
+  pages=$(jq -er '.pages' "$dir/preflight.json")
+  digest=$(sha256sum "$dir/book.pdf" | cut -d' ' -f1)
+  jq -e --arg digest "$digest" '.pdf_sha256 == $digest' "$dir/preflight.json"
+  for page in $(seq 1 "$pages"); do
+    pdftoppm -f "$page" -l "$page" -singlefile -scale-to 1200 -png "$dir/book.pdf" "$dir/preview/page-$page"
+    test -s "$dir/preview/page-$page.png"
+    test "$(wc -c < "$dir/preview/page-$page.png")" -le 1048576
+  done
+  jq -n --arg digest "$digest" --argjson pages "$pages" '{schema_version:1,pdf_sha256:$digest,pages:$pages}' > "$dir/preview.json"
+done
 "$tool" pdf-compare --mode edition --reference "$out/light/book.pdf" --candidate "$out/dark/book.pdf" --report "$out/edition-comparison.json"
 "$tool" visual --reference "$out/light/book.pdf" --candidate "$out/repeat/book.pdf" --report "$out/repeat-visual-smoke.json"
 # Keep raw repeat comparison as evidence. The final deliverables themselves

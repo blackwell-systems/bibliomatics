@@ -23,9 +23,10 @@ const (
 	ReadConceptGraph
 	ReadEditorial
 	ReadRendered
+	ReadRasterPreview
 )
 
-const AllReadCapabilities = ReadEvidence | ReadQuality | ReadSections | ReadDiagnostics | ReadConcepts | ReadCoverage | ReadOverview | ReadContent | ReadSearch | ReadDependencies | ReadConceptGraph | ReadEditorial | ReadRendered
+const AllReadCapabilities = ReadEvidence | ReadQuality | ReadSections | ReadDiagnostics | ReadConcepts | ReadCoverage | ReadOverview | ReadContent | ReadSearch | ReadDependencies | ReadConceptGraph | ReadEditorial | ReadRendered | ReadRasterPreview
 
 var ErrCapabilityDenied = errors.New("inspection capability denied")
 

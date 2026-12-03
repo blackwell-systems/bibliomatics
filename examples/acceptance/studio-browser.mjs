@@ -35,7 +35,7 @@ try {
   const errors=[];
   const external=[];
   page.on("pageerror",e=>errors.push(e.message));
-  page.on("request",r=>{if(!r.url().startsWith(origin+"/"))external.push(r.url());});
+  page.on("request",r=>{if(!r.url().startsWith(origin+"/")&&!r.url().startsWith("data:image/png;base64,"))external.push(r.url());});
   await page.goto(url,{waitUntil:"domcontentloaded"});
   const waitText=(selector,text)=>page.waitForFunction((s,t)=>document.querySelector(s)?.textContent.includes(t),{timeout:45000},selector,text);
   async function select(view, expected) {
@@ -118,11 +118,16 @@ try {
   await select("pdf-destinations","error-values");
   await select("pdf-comparison","Physical page 8");
   await page.waitForSelector(".edition-pair");
+  await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Preview both editions").click());
+  await waitText("#view-title","Raster page preview");
+  await page.waitForFunction(()=>{const images=Array.from(document.querySelectorAll("#results img"));return images.length===2&&images.every(i=>i.complete&&i.naturalWidth>0)});
+  await page.screenshot({path:"build/studio-editions.png"});
   pdf=await readFile(pdfPath);
   await writeFile(pdfPath,Buffer.concat([pdf,Buffer.from("\\nChanged during Studio acceptance.\\n")]));
   await page.click("#refresh");
   await waitText("#status","Evidence: stale");
   assert.equal(await page.$(".edition-pair"),null);
+  assert.equal(await page.$("#results img"),null);
   await writeFile(pdfPath,pdf);
   pdf=undefined;
   await select("readiness","Manual review required");

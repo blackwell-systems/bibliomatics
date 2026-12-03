@@ -65,6 +65,8 @@
     "repeat/finalization-visual.json",
     "pdf-light.json",
     "pdf-dark.json",
+    "light/preview.json",
+    "dark/preview.json",
     "edition-comparison.json",
     "repeat-visual-smoke.json",
     "raw-reproducibility.json",

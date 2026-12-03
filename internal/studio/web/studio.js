@@ -4,7 +4,7 @@
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison",evidence:"Evidence"};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence"};
   const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
@@ -116,7 +116,18 @@
       root.append(cards,record(d.entry,{edition:envelope.evidence.edition,format:d.format,parser:d.parser,receipt:envelope.evidence.receipt_sha256}));
       return;
     }
-    if(envelope.operation==="section-reference"&&p.data){
+    if(envelope.operation==="pdf-preview"&&p.data){
+      const pair=element("div",undefined,"edition-pair");
+      for(const row of p.data.pages){
+        const item=record(row.edition+" · physical page "+row.physical_page,{width:row.width,height:row.height});
+        const image=element("img");
+        image.alt="Recorded "+row.edition+" raster of physical page "+row.physical_page;
+        image.src="data:image/png;base64,"+row.png_base64;
+        image.className="page-raster";
+        item.append(image);pair.append(item);
+      }
+      root.append(element("p","Precomputed sealed raster, not a live PDF renderer or accessibility proof.","muted"),pair);
+    }else if(envelope.operation==="section-reference"&&p.data){
       const d=p.data;
       const item=record(d.resolution==="resolved"?"Resolved section":"No unique section",{reference:d.anchor,resolution:d.resolution});
       if(d.section){
@@ -150,6 +161,7 @@
           const item=record("Physical page "+row.physical_page,{report_passed:row.report_passed,byte_equal:row.byte_equal});
           const pair=element("div",undefined,"edition-pair");
           pair.append(record("Light",row.light||{state:"Absent"}),record("Dark",row.dark||{state:"Absent"}));
+          if(row.light&&row.dark)action(item,"Preview both editions",{operation:"pdf-preview",snapshot:envelope.evidence.receipt_sha256,filter:"both",node_index:row.physical_page});
           item.append(pair);root.append(item);continue;
         }
         const item=record(row.title||row.term||row.name||row.label||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
@@ -168,6 +180,10 @@
           if(row.kind==="required"||row.kind==="missing_optional")action(item,"Affected entries",{operation:"dependency-impact",filter:row.label});
         }
         if(envelope.operation==="dependency-impact"&&typeof row.entry==="string")action(item,"Inspect entry dependencies",{operation:"dependency-edges",filter:row.entry});
+        if(envelope.operation==="pdf-index"){
+          for(const target of row.destinations||[])if(target.physical_page)action(item,"Preview target page "+target.physical_page,{operation:"pdf-preview",snapshot:envelope.evidence.receipt_sha256,filter:state.request.filter,node_index:target.physical_page});
+        }
+        if(envelope.operation==="pdf-destinations")action(item,"Preview physical page "+row.physical_page,{operation:"pdf-preview",snapshot:envelope.evidence.receipt_sha256,filter:state.request.filter,node_index:row.physical_page});
         if(envelope.operation==="dependencies"&&row.path)action(item,"Affected entries",{operation:"dependency-impact",filter:row.path});
         root.append(item);
       }

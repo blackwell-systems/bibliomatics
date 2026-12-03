@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 
 	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
@@ -137,6 +138,12 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		}
 		r, e := s.SectionContent(ctx, ContentRequest{Snapshot: req.Snapshot, NodeIndex: node, Limit: req.Limit, Cursor: req.Cursor})
 		result, status, err = r, r.Status, e
+	case "pdf-preview":
+		if req.Offset != 0 || req.Query != "" || req.Cursor != "" || node < 1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.ReadPreview(ctx, req.Snapshot, req.Filter, node)
+		result, status, err = r, r.Status, e
 	case "section-reference":
 		if req.Offset != 0 || req.Query != "" || req.Cursor != "" || node != -1 {
 			return QueryResult{}, ErrInvalidPage
@@ -230,6 +237,14 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		switch req.Operation {
 		case "sections", "overview", "section", "search", "section-reference":
 			r.Artifacts = append(r.Artifacts, "document.json")
+		case "pdf-preview":
+			editions := []string{req.Filter}
+			if req.Filter == "both" {
+				editions = []string{"light", "dark"}
+			}
+			for _, edition := range editions {
+				r.Artifacts = append(r.Artifacts, "pdf-"+edition+".json", edition+"/book.pdf", edition+"/preview.json", fmt.Sprintf("%s/preview/page-%d.png", edition, node))
+			}
 		case "pdf-index", "pdf-destinations":
 			r.Artifacts = append(r.Artifacts, "pdf-"+req.Filter+".json", req.Filter+"/book.pdf")
 		case "pdf-comparison":
