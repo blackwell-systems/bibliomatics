@@ -51,7 +51,7 @@ Acceptance: run applicable official MCP conformance scenarios, independent clien
 
 ## A2 — Controlled verification
 
-The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). Start with a nonexecuting authorization/state contract and a separately gated parser-only Linux executor; do not expose the trusted command runner to agents.
+The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); integration verification and durable job/recovery gates remain separate. Do not expose the trusted command runner to agents.
 
 Add operations incrementally: refresh_snapshot, check_manuscript, run_examples, generate_indexes, verify_pdf and compare_editions. Every operation uses the shared service and an operator capability allowlist. Deny execution and writes by default. Separate read, parse, execute_examples, render and generate_artifacts privileges. Expose only registered commands and configured toolchain identities; never a general shell or caller-supplied arbitrary argv. Agent-supplied configuration must not expand authority.
 

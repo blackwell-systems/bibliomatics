@@ -31,3 +31,5 @@ Report security issues privately to the maintainer rather than posting credentia
 See [A0 acceptance](a0-acceptance.md) for the residual risks and required adapter gates. Follow the [security policy](../SECURITY.md) for private reporting.
 
 G1 precomputed raster previews are read-only, receipt-bound PNG projections, not live PDF execution or a general file server. The next execution boundary is defined in [controlled verification](controlled-verification.md). No execution-enabled agent or browser endpoint exists yet.
+
+The separate A2 restricted parser candidate passed actual Linux container isolation and cancellation tests at d4aff44. Its reviewed-image, local-daemon and trusted-staging assumptions remain mandatory. This is neither the existing trusted parser command nor a general sandbox. No execution API is enabled; daemon outage and durable manager recovery remain unverified. See [controlled verification](controlled-verification.md).
