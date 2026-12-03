@@ -39,3 +39,5 @@ Core acceptance for A0 development has been authorized separately from release a
 Visual smoke tests are not equivalent to approved-baseline regression checks. Automated verification is not editorial approval.
 
 Keep ROADMAP.md, relevant docs and this handoff current using evidence reproducible from the public repository.
+
+A0 operator edition binding, graph layers/findings, editorial registry and readiness passed [integrated CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47032811467) on 42b8bec and were merged. Common query dispatch passed [integrated CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47033877842) on c059b4f and was merged. The remaining candidate adds strict decoding, response bounds, recorded multi-entry dependency impact and extended parity tests. See [A0 acceptance audit](docs/a0-acceptance.md); do not promote until final integrated CI succeeds. A1 and G0 remain separate implementation gates.

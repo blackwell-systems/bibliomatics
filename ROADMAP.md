@@ -53,7 +53,7 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
 | R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 
-See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is in progress; the [shared inspection services](docs/shared-services.md) record the verified consolidated baseline and remaining query candidates.
+See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and acceptance tests. A0 is in final acceptance; the [shared inspection services](docs/shared-services.md) record the contracts and [A0 acceptance audit](docs/a0-acceptance.md) records the verification and scope boundaries.
 
 ## Visual workbench and desktop milestones: after C4
 
