@@ -36,3 +36,4 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `audit` | analysis | trusted-toolchain | inspect a disposable checkout in Docker |
 | `dependencies` | analysis | trusted-toolchain | report validated entry inputs |
 | `commands` | discovery | metadata-only | emit static command discovery metadata |
+| `completion` | discovery | metadata-only | generate static shell completion |

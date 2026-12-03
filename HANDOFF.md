@@ -31,3 +31,5 @@ Start with user-visible correctness, quickstart hierarchy, installation and navi
 CLI0 introduces a native top-level registry and deterministic JSON/Markdown command discovery. Existing handlers retain flag parsing and runtime authority. Follow CLI1–CLI4 in [CLI roadmap](docs/cli-roadmap.md). D-series work continues; concept tutorial rehearsal 47149701301 and screenshot import helper rehearsal 47149811347 passed. Newer API/multi-language tutorial and expanded navigation gates must be checked; no pinned screenshot set yet.
 
 CLI1 candidate on cli/native-flag-metadata: all leaf and nested action flag definitions shared with versioned catalog and hierarchical help. Existing parsing and operator validation retained. Require exact integrated CI and controlled operation regression before promotion; no new authority or dependency.
+
+CLI2/CLI3 candidate adds static Bash completion and generated per-path flag reference with native CI artifact. Zsh/Fish/PowerShell and full acceptance remain pending; no changes to authority or root dependencies.

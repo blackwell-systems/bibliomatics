@@ -74,6 +74,7 @@ func commandRegistry() []commandEntry {
 		{description: commandDescription{Name: "audit", Summary: "inspect a disposable checkout in Docker", Group: "analysis", Authority: "trusted-toolchain"}, run: auditBook, bind: func(f *flag.FlagSet, _ string) { bindAuditFlags(f) }},
 		{description: commandDescription{Name: "dependencies", Summary: "report validated entry inputs", Group: "analysis", Authority: "trusted-toolchain"}, run: dependencies, bind: func(f *flag.FlagSet, _ string) { bindDependenciesFlags(f) }},
 		{description: commandDescription{Name: "commands", Summary: "emit static command discovery metadata", Group: "discovery", Authority: "metadata-only"}, run: describeCommands, bind: func(f *flag.FlagSet, _ string) { bindCommandsFlags(f) }},
+		{description: commandDescription{Name: "completion", Summary: "generate static shell completion", Group: "discovery", Authority: "metadata-only"}, run: completionCommand, bind: func(f *flag.FlagSet, _ string) { bindCompletionFlags(f) }},
 	}
 }
 
@@ -177,8 +178,12 @@ func describeCommands(args []string, out, errOut io.Writer) int {
 		if _, err := io.WriteString(out, catalogMarkdown()); err != nil {
 			return fail(errOut, "commands", err)
 		}
+	case "reference":
+		if _, err := io.WriteString(out, referenceMarkdown()); err != nil {
+			return fail(errOut, "commands", err)
+		}
 	default:
-		fmt.Fprintln(errOut, "commands: format must be json or markdown")
+		fmt.Fprintln(errOut, "commands: format must be json, markdown or reference")
 		return 2
 	}
 	return 0
@@ -189,7 +194,7 @@ type cliCommandsOptions struct {
 }
 
 func bindCommandsFlags(f *flag.FlagSet) cliCommandsOptions {
-	format := f.String("format", "json", "output format: json or markdown")
+	format := f.String("format", "json", "output format: json, markdown or reference")
 	return cliCommandsOptions{
 		format: format,
 	}
@@ -262,4 +267,30 @@ func commandHelp(path []string, out, errOut io.Writer) int {
 	}
 	fmt.Fprintln(errOut, "help: unknown command path")
 	return 2
+}
+
+func referenceMarkdown() string {
+	var b strings.Builder
+	b.WriteString("# CLI flag reference\n\nGenerated from the native flag registrations. Defaults are flag defaults, not evidence of authorization or complete invocation requirements. See the CLI guide for conditional rules.\n")
+	write := func(path string, d commandDescription) {
+		fmt.Fprintf(&b, "\n## bibliomatics %s\n\n%s.\n", path, d.Summary)
+		if len(d.Children) != 0 {
+			b.WriteString("\nSelect a subcommand.\n")
+			return
+		}
+		for _, f := range d.Flags {
+			fmt.Fprintf(&b, "\n- `--%s` (%s", f.Name, f.Type)
+			if f.Repeatable {
+				b.WriteString(", repeatable")
+			}
+			fmt.Fprintf(&b, ", default `%q`): %s\n", f.Default, f.Usage)
+		}
+	}
+	for _, d := range catalog().Commands {
+		write(d.Name, d)
+		for _, child := range d.Children {
+			write(d.Name+" "+child.Name, child)
+		}
+	}
+	return b.String()
 }

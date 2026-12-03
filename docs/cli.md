@@ -25,16 +25,29 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
 | `assets` | New destination directory | Embedded parser, converter and stylesheet |
-| `commands` | None; optional format | Static JSON or Markdown command catalog |
+| `commands` | None; optional format | Static JSON or Markdown command/flag catalog |
+| `completion` | Explicit `--shell bash` | Static Bash completion script |
 
 ## Discover commands
 
 ```bash
 bibliomatics commands
 bibliomatics commands --format markdown
+bibliomatics commands --format reference
 ```
 
 The version-1 JSON catalog lists command names, summaries, groups, conservative authority categories and known subcommands. Discovery performs no workspace reads, execution, or capability grants. Flag metadata is derived from the same standard-library registrations used during execution, including type, default text, usage and repeatability. Action-specific validation remains owned by the handlers; metadata does not infer conditional requirements, accepted combinations or runtime permissions. Use `bibliomatics help jobs run` for hierarchical help or the existing `bibliomatics jobs run --help` path. The [generated command catalog](command-catalog.md) is checked for drift in CI.
+
+## Bash completion
+
+Generate a script from a reviewed binary, then source it in Bash:
+
+```bash
+bibliomatics completion --shell bash > bibliomatics.bash
+source ./bibliomatics.bash
+```
+
+The script completes registered command, action and flag names only. It does not read workspace data, complete values, infer credentials or run verification. It stops at positional arguments and `--`. Zsh, Fish and PowerShell remain planned. Regenerate after changing binary versions.
 
 ## Check a manuscript
 

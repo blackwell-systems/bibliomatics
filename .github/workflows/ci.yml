@@ -23,6 +23,13 @@ jobs:
           go test ./internal/service -run '^$' -bench '^BenchmarkLargeInspection$' -benchtime=3x -benchmem
       - run: go build -o /tmp/bibliomatics ./cmd/bibliomatics
       - run: /tmp/bibliomatics --help
+      - name: Verify generated CLI discovery and Bash completion
+        run: bash scripts/verify-cli-discovery.sh /tmp/bibliomatics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-discovery
+          path: build/cli-discovery/
+          if-no-files-found: error
       - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
       - name: Extract bundled parser and validate real document
         run: |

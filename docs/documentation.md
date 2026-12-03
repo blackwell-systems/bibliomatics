@@ -32,3 +32,5 @@ Navigation checks now discover Markdown files under docs/ and examples/ rather t
 The native command registry is the source of the [generated command catalog](command-catalog.md). Regenerate with `go run ./cmd/bibliomatics commands --format markdown > docs/command-catalog.md` after changes; CI compares exact output. The richer flag schema and shell completion are tracked in [CLI modernization](cli-roadmap.md).
 
 The CLI flag metadata candidate reuses actual standard-library flag registrations for every command path. It distinguishes repeated values and typed defaults, but does not infer conditional validation rules. The hierarchical help path constructs flag sets without invoking handlers. Verify every path before accepting CLI1.
+
+The candidate `commands --format reference` renders flag registrations for all command paths. Native CI emits the JSON catalog, Markdown flag reference and Bash completion as a single downloadable artifact, and verifies actual shell suggestions and delimiter boundaries. No workspace or dynamic values enter completion.
