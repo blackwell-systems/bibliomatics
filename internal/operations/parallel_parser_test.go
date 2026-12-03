@@ -912,7 +912,7 @@ func TestParallelAgentContention(t *testing.T) {
 }
 
 func TestParallelSuccessfulArtifacts(t *testing.T) {
-	testParallelSuccessfulArtifacts(t, "")
+	testParallelSuccessfulArtifacts(t, "", false)
 }
 
 func TestParallelBoundedStorageArtifacts(t *testing.T) {
@@ -920,10 +920,18 @@ func TestParallelBoundedStorageArtifacts(t *testing.T) {
 	if mount == "" {
 		t.Skip("requires disposable dedicated ext4 mount")
 	}
-	testParallelSuccessfulArtifacts(t, mount)
+	testParallelSuccessfulArtifacts(t, mount, false)
 }
 
-func testParallelSuccessfulArtifacts(t *testing.T, mount string) {
+func TestCombinedEnvelopeArtifacts(t *testing.T) {
+	mount := os.Getenv("BOOKTOOL_TEST_COMBINED_ENVELOPE")
+	if mount == "" {
+		t.Skip("requires disposable combined resource envelopes")
+	}
+	testParallelSuccessfulArtifacts(t, mount, true)
+}
+
+func testParallelSuccessfulArtifacts(t *testing.T, mount string, combined bool) {
 	image := os.Getenv("BOOKTOOL_ISOLATED_PARSER_IMAGE")
 	if image == "" {
 		t.Skip("requires reviewed parser fixture image")
@@ -932,7 +940,7 @@ func testParallelSuccessfulArtifacts(t *testing.T, mount string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := parserProfile{imageID: image, entry: "book.adoc"}
+	p := parserProfile{imageID: image, entry: "book.adoc", hostEnvelope: combined}
 	names := []string{"book.adoc", "hello.go"}
 	limits := SnapshotLimits{Files: 2, FileBytes: 1 << 20, Bytes: 2 << 20}
 	binding, reg, err := parserRegistration(root, p, names, limits, "refresh_snapshot")
@@ -956,6 +964,7 @@ func testParallelSuccessfulArtifacts(t *testing.T, mount string) {
 		}
 		cfg.Storage = &obs.storageEnvelope
 		cfg.StorageNodes = storageInputNodes(names)
+		cfg.Supervisor = combined
 		dir = filepath.Join(mount, "jobs-parallel-success")
 		defer os.RemoveAll(dir)
 	}

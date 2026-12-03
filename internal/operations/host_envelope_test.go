@@ -44,6 +44,18 @@ func TestAggregateHostEnvelope(t *testing.T) {
 	if os.Getenv("BOOKTOOL_TEST_HOST_ENVELOPE") != "1" {
 		t.Skip("requires a dedicated provisioned cgroup v2 slice")
 	}
+	testAggregateHostEnvelope(t, "")
+}
+
+func TestCombinedEnvelopeOverlap(t *testing.T) {
+	mount := os.Getenv("BOOKTOOL_TEST_COMBINED_ENVELOPE")
+	if mount == "" {
+		t.Skip("requires disposable combined resource envelopes")
+	}
+	testAggregateHostEnvelope(t, mount)
+}
+
+func testAggregateHostEnvelope(t *testing.T, mount string) {
 	image := os.Getenv("BOOKTOOL_ISOLATION_PROBE_IMAGE")
 	if image == "" {
 		t.Fatal("missing probe image")
@@ -65,7 +77,21 @@ func TestAggregateHostEnvelope(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Registrations[0] = reg
-	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	var storeDir string
+	if mount == "" {
+		storeDir = filepath.Join(t.TempDir(), "jobs")
+	} else {
+		obs, err := inspectStorageEnvelope(mount)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Storage = &obs.storageEnvelope
+		cfg.StorageNodes = storageInputNodes(names)
+		cfg.Supervisor = true
+		storeDir = filepath.Join(mount, "jobs-combined-overlap")
+		defer os.RemoveAll(storeDir)
+	}
+	s, err := createStore(storeDir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,10 +138,40 @@ func TestAggregateHostEnvelope(t *testing.T) {
 			t.Fatal("running worker is not beneath aggregate kernel budget", string(cgroup), err)
 		}
 	}
+	if mount != "" {
+		if err := verifySupervisor(true); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range ids {
+			stage := filepath.Join(storeDir, "work-"+id)
+			if err := verifyStoreStorage(storeDir, cfg.Storage, false); err != nil {
+				t.Fatal(err)
+			}
+			if st, err := os.Stat(stage); err != nil || !st.IsDir() {
+				t.Fatal("missing live scratch on dedicated mount", stage, err)
+			}
+		}
+	}
 	if err := live.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := verifySliceFiles(dir); err != nil {
 		t.Fatal(err)
+	}
+	if mount != "" {
+		reopened, err := openStore(storeDir, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reopened.Close()
+		for _, id := range ids {
+			j, err := reopened.Status(id)
+			if err != nil || j.State != Canceled || j.Reservation != nil {
+				t.Fatal("combined cleanup not durable", j, err)
+			}
+			if _, err := os.Stat(filepath.Join(storeDir, "work-"+id)); !os.IsNotExist(err) {
+				t.Fatal("combined scratch remained", err)
+			}
+		}
 	}
 }
