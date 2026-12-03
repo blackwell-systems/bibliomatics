@@ -360,12 +360,18 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 // ReadReport checks the internal accounting of a supplied preflight artifact.
 // It cannot establish freshness or independently repeat the PDF inspection.
 func ReadReport(name string) (Report, error) {
-	var r Report
 	b, err := os.ReadFile(name)
 	if err != nil {
-		return r, err
+		return Report{}, err
 	}
+	return DecodeReport(b)
+}
+
+// DecodeReport validates report bytes without reading a path.
+func DecodeReport(b []byte) (Report, error) {
+	var r Report
 	d := json.NewDecoder(bytes.NewReader(b))
+	var err error
 	d.DisallowUnknownFields()
 	if err = d.Decode(&r); err != nil {
 		return r, err
