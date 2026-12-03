@@ -46,7 +46,7 @@ func readStateBytes(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return raw
+	return raw, nil
 }
 
 // Keep exact state-file observation available for process-death fixtures.
