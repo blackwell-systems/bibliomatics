@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -110,33 +109,12 @@ func newManagedParserWithSlots(s *durableStore, root workspace.Root, p parserPro
 	if s == nil || slots < 1 || slots > 2 {
 		return nil, ErrInvalid
 	}
-	if p.backend.Kind == "podman" && ((slots == 2) != p.podmanParallel || s.cfg.Resources == nil || s.cfg.Storage != nil || s.cfg.Supervisor) {
-		return nil, ErrDenied
-	}
 	binding, registration, err := parserRegistration(root, p, names, limits, operation)
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.ready(); err != nil {
+	if err := s.validateParserBinding(root, p, names, limits, binding, registration, slots); err != nil {
 		return nil, err
-	}
-	if _, err := root.Relative(s.dir); err == nil {
-		return nil, ErrInvalid
-	}
-	if s.cfg.Resources != nil && s.cfg.Resources.Demand != parserDemand(limits) {
-		return nil, ErrDenied
-	}
-	if s.cfg.Storage != nil && (s.cfg.Resources == nil || s.cfg.StorageNodes != storageInputNodes(names)) {
-		return nil, ErrDenied
-	}
-	if slots > 1 && s.cfg.Resources == nil {
-		return nil, ErrDenied
-	}
-	if s.cfg.BindingSHA256 != binding || s.cfg.MaxRunning != slots || s.cfg.Allowed&Parse == 0 ||
-		len(s.cfg.Registrations) != 1 || s.cfg.Registrations[0] != registration {
-		return nil, ErrDenied
 	}
 	names, err = snapshotPaths(names, limits)
 	if err != nil {
@@ -198,7 +176,7 @@ func (m *managedParser) prepare(ctx context.Context, id string) (preparedAttempt
 	if err := ctx.Err(); err != nil {
 		return preparedAttempt{}, err
 	}
-	if len(m.active) >= m.store.cfg.MaxRunning {
+	if len(m.active) >= m.store.maxRunning() {
 		return preparedAttempt{}, ErrCapacity
 	}
 	if err := m.store.holdAttempt(); err != nil {
@@ -307,8 +285,8 @@ func (m *managedParser) complete(attempt preparedAttempt) (out Job, errOut error
 func (m *managedParser) execute(ctx context.Context, job Job) (result parserResult, err error) {
 	// The durable running record predates creation of this exact scratch
 	// namespace. Never reuse a directory left by a previous owner.
-	dir := filepath.Join(m.store.dir, "work-"+job.ID)
-	if err := os.Mkdir(dir, 0700); err != nil {
+	scratch, err := m.store.allocateScratch(workScratch, job.ID)
+	if err != nil {
 		return parserResult{}, errors.Join(ErrQuarantined, err)
 	}
 	defer func() {
@@ -317,12 +295,12 @@ func (m *managedParser) execute(ctx context.Context, job Job) (result parserResu
 			result = parserResult{}
 			return
 		}
-		if e := os.RemoveAll(dir); e != nil {
+		if e := m.store.removeScratch(scratch); e != nil {
 			err = errors.Join(err, ErrQuarantined)
 			result = parserResult{}
 		}
 	}()
-	parent, err := workspace.Open(dir)
+	parent, err := workspace.Open(scratch.path)
 	if err != nil {
 		return parserResult{}, err
 	}

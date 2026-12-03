@@ -228,7 +228,7 @@ func (l *LiveOperator) worker() {
 		defer l.mu.Unlock()
 		l.closeErr = errors.Join(l.closeErr, l.cancelQueued(), l.session.Close())
 	}()
-	slots := l.session.manager.store.cfg.MaxRunning
+	slots := l.session.manager.store.maxRunning()
 	completed := make(chan dispatchOutcome, slots)
 	active := 0
 	stopping := false

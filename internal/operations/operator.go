@@ -5,7 +5,6 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
-	"sort"
 
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
@@ -215,18 +214,7 @@ type JobList struct {
 }
 
 func (s *OperatorSession) List() (JobList, error) {
-	store := s.manager.store
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if err := store.ready(); err != nil {
-		return JobList{}, err
-	}
-	out := JobList{SchemaVersion: 1, Revision: store.revision, Quarantined: store.ledger.quarantined, Jobs: []Job{}}
-	for _, j := range store.ledger.jobs {
-		out.Jobs = append(out.Jobs, copyJob(j))
-	}
-	sort.Slice(out.Jobs, func(i, j int) bool { return out.Jobs[i].History[0].Revision < out.Jobs[j].History[0].Revision })
-	return out, nil
+	return s.manager.store.listJobs()
 }
 
 func (s *OperatorSession) Result(ctx context.Context, id string) (ParserInspection, error) {

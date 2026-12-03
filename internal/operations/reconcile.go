@@ -3,8 +3,6 @@ package operations
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 )
 
 // This observation is deliberately weaker than proof of global cleanup.
@@ -47,10 +45,11 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 		return recoveryObservation{}, ErrQuarantined
 	}
 	if m.profile.podmanParallel {
-		m.store.mu.Lock()
-		state := snapshotLedger(m.store.ledger, configIdentity(m.store.cfg), m.store.revision)
-		m.store.mu.Unlock()
-		observation, err := reconcileParallelPodman(ctx, m.profile, m.store.cfg, state, j.ID)
+		cfg, state, err := m.store.recoverySnapshot()
+		if err != nil {
+			return recoveryObservation{}, err
+		}
+		observation, err := reconcileParallelPodman(ctx, m.profile, cfg, state, j.ID)
 		if err != nil {
 			return recoveryObservation{}, err
 		}
@@ -63,14 +62,14 @@ func (m *managedParser) reconcileInterrupted(ctx context.Context, id string) (re
 	if backend == nil {
 		return recoveryObservation{}, ErrQuarantined
 	}
-	dir := filepath.Join(m.store.dir, "recovery-"+j.ID)
-	if err := os.Mkdir(dir, 0700); err != nil {
+	scratch, err := m.store.allocateScratch(recoveryScratch, j.ID)
+	if err != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err)
 	}
 	// Leave no recovery credentials or config. This path is not manuscript
 	// controlled; if removal fails, report uncertainty rather than success.
-	observation, err := backend.reconcile(ctx, dir, j, m.profile)
-	if cleanupErr := os.RemoveAll(dir); cleanupErr != nil {
+	observation, err := backend.reconcile(ctx, scratch.path, j, m.profile)
+	if cleanupErr := m.store.removeScratch(scratch); cleanupErr != nil {
 		return recoveryObservation{}, errors.Join(ErrQuarantined, err, cleanupErr)
 	}
 	if err != nil {

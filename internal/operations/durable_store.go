@@ -18,6 +18,7 @@ type durableStore struct {
 	lock       *os.File
 	stateIO    stateGenerationIO
 	artifactIO artifactStorageIO
+	scratchIO  scratchStorageIO
 	cfg        Config
 	ledger     *Ledger
 	revision   uint64
@@ -111,7 +112,7 @@ func lockStore(dir string, cfg Config, create bool) (*durableStore, error) {
 		return nil, err
 	}
 	cfg = cloneConfig(cfg)
-	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}}, nil
+	return &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}, scratchIO: filesystemScratchStorage{dir: dir}}, nil
 }
 
 func openStore(dir string, cfg Config) (*durableStore, error) {
