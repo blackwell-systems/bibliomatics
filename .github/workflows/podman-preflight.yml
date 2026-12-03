@@ -4,6 +4,7 @@ on:
     branches: ['execution/**']
     paths:
       - 'internal/operations/podman_preflight*'
+      - 'internal/operations/podman_scope*'
       - '.github/workflows/podman-preflight.yml'
   workflow_dispatch:
 permissions:
@@ -38,4 +39,4 @@ jobs:
             /usr/bin/podman --remote=false --root "$fixture/graph" --runroot "$fixture/run" \
             --storage-driver=vfs --cgroup-manager=systemd --events-backend=file info --format json
           export BOOKTOOL_TEST_PODMAN_PREFLIGHT=1
-          go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight)$' -v ./internal/operations
+          go test -race -run '^Test(PodmanInfoContract|PodmanPrivateScope|LocalPodmanPreflight|PodmanIDMap|PodmanScopeObservation)$' -v ./internal/operations

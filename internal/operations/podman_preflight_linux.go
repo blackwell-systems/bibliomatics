@@ -96,10 +96,13 @@ func (s podmanScope) valid(uid int) bool {
 	return privatePodmanDirectory(s.Home, uid) && privatePodmanDirectory(s.GraphRoot, uid) && privatePodmanDirectory(s.RunRoot, uid)
 }
 
-func podmanInfoArgs(s podmanScope) []string {
+func podmanLocalArgs(s podmanScope) []string {
 	return []string{"--remote=false", "--root", s.GraphRoot, "--runroot", s.RunRoot,
-		"--storage-driver=vfs", "--cgroup-manager=systemd", "--events-backend=file",
-		"info", "--format", "json"}
+		"--storage-driver=vfs", "--cgroup-manager=systemd", "--events-backend=file"}
+}
+
+func podmanInfoArgs(s podmanScope) []string {
+	return append(podmanLocalArgs(s), "info", "--format", "json")
 }
 
 func inspectLocalPodman(ctx context.Context, s podmanScope, executableSHA256 string) (podmanInfo, error) {
@@ -114,21 +117,30 @@ func inspectLocalPodman(ctx context.Context, s podmanScope, executableSHA256 str
 	if err := verifyRuntimeExecutable(podmanExecutable, executableSHA256); err != nil {
 		return podmanInfo{}, err
 	}
+	raw, err := podmanProbe(ctx, s, runtimeDir, podmanInfoArgs(s), podmanInfoLimit)
+	if err != nil {
+		return podmanInfo{}, err
+	}
+	return validatePodmanInfo(raw, s)
+}
+
+// Internal fixed-argument inspection helper, never called with request argv.
+func podmanProbe(ctx context.Context, s podmanScope, runtimeDir string, args []string, limit int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	stdout := &cappedStream{limit: podmanInfoLimit, cancel: cancel}
+	stdout := &cappedStream{limit: limit, cancel: cancel}
 	stderr := &cappedStream{limit: parserLogLimit, cancel: cancel}
-	cmd := exec.CommandContext(ctx, podmanExecutable, podmanInfoArgs(s)...)
+	cmd := exec.CommandContext(ctx, podmanExecutable, args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + s.Home, "LANG=C", "LC_ALL=C",
 		"XDG_RUNTIME_DIR=" + runtimeDir, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + runtimeDir + "/bus"}
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
 	if stdout.overflow || stderr.overflow {
-		return podmanInfo{}, ErrCapacity
+		return nil, ErrCapacity
 	}
 	if err != nil || ctx.Err() != nil {
-		return podmanInfo{}, fmt.Errorf("%w: Podman info command failed", ErrBackendUnavailable)
+		return nil, fmt.Errorf("%w: Podman inspection command failed", ErrBackendUnavailable)
 	}
-	return validatePodmanInfo(stdout.buffer.Bytes(), s)
+	return stdout.buffer.Bytes(), nil
 }
