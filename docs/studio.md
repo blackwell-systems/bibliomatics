@@ -56,3 +56,8 @@ Open the atlas from Knowledge graph. It displays the recorded concept-only prere
 ### Atlas interaction (K7.2 candidate)
 
 Search filters displayed concept labels, including the currently selected label. Selecting a node by pointer, keyboard or selector retains the atlas and highlights upstream prerequisites or downstream dependents using only returned edges. Counts are local to the displayed graph; cycles are visited once. A separate Inspect selected concept action invokes the receipt-bound neighborhood service. Fit/125%/175%/250% zoom, scrollable focusable canvas and centering support larger layouts. Theme and presentation mode remain available; selected paths use restrained violet/teal. No claim of global search or full transitive closure on truncated inputs. Browser checks pending.
+
+
+### Knowledge Constellation (K7.3 candidate)
+
+The radial focus switches between the same recorded atlas and the selected concept's reachable neighborhood. Prerequisites sit on a left arc, dependents on a right arc, and mutually reachable nodes occupy a separate cycle group. Directed edges are only actual recorded prerequisite relations between visible nodes. The focus omits unrelated nodes and caps each side at eight labels and the cycle group at four; visible limited-focus warnings distinguish truncation. Selecting a node re-centers the view; keyboard navigation and theme/presentation controls are shared. Counts describe the already bounded atlas, not the full publication. The synthetic 12-concept fixture is sealed and concept analysis is produced by the actual CLI; its screenshots are demonstrations, not a real manuscript or benchmark. Browser acceptance pending.

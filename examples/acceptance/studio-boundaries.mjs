@@ -74,6 +74,48 @@ try{
     await waitText("#status","Inspection unavailable");
     assert.equal(await page.$("#results article"),null);
   });
+  // Larger synthetic visual fixture; derive the concept report with the
+  // real CLI, then bind the three fixed reports to one disposable receipt.
+  const registry={
+    values:[],types:["values"],variables:["values"],functions:["types","variables"],
+    scope:["variables"],interfaces:["types"],closures:["functions","scope"],
+    callbacks:["closures"],composition:["functions","interfaces"],
+    factories:["closures","composition"],concurrency:["functions"],
+    cancellation:["concurrency","callbacks"]
+  };
+  const keys=Object.keys(registry);
+  const rich={schema_version:1,format:"asciidoc",entry:"book.adoc",parser:{name:"synthetic",version:"1"},includes:[],anchors:[...keys].sort(),inline:[],nodes:keys.map(id=>({kind:"section",id,title:id,path:"book.adoc",attributes:{"booktool-defines":id}}))};
+  const declarations=Object.fromEntries(keys.map(id=>[id,{defined_at:id,requires:registry[id],term:id}]));
+  await writeFile(join(root,"snapshot.json"),JSON.stringify(rich));
+  await writeFile(join(root,"concept-registry.json"),JSON.stringify(declarations));
+  execFileSync(executable,["concepts","--document",join(root,"snapshot.json"),"--registry",join(root,"concept-registry.json"),"--report",join(root,"concepts.json"),"--release"],{stdio:"pipe"});
+  await writeFile(join(root,"dependency-graph.json"),JSON.stringify({schema_version:1,entries:[{entry:"book.adoc",required:["book.adoc"],missing_optional:[]}],global_dependencies:[],global_prefixes:[]}));
+  await writeFile(join(root,"copy.mjs"),'import fs from "node:fs";const out=process.argv[2];fs.mkdirSync(out);for(const [src,dst] of [["snapshot.json","document.json"],["concepts.json","concepts.json"],["dependency-graph.json","dependency-graph.json"]])fs.copyFileSync(src,out+"/"+dst);');
+  await writeFile(join(root,"plan.json"),JSON.stringify({schema_version:1,edition:"synthetic",command:[process.execPath,"copy.mjs","{output}"],inputs:["book.adoc","snapshot.json","concept-registry.json","concepts.json","dependency-graph.json","copy.mjs"],optional_inputs:[],required_artifacts:["document.json","concepts.json","dependency-graph.json"]}));
+  await sealed("atlas-rich",JSON.stringify(rich));
+  await withPage("atlas-rich",async(page,waitText)=>{
+    await page.setViewport({width:1440,height:1000});
+    await waitText("#status","Evidence: current");
+    await page.click('nav button[data-view="knowledge-overview"]');
+    await waitText("#results","Recorded knowledge graph");
+    async function click(label){
+      await page.waitForFunction(l=>Array.from(document.querySelectorAll("#results button")).some(b=>b.textContent===l&&!b.disabled),{},label);
+      await page.evaluate(l=>Array.from(document.querySelectorAll("#results button")).find(b=>b.textContent===l).click(),label);
+    }
+    await click("Open Knowledge Atlas");
+    await page.waitForSelector(".atlas-node");
+    assert.equal(await page.evaluate(()=>document.querySelectorAll(".atlas-node").length),12);
+    await page.select("#atlas-select","closures");
+    await page.select("#atlas-mode","upstream");
+    await click("Presentation mode");
+    await page.screenshot({path:"build/studio-atlas-rich.png"});
+    await click("Exit presentation");
+    await click("Constellation");
+    await page.waitForSelector(".atlas-constellation .atlas-node");
+    await page.select("#atlas-mode","all");
+    await click("Presentation mode");
+    await page.screenshot({path:"build/studio-constellation-rich.png"});
+  });
   console.log("Studio browser: literal markup, incomplete and malformed snapshots passed");
 }finally{
   if(browser)await browser.close();

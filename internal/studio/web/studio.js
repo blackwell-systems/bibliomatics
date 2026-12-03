@@ -176,7 +176,9 @@
     });
     const pan=element("button","Center view");
     pan.addEventListener("click",()=>{frame.scrollLeft=(frame.scrollWidth-frame.clientWidth)/2;frame.scrollTop=(frame.scrollHeight-frame.clientHeight)/2;});
-    tools.append(theme,presentation,zoomLabel,zoom,pan);
+    const layoutButton=element("button","Constellation");
+    layoutButton.setAttribute("aria-pressed","false");
+    tools.append(theme,presentation,zoomLabel,zoom,pan,layoutButton);
     root.append(tools);
     const selection=element("div",undefined,"atlas-selection");
     const searchLabel=element("label","Find concept");searchLabel.htmlFor="atlas-search";
@@ -192,7 +194,7 @@
     const summary=element("p",undefined,"atlas-selection-summary");summary.setAttribute("aria-live","polite");
     selection.append(searchLabel,search,selectLabel,select,modeLabel,mode,inspectButton,summary);
     root.append(selection);
-    let selected="", focusCaption;
+    let selected="", focusCaption, radial=false, radialSVG;
     const nodeElements=new Map(),edgeElements=[];
     function reachable(start,reverse){
       const seen=new Set([start]),queue=[start];
@@ -227,8 +229,81 @@
         const short=Array.from(selected).slice(0,32).join("")+(Array.from(selected).length>32?"…":"");
         focusCaption.textContent=selected?(mode.value==="upstream"?"Prerequisites of ":mode.value==="downstream"?"Dependents of ":"Selected: ")+short+" · displayed graph":"All recorded relationships in view";
       }
+      if(radial)drawConstellation(upstream,downstream);
       inspectButton.hidden=!selected;
       summary.textContent=selected?selected+" · "+upstream.size+" prerequisites · "+downstream.size+" dependents in displayed graph.":"Select a concept to trace displayed prerequisite relationships.";
+    }
+    function drawConstellation(upstream,downstream){
+      if(radialSVG)radialSVG.remove();
+      const both=d.nodes.filter(n=>upstream.has(n.key)&&downstream.has(n.key));
+      const left=d.nodes.filter(n=>upstream.has(n.key)&&!downstream.has(n.key));
+      const right=d.nodes.filter(n=>downstream.has(n.key)&&!upstream.has(n.key));
+      const groups=[left.slice(0,8),right.slice(0,8),both.slice(0,4)];
+      const displayed=groups.reduce((n,g)=>n+g.length,0)+(selected?1:0);
+      const width=1120,height=760,cx=560,cy=375;
+      radialSVG=svgElement("svg",{viewBox:"0 0 "+width+" "+height,class:"atlas-svg atlas-constellation",role:"group","aria-label":"Focused concept constellation"});
+      const add=(tag,attrs,text)=>{const n=svgElement(tag,attrs,text);radialSVG.append(n);return n;};
+      const defs=svgElement("defs");
+      const marker=svgElement("marker",{id:"constellation-arrow",markerWidth:7,markerHeight:7,refX:6,refY:3,orient:"auto"});
+      marker.append(svgElement("path",{d:"M0 0 L6 3 L0 6",class:"atlas-arrowhead"}));defs.append(marker);radialSVG.append(defs);
+      add("rect",{width,height,class:"atlas-bg"});
+      add("text",{x:32,y:31,class:"atlas-kicker"},"BIBLIOMATICS  /  KNOWLEDGE CONSTELLATION");
+      add("text",{x:32,y:71,class:"atlas-title"},"The neighborhood of a concept.");
+      add("text",{x:34,y:96,class:"atlas-subtitle"},"Recorded prerequisite relationships · "+envelope.evidence.edition);
+      add("line",{x1:32,y1:112,x2:width-32,y2:112,class:"atlas-rule"});
+      add("text",{x:220,y:145,"text-anchor":"middle",class:"atlas-layer"},"PREREQUISITES");
+      add("text",{x:900,y:145,"text-anchor":"middle",class:"atlas-layer"},"DEPENDENTS");
+      for(const radius of [120,220,320])add("circle",{cx,cy,r:radius,class:"atlas-orbit"});
+      const positions=new Map();
+      if(selected)positions.set(selected,{x:cx,y:cy});
+      for(let side=0;side<2;side++){
+        const list=groups[side];
+        for(let i=0;i<list.length;i++){
+          const angle=list.length===1?0:(i/(list.length-1)-.5)*2.15;
+          const rx=340,ry=204;
+          positions.set(list[i].key,{x:cx+(side===0?-1:1)*rx*Math.cos(angle),y:cy+ry*Math.sin(angle)});
+        }
+      }
+      groups[2].forEach((n,i)=>positions.set(n.key,{x:cx+(i-(groups[2].length-1)/2)*176,y:642}));
+      const clipped=left.length+right.length+both.length+(selected?1:0)>displayed;
+      const muted=key=>mode.value==="upstream"&&!upstream.has(key)&&key!==selected||mode.value==="downstream"&&!downstream.has(key)&&key!==selected;
+      let edges=0;
+      for(const e of d.edges){
+        const a=positions.get(e.source.key),b=positions.get(e.target.key);
+        if(!a||!b)continue;
+        const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+        // Intersect the source/target node boxes; self loops are explicit.
+        const extent=(x,y)=>Math.min(76/Math.max(Math.abs(x),.001),19/Math.max(Math.abs(y),.001));
+        let path;
+        if(!len)path="M"+(a.x+76)+" "+a.y+" C"+(a.x+112)+" "+(a.y-55)+","+(a.x+112)+" "+(a.y+55)+","+(a.x+76)+" "+(a.y+8);
+        else{
+          const ux=dx/len,uy=dy/len,t=extent(ux,uy);
+          const end=t+3;
+          path="M"+(a.x+ux*t)+" "+(a.y+uy*t)+" Q"+((a.x+b.x)/2)+" "+((a.y+b.y)/2-12)+" "+(b.x-ux*end)+" "+(b.y-uy*end);
+        }
+        const faded=muted(e.source.key)||muted(e.target.key);
+        const downstreamEdge=downstream.has(e.target.key)&&!upstream.has(e.target.key);
+        add("path",{d:path,class:"atlas-edge"+(downstreamEdge?" atlas-downstream-edge":"")+(faded?" atlas-muted":""),"marker-end":"url(#constellation-arrow)"});
+        edges++;
+      }
+      for(const [key,p] of positions){
+        const kind=key===selected?"atlas-selected":upstream.has(key)&&downstream.has(key)?"atlas-cycle":upstream.has(key)?"atlas-upstream":"atlas-downstream";
+        const group=svgElement("g",{class:"atlas-node "+kind+(muted(key)?" atlas-muted":""),tabindex:0,role:"button","aria-label":"Focus concept "+key,"aria-pressed":String(key===selected)});
+        group.append(svgElement("title",{},key),svgElement("rect",{x:p.x-76,y:p.y-19,width:152,height:38,rx:6,class:"atlas-node-box"}));
+        const label=Array.from(key);
+        group.append(svgElement("text",{x:p.x,y:p.y+4,"text-anchor":"middle",class:"atlas-node-label"},label.length>18?label.slice(0,17).join("")+"…":key));
+        const pick=()=>{if(!state.busy){choose(key);const next=Array.from(radialSVG.querySelectorAll(".atlas-node")).find(n=>n.getAttribute("aria-label")==="Focus concept "+key);next?.focus();}};
+        group.addEventListener("click",pick);
+        group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick();}});
+        radialSVG.append(group);
+      }
+      if(both.length)add("text",{x:cx,y:607,"text-anchor":"middle",class:"atlas-warning"},"MUTUALLY REACHABLE · CYCLE");
+      add("line",{x1:32,y1:690,x2:width-32,y2:690,class:"atlas-rule"});
+      const short=Array.from(selected).slice(0,32).join("");
+      add("text",{x:32,y:715,class:"atlas-subtitle"},(selected?"Focus: "+short:"No recorded concepts")+" · "+displayed+" nodes · "+edges+" edges");
+      add("text",{x:width-32,y:715,"text-anchor":"end",class:"atlas-kicker"},clipped||d.truncated?"PARTIAL / LIMITED FOCUS":"FOCUSED RECORDED SUBGRAPH");
+      add("text",{x:32,y:738,class:"atlas-subtitle"},"Prerequisites: "+upstream.size+" · Dependents: "+downstream.size+" · displayed atlas reachability; unrelated nodes omitted");
+      frame.append(radialSVG);
     }
     function updateOptions(){
       select.replaceChildren();
@@ -300,6 +375,14 @@
     focusCaption=add("text",{x:32,y:H-15,class:"atlas-subtitle"},"All recorded relationships in view");
     if(residual.length)add("text",{x:W-32,y:H-15,"text-anchor":"end",class:"atlas-warning"},"Unordered nodes: cycle or dependent on cycle.");
     frame.append(svg);root.append(frame);
+    layoutButton.addEventListener("click",()=>{
+      radial=!radial;
+      svg.classList.toggle("atlas-layout-hidden",radial);
+      layoutButton.textContent=radial?"Layered atlas":"Constellation";
+      layoutButton.setAttribute("aria-pressed",String(radial));
+      if(radial){if(!selected&&d.nodes.length)choose(d.nodes[0].key);else refreshSelection();}
+      else{if(radialSVG)radialSVG.remove();radialSVG=undefined;refreshSelection();}
+    });
     refreshSelection();
     if(d.truncated)root.append(element("p","Partial projection: omitted concepts or edges can change apparent layers. Browse graph nodes for further inspection.","muted"));
     root.append(element("p","Layer order is derived from displayed prerequisite edges, not manuscript chapter order. Recorded evidence is not release approval.","muted"));

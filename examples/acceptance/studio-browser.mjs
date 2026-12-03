@@ -115,6 +115,15 @@ try {
   await page.select("#atlas-zoom","175");
   await page.waitForSelector(".atlas-zoom-175");
   await page.select("#atlas-zoom","fit");
+  await graphClick("Constellation");
+  await page.waitForSelector(".atlas-constellation .atlas-node");
+  assert.equal(await page.evaluate(()=>document.querySelectorAll(".atlas-constellation .atlas-node").length),2);
+  await page.screenshot({path:"build/studio-constellation.png"});
+  await page.focus('.atlas-constellation [aria-label="Focus concept wrapping"]');
+  await page.keyboard.press("Enter");
+  await waitText(".atlas-selection-summary","wrapping · 1 prerequisites");
+  await graphClick("Layered atlas");
+  assert.equal(await page.$(".atlas-constellation"),null);
   await graphClick("Inspect selected concept");
   await waitText("#view-title","Graph neighborhood");
   await waitText("#results","prerequisite_of");

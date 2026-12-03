@@ -108,3 +108,6 @@ The initial atlas is a bounded induced selection of concept labels and prerequis
 
 
 K7.1 native acceptance [47198097499](https://github.com/blackwell-systems/bibliomatics/actions/runs/47198097499) passed; publishing reached the atlas but failed on the Puppeteer node-count assertion (undefined result). K7.2 candidate corrects that test and adds in-atlas selection, label search, bounded displayed-graph reachability highlighting, discrete zoom/scroll/centering, and explicit drill-down. Browser and integrated acceptance pending. No global concept query, drag-panning, or radial layout yet.
+
+
+K7.3 candidate: selected-concept radial focus, separate prerequisite/dependent arcs and mutual-reachability cycle group; fixed visual limits and explicit partial coverage. Added a sealed synthetic 12-concept branching DAG and real CLI analyzer report for richer presentation screenshots. No additional dependency, global query or inferred edge. Latest K7.1/K7.2 acceptance still running at checkpoint; do not mark complete until integrated browser/native/MCP gates pass. Pedagogical map, standalone export and broader validation overlays remain outstanding.
