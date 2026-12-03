@@ -1,0 +1,6 @@
+= Demo API reference
+
+[#run]
+== run
+
+The synthetic run function starts a demonstration.

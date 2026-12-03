@@ -1,0 +1,25 @@
+= One result, three languages
+
+[#go-example]
+== Go
+
+[source,go]
+----
+include::hello.go[tag=main]
+----
+
+[#python-example]
+== Python
+
+[source,python]
+----
+include::hello.py[tag=main]
+----
+
+[#node-example]
+== JavaScript
+
+[source,javascript]
+----
+include::hello.js[tag=main]
+----

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "profile": "strict-v1",
+  "entries": [
+    "book.adoc"
+  ],
+  "concepts": "concepts.json",
+  "claims": "claims.json",
+  "findings": "findings.json",
+  "examples": "examples.json",
+  "languages": {
+    "go": {
+      "adapter": "go",
+      "version": "1.27"
+    },
+    "python": {
+      "adapter": "python"
+    },
+    "node": {
+      "adapter": "node"
+    }
+  },
+  "parser_image": "booktool-parser:local"
+}

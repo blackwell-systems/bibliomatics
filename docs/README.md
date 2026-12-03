@@ -18,9 +18,9 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 | Task | Guide |
 | --- | --- |
 | Configure a publication | [Configuration](configuration.md), [policies](policies.md) |
-| Verify source examples | [Language adapters](adapters.md) |
+| Verify source examples | [Multi-language tutorial](../examples/multi-language-book/README.md), [language adapters](adapters.md) |
 | Declare concepts and prerequisites | [Runnable concept example](../examples/concept-dependencies/README.md), [concepts](concepts.md) |
-| Reconcile coverage | [Inventory and coverage](inventory.md) |
+| Reconcile coverage | [API reference tutorial](../examples/api-reference/README.md), [inventory and coverage](inventory.md) |
 | Generate and verify rendered editions | [Public publishing fixture](../examples/acceptance/README.md), [rendering](rendering.md), [print indexing](print-index.md), [PDF verification](pdf-verification.md) |
 | Integrate trusted checks in CI | [Evidence](evidence.md), [quality](quality.md), [public fixture](../examples/acceptance/README.md) |
 | Configure a local agent client | [MCP clients](mcp-clients.md), [adapter guide](../mcp/README.md) |

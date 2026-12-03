@@ -1,0 +1,38 @@
+[
+  {
+    "id": "go-hello",
+    "sources": [
+      "hello.go"
+    ],
+    "language": "go",
+    "action": "run",
+    "args": [
+      "hello.go"
+    ],
+    "stdout": "stdout.txt"
+  },
+  {
+    "id": "python-hello",
+    "sources": [
+      "hello.py"
+    ],
+    "language": "python",
+    "action": "run",
+    "args": [
+      "hello.py"
+    ],
+    "stdout": "stdout.txt"
+  },
+  {
+    "id": "node-hello",
+    "sources": [
+      "hello.js"
+    ],
+    "language": "node",
+    "action": "run",
+    "args": [
+      "hello.js"
+    ],
+    "stdout": "stdout.txt"
+  }
+]

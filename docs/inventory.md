@@ -97,3 +97,5 @@ build/bibliomatics coverage --inventory tests/fixtures/inventory/inventory.json 
 ```
 
 The supplied plan is intentionally incomplete. Adding `--release` must fail. CI exercises reviewed-complete and exclusion cases using synthetic evidence only, plus stale declaration fingerprints and a real installed-Go inventory. No automated test represents actual editorial approval.
+
+For a small standalone walkthrough, see [API coverage tutorial](../examples/api-reference/README.md), including valid incomplete coverage, release denial and an invalid anchor.

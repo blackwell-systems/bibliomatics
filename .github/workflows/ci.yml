@@ -212,6 +212,10 @@ jobs:
           jq -e 'any(.diagnostics[]; .rule == "example-execution" and .message == "stdout differs from golden" and .disposition == "blocking")' build/quickstart/failure.json
       - name: Verify concept dependency tutorial and deliberate ordering failure
         run: bash examples/concept-dependencies/verify.sh
+      - name: Verify API coverage tutorial and release denial
+        run: bash examples/api-reference/verify.sh
+      - name: Verify Go, Python and Node manuscript examples
+        run: bash examples/multi-language-book/verify.sh
       - name: Verify documented inspection quickstart
         run: |
           {
