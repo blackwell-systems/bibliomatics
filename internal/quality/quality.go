@@ -245,9 +245,14 @@ func SummarizeBoundContext(ctx context.Context, root workspace.Root, plan, run s
 		return Report{}, err
 	}
 	notCurrent := func(e evidence.Result) Report {
+		e = evidence.BoundFindings(e)
+		detail := strings.Join(e.Findings, "; ")
+		if e.FindingsOmitted != 0 {
+			detail += fmt.Sprintf(" (%d findings omitted)", e.FindingsOmitted)
+		}
 		return Report{
 			SchemaVersion: 1,
-			Stages:        []Stage{{"Verification evidence", e.Status, strings.Join(e.Findings, "; ")}},
+			Stages:        []Stage{{"Verification evidence", e.Status, detail}},
 			Notice:        "Individual reports were not accepted as current evidence; no release approval granted.",
 			Evidence:      &e,
 		}
