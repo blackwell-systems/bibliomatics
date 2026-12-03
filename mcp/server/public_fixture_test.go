@@ -56,6 +56,9 @@ func TestPublicQuickstart(t *testing.T) {
 				}
 				args["snapshot"], args["node_index"] = section.receipt, section.node
 				cli = append(cli, "--snapshot", section.receipt, "--node-index", jsonNumber(section.node))
+			case "section-reference":
+				args["snapshot"], args["filter"] = section.receipt, "hello"
+				cli = append(cli, "--snapshot", section.receipt, "--filter", "hello")
 			case "search":
 				args["query"] = "greeting"
 				cli = append(cli, "--query", "greeting")

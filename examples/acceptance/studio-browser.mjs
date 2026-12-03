@@ -75,6 +75,16 @@ try {
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results article")).find(e=>e.textContent.includes("wrapping")&&e.querySelector("button")).querySelector("button").click());
   await waitText("#view-title","Concept relationships");
   await waitText("#results","error-value");
+  await page.waitForSelector(".edge-node button");
+  await page.click(".edge-node button");
+  await waitText("#view-title","Concepts");
+  await waitText("#results","error-value");
+  await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Locate definition").click());
+  await waitText("#view-title","Section reference");
+  await waitText("#results","Resolved section");
+  await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Open resolved section").click());
+  await waitText("#view-title","Section preview");
+  await waitText("#results","errors.New");
   await select("coverage","unplanned");
   await page.select("#filter-choice","unplanned");
   await page.click("#filter-form button");

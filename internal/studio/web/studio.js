@@ -4,7 +4,7 @@
   const token = location.hash.slice(1);
   history.replaceState(null, "", "/");
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness",evidence:"Evidence"};
+  const titles = {overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness",evidence:"Evidence"};
   const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
@@ -78,6 +78,25 @@
     b.addEventListener("click",()=>{if(!state.busy)show(request)});
     parent.append(b);
   }
+  function reference(parent,label,anchor,envelope) {
+    if(typeof anchor==="string"&&anchor.length&&anchor.length<=256)
+      action(parent,label,{operation:"section-reference",snapshot:envelope.evidence.receipt_sha256,filter:anchor});
+  }
+  function edgeView(row) {
+    const item=element("article",undefined,"record");
+    item.append(element("h3","Recorded prerequisite relationship"));
+    const edge=element("div",undefined,"edge");
+    const left=element("div",undefined,"edge-node");
+    left.append(element("div","Prerequisite","muted"));
+    action(left,row.prerequisite,{operation:"concepts",filter:row.prerequisite});
+    const arrow=element("span","→","edge-arrow");
+    arrow.setAttribute("aria-label","is required by");
+    const right=element("div",undefined,"edge-node");
+    right.append(element("div","Dependent","muted"));
+    action(right,row.dependent,{operation:"concepts",filter:row.dependent});
+    edge.append(left,arrow,right);item.append(edge);
+    return item;
+  }
   function render(envelope) {
     const p=envelope.payload||{};
     const root=$("results");
@@ -97,7 +116,16 @@
       root.append(cards,record(d.entry,{edition:envelope.evidence.edition,format:d.format,parser:d.parser,receipt:envelope.evidence.receipt_sha256}));
       return;
     }
-    if(Array.isArray(p.sections)){
+    if(envelope.operation==="section-reference"&&p.data){
+      const d=p.data;
+      const item=record(d.resolution==="resolved"?"Resolved section":"No unique section",{reference:d.anchor,resolution:d.resolution});
+      if(d.section){
+        info(item,"Section",d.section.title);
+        info(item,"Source",d.section.path||"Unknown");
+        action(item,"Open resolved section",{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:d.section.node_index});
+      }
+      root.append(item);
+    }else if(Array.isArray(p.sections)){
       for(const s of p.sections){
         const item=record(s.title||"(Untitled section)",{anchor:s.anchor,path:s.path,line:s.line,precision:s.source_precision,depth:s.depth,parent_section:s.parent_section});
         item.classList.add("section-depth-"+Math.min(4,s.depth||0));
@@ -109,15 +137,22 @@
         const item=record(b.kind+" · "+b.field,{path:b.path,line:b.line,precision:b.source_precision});
         item.append(element("pre",b.text));
         if(b.truncated)item.append(element("p","Excerpt truncated.","muted"));
+        if(envelope.operation==="search")reference(item,"Locate matching section",b.anchor,envelope);
         root.append(item);
       }
     }else if(Array.isArray(p.rows)){
+      if(envelope.operation==="concept-edges")root.append(element("p","Directed relationships on this page; not a complete graph or transitive closure.","muted"));
       for(const row of p.rows){
+        if(envelope.operation==="concept-edges"){root.append(edgeView(row));continue;}
         const item=record(row.title||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
         if(envelope.operation==="concepts"&&row.id){
           action(item,"Prerequisite relationships",{operation:"concept-edges",filter:row.id});
           action(item,"Layer membership",{operation:"concept-layers",filter:row.id});
+          action(item,"Graph findings",{operation:"concept-findings"});
+          reference(item,"Locate definition",row.defined_at,envelope);
         }
+        if(["diagnostics","editorial"].includes(envelope.operation))reference(item,"Locate diagnostic section",row.anchor,envelope);
+        if(envelope.operation==="coverage")reference(item,"Locate documented section",row.section,envelope);
         if(envelope.operation==="dependencies"&&row.path)action(item,"Affected entries",{operation:"dependency-impact",filter:row.path});
         root.append(item);
       }
@@ -173,7 +208,7 @@
   $("page-size").addEventListener("change",()=>{if(!state.busy){const req={...state.request};delete req.cursor;show(req,false)}});
   $("back").addEventListener("click",()=>{if(!state.busy&&state.history.length)show(state.history.pop(),false)});
   $("refresh").addEventListener("click",()=>{if(!state.busy)load(state.request)});
-  $("next").addEventListener("click",()=>{if(!state.busy&&state.next){state.pages.push({...state.request});state.request={...state.request,cursor:state.next};load(state.request)}});
+  $("next").addEventListener("click",()=>{if(!state.busy&&state.next){state.pages.push({...state.request});if(state.pages.length>256)state.pages.shift();state.request={...state.request,cursor:state.next};load(state.request)}});
   $("previous").addEventListener("click",()=>{if(!state.busy&&state.pages.length){state.request=state.pages.pop();load(state.request)}});
   $("filter-form").addEventListener("submit",e=>{
     e.preventDefault();

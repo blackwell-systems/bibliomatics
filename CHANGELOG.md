@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- G1 candidate: receipt-bound section-reference resolution shared by CLI, MCP and Studio; interactive directed concept relationship navigation and editorial/API anchor drill-down.
+
 - Candidate local read-only Studio workbench, embedded in the native CLI with loopback session authorization and shared inspection queries.
 
 - Shared read-only application service with fixed operator binding, capability gates, receipt-bound pagination, bounded document/report queries and typed error/envelope contracts. Added CLI inspection for overview, sections, search, diagnostics, concepts, API coverage, dependency impact, editorial registry and readiness.
