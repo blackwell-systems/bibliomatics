@@ -70,3 +70,36 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           BOOKTOOL_MCP_FIXTURE_ROOT="$(cd .. && pwd)" BOOKTOOL_MCP_TEST_BINARY="$PWD/booktool-mcp" go test -mod=readonly -race -run '^TestPublicQuickstart$' -v ./server
+
+  package:
+    needs: adapter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Build six optional adapter binaries and notice inventory
+        run: bash mcp/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: booktool-mcp-candidate
+          path: dist-mcp/
+          if-no-files-found: error
+  verify-package:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: booktool-mcp-candidate
+          path: dist-mcp
+      - name: Verify downloaded candidate
+        run: |
+          (cd dist-mcp && sha256sum -c SHA256SUMS)
+          grep -Fx "commit=$GITHUB_SHA" dist-mcp/BUILD-INFO.txt
+          test "$(find dist-mcp -maxdepth 1 -type f -name 'booktool-mcp-*' | wc -l)" -eq 6
+          test -s dist-mcp/MODULES.txt
+          test -s dist-mcp/THIRD-PARTY-NOTICES.txt
