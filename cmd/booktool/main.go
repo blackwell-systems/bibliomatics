@@ -61,6 +61,7 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 	f.SetOutput(errOut)
 	input := f.String("input", "", "document JSON")
 	report := f.String("report", "", "optional JSON report")
+	includes := f.Bool("includes", false, "emit only entry and consumed local includes as JSON")
 	var registries values
 	f.Var(&registries, "registry", "registry JSON array (repeatable)")
 	if err := f.Parse(args); err != nil {
@@ -76,6 +77,26 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 	d, err := document.Read(*input)
 	if err != nil {
 		return fail(errOut, "document", err)
+	}
+	if *includes {
+		if len(registries) != 0 || *report != "" {
+			fmt.Fprintln(errOut, "document: --includes cannot be combined with --registry or --report")
+			return 2
+		}
+		paths, err := d.IncludePaths()
+		if err != nil {
+			return fail(errOut, "document", err)
+		}
+		if findings := d.Findings(); len(findings) != 0 {
+			for _, finding := range findings {
+				fmt.Fprintln(errOut, finding)
+			}
+			return 1
+		}
+		if err := json.NewEncoder(out).Encode(paths); err != nil {
+			return fail(errOut, "document", err)
+		}
+		return 0
 	}
 	rows := []document.RegistryRow{}
 	for _, p := range registries {

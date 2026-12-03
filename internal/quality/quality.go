@@ -92,7 +92,7 @@ func Summarize(dir string) (Report, error) {
 	if doc == nil {
 		add("Document structure", "not-run", "No AST report")
 	} else {
-		if doc.Nodes == nil || *doc.Nodes < 0 || doc.Anchors == nil || doc.Findings == nil || len(doc.Anchors) > *doc.Nodes {
+		if doc.Nodes == nil || *doc.Nodes < 0 || doc.Anchors == nil || doc.Findings == nil {
 			return r, fmt.Errorf("invalid document report")
 		}
 		add("Document structure", status(len(doc.Findings) == 0), fmt.Sprintf("%d nodes; %d anchors; %d findings", *doc.Nodes, len(doc.Anchors), len(doc.Findings)))

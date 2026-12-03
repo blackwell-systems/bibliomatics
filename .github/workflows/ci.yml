@@ -28,6 +28,34 @@ jobs:
             ruby /tmp/booktool-assets/asciidoc_ast.rb "$PWD" tests/fixtures/asciidoc/editions/book.adoc --attribute "$edition-edition" > /tmp/"$edition".json
             /tmp/booktool document --input /tmp/"$edition".json
           done
+      - name: Verify semantic parser snapshot
+        run: |
+          root=tests/fixtures/asciidoc/semantic
+          for edition in print screen; do
+            attrs=()
+            if [ "$edition" = print ]; then attrs=(--attribute print-edition); fi
+            ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc "${attrs[@]}" > /tmp/semantic-"$edition".json
+            /tmp/booktool document --input /tmp/semantic-"$edition".json --report /tmp/semantic-"$edition"-check.json
+            jq -e --arg edition "$edition" '
+              .parser.name == "asciidoctor" and .parser.version == "2.0.23" and
+              .includes == [($edition + ".adoc"), "snippet.txt"] and
+              (.anchors | index("inline-target") != null and index($edition + "-only") != null) and
+              any(.nodes[]; .kind == "listing" and .attributes.source == "first\nlast") and
+              any(.inline[]; .kind == "xref" and .attributes.refid == "inline-target") and
+              any(.inline[]; .kind == "indexterm" and .attributes.visible == true) and
+              any(.inline[]; .kind == "indexterm" and .attributes.visible == false) and
+              any(.inline[]; .kind == "footnote" and .attributes.index != null) and
+              any(.inline[]; .kind == "image" and .target == "sample.svg" and .attributes.imagesdir == "artwork")
+            ' /tmp/semantic-"$edition".json
+            /tmp/booktool document --input /tmp/semantic-"$edition".json --includes | jq -e --arg edition "$edition" '. == ["book.adoc", ($edition + ".adoc"), "snippet.txt"]'
+          done
+          root=$(mktemp -d)
+          printf '= Broken reference\n\nSee <<missing-target>>.\n' > "$root/book.adoc"
+          ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > /tmp/semantic-broken.json
+          status=0
+          /tmp/booktool document --input /tmp/semantic-broken.json --report /tmp/semantic-broken-check.json || status=$?
+          test "$status" = 1
+          jq -e 'any(.findings[]; contains("missing-target"))' /tmp/semantic-broken-check.json
       - name: Native end-to-end manuscript, examples and indexes
         run: |
           root=$(mktemp -d)

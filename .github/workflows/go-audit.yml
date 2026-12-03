@@ -57,3 +57,8 @@ jobs:
           test "$status" = 1
           jq -e 'any(.findings[]; contains("missing.adoc"))' /tmp/broken.json
           test "$before" = "$(find "$root" -type f -print0 | sort -z | xargs -0 sha256sum)"
+      - name: Verify native parse command
+        run: |
+          /tmp/booktool parse --root tests/fixtures/asciidoc/semantic --entry book.adoc --image booktool-audit:local --attribute print-edition --output /tmp/parsed.json
+          jq -e '.parser.name == "asciidoctor" and .includes == ["print.adoc","snippet.txt"] and any(.inline[]; .kind == "xref")' /tmp/parsed.json
+          /tmp/booktool document --input /tmp/parsed.json

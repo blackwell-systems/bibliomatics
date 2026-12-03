@@ -1,17 +1,63 @@
-# Common document model
+# Document model
 
-The version 1 JSON contract has format, entry, nodes and diagnostics. Each node has kind, optional id/title/path/line/parent and attributes. Parent is a preceding node index, not a heading ID. Unknown formats are allowed; unknown schema versions are rejected. Paths and source locations are diagnostic metadata.
+The format-independent JSON model separates source parsing from verification. The Asciidoctor integration uses the actual Ruby parser rather than reproducing AsciiDoc semantics in Go.
 
-Asciidoctor integration:
+## Produce a snapshot
 
-    booktool assets --dir generated-assets
-    ruby generated-assets/asciidoc_ast.rb /path/to/book book/book.adoc > document.json
-    booktool document --input document.json --registry metadata/coverage.json
+For trusted, prepared checkouts and an already available local Docker image containing Ruby and Asciidoctor:
 
-Requires Ruby with Asciidoctor installed, or the consumer's existing pinned Docker image. Parse trusted sources; the book should use a read-only mount and disable network access while parsing. The extractor uses real Asciidoctor includes, attributes and block parsing, records source locations, performs conversion to collect parser warnings, and exports block structure. It does not yet export an inline AST or fully enumerate references, index terms, footnotes and inline images. The older source scanner remains in use for prose rules, tagged source checks, explicit concept declarations, examples and dependency discovery.
+```bash
+booktool parse --root . --entry book/book.adoc \
+  --image YOUR_LOCAL_PARSER_IMAGE --attribute print-edition \
+  --output build/document.json
+booktool document --input build/document.json --registry metadata/coverage.json
+```
 
-The document checker detects duplicate block IDs, missing image alt text as reported by the parser, parser warnings and registry rows referencing nonexistent anchors. It does not prove all cross-references are valid, detect generated fallback alt text, or replace manuscript rendering. The Go document package defines a format-neutral JSON contract for future Markdown/LaTeX adapters. No other manuscript format parser is implemented yet.
+The parse command shares the read-only, network-disabled Docker execution path with the audit command. Image pulling is prohibited. It emits the full document snapshot, which can contain private manuscript text; do not publish private snapshots. Parser findings result in a nonzero exit status even if a snapshot was written. Use `audit` for a redacted structural summary.
 
-### Edition-aware extraction
+Alternatively, extract the bundled resources and run the Ruby parser in a controlled environment with Asciidoctor installed:
 
-Pass repeated `--attribute NAME[=VALUE]` arguments after the existing ROOT and ENTRY arguments to reproduce edition-specific preprocessing. For example, `--attribute print-edition`. Existing two-argument commands remain valid. URI reads remain disabled. Listing nodes expose the parser-preprocessed text as `attributes.source`; block images expose inherited `attributes.imagesdir` when available. These optional attributes extend the existing version 1 model without changing required fields. They are not a full include provenance map or resolved image filesystem path. Use only synthetic fixtures in this repository; do not transfer private manuscript content. Store parser output from private books locally, not in public reports.
+```bash
+booktool assets --dir generated-assets
+ruby generated-assets/asciidoc_ast.rb /path/to/book book/book.adoc > document.json
+```
+
+The semantic instrumentation is tested against Asciidoctor 2.0.23. Other versions have not been established as equivalent.
+
+## Version 1 contract
+
+| Field | Meaning |
+| --- | --- |
+| schema_version | 1 |
+| format | Manuscript format identifier |
+| entry | Root-relative manuscript entry |
+| nodes | Ordered block nodes with kind, ID, title, location, preceding parent index and attributes |
+| diagnostics | Parser severity and message |
+| parser | Name and version of semantic snapshot producer |
+| includes | Unique root-relative paths of successfully consumed local includes, including code and text files |
+| anchors | Unique IDs registered in the parser reference catalog, including inline anchors |
+| inline | Semantic conversion events attached to the nearest indexed block |
+
+The last four fields form an all-or-nothing semantic extension. A block-only model can still be used for format-independent structural checks; requesting parser include provenance from a block-only model is an error.
+
+Inline events include kind, owner (block index), optional ID and target, and attributes. The extractor records local and interdocument xrefs, anchors, links, image metadata, index terms and footnotes from actual HTML5 conversion callbacks. Events may be deduplicated and do not represent exact occurrence counts, byte offsets, or a complete inline AST. Nested contexts without an indexed ancestor, title conversion timing, and other converter behaviors can limit capture.
+
+Document checks validate block IDs, catalog anchors, local inline xrefs, alt-text presence, unresolved recorded footnote references, registry anchors and parser warnings. Interdocument targets are not verified. Asciidoctor-generated alt text may still be present even when an author supplied none.
+
+## Edition-specific includes
+
+Pass repeated `--attribute NAME[=VALUE]` flags to select the edition. The parser observes actual include processing, including non-AsciiDoc code and text files. Conditional branches not consumed do not enter the include list. Listing nodes retain parser-preprocessed source, including tag and line-range selection; image metadata includes target and inherited imagesdir.
+
+```bash
+booktool document --input build/document.json --includes
+```
+
+This returns the entry and consumed include paths as JSON. It is **not a complete render-cache input set**: image files, optional missing includes, styles, fonts, generated assets and external inputs require separate handling. A changed attribute set requires a fresh snapshot.
+
+## Authority and remaining work
+
+Asciidoctor owns parsed block structure, effective listing text, consumed include paths and registered anchors. The Go scanner still powers the existing `check` and `dependencies` commands. Migration to the parsed model is a subsequent change, not an implicit fallback. Raw source conventions and explicit editorial markers remain separate checks.
+
+URI reads are disabled. The extractor is for trusted sources and is not a host filesystem sandbox; use the isolated Docker path for inspection. The parser instrumentation rejects successfully consumed include paths outside the selected book root, but this does not constitute a guarantee that no outside data was read before rejection.
+
+The public [semantic fixture](../tests/fixtures/asciidoc/semantic/) exercises conditional editions, multi-tag includes, inline anchors, references, images, index terms and footnotes. Complete inline capture, exact source provenance, asset resolution and scanner retirement remain in development.
