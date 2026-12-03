@@ -14,20 +14,21 @@ import (
 // transport. All writers cooperate through a stable, never-unlinked flock.
 // The parent and private directory must be operator-owned local storage.
 type durableStore struct {
-	mu         sync.Mutex
-	dir        string
-	lock       *os.File
-	stateIO    stateGenerationIO
-	provider   *providerStateIO
-	artifactIO artifactStorageIO
-	scratchIO  scratchStorageIO
-	cfg        Config
-	ledger     *Ledger
-	revision   uint64
-	generation generationIdentity
-	poisoned   bool
-	leases     int
-	recovery   bool
+	mu                 sync.Mutex
+	dir                string
+	lock               *os.File
+	stateIO            stateGenerationIO
+	provider           *providerStateIO
+	postgresDeployment string
+	artifactIO         artifactStorageIO
+	scratchIO          scratchStorageIO
+	cfg                Config
+	ledger             *Ledger
+	revision           uint64
+	generation         generationIdentity
+	poisoned           bool
+	leases             int
+	recovery           bool
 	// Only tests set this hook to model failure at a commit boundary.
 	testHook func(string) error
 }
@@ -223,6 +224,10 @@ func (s *durableStore) ready() error {
 		return ErrQuarantined
 	}
 	if s.cfg.PostgresBinding != "" {
+		if err := s.verifyPostgresOwner(); err != nil {
+			s.poisoned = true
+			return errors.Join(ErrQuarantined, err)
+		}
 		if s.provider == nil {
 			s.poisoned = true
 			return ErrQuarantined

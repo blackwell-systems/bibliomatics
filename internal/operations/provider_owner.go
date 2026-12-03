@@ -70,10 +70,14 @@ func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, fac
 		if err != nil {
 			return err
 		}
+		s.postgresDeployment = s.cfg.PostgresBinding
 		s.cfg.PostgresBinding = bound
 		dir = filepath.Join(s.dir, postgresProviderDirectory)
 		if create {
 			if err := os.Mkdir(dir, 0700); err != nil {
+				return err
+			}
+			if err := writePostgresOwnerMarker(dir, bound); err != nil {
 				return err
 			}
 			if err := syncDirectory(s.dir); err != nil {
@@ -87,6 +91,9 @@ func (s *durableStore) attachLocalProvider(ctx context.Context, create bool, fac
 			if err != nil || !privateDirectory(st) {
 				return ErrDenied
 			}
+		}
+		if err := s.verifyPostgresOwner(); err != nil {
+			return err
 		}
 	} else if _, err := os.Lstat(filepath.Join(s.dir, postgresProviderDirectory)); !os.IsNotExist(err) {
 		return ErrDenied

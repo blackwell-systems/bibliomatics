@@ -61,7 +61,9 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 	}
 	secure.User, secure.Password = role, "fixture-only"
 	var active *Session
+	connections := 0
 	factory := func(ctx context.Context, _ string, create bool) (persistence.Session, error) {
+		connections++
 		s, err := ConnectRestricted(ctx, secure, role, create)
 		if err != nil {
 			return nil, err
@@ -114,11 +116,15 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
+	before := connections
 	if wrong, err := operations.OpenExperimentalPostgresProvider(ctx, operator, strings.Repeat("b", 64), factory); err == nil {
 		wrong.Close()
 		t.Fatal("wrong deployment accepted")
 	}
-	// Copy only the namespace and a different lock inode. Remote scope
+	if connections != before {
+		t.Fatal("wrong deployment reached database factory")
+	}
+	// Copy the namespace and owner marker with a different lock inode. Remote scope
 	// availability alone cannot authorize a new local owner.
 	copyConfig := operator
 	copyConfig.Store = filepath.Join(t.TempDir(), "copy")
@@ -131,9 +137,20 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(copyConfig.Store, "state-provider-postgres-v1"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	markerPath := filepath.Join(operator.Store, "state-provider-postgres-v1", "owner.binding")
+	marker, err := os.ReadFile(markerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(copyConfig.Store, "state-provider-postgres-v1", "owner.binding"), marker, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if wrong, err := operations.OpenExperimentalPostgresProvider(ctx, copyConfig, deployment, factory); err == nil {
 		wrong.Close()
 		t.Fatal("copied local owner accepted")
+	}
+	if connections != before {
+		t.Fatal("copied owner reached database factory")
 	}
 	reopened, err := operations.OpenExperimentalPostgresProvider(ctx, operator, deployment, factory)
 	if err != nil {
@@ -147,5 +164,14 @@ func TestPostgresLocalOwnerIntegration(t *testing.T) {
 	again, err := reopened.Result(ctx, out.Job.ID)
 	if err != nil || again.ReceiptSHA256 != result.ReceiptSHA256 {
 		t.Fatal("receipt changed", err)
+	}
+	if err := os.Remove(markerPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.List(); !errors.Is(err, operations.ErrQuarantined) {
+		t.Fatal("live owner accepted missing binding marker", err)
+	}
+	if _, err := reopened.Run(ctx, info.InputSHA256, "postgres-owner-fixture-0003"); !errors.Is(err, operations.ErrQuarantined) {
+		t.Fatal("missing binding marker admitted work", err)
 	}
 }
