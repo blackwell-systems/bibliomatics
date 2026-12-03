@@ -1,6 +1,6 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: K0 native and packaging accepted; K1 dedicated acceptance passed; K2 provenance candidate. MCP/full integrated gates pending at checkpoint.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0/K1 accepted and merged; K2 dedicated acceptance and packaging passed, MCP pending at checkpoint; K3 bounded traversal/impact candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
@@ -53,3 +53,12 @@ The input digest is not authenticated: caller-supplied digests and scope do not 
 ## K2 candidate
 
 Preserve explicit declared concept-definition/use events and unresolved declarations separately from successful anchor/prerequisite relations. Repeated observations of one relationship retain distinct report locators, bounded by MaxReferences; limits fail explicitly. Include directives have their own entry/snapshot-local event IDs, observed source file when known and distinct present/missing-required/missing-optional target predicates. The referenced exact report preserves selection and location. A present event is not a proof of unique occurrence or successful render. Missing include-event data remains explicitly unavailable; no assertion of absence. Existing unprojected definition/prerequisite counters retain their original meaning (not projected as resolved edges). No claim of verified source authenticity, complete graph, or valid manuscript. Coverage/editorial/receipt relations, multi-entry joins and service freshness remain outstanding. Actual parser fixture graph counts will grow; acceptance pending.
+
+
+## K2 verified checkpoint
+
+[Native acceptance 47192117147](https://github.com/blackwell-systems/bibliomatics/actions/runs/47192117147) passed real parser projection, provenance/missing-evidence tests and race detection. Public fixture: 25 nodes, 49 edges, 22,850 canonical bytes. [Packaging 47192117283](https://github.com/blackwell-systems/bibliomatics/actions/runs/47192117283) passed; optional MCP pending. K0/K1 integrated native/packaging/MCP gates passed and are merged on main at 1721b5e.
+
+## K3 candidate
+
+Internal deterministic breadth-first traversal requires exact graph digest, typed start identity, direction, predicate selection and explicit node/edge/hop/JSON byte limits. Returns endpoint-closed traversed edges, copied evidence and minimum discovered depth within the bounded walk, not an induced subgraph. Omitted matching edges yield sorted boundary reasons. A conservative JSON budget includes possible boundary metadata; insufficient start budget fails. Completeness is relative to the supplied graph and filter, never complete publication knowledge. Cancellation checked during index building and walking; graph-wide index construction is bounded by the graph constructor's limits. No caching or persistence. Configured-file impact follows required and missing-optional file-to-entry edges and privately copied literal global dependency/prefix rules, with tests against the existing analyzer; graph identity and relative path labels checked. This is not general render invalidation. Benchmarks cover 32/256/1024-node cyclic fixtures; no model calls or service/API changes. CI pending. K2 coverage/editorial/receipt edges and wider provenance are still separate work.

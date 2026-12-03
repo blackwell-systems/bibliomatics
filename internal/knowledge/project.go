@@ -53,6 +53,11 @@ type Projection struct {
 	UnownedInline              map[string]int
 	IncludeEvidenceAvailable   bool
 	UnprojectedConceptEvents   int
+
+	dependencyDigest      string
+	dependencyGraphDigest string
+	globalDependencies    []string
+	globalPrefixes        []string
 }
 
 func checkedReport(in ReportInput) error {
@@ -252,6 +257,10 @@ func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.dependencyDigest = in.Dependencies.SHA256
+	p.dependencyGraphDigest = p.Graph.Digest()
+	p.globalDependencies = append([]string(nil), g.GlobalDependencies...)
+	p.globalPrefixes = append([]string(nil), g.GlobalPrefixes...)
 	return p, nil
 }
 

@@ -34,7 +34,7 @@ jobs:
           gofmt -d internal/knowledge
           test -z "$(gofmt -l internal/knowledge)"
           go test -race -v ./internal/knowledge
-          go test -run '^$' -bench BenchmarkCanonicalGraph -benchmem ./internal/knowledge
+          go test -run '^$' -bench 'Benchmark(CanonicalGraph|BoundedTraversal)' -benchmem ./internal/knowledge
       - name: Generate real parser and validation reports
         run: |
           mkdir -p build/graph-native
