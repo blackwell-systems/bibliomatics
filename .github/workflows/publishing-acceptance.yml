@@ -64,6 +64,12 @@ jobs:
           jq -e '.status == "current" and (.rows|type)=="array"' build/inspection-diagnostics.json
           inspect --operation dependencies --filter required > build/inspection-dependencies.json
           jq -e '.status == "current" and any(.rows[]; .path == "book.adoc")' build/inspection-dependencies.json
+          inspect --operation dependency-impact --filter chapters/values.adoc --envelope > build/inspection-impact.json
+          jq -e '.schema_version==1 and .operation=="dependency-impact" and .status=="current" and .artifacts==["dependency-graph.json"] and .payload.rows==[{"entry":"book.adoc"}]' build/inspection-impact.json
+          inspect --operation overview --envelope > build/inspection-envelope.json
+          jq -S '.payload' build/inspection-envelope.json > build/inspection-envelope-payload.json
+          jq -S '.' build/inspection-overview.json > build/inspection-overview-sorted.json
+          cmp build/inspection-envelope-payload.json build/inspection-overview-sorted.json
           inspect --operation editorial > build/inspection-editorial.json
           jq -e '.status == "current" and all(.rows[]; .rule=="claims" or .rule=="findings")' build/inspection-editorial.json
           inspect --operation editorial-registry > build/inspection-editorial-registry.json

@@ -39,7 +39,10 @@ func (c *Check) DependencyGraph() DependencyGraph {
 	}
 	for entry, deps := range c.Dependencies {
 		row := EntryDependencies{Entry: entry, Required: []string{}, MissingOptional: []string{}}
-		for name := range deps {
+		for name, present := range deps {
+			if !present {
+				continue
+			}
 			if c.Optional[entry][name] {
 				row.MissingOptional = append(row.MissingOptional, name)
 			} else {
