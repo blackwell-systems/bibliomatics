@@ -26,6 +26,13 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		args = append(args, key+"="+c.Config.Attributes[key])
 	}
 	args = append(args, attributes...)
+	// Limit the complete check, including cross-document reference traversal.
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	const maxDocuments = 256
+	const maxTotalNodes = 500000
+	const maxTotalInline = 1000000
+	totalNodes, totalInline := 0, 0
 	snapshots := map[string]document.Document{}
 	failures := map[string]error{}
 	load := func(entry string) (document.Document, error) {
@@ -35,9 +42,24 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		if err, ok := failures[entry]; ok {
 			return document.Document{}, err
 		}
+		if len(snapshots)+len(failures) >= maxDocuments {
+			return document.Document{}, fmt.Errorf("document traversal limit exceeded (%d entries)", maxDocuments)
+		}
+		if err := ctx.Err(); err != nil {
+			return document.Document{}, err
+		}
 		parseCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		d, err := asciidoc.Parse(parseCtx, string(c.Root), entry, image, args)
+		if err == nil {
+			if len(d.Nodes) > maxTotalNodes-totalNodes || len(d.Inline) > maxTotalInline-totalInline {
+				err = fmt.Errorf("aggregate document traversal size limit exceeded")
+				d = document.Document{}
+			} else {
+				totalNodes += len(d.Nodes)
+				totalInline += len(d.Inline)
+			}
+		}
 		if err != nil {
 			failures[entry] = err
 		} else {

@@ -126,6 +126,15 @@ func (d Document) inlineFindings() []string {
 		anchors[id] = true
 	}
 	out := []string{}
+	// Conversion callbacks may repeat, so detect only distinct-owner anchor
+	// collisions here. Native parser warnings and duplicate block IDs remain
+	// separate findings. Same-owner callback counts are not occurrence counts.
+	owners := map[string]int{}
+	for i, node := range d.Nodes {
+		if node.ID != "" {
+			owners[node.ID] = i
+		}
+	}
 	for _, n := range d.Inline {
 		owner := d.Nodes[n.Owner]
 		where := owner.Path
@@ -136,6 +145,14 @@ func (d Document) inlineFindings() []string {
 			where += fmt.Sprintf(":%d", *owner.Line)
 		}
 		switch n.Kind {
+		case "ref", "bibref":
+			if n.ID != "" {
+				if prior, ok := owners[n.ID]; ok && prior != n.Owner {
+					out = append(out, where+": duplicate inline anchor "+n.ID)
+				} else {
+					owners[n.ID] = n.Owner
+				}
+			}
 		case "xref":
 			ref, _ := n.Attributes["refid"].(string)
 			external, _ := n.Attributes["path"].(string)

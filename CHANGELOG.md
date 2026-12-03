@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Parser container CPU/memory/process/temporary-filesystem limits, bounded snapshots and diagnostics, bounded cross-document traversal and concept graph sizes, stricter source provenance and symlink include rejection.
+
 - Run-scoped evidence plans, sealed artifact receipts, content freshness verification, and evidence-bound quality summaries; real publication mutation and cancellation regressions.
 
 - Core-first MCP roadmap; shared native/Docker release verification and nonpublishing package rehearsal.

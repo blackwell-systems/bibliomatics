@@ -60,3 +60,15 @@ func TestSourceProvenance(t *testing.T) {
 		}
 	}
 }
+
+func TestDistinctOwnerAnchorCollision(t *testing.T) {
+	data := []byte(`{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"nodes":[{"kind":"section","id":"same"},{"kind":"paragraph"},{"kind":"paragraph"}],"includes":[],"anchors":["same","inline"],"inline":[{"kind":"ref","id":"same","owner":1,"attributes":{}},{"kind":"ref","id":"inline","owner":1,"attributes":{}},{"kind":"ref","id":"inline","owner":1,"attributes":{}},{"kind":"ref","id":"inline","owner":2,"attributes":{}}]}`)
+	d, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings := strings.Join(d.Findings(), "\n")
+	if strings.Count(findings, "duplicate inline anchor") != 2 || !strings.Contains(findings, "duplicate inline anchor same") || !strings.Contains(findings, "duplicate inline anchor inline") {
+		t.Fatal(findings)
+	}
+}
