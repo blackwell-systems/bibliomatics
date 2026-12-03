@@ -40,7 +40,7 @@ func TestParsedRejectsLegacyMarkersAndMissingAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.consumeDocument(d)
-	for _, want := range []string{"parser mode requires", "missing local dependency"} {
+	for _, want := range []string{"use booktool-defines", "missing local dependency"} {
 		if !strings.Contains(messages(c), want) {
 			t.Fatal(messages(c))
 		}

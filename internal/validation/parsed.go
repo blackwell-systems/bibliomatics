@@ -13,9 +13,8 @@ import (
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 )
 
-// ParsedManuscript uses the real parser for structure, active includes and
-// listing content. It never falls back to the raw source scanner.
-func (c *Check) ParsedManuscript(ctx context.Context, image string, attributes []string) {
+// Manuscript uses Asciidoctor as the only structural authority.
+func (c *Check) Manuscript(ctx context.Context, image string, attributes []string) {
 	keys := make([]string, 0, len(c.Config.Attributes))
 	for key := range c.Config.Attributes {
 		keys = append(keys, key)
@@ -119,7 +118,7 @@ func (c *Check) consumeDocument(d document.Document) {
 			}
 			for i, line := range src {
 				if conceptPattern.MatchString(strings.TrimSpace(line)) {
-					c.integrity(fmt.Sprintf("%s:%d", p, i+1), "parser mode requires booktool-defines/booktool-requires block attributes instead of concept comments")
+					c.integrity(fmt.Sprintf("%s:%d", p, i+1), "use booktool-defines/booktool-requires block attributes instead of concept comments")
 				}
 			}
 		}
@@ -133,23 +132,20 @@ func (c *Check) consumeDocument(d document.Document) {
 			c.integrity(d.Entry, finding)
 		}
 	}
-	anchor := ""
 	localIDs := map[string]bool{}
 	for _, n := range d.Nodes {
 		where := c.nodeLocation(d, n)
 		if n.ID != "" {
-			anchor = n.ID
 			localIDs[n.ID] = true
 			if first, ok := c.IDs[n.ID]; ok {
 				c.add(where, "duplicate ID "+n.ID+"; first at "+first, "cross-reference")
 			} else {
 				c.IDs[n.ID] = where
 			}
-			c.order = append(c.order, n.ID)
 		}
 		src := stringAttr(n.Attributes, "source")
 		prose := stringAttr(n.Attributes, "prose_source")
-		c.locations[where] = location{anchor, src + prose}
+		c.locations[where] = location{n.ID, src + prose}
 		if n.Kind == "listing" || n.Kind == "literal" {
 			role := stringAttr(n.Attributes, "role")
 			if strings.Contains(" "+role+" ", " wrap ") {
@@ -159,13 +155,16 @@ func (c *Check) consumeDocument(d document.Document) {
 		} else if prose != "" {
 			c.parsedProse(where, prose)
 		}
+		if title := stringAttr(n.Attributes, "title_source"); title != "" {
+			c.parsedProse(where, title)
+		}
 		if n.Kind == "image" {
 			c.imageDependency(d, stringAttr(n.Attributes, "target"), stringAttr(n.Attributes, "imagesdir"), where)
 		}
 		for _, kind := range []string{"defines", "requires"} {
 			if value := stringAttr(n.Attributes, "booktool-"+kind); value != "" {
 				for _, key := range strings.Split(value, ",") {
-					c.uses = append(c.uses, conceptUse{kind, strings.TrimSpace(key), where, len(c.order)})
+					c.uses = append(c.uses, conceptUse{kind: kind, key: strings.TrimSpace(key), where: where, position: len(c.uses), anchor: n.ID})
 				}
 			}
 		}
@@ -185,6 +184,9 @@ func (c *Check) consumeDocument(d document.Document) {
 		switch event.Kind {
 		case "xref":
 			c.refs = append(c.refs, reference{stringAttr(event.Attributes, "refid"), where})
+			if stringAttr(event.Attributes, "path") != "" {
+				c.add(where, "interdocument cross-reference not yet verifiable: "+event.Target, "cross-reference")
+			}
 		case "image":
 			c.imageDependency(d, event.Target, stringAttr(event.Attributes, "imagesdir"), where)
 		}

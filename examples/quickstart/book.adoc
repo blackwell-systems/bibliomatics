@@ -1,8 +1,8 @@
 = A small technical book
 
 [#hello]
+[booktool-defines=greeting]
 == Greeting
-// defines: greeting
 
 A greeting is a message that welcomes a reader.
 

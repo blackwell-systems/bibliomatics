@@ -1,0 +1,152 @@
+// Package validation enforces policy on parser-derived manuscript semantics.
+package validation
+
+import (
+	"fmt"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/config"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/policy"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+var (
+	conceptPattern = regexp.MustCompile(`^//\s*(requires|defines):\s*(.+)$`)
+	proseIgnore    = regexp.MustCompile("\x60[^\x60]*\x60|https?://\\S+")
+	emDash         = regexp.MustCompile(`\s--\s`)
+)
+
+type location struct{ anchor, source string }
+type reference struct{ key, where string }
+type conceptUse struct {
+	kind, key, where string
+	position         int
+	anchor           string
+}
+type Check struct {
+	Root           workspace.Root
+	Config         config.Config
+	Policy         policy.Policy
+	Diagnostics    []policy.Diagnostic
+	IDs            map[string]string
+	Dependencies   map[string]map[string]bool
+	locations      map[string]location
+	refs           []reference
+	uses           []conceptUse
+	exampleSources map[string]bool
+}
+
+func New(root workspace.Root, c config.Config, p policy.Policy) *Check {
+	return &Check{Root: root, Config: c, Policy: p, IDs: map[string]string{}, Dependencies: map[string]map[string]bool{}, locations: map[string]location{}, exampleSources: map[string]bool{}}
+}
+func (c *Check) add(where, message, rule string) {
+	sev := c.Policy.Rules[rule]
+	if sev == policy.Off {
+		return
+	}
+	l := c.locations[where]
+	c.Diagnostics = append(c.Diagnostics, policy.Diagnostic{Rule: rule, Severity: sev, Where: where, Message: message, Anchor: l.anchor, Source: l.source})
+}
+func (c *Check) integrity(where, message string) { c.add(where, message, "integrity") }
+func (c *Check) record(owner, target string) {
+	if c.Dependencies[owner] == nil {
+		c.Dependencies[owner] = map[string]bool{}
+	}
+	c.Dependencies[owner][target] = true
+}
+func (c *Check) relative(p string) string { r, _ := c.Root.Relative(p); return r }
+func lines(path string) ([]string, error) {
+	if !workspace.Regular(path) {
+		return nil, fmt.Errorf("missing or non-regular file: %s", path)
+	}
+	b, e := os.ReadFile(path)
+	if e != nil {
+		return nil, e
+	}
+	if !utf8.Valid(b) {
+		return nil, fmt.Errorf("invalid UTF-8: %s", path)
+	}
+	s := strings.TrimSuffix(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+	if s == "" {
+		return []string{}, nil
+	}
+	return strings.Split(s, "\n"), nil
+}
+func expandTabs(s string) string {
+	var b strings.Builder
+	col := 0
+	for _, r := range s {
+		if r == '\t' {
+			n := 4 - col%4
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+		} else {
+			b.WriteRune(r)
+			col++
+		}
+	}
+	return b.String()
+}
+func (c *Check) finishListing(body []string, where, role string) {
+	for len(body) > 0 && strings.TrimSpace(body[0]) == "" {
+		body = body[1:]
+	}
+	for len(body) > 0 && strings.TrimSpace(body[len(body)-1]) == "" {
+		body = body[:len(body)-1]
+	}
+	if len(body) > c.Config.Listing.Lines {
+		c.add(where, fmt.Sprintf("listing has %d lines (limit %d)", len(body), c.Config.Listing.Lines), "listing-size")
+	}
+	if !strings.Contains(role, "role=wrap") {
+		for _, s := range body {
+			if utf8.RuneCountInString(expandTabs(s)) > c.Config.Listing.Columns {
+				c.add(where, fmt.Sprintf("listing exceeds %d columns", c.Config.Listing.Columns), "listing-size")
+				break
+			}
+		}
+	}
+}
+func forbiddenPattern(term string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(term) + `\b`)
+}
+
+func (c *Check) Affected(changed []string) ([]string, error) {
+	out := []string{}
+	all := false
+	paths := map[string]bool{}
+	for _, name := range changed {
+		p, e := c.Root.Resolve("", name)
+		if e != nil {
+			return nil, e
+		}
+		rel := c.relative(p)
+		paths[rel] = true
+		for _, g := range c.Config.GlobalDependencies {
+			if rel == g {
+				all = true
+			}
+		}
+		for _, g := range c.Config.GlobalPrefixes {
+			if strings.HasPrefix(rel, g) {
+				all = true
+			}
+		}
+	}
+	for entry, deps := range c.Dependencies {
+		hit := all
+		for p := range paths {
+			if deps[p] {
+				hit = true
+			}
+		}
+		if hit {
+			out = append(out, entry)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+func (c *Check) ReferenceCount() int { return len(c.refs) }

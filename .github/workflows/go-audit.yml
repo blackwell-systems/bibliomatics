@@ -88,7 +88,6 @@ jobs:
           test "$status" = 1
           jq -e 'any(.diagnostics[]; .rule == "integrity" and (.message | contains("parser failed")))' /tmp/no-parser.json
           cp -R examples/quickstart/. "$root/"
-          sed -i 's@^// defines: greeting$@@; /^\[#hello\]$/a [booktool-defines=greeting]' "$root/book.adoc"
           /tmp/booktool check --root "$root" --parser-image booktool-audit:local --run-examples --release --report /tmp/parsed-quickstart.json
           jq -e '.blocking == 0' /tmp/parsed-quickstart.json
           sed -i '/^\[booktool-defines=greeting\]$/d' "$root/book.adoc"

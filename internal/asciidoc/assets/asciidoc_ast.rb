@@ -26,6 +26,20 @@ abort 'entry escapes root' unless entry.to_s.start_with?(root.to_s + '/')
 # Observe successful includes at the point where the parser consumes them.
 # Unlike catalog[:includes], this also records non-AsciiDoc source files.
 module BooktoolIncludes
+  def resolve_include_path(target, attrlist, attributes)
+    raise 'remote include unsupported' if Asciidoctor::Helpers.uriish?(target)
+    candidate = Pathname.new(@document.normalize_system_path(target, @dir, nil, target_name: 'include file'))
+    relative = candidate.cleanpath.relative_path_from(BOOKTOOL_ROOT).to_s
+    raise 'include escapes book root' if relative == '..' || relative.start_with?('../')
+    if candidate.exist?
+      resolved = candidate.realpath.relative_path_from(BOOKTOOL_ROOT).to_s
+      raise 'include escapes book root' if resolved == '..' || resolved.start_with?('../')
+    elsif attributes['optional-option']
+      raise 'missing optional include is not supported by verification: ' + relative
+    end
+    super
+  end
+
   def push_include(data, file = nil, path = nil, lineno = 1, attributes = {})
     if file
       raise 'non-local include is unsupported' unless file.is_a?(String)
@@ -132,11 +146,17 @@ doc.find_by.each do |node|
   if node.context == :image && node.respond_to?(:target)
     attrs['target'] = node.target
   end
+  raw_title = node.instance_variable_get(:@title)
+  attrs['title_source'] = raw_title if raw_title.is_a?(String)
   if [:listing, :literal].include?(node.context)
     attrs['source'] = node.source
   elsif node.context == :image
     imagesdir = node.attr('imagesdir')
     attrs['imagesdir'] = imagesdir.to_s unless imagesdir.nil?
+  elsif node.context == :list_item
+    attrs['prose_source'] = node.instance_variable_get(:@text).to_s
+  elsif node.context == :table
+    attrs['prose_source'] = [:head, :body, :foot].flat_map { |group| node.rows.public_send(group) }.flatten.map { |cell| cell.source unless [:literal, :asciidoc].include?(cell.style) }.compact.join("\n")
   elsif node.respond_to?(:source) && node.content_model == :simple
     attrs['prose_source'] = node.source
   end

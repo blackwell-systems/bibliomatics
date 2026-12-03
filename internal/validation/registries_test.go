@@ -13,7 +13,7 @@ func TestEditorialAndConcepts(t *testing.T) {
 	write(t, c, "concepts.json", `{"base":{"defined_at":"base","requires":["base"]}}`)
 	write(t, c, "claims.json", `[{"id":"c","section":"base","claim":"claim","evidence":"source","status":"pending"}]`)
 	write(t, c, "findings.json", `[{"id":"f","section":"base","description":"issue","severity":"must-fix","status":"open"}]`)
-	c.Manuscript()
+	consumeFixture(t, c)
 	c.Concepts(true)
 	c.Editorial(true)
 	for _, want := range []string{"cycle", "awaits verification", "unresolved review finding"} {
@@ -26,13 +26,13 @@ func TestExamples(t *testing.T) {
 	c := fixture(t)
 	c.Config.Examples = "examples.json"
 	write(t, c, "examples.json", `[{"id":"bad","sources":["code/demo.go"],"command":["unavailable-example"]}]`)
-	c.Manuscript()
+	consumeFixture(t, c)
 	c.Examples(context.Background(), true, true)
 	if !strings.Contains(messages(c), "unavailable-example") {
 		t.Fatal(messages(c))
 	}
 	c = fixture(t)
-	c.Manuscript()
+	consumeFixture(t, c)
 	c.Examples(context.Background(), false, true)
 	if !strings.Contains(messages(c), "release checks require example execution") {
 		t.Fatal(messages(c))

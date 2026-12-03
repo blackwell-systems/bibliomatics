@@ -21,6 +21,7 @@ type Prose struct {
 }
 type Config struct {
 	policy.Config
+	ParserImage           string                     `json:"parser_image"`
 	Entries               []string                   `json:"entries"`
 	Attributes            map[string]string          `json:"attributes"`
 	Listing               Listing                    `json:"listing"`

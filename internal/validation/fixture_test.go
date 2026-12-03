@@ -2,6 +2,7 @@ package validation
 
 import (
 	"github.com/blackwell-systems/technical-book-toolkit/internal/config"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
 	"github.com/blackwell-systems/technical-book-toolkit/internal/workspace"
 	"os"
 	"path/filepath"
@@ -42,35 +43,11 @@ func messages(c *Check) string {
 	}
 	return strings.Join(s, "\n")
 }
-func TestScanner(t *testing.T) {
-	c := fixture(t)
-	c.Manuscript()
-	if len(c.Diagnostics) != 0 || !c.Dependencies["book.adoc"]["code/demo.go"] {
-		t.Fatal(messages(c), c.Dependencies)
+func consumeFixture(t *testing.T, c *Check) {
+	t.Helper()
+	d, err := document.Decode([]byte(`{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"includes":["next.adoc","code/demo.go"],"anchors":["base","next"],"inline":[],"nodes":[{"kind":"section","id":"base"},{"kind":"section","id":"next"},{"kind":"listing","attributes":{"source":"package main"}}]}`))
+	if err != nil {
+		t.Fatal(err)
 	}
-	a, e := c.Affected([]string{"code/demo.go"})
-	if e != nil || len(a) != 1 || a[0] != "book.adoc" {
-		t.Fatal(a, e)
-	}
-}
-func TestScannerFailures(t *testing.T) {
-	c := fixture(t)
-	write(t, c, "book.adoc", "[#base]\nThis is seamless — no. See <<missing>>.\ninclude::next.adoc[]\n")
-	write(t, c, "code/demo.go", "package main\n")
-	c.Manuscript()
-	s := messages(c)
-	for _, want := range []string{"missing tag", "em dash", "forbidden prose term", "unresolved cross-reference"} {
-		if !strings.Contains(s, want) {
-			t.Fatalf("missing %s: %s", want, s)
-		}
-	}
-}
-func TestCycle(t *testing.T) {
-	c := fixture(t)
-	write(t, c, "next.adoc", "[#base]\ninclude::book.adoc[]\n")
-	c.Manuscript()
-	s := messages(c)
-	if !strings.Contains(s, "duplicate ID") || !strings.Contains(s, "cyclic manuscript include") {
-		t.Fatal(s)
-	}
+	c.consumeDocument(d)
 }

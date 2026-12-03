@@ -90,8 +90,8 @@ func (c *Check) Concepts(release bool) {
 				c.add(u.where, "duplicate concept definition "+u.key, "concepts")
 			}
 			declared[u.key] = u.position
-			if u.position == 0 || c.order[u.position-1] != item.DefinedAt {
-				c.add(u.where, "definition marker must follow anchor "+item.DefinedAt, "concepts")
+			if u.anchor != item.DefinedAt {
+				c.add(u.where, "definition metadata must be attached to anchor "+item.DefinedAt, "concepts")
 			}
 		}
 	}

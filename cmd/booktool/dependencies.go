@@ -18,9 +18,9 @@ func dependencies(args []string, out, errOut io.Writer) int {
 	f.SetOutput(errOut)
 	rootName := f.String("root", ".", "book root")
 	configName := f.String("config", "bookcheck.json", "root-relative config")
-	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image; no source-scanner fallback")
+	parserImage := f.String("parser-image", "", "trusted local Asciidoctor image (overrides config)")
 	var parserAttrs values
-	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable; requires --parser-image)")
+	f.Var(&parserAttrs, "attribute", "parser attribute (repeatable)")
 	entry := f.String("entry", "", "root-relative entry")
 	if e := f.Parse(args); e != nil {
 		if e == flag.ErrHelp {
@@ -46,15 +46,15 @@ func dependencies(args []string, out, errOut io.Writer) int {
 	}
 	c.Entries = []string{*entry}
 	v := validation.New(root, c, p)
-	if *parserImage != "" {
-		v.ParsedManuscript(context.Background(), *parserImage, parserAttrs)
-	} else {
-		if len(parserAttrs) != 0 {
-			fmt.Fprintln(errOut, "--attribute requires --parser-image")
-			return 2
-		}
-		v.Manuscript()
+	image := *parserImage
+	if image == "" {
+		image = c.ParserImage
 	}
+	if image == "" {
+		fmt.Fprintln(errOut, "parser image required: set parser_image or --parser-image")
+		return 2
+	}
+	v.Manuscript(context.Background(), image, parserAttrs)
 	report, e := policy.Evaluate(p, v.Diagnostics, nil)
 	if e != nil {
 		return fail(errOut, "dependencies", e)

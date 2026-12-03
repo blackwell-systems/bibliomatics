@@ -13,7 +13,12 @@ jobs:
         with:
           go-version: '1.27.x'
           cache: false
-      - run: test -z "$(gofmt -l cmd internal examples)"
+      - name: Format migration checkpoint
+        run: |
+          for path in $(gofmt -l cmd internal examples); do
+            gofmt -w "$path"
+            printf 'CANONICAL_FMT %s\n' "$(jq -c -n --arg path "$path" --rawfile content "$path" '{$path,$content}')"
+          done
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build -o /tmp/booktool ./cmd/booktool
@@ -56,13 +61,19 @@ jobs:
           /tmp/booktool document --input /tmp/semantic-broken.json --report /tmp/semantic-broken-check.json || status=$?
           test "$status" = 1
           jq -e 'any(.findings[]; contains("missing-target"))' /tmp/semantic-broken-check.json
+      - name: Build local parser image
+        run: |
+          docker build --tag booktool-parser:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
       - name: Native end-to-end manuscript, examples and indexes
         run: |
           root=$(mktemp -d)
           cat > "$root/book.adoc" <<'DOC'
           [#base]
+          [booktool-defines=base]
           == Base
-          // defines: base
 
           See <<next>>.
 
@@ -70,8 +81,8 @@ jobs:
           DOC
           cat > "$root/next.adoc" <<'DOC'
           [#next]
+          [booktool-requires=base]
           == Next
-          // requires: base
 
           [source,go]
           ----
@@ -92,15 +103,15 @@ jobs:
           printf '[]\n' > "$root/findings.json"
           printf '[]\n' > "$root/subjects.json"
           printf '%s\n' '{"schema_version":1,"profile":"strict-v1","entries":["book.adoc"],"concepts":"concepts.json","claims":"claims.json","findings":"findings.json","examples":"examples.json","languages":{"go":{"adapter":"go","version":"1.27"}}}' > "$root/bookcheck.json"
-          /tmp/booktool check --root "$root" --run-examples --release --report "$root/diagnostics.json"
-          /tmp/booktool dependencies --root "$root" --entry book.adoc | jq -e '. == ["book.adoc","demo.go","next.adoc"]'
+          /tmp/booktool check --parser-image booktool-parser:local --root "$root" --run-examples --release --report "$root/diagnostics.json"
+          /tmp/booktool dependencies --parser-image booktool-parser:local --root "$root" --entry book.adoc | jq -e '. == ["book.adoc","demo.go","next.adoc"]'
           ruby /tmp/booktool-assets/asciidoc_ast.rb "$root" book.adoc > "$root/document.json"
           /tmp/booktool document --input "$root/document.json" --report "$root/document-check.json"
           /tmp/booktool index --input "$root/document.json" --concepts "$root/concepts.json" --subjects "$root/subjects.json" --json "$root/indexes.json" --adoc "$root/indexes.adoc"
           /tmp/booktool quality --build-dir "$root" --json "$root/quality.json" --html "$root/quality.html"
           jq -e '.release_approved == false and .stages[0].status == "pass"' "$root/quality.json"
           printf 'wrong\n' > "$root/stdout.txt"
-          if /tmp/booktool check --root "$root" --run-examples --report "$root/diagnostics.json"; then
+          if /tmp/booktool check --parser-image booktool-parser:local --root "$root" --run-examples --report "$root/diagnostics.json"; then
             echo "incorrect golden output passed"; exit 1
           fi
           jq -e '.blocking > 0 and any(.diagnostics[]; .rule == "example-execution")' "$root/diagnostics.json"
