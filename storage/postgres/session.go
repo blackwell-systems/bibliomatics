@@ -270,3 +270,31 @@ func (s *Session) Close() error {
 	s.conn = nil
 	return err
 }
+
+// verifyRestrictedRole checks minimum direct deployment prerequisites. It is
+// not a proof of database-wide privilege isolation: administrators, grants,
+// triggers, role memberships and the wider deployment remain trusted inputs.
+// The storage-only Connect prototype still accepts the disposable admin role;
+// a future manager integration must enforce this check, TLS and owner binding.
+func verifyRestrictedRole(ctx context.Context, q queryer) error {
+	var acceptable bool
+	err := q.QueryRow(ctx, `SELECT
+		current_user = session_user
+		AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
+		AND NOT pg_has_role(c.relowner, 'MEMBER')
+		AND NOT has_schema_privilege(n.oid, 'CREATE')
+		AND has_table_privilege(c.oid, 'SELECT')
+		AND has_table_privilege(c.oid, 'INSERT')
+		AND has_table_privilege(c.oid, 'UPDATE')
+		AND NOT has_table_privilege(c.oid, 'DELETE')
+		AND NOT has_table_privilege(c.oid, 'TRUNCATE')
+		AND NOT has_table_privilege(c.oid, 'TRIGGER')
+		FROM pg_catalog.pg_roles r
+		JOIN pg_catalog.pg_namespace n ON n.nspname='public'
+		JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid AND c.relname='bibliomatics_generation_v1'
+		WHERE r.rolname=current_user`).Scan(&acceptable)
+	if err != nil || !acceptable {
+		return errors.Join(persistence.ErrInvalid, err)
+	}
+	return nil
+}
