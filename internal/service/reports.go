@@ -54,6 +54,9 @@ func decodeDiagnostics(data []byte) ([]Diagnostic, error) {
 // Diagnostics filters by exact disposition. Stale baseline entries are not
 // diagnostic rows; the quality summary accounts for those separately.
 func (s *Inspection) Diagnostics(ctx context.Context, req ReportRequest) (ReportPage[Diagnostic], error) {
+	if err := s.require(ReadDiagnostics); err != nil {
+		return ReportPage[Diagnostic]{}, err
+	}
 	switch req.Filter {
 	case "", "blocking", "warning", "baseline":
 	default:
@@ -75,6 +78,9 @@ func decodeCoverage(data []byte) ([]inventory.Row, error) {
 // APICoverage filters existing declarations by exact coverage status.
 // A current receipt says nothing about whether coverage is complete.
 func (s *Inspection) APICoverage(ctx context.Context, req ReportRequest) (ReportPage[inventory.Row], error) {
+	if err := s.require(ReadCoverage); err != nil {
+		return ReportPage[inventory.Row]{}, err
+	}
 	switch req.Filter {
 	case "", "unplanned", "planned", "drafted", "reviewed", "complete", "excluded", "invalid":
 	default:
@@ -102,6 +108,9 @@ func decodeConcepts(data []byte) ([]concepts.Vertex, error) {
 // Concepts filters vertices by exact concept ID or lists all vertices.
 // This is inspection of the recorded graph, not a fresh graph validation.
 func (s *Inspection) Concepts(ctx context.Context, req ReportRequest) (ReportPage[concepts.Vertex], error) {
+	if err := s.require(ReadConcepts); err != nil {
+		return ReportPage[concepts.Vertex]{}, err
+	}
 	return reportPage(ctx, s, req, "concepts.json", decodeConcepts, func(row concepts.Vertex) bool {
 		return req.Filter == "" || row.ID == req.Filter
 	})
