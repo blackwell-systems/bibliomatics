@@ -19,6 +19,9 @@ var ErrArtifactChanged = errors.New("artifact or receipt changed during inspecti
 // ErrArtifactMissing means the receipt did not record the requested file.
 var ErrArtifactMissing = errors.New("artifact is not recorded in receipt")
 
+// ErrFileLimit identifies a bounded inspection file that is too large.
+var ErrFileLimit = errors.New("evidence file exceeds inspection byte limit")
+
 const maxReceiptRead = 32 << 20
 
 func readLimited(ctx context.Context, path string, limit int64) ([]byte, error) {
@@ -33,7 +36,7 @@ func readLimited(ctx context.Context, path string, limit int64) ([]byte, error) 
 		return nil, fmt.Errorf("expected regular evidence file")
 	}
 	if info.Size() > limit {
-		return nil, fmt.Errorf("evidence file exceeds inspection byte limit")
+		return nil, ErrFileLimit
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -45,7 +48,7 @@ func readLimited(ctx context.Context, path string, limit int64) ([]byte, error) 
 		return nil, err
 	}
 	if int64(len(b)) > limit {
-		return nil, fmt.Errorf("evidence file exceeds inspection byte limit")
+		return nil, ErrFileLimit
 	}
 	return b, ctx.Err()
 }

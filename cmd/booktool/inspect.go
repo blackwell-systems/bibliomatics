@@ -21,7 +21,7 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	snapshot := f.String("snapshot", "", "receipt digest for pagination")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, dependencies, editorial, editorial-registry, readiness")
+	operation := f.String("operation", "sections", "sections, overview, section, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, dependencies, editorial, editorial-registry, readiness, evidence, quality")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")
 	query := f.String("query", "", "literal manuscript search")
@@ -50,86 +50,20 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	if err != nil {
 		return fail(errOut, "inspect", err)
 	}
-	ctx := context.Background()
-	var result any
-	var status string
-	rr := service.ReportRequest{Limit: *limit, Cursor: *cursor, Filter: *filter}
-	switch *operation {
-	case "sections":
-		if *filter != "" || *query != "" || *node != -1 {
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
-		r, e := s.ListSections(ctx, service.SectionRequest{Snapshot: *snapshot, Offset: *offset, Limit: *limit, Cursor: *cursor})
-		result, status, err = r, r.Status, e
-	case "readiness":
-		if *snapshot != "" || *offset != 0 || *cursor != "" || *filter != "" || *query != "" || *node != -1 {
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
-		r, e := s.ReleaseReadiness(ctx)
-		result, status, err = r, r.Status, e
-	case "overview":
-		if *snapshot != "" || *offset != 0 || *cursor != "" || *filter != "" || *query != "" || *node != -1 {
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
-		r, e := s.BookOverview(ctx)
-		result, status, err = r, r.Status, e
-	case "section":
-		if *offset != 0 || *filter != "" || *query != "" {
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
-		r, e := s.SectionContent(ctx, service.ContentRequest{Snapshot: *snapshot, NodeIndex: *node, Limit: *limit, Cursor: *cursor})
-		result, status, err = r, r.Status, e
-	case "search":
-		if *snapshot != "" || *offset != 0 || *filter != "" || *node != -1 {
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
-		r, e := s.Search(ctx, service.SearchRequest{Query: *query, Limit: *limit, Cursor: *cursor})
-		result, status, err = r, r.Status, e
-	default:
-		if *snapshot != "" || *offset != 0 || *query != "" || *node != -1 {
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
-		switch *operation {
-		case "diagnostics":
-			r, e := s.Diagnostics(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "concepts":
-			r, e := s.Concepts(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "concept-edges":
-			r, e := s.ConceptEdges(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "concept-layers":
-			r, e := s.ConceptLayers(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "concept-findings":
-			r, e := s.ConceptFindings(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "editorial-registry":
-			r, e := s.EditorialRegistry(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "coverage":
-			r, e := s.APICoverage(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "dependencies":
-			r, e := s.Dependencies(ctx, rr)
-			result, status, err = r, r.Status, e
-		case "editorial":
-			r, e := s.EditorialFindings(ctx, rr)
-			result, status, err = r, r.Status, e
-		default:
-			return fail(errOut, "inspect", service.ErrInvalidPage)
-		}
+	req := service.QueryRequest{Operation: *operation, Snapshot: *snapshot, Offset: *offset, Limit: *limit, Cursor: *cursor, Filter: *filter, Query: *query}
+	if *node != -1 {
+		req.NodeIndex = node
 	}
+	r, err := s.Query(context.Background(), req)
 	if err != nil {
 		return fail(errOut, "inspect", err)
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	if err = enc.Encode(result); err != nil {
+	if err = enc.Encode(r.Payload); err != nil {
 		return fail(errOut, "inspect", err)
 	}
-	if status != "current" {
+	if r.Status != "current" {
 		return 1
 	}
 	return 0

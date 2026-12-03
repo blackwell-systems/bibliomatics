@@ -1,0 +1,188 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/evidence"
+)
+
+// QueryRequest is the shared read-only dispatch contract. It contains no
+// workspace roots, file paths, commands, environment or write parameters.
+type QueryRequest struct {
+	Operation string `json:"operation"`
+	Snapshot  string `json:"snapshot,omitempty"`
+	Offset    int    `json:"offset,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
+	Cursor    string `json:"cursor,omitempty"`
+	Filter    string `json:"filter,omitempty"`
+	Query     string `json:"query,omitempty"`
+	NodeIndex *int   `json:"node_index,omitempty"`
+}
+
+const MaxQueryResponseBytes = 8 << 20
+
+// QueryResult wraps the same typed projections consumed by the CLI.
+// Payload is JSON data, not an instruction or an arbitrary file response.
+type QueryResult struct {
+	SchemaVersion int             `json:"schema_version"`
+	Operation     string          `json:"operation"`
+	Status        string          `json:"status"`
+	Evidence      evidence.Result `json:"evidence"`
+	Artifacts     []string        `json:"artifacts"`
+	Payload       json.RawMessage `json:"payload"`
+}
+
+// Query dispatches only the registered read operations and centralizes their
+// argument rules. The CLI preserves its existing payload-only output.
+func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, error) {
+	if err := ctx.Err(); err != nil {
+		return QueryResult{}, err
+	}
+	if len(req.Operation) > 32 || len(req.Snapshot) > 64 || len(req.Cursor) > 80 || len(req.Filter) > 256 || len(req.Query) > 256 || req.Limit < 0 || req.Limit > MaxSectionPage {
+		return QueryResult{}, ErrInvalidPage
+	}
+	node := -1
+	if req.NodeIndex != nil {
+		node = *req.NodeIndex
+		if node < 0 {
+			return QueryResult{}, ErrInvalidPage
+		}
+	}
+	var err error
+	var result any
+	var status string
+	rr := ReportRequest{Limit: req.Limit, Cursor: req.Cursor, Filter: req.Filter}
+	switch req.Operation {
+	case "evidence":
+		if req.Snapshot != "" || req.Offset != 0 || req.Cursor != "" || req.Filter != "" || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.EvidenceStatus(ctx)
+		result, status, err = r, r.Status, e
+	case "quality":
+		if req.Snapshot != "" || req.Offset != 0 || req.Cursor != "" || req.Filter != "" || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.QualitySummary(ctx)
+		if r.Evidence != nil {
+			status = r.Evidence.Status
+		}
+		result, err = r, e
+	case "sections":
+		if req.Filter != "" || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.ListSections(ctx, SectionRequest{Snapshot: req.Snapshot, Offset: req.Offset, Limit: req.Limit, Cursor: req.Cursor})
+		result, status, err = r, r.Status, e
+	case "readiness":
+		if req.Snapshot != "" || req.Offset != 0 || req.Cursor != "" || req.Filter != "" || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.ReleaseReadiness(ctx)
+		result, status, err = r, r.Status, e
+	case "overview":
+		if req.Snapshot != "" || req.Offset != 0 || req.Cursor != "" || req.Filter != "" || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.BookOverview(ctx)
+		result, status, err = r, r.Status, e
+	case "section":
+		if req.Offset != 0 || req.Filter != "" || req.Query != "" {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.SectionContent(ctx, ContentRequest{Snapshot: req.Snapshot, NodeIndex: node, Limit: req.Limit, Cursor: req.Cursor})
+		result, status, err = r, r.Status, e
+	case "search":
+		if req.Snapshot != "" || req.Offset != 0 || req.Filter != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.Search(ctx, SearchRequest{Query: req.Query, Limit: req.Limit, Cursor: req.Cursor})
+		result, status, err = r, r.Status, e
+	default:
+		if req.Snapshot != "" || req.Offset != 0 || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		switch req.Operation {
+		case "diagnostics":
+			r, e := s.Diagnostics(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "concepts":
+			r, e := s.Concepts(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "concept-edges":
+			r, e := s.ConceptEdges(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "concept-layers":
+			r, e := s.ConceptLayers(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "concept-findings":
+			r, e := s.ConceptFindings(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "editorial-registry":
+			r, e := s.EditorialRegistry(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "coverage":
+			r, e := s.APICoverage(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "dependencies":
+			r, e := s.Dependencies(ctx, rr)
+			result, status, err = r, r.Status, e
+		case "editorial":
+			r, e := s.EditorialFindings(ctx, rr)
+			result, status, err = r, r.Status, e
+		default:
+			return QueryResult{}, ErrInvalidPage
+		}
+	}
+	if err != nil {
+		return QueryResult{}, err
+	}
+	payload, err := json.Marshal(result)
+	if err != nil {
+		return QueryResult{}, err
+	}
+	if len(payload) > MaxQueryResponseBytes {
+		return QueryResult{}, ErrResponseLimit
+	}
+	var metadata struct {
+		Evidence *evidence.Result `json:"evidence"`
+	}
+	if req.Operation == "evidence" {
+		e := result.(evidence.Result)
+		metadata.Evidence = &e
+	} else if err := json.Unmarshal(payload, &metadata); err != nil {
+		return QueryResult{}, err
+	}
+	if metadata.Evidence == nil {
+		return QueryResult{}, ErrUnavailable
+	}
+	r := QueryResult{SchemaVersion: 1, Operation: req.Operation, Status: status, Evidence: *metadata.Evidence, Artifacts: []string{}, Payload: payload}
+	if status == "current" {
+		switch req.Operation {
+		case "sections", "overview", "section", "search":
+			r.Artifacts = append(r.Artifacts, "document.json")
+		case "diagnostics", "editorial":
+			r.Artifacts = append(r.Artifacts, "diagnostics.json")
+		case "concepts", "concept-edges", "concept-layers", "concept-findings":
+			r.Artifacts = append(r.Artifacts, "concepts.json")
+		case "coverage":
+			r.Artifacts = append(r.Artifacts, "coverage.json")
+		case "dependencies":
+			r.Artifacts = append(r.Artifacts, "dependencies.json")
+		case "editorial-registry":
+			r.Artifacts = append(r.Artifacts, "editorial.json")
+		}
+	}
+	encoded, err := json.Marshal(r)
+	if err != nil {
+		return QueryResult{}, err
+	}
+	if len(encoded) > MaxQueryResponseBytes {
+		return QueryResult{}, ErrResponseLimit
+	}
+	if err := ctx.Err(); err != nil {
+		return QueryResult{}, err
+	}
+	return r, nil
+}

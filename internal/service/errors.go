@@ -19,6 +19,8 @@ const (
 	Internal      Code = "infrastructure_error"
 )
 
+var ErrResponseLimit = errors.New("inspection response exceeds byte limit")
+
 var ErrUnavailable = errors.New("requested inspection data unavailable")
 var ErrEditionMismatch = errors.New("receipt edition does not match operator binding")
 
@@ -35,9 +37,30 @@ func ErrorCode(err error) Code {
 		return Stale
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return Canceled
-	case errors.Is(err, evidence.ErrReadBudget):
+	case errors.Is(err, evidence.ErrReadBudget), errors.Is(err, ErrResponseLimit), errors.Is(err, evidence.ErrFileLimit):
 		return ResourceLimit
 	default:
 		return Internal
 	}
+}
+
+// PublicError is safe for transport diagnostics; local underlying errors may
+// include absolute workspace paths. Manuscript text remains untrusted data.
+type PublicError struct {
+	Code    Code   `json:"code"`
+	Message string `json:"message"`
+}
+
+func DescribeError(err error) PublicError {
+	code := ErrorCode(err)
+	messages := map[Code]string{
+		InvalidInput:  "Invalid inspection request.",
+		Denied:        "Operation is not enabled.",
+		Unavailable:   "Requested inspection data is unavailable.",
+		Stale:         "Snapshot identity changed or differs from the binding.",
+		Canceled:      "Inspection canceled.",
+		ResourceLimit: "Inspection exceeded a resource limit.",
+		Internal:      "Inspection could not be completed.",
+	}
+	return PublicError{Code: code, Message: messages[code]}
 }

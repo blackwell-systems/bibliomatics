@@ -39,7 +39,7 @@ type Binding struct {
 
 // Bind is the explicit operator-facing constructor for future adapters.
 func Bind(b Binding) (*Inspection, error) {
-	if b.Edition == "" || strings.TrimSpace(b.Edition) != b.Edition || len(b.Edition) > 256 || strings.ContainsAny(b.Edition, "\r\n\x00") {
+	if b.Root == "" || b.Edition == "" || strings.TrimSpace(b.Edition) != b.Edition || len(b.Edition) > 256 || strings.ContainsAny(b.Edition, "\r\n\x00") {
 		return nil, ErrInvalidPage
 	}
 	root, err := workspace.Open(b.Root)
@@ -73,11 +73,11 @@ func NewInspectionWithCapabilities(root workspace.Root, plan, run string, allowe
 		return nil, err
 	}
 	if root == "" {
-		return nil, fmt.Errorf("workspace required")
+		return nil, fmt.Errorf("%w: workspace required", ErrInvalidPage)
 	}
 	for _, name := range []string{plan, run} {
-		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "../") || path.IsAbs(name) || path.Clean(name) != name {
-			return nil, fmt.Errorf("invalid inspection path %q", name)
+		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "../") || path.IsAbs(name) || path.Clean(name) != name || strings.ContainsAny(name, "\\\x00:") {
+			return nil, fmt.Errorf("%w: noncanonical inspection path", ErrInvalidPage)
 		}
 		if _, err := root.Resolve("", name); err != nil {
 			return nil, err
