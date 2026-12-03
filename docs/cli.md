@@ -26,7 +26,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
 | `assets` | New destination directory | Embedded parser, converter and stylesheet |
 | `commands` | None; optional format | Static JSON or Markdown command/flag catalog |
-| `completion` | Explicit `--shell bash` | Static Bash completion script |
+| `completion` | Explicit shell or candidate request | Shell completion script or static candidates |
 
 ## Discover commands
 
@@ -38,7 +38,7 @@ bibliomatics commands --format reference
 
 The version-1 JSON catalog lists command names, summaries, groups, conservative authority categories and known subcommands. Discovery performs no workspace reads, execution, or capability grants. Flag metadata is derived from the same standard-library registrations used during execution, including type, default text, usage and repeatability. Action-specific validation remains owned by the handlers; metadata does not infer conditional requirements, accepted combinations or runtime permissions. Use `bibliomatics help jobs run` for hierarchical help or the existing `bibliomatics jobs run --help` path. The [generated command catalog](command-catalog.md) is checked for drift in CI.
 
-## Bash completion
+## Shell completion
 
 Generate a script from a reviewed binary, then source it in Bash:
 
@@ -47,7 +47,7 @@ bibliomatics completion --shell bash > bibliomatics.bash
 source ./bibliomatics.bash
 ```
 
-The script completes registered command, action and flag names only. It does not read workspace data, complete values, infer credentials or run verification. It stops at positional arguments and `--`. Zsh, Fish and PowerShell remain planned. Regenerate after changing binary versions.
+The script completes registered command, action and flag names only. It does not read workspace data, complete values, infer credentials or run verification. It stops at positional arguments and `--`. Zsh, Fish and PowerShell 7 wrappers can also be generated with `--shell zsh`, `--shell fish`, or `--shell powershell`. These wrappers invoke the metadata-only candidate matcher with already-tokenized arguments, not a publication command. Shell syntax and matcher behavior are checked in CI; interactive acceptance remains separate. Source reviewed scripts using the corresponding shell. Regenerate after changing binary versions.
 
 ## Check a manuscript
 

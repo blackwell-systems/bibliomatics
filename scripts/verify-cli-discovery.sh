@@ -32,3 +32,15 @@ COMP_WORDS=(bibliomatics render-cache -- echo --)
 COMP_CWORD=4
 _bibliomatics_complete
 test "${#COMPREPLY[@]}" = 0
+
+# Shell syntax and pure Go matcher behavior.
+for shell in zsh fish powershell; do
+  "$bin" completion --shell "$shell" > "build/cli-discovery/bibliomatics.$shell"
+done
+"$bin" completion --candidates -- jobs run --ke | grep -Fx -- --key
+test -z "$("$bin" completion --candidates -- jobs list --ke)"
+test -z "$("$bin" completion --candidates -- check --root '')"
+test -z "$("$bin" completion --candidates -- render-cache -- echo --)"
+zsh -n build/cli-discovery/bibliomatics.zsh
+fish -n build/cli-discovery/bibliomatics.fish
+pwsh -NoProfile -NonInteractive -Command '$errors = $null; $tokens = $null; [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) "build/cli-discovery/bibliomatics.powershell"), [ref]$tokens, [ref]$errors) | Out-Null; if ($errors.Count -ne 0) { $errors; exit 1 }'

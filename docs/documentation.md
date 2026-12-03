@@ -34,3 +34,5 @@ The native command registry is the source of the [generated command catalog](com
 The CLI flag metadata candidate reuses actual standard-library flag registrations for every command path. It distinguishes repeated values and typed defaults, but does not infer conditional validation rules. The hierarchical help path constructs flag sets without invoking handlers. Verify every path before accepting CLI1.
 
 The candidate `commands --format reference` renders flag registrations for all command paths. Native CI emits the JSON catalog, Markdown flag reference and Bash completion as a single downloadable artifact, and verifies actual shell suggestions and delimiter boundaries. No workspace or dynamic values enter completion.
+
+The native completion candidate matcher is pure Go and accepts tokenized argv plus a final prefix. Zsh, Fish and PowerShell 7 wrappers invoke only this metadata endpoint; CI checks syntax and matcher results, not interactive shell acceptance. Bash retains its accepted standalone static script.
