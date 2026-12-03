@@ -51,7 +51,7 @@ try {
   await select("sections","Working with Errors");
   await page.select("#page-size","1");
   await waitText("#page-number","Page 1");
-  assert.equal((await page.$("#results article")).length,1);
+  assert.equal(await page.evaluate(()=>document.querySelectorAll("#results article").length),1);
   await page.click("#next");
   await waitText("#page-number","Page 2");
   await waitText("#results","error-values");
