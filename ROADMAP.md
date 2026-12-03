@@ -66,7 +66,7 @@ See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and ac
 | G4 | Agent supervision and review | G2, A4 | Reviewable proposals and diffs, current evidence, explicit human decisions and recovery, with held-out evaluation. |
 | G5 | Optional authoring affordances | G4 and demonstrated demand | External editor integration first; no proprietary format or general-purpose editor. |
 
-See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. Neither MCP nor the GUI is implemented yet. Both may begin now against the accepted A0 contract. No release tag is created by ordinary development.
+See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. MCP has a candidate implementation in the [optional module](mcp/README.md), pending acceptance; the GUI is not implemented yet. Both may begin now against the accepted A0 contract. No release tag is created by ordinary development.
 
 ## Public adoption gates
 

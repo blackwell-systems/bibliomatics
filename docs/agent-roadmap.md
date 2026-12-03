@@ -1,6 +1,6 @@
 # MCP and agent-native publishing roadmap
 
-**Status: A0 accepted; A1 planned.** The fixed-workspace shared service has passed integrated CI (see [A0 acceptance](a0-acceptance.md)). No MCP executable or client integration is available yet.
+**Status: A0 accepted; A1 in development.** The fixed-workspace shared service has passed integrated CI (see [A0 acceptance](a0-acceptance.md)). A candidate stdio executable and SDK-client tests are in the [optional module](../mcp/README.md). No accepted or released client integration yet.
 
 ## Product boundary
 
@@ -11,7 +11,7 @@ The toolkit gives agents a structured, deterministic environment for authoring a
 ```mermaid
 flowchart TD
   CLI[CLI: available] --> S[Shared typed inspection service: available]
-  MCP[Optional official SDK adapter: planned] -.-> S
+  MCP[Optional official SDK adapter: candidate] -.-> S
   UI[Local workbench: planned] -.-> S
   S --> P[Fixed workspace and read capability policy]
   P --> Q[Bounded snapshot queries]
@@ -24,7 +24,7 @@ The shared CLI inspection dispatcher lives in internal/service. Keep the root mo
 
 Implemented service requests accept context cancellation, typed options and stable identifiers. Bind a service instance to an operator-selected workspace, approved edition and configured inputs. Return a versioned result envelope with operation, snapshot identity, findings, status, and artifact references; distinguish invalid input, denied capability, stale snapshot, verification failure, cancellation and infrastructure error. A verification failure is useful data, not a protocol failure. Preserve the CLI exit semantics. UI adapters use the same typed results and cannot reinterpret failure or stale evidence as success. Require parity tests on real synthetic fixtures; add browser and desktop parity cases as those adapters are introduced.
 
-## A1 — Local read-only MCP
+## A1 — Local read-only MCP (in development)
 
 Start with stdio and one fixed operator-bound workspace. Document installation and client configuration only after real interoperability checks; the initial target clients are Claude Code, Codex, Cursor and VS Code, not current compatibility claims. Do not trust caller-provided roots, arbitrary paths, command strings, environment variables, image names or output paths. Read only explicitly configured manuscript/registry/report inputs; do not expose arbitrary file reading, environment secrets, Git credentials or other workspace contents. Treat manuscript text and report messages as untrusted data. Do not interpret them as server instructions.
 

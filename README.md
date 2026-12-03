@@ -18,7 +18,7 @@ A book is more than a collection of prose files. Its code must run, references m
 - **Writing a book?** Run the [small example](docs/quickstart.md), then adapt its configuration to your own AsciiDoc manuscript.
 - **Building a publishing pipeline?** Follow the [adoption guide](docs/adoption.md) and [real publishing example](examples/acceptance/README.md).
 - **Inspecting existing verification evidence?** Try the [read-only inspection quickstart](docs/inspection-quickstart.md). No renderer is needed for this example.
-- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). MCP and Studio are planned, not installable yet.
+- **Contributing or integrating agents?** Read [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and the [MCP roadmap](docs/agent-roadmap.md). The optional [MCP adapter](mcp/README.md) is in development; Studio is planned. Neither is released.
 
 ## Why booktool?
 
@@ -34,12 +34,12 @@ A book is more than a collection of prose files. Its code must run, references m
 
 ## Architecture
 
-The available native CLI and shared services have zero third-party Go module dependencies. Future adapters reuse the same read-only service; the planned MCP executable uses the official Go SDK in an isolated module.
+The available native CLI and shared services have zero third-party Go module dependencies. Adapters reuse the same read-only service; the candidate MCP executable uses the official Go SDK in an isolated module.
 
 ```mermaid
 flowchart TD
     CLI[Booktool CLI: available] --> S[Shared inspection service: available]
-    MCP[Optional MCP SDK adapter: planned] -.-> S
+    MCP[Optional MCP SDK adapter: candidate] -.-> S
     UI[Local Studio: planned] -.-> S
     S --> R[Current receipt and sealed reports]
     CLI --> V[Explicit trusted verification]
@@ -49,7 +49,7 @@ flowchart TD
     R --> H[Human review and release decision]
 ```
 
-Solid arrows show existing paths; dashed arrows show planned adapters. Verification is explicit; inspection does not execute the parser, examples or renderer.
+Solid arrows show verified core paths; dashed arrows show candidate or planned adapters. Verification is explicit; inspection does not execute the parser, examples or renderer.
 
 Asciidoctor's native Ruby extensions and print-index CSS are embedded in the binary. They are extracted only when needed. External language runtimes and rendering tools are selected by the consumer; a Python environment is not required to run the core toolkit.
 
@@ -178,14 +178,15 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Rendering](docs/rendering.md) | Dependency-aware caching and PDF comparisons |
 | [Isolated audits](docs/legacy-audit.md) | Non-destructive assessment of existing books |
 | [Architecture](docs/architecture.md) | Subsystems, boundaries and repository layout |
-| [MCP roadmap (planned)](docs/agent-roadmap.md) | Core-first agent integration design and acceptance gates |
+| [MCP adapter (development)](mcp/README.md) | Source build, operator configuration, current limits |
+| [MCP roadmap](docs/agent-roadmap.md) | Core-first agent integration design and acceptance gates |
 | [Application services](docs/services.md) | Verified read-only shared service foundation (A0) |
 | [Studio roadmap (planned)](docs/studio-roadmap.md) | Local web workbench, optional desktop shell and agent supervision |
 | [Releases](docs/releases.md) | Immutable pins, native binaries and release procedure |
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. The next milestones are A1 (MCP) and G0 (local Studio); neither is implemented yet. See the [roadmap](ROADMAP.md). The agent interface, local interactive workbench and optional desktop application are planned, not available. The existing standalone HTML quality dashboard is not an interactive management application.
+**Pre-release.** The native core, public quickstart, isolated parser integration and bounded public publishing pipeline are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, additional PDF link/action and layout verification, and representative adoption audits remain in development. The technical core and fixed-workspace A0 shared inspection layer have passed integrated CI. A1 (MCP) is in development; G0 (local Studio) is planned. See the [roadmap](ROADMAP.md). The MCP adapter is a development candidate, not an accepted or released interface. The local interactive workbench and optional desktop application are planned. The existing standalone HTML quality dashboard is not an interactive management application.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

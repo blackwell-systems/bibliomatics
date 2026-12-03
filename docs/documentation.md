@@ -11,7 +11,7 @@ Documentation is part of the product contract, not an optional follow-up. Update
 | Milestone or verified capability | README status, roadmap, changelog, handoff and acceptance record with exact CI evidence |
 | New user-visible workflow | Documentation home, quickstart or adoption guide, reproducible test |
 
-Architecture diagrams use Mermaid in Markdown so they remain version-controlled alongside their descriptions. Label implemented and planned paths separately, show authority and dependency boundaries, and link to the detailed contract. A diagram must not imply that an unimplemented adapter exists. Decision records explain significant tradeoffs and are superseded rather than silently rewritten.
+Architecture diagrams use Mermaid in Markdown so they remain version-controlled alongside their descriptions. Label verified, candidate and planned paths separately, show authority and dependency boundaries, and link to the detailed contract. A diagram must not imply that an unimplemented adapter exists. Decision records explain significant tradeoffs and are superseded rather than silently rewritten.
 
 ## Verification before merge
 

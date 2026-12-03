@@ -178,7 +178,7 @@ func outputSchema() map[string]any {
 			"artifacts":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 			"payload":        map[string]any{"type": "object"},
 		},
-		"required": []string{"schema_version", "operation", "status", "evidence", "artifacts", "payload"},
+		"required":             []string{"schema_version", "operation", "status", "evidence", "artifacts", "payload"},
 		"additionalProperties": false,
 	}
 }
