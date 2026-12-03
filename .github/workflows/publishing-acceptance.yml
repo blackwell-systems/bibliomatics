@@ -40,10 +40,12 @@ jobs:
           build/booktool quality --evidence-root . --evidence-plan examples/acceptance/evidence-plan.json --evidence-run build/acceptance --json build/bound-quality.json --html build/bound-quality.html
           jq -e '.evidence.status == "current" and .stages[10].status == "current" and .release_approved == false' build/bound-quality.json
           build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --limit 1 > build/sections-first.json
-          jq -e '.evidence.status == "current" and .total == 2 and .sections[0].anchor == "error-values" and .next_offset == 1' build/sections-first.json
+          jq -e '.evidence.status == "current" and .total == 3 and .sections[0].title == "Working with Errors" and .sections[0].anchor == null and .next_offset == 1' build/sections-first.json
           snapshot=$(jq -er '.evidence.receipt_sha256' build/sections-first.json)
           build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 1 --limit 1 > build/sections-second.json
-          jq -e '.sections[0].anchor == "wrapping" and .next_offset == null' build/sections-second.json
+          jq -e ' .sections[0].anchor == "error-values" and .next_offset == 2' build/sections-second.json
+          build/booktool inspect --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance --snapshot "$snapshot" --offset 2 --limit 1 > build/sections-third.json
+          jq -e '.sections[0].anchor == "wrapping" and .next_offset == null' build/sections-third.json
       - name: Verify publication evidence rejects changed source and reports
         run: |
           set -euo pipefail
@@ -87,6 +89,7 @@ jobs:
             build/stale-quality.json
             build/sections-first.json
             build/sections-second.json
+            build/sections-third.json
             build/stale-sections.json
             examples/acceptance/package-lock.json
           if-no-files-found: error

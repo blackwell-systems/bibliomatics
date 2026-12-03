@@ -243,4 +243,6 @@ func ErrorCode(err error) Code {
 }
 
 // String identifies the operation boundary, not the private workspace path.
-func (s *Service) String() string { return fmt.Sprintf("read-only service (%d capabilities)", len(s.caps)) }
+func (s *Service) String() string {
+	return fmt.Sprintf("read-only service (%d capabilities)", len(s.caps))
+}
