@@ -30,7 +30,7 @@
 Core first; no MCP implementation until C4 in ROADMAP.md.
 
 1. C0 shared package rehearsal passed on [native CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47015168756), and [Docker CI](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47015168862) passed on the same implementation. Full manual release rehearsal remains to be exercised; no tag. The following checkpoint also corrects print-index comma separators and records check scope so skipped examples cannot appear as passed.
-2. C1: implement a public end-to-end publishing fixture with actual paged-media rendering and independent repeat builds.
+2. C1: [real renderer run 47017701073](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47017701073) produced three eight-page PDFs, passed index numbers, internal links, edition consistency and repeat visual comparison, and correctly rejected incomplete coverage and wrong print-index numbers. Raw repeat bytes differed at six positions; Info dates differed. The candidate adds explicit fixed-date qpdf finalization (raw retained), lockfile, exact browser and Go pins; verify final-byte equality and full CI before merging. No visual approval inferred.
 3. C2: bind verification evidence to current inputs and toolchain, distinguish stale and incomplete reports.
 4. C3: close critical provenance and execution-boundary gaps and review redistribution rights.
 5. C4: verify the complete acceptance fixture, review actual artifacts and rehearse packages. Only then begin A0 shared application services and the optional MCP roadmap.

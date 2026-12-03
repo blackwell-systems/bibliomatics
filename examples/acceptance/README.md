@@ -6,17 +6,17 @@ The three authored API dispositions are deliberately drafted, not approved. The 
 
 ## Run
 
-Use Go 1.27, Ruby with Asciidoctor 2.0.23, Docker, Node 22, Poppler, qpdf, jq and DejaVu fonts. Build the parser image as described in the quickstart. Install the pinned top-level Vivliostyle CLI dependency with npm install in this directory (lockfile and browser full-version pin are outstanding). The acceptance workflow records the resolved package lock and tool versions; this does not establish a fully locked environment yet.
+Use Go 1.27.4, Ruby with Asciidoctor 2.0.23, Docker, Node 22.16.0, Poppler, qpdf, jq and DejaVu fonts. Build the parser image as described in the quickstart. Install the committed Vivliostyle CLI dependency tree with npm ci in this directory. CI uses Chrome 143.0.7499.192 and a digest-pinned Ruby base image. The acceptance workflow records actual tool versions; runner OS packages and fonts are not yet digest-pinned.
 
 From the repository root:
 
 ```sh
 go build -o build/booktool ./cmd/booktool
 mkdir -p build
-cd examples/acceptance && npm install && cd ../..
+cd examples/acceptance && npm ci && cd ../..
 bash examples/acceptance/run.sh build/booktool build/acceptance examples/acceptance/node_modules/.bin/vivliostyle
 ```
 
-The output directory must not exist. The script renders light, dark and an independent light repeat in distinct directories, derives index entries from converter sidecars and actual named destinations, and checks printed labels, links, fonts, edition consistency and repeat-build byte equality. It retains failure evidence and fails on nonidentity, rather than normalizing away a mismatch. It also verifies a wrong print-index numbering contract fails. The fixture uses single-line, single-column decimal index rows, and the generated reference indexes are appended only in the render copy.
+The output directory must not exist. The script renders light, dark and an independent light repeat in distinct directories, derives index entries from converter sidecars and actual named destinations, and checks printed labels, links, fonts, edition consistency and repeat-build byte equality. The renderer writes `book.raw.pdf`. An explicit publication-finalization stage sets the Info creation and modification dates from `SOURCE_DATE_EPOCH` and writes `book.pdf` with qpdf deterministic IDs. It checks that finalization preserves extracted page content, destinations and raster appearance. Raw PDFs and their repeat-comparison report are retained. The final PDFs must pass the unmodified strict byte comparator; a raw-render mismatch is not reported as raw reproducibility. See the [qpdf JSON update contract](https://qpdf.readthedocs.io/en/latest/json.html). It also verifies a wrong print-index numbering contract fails. The fixture uses single-line, single-column decimal index rows, and the generated reference indexes are appended only in the render copy.
 
 The renderer integration is a candidate until CI artifacts demonstrate success. The actual PDFs need maintainer review; successful machine checks do not grant release approval.

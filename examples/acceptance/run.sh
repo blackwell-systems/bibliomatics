@@ -11,8 +11,7 @@ renderer=$(realpath "${3:?Vivliostyle executable required}")
 image=${BOOKTOOL_PARSER_IMAGE:-booktool-parser:local}
 browser=${BOOKTOOL_BROWSER:-chrome@143.0.7499.192}
 mkdir "$out"
-# Record effective versions and tool identities. Renderer dependencies are not
-# fully locked until package-lock.json has been captured and reviewed.
+# Record effective versions and tool identities, including the committed renderer lock.
 {
   go version
   ruby --version
@@ -23,7 +22,8 @@ mkdir "$out"
   docker image inspect --format '{{.Id}}' "$image"
   pdfinfo -v 2>&1
   qpdf --version
-  sha256sum "$tool"
+  sha256sum "$tool" "$here/package-lock.json"
+  printf 'source_date_epoch=%s\n' "$SOURCE_DATE_EPOCH"
 } > "$out/toolchain.txt"
 "$tool" assets --dir "$out/assets"
 "$tool" check --root "$here" --parser-image "$image" --run-examples --release --report "$out/diagnostics.json"
@@ -51,8 +51,25 @@ render() {
   (
     cd "$dir"
     BOOKTOOL_PRINT_INDEX_TARGETS="$dir/index-targets.json" asciidoctor -r "$out/assets/print_index.rb" -b html5 -a stylesheet=layout.css -a linkcss -a 'webfonts!' -o book.html book.adoc
-    "$renderer" build book.html --browser "$browser" -o book.pdf
+    "$renderer" build book.html --browser "$browser" -o book.raw.pdf
   )
+  # Explicit publishing stage, not verifier normalization: preserve the raw
+  # renderer output and set only the two volatile Info dates before finalizing.
+  local date_value
+  date_value="u:$(date -u -d "@$SOURCE_DATE_EPOCH" +D:%Y%m%d%H%M%SZ)"
+  qpdf --json=2 --json-key=qpdf --json-stream-data=none "$dir/book.raw.pdf" |
+    jq -e --arg date "$date_value" '
+      .qpdf[1].trailer.value["/Info"] as $info |
+      ("obj:" + $info) as $key |
+      .qpdf[1][$key].value as $old |
+      if ($old|type) != "object" or ($old["/CreationDate"]|type) != "string" or ($old["/ModDate"]|type) != "string"
+      then error("Expected renderer Info dictionary and dates")
+      else {qpdf:[.qpdf[0],{($key):{value:($old + {"/CreationDate":$date,"/ModDate":$date})}}]} end
+    ' > "$dir/metadata-update.json"
+  qpdf --deterministic-id --update-from-json="$dir/metadata-update.json" "$dir/book.raw.pdf" "$dir/book.pdf"
+  qpdf --check "$dir/book.pdf"
+  "$tool" pdf-compare --mode edition --reference "$dir/book.raw.pdf" --candidate "$dir/book.pdf" --report "$dir/finalization-edition.json"
+  "$tool" visual --reference "$dir/book.raw.pdf" --candidate "$dir/book.pdf" --report "$dir/finalization-visual.json"
   pdfinfo -dests "$dir/book.pdf" > "$dir/destinations.txt"
   # The pinned renderer namespaces local targets using its document URL.
   # The index heading itself is not linked, so find its unique physical page
@@ -74,13 +91,16 @@ cp "$out/light/preflight.json" "$out/pdf-light.json"
 cp "$out/dark/preflight.json" "$out/pdf-dark.json"
 "$tool" pdf-compare --mode edition --reference "$out/light/book.pdf" --candidate "$out/dark/book.pdf" --report "$out/edition-comparison.json"
 "$tool" visual --reference "$out/light/book.pdf" --candidate "$out/repeat/book.pdf" --report "$out/repeat-visual-smoke.json"
-# Strict repeat-build identity is a separate gate. Preserve evidence when
-# metadata or another renderer detail prevents exact bytes.
+# Keep raw repeat comparison as evidence. The final deliverables themselves
+# must pass strict byte comparison, without any comparator exceptions.
 status=0
-"$tool" pdf-compare --mode bytes --reference "$out/light/book.pdf" --candidate "$out/repeat/book.pdf" --report "$out/reproducibility.json" || status=$?
-test -s "$out/reproducibility.json"
-test "$status" -le 1
-jq -e '.mode == "bytes"' "$out/reproducibility.json"
+"$tool" pdf-compare --mode bytes --reference "$out/light/book.raw.pdf" --candidate "$out/repeat/book.raw.pdf" --report "$out/raw-reproducibility.json" || status=$?
+test -s "$out/raw-reproducibility.json"
+if [ "$status" -ne 0 ]; then
+  test "$status" = 1
+  jq -e '.mode == "bytes" and .passed == false and (.findings|length)==1 and .findings[0].rule == "byte-identity"' "$out/raw-reproducibility.json"
+fi
+"$tool" pdf-compare --mode bytes --reference "$out/light/book.pdf" --candidate "$out/repeat/book.pdf" --report "$out/reproducibility.json"
 # Check that an incorrect numbering contract fails on the actual rendered PDF.
 jq '.print_index.first_label += 1' "$out/light/expectations.json" > "$out/wrong-index.json"
 status=0
@@ -88,6 +108,6 @@ status=0
 test "$status" = 1
 jq -e 'any(.findings[]; .rule == "print-index")' "$out/wrong-index-report.json"
 "$tool" quality --build-dir "$out" --json "$out/quality.json" --html "$out/quality.html"
-jq -e '.release_approved == false and .stages[2].status == "incomplete" and .stages[4].status == "not-run" and .stages[5].status == "not-run" and .stages[6].status == "pass" and .stages[7].status == "pass" and .stages[8].status == "pass"' "$out/quality.json"
-# Reported nonidentity remains a C1 blocker, not an approved baseline.
+jq -e '.release_approved == false and .stages[2].status == "incomplete" and .stages[4].status == "not-run" and .stages[5].status == "not-run" and .stages[6].status == "pass" and .stages[7].status == "pass" and .stages[8].status == "pass" and .stages[9].status == "pass"' "$out/quality.json"
+# Final delivered PDFs must be identical, not an approved visual baseline.
 jq -e '.passed' "$out/reproducibility.json"
