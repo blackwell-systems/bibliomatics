@@ -15,7 +15,7 @@ First create a current run with the root CLI, following the [inspection quicksta
 {
   "command": "/absolute/path/to/build/bibliomatics-mcp",
   "args": [
-    "--root", "/absolute/path/to/technical-book-toolkit",
+    "--root", "/absolute/path/to/bibliomatics",
     "--plan", "examples/quickstart/verification.json",
     "--run-dir", "build/inspection-demo",
     "--edition", "quickstart",

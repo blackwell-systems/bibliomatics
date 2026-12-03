@@ -4,11 +4,11 @@
 
 The project remains independent of any particular publication, author, publisher, rendering pipeline, or language taught by a book.
 
-**Status:** branding selected; technical migration pending. The current repository is `blackwell-systems/technical-book-toolkit` and the actual executable remains `booktool`. The README uses the new brand while its commands intentionally reflect the current source tree. No stable release exists. The target name is not a claim of trademark clearance or package/domain availability.
+**Status:** the maintainer renamed the GitHub repository in place to `blackwell-systems/bibliomatics`; the source migration candidate changes both Go module paths, CLI and optional MCP command directories, binary names, workflows, and active documentation. Full renamed-build acceptance is pending. No stable release exists. The target name is not a claim of trademark clearance or package/domain availability.
 
 ## Target identity
 
-| Surface | Current | Target |
+| Surface | Former identity | New identity |
 | --- | --- | --- |
 | Product | Technical Book Toolkit / Booktool | Bibliomatics |
 | Repository | blackwell-systems/technical-book-toolkit | blackwell-systems/bibliomatics |
@@ -29,7 +29,7 @@ Use the full executable name rather than a shortened alias. Before the first pub
 | N2 | Rename GitHub repository in place | Preserve repository ID, history, issues, branches and settings; update clone URLs, local remotes, badges and integrations. Verify new repository and module paths resolve. Do not create a competing replacement repository. |
 | N3 | Rehearse and accept | Fresh checkout builds core and optional adapter independently; all native, parser, operations, publishing, MCP and distribution gates pass; binary names, checksums, docs and help agree. No release tag without explicit maintainer approval. |
 
-N1 is staged: migrate public binaries, command directories, packaging and active documentation first; retain the current Go module path and working GitHub URLs until the repository rename can be coordinated. Then migrate root and nested modules, imports and current navigation in a separate verified commit. Avoid a permanently mixed module identity. Repository rename requires authorized repository settings or an authenticated GitHub administrative client. Do not assume redirects cover every consumer, package, workflow or module import.
+N0 inventory ran successfully at f13edd6: 276 tracked paths, 185 affected text paths and 780 matching lines. N2 repository rename was performed by the maintainer, preserving the repository ID 1478607500. N1 source migration follows that rename as an atomic candidate; N3 exact-head checks must pass before merging. Repository rename requires authorized repository settings or an authenticated GitHub administrative client. Do not assume redirects cover every consumer, package, workflow or module import.
 
 ## Inventory and review gate (N0)
 

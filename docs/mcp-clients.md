@@ -6,7 +6,7 @@
 
 Follow the [inspection quickstart](inspection-quickstart.md) through the creation of a current run, before the deliberate tampering exercise. Build the adapter using the [source-build guide](../mcp/README.md). If you previously tampered with the example run, create a fresh run and adjust the run directory below.
 
-The examples assume the repository is located at /absolute/path/to/technical-book-toolkit. Replace that placeholder everywhere, including the executable path. On Windows use the absolute native executable path with .exe, and escape backslashes in JSON or TOML strings. If your agent runs inside WSL, a dev container, or on another machine, both the binary and the bound workspace must exist in that execution environment. Do not bind a broad home directory.
+The examples assume the repository is located at /absolute/path/to/bibliomatics. Replace that placeholder everywhere, including the executable path. On Windows use the absolute native executable path with .exe, and escape backslashes in JSON or TOML strings. If your agent runs inside WSL, a dev container, or on another machine, both the binary and the bound workspace must exist in that execution environment. Do not bind a broad home directory.
 
 The server requires no API key. The agent client and model service may have their own authentication and data handling requirements. Read-only access is still disclosure of manuscript data to the client.
 
@@ -16,8 +16,8 @@ From the intended project directory, use the local-scope registration command. T
 
 ```bash
 claude mcp add --transport stdio bibliomatics -- \
-  /absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp \
-  --root /absolute/path/to/technical-book-toolkit \
+  /absolute/path/to/bibliomatics/build/bibliomatics-mcp \
+  --root /absolute/path/to/bibliomatics \
   --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo \
   --edition quickstart \
@@ -31,8 +31,8 @@ Review the connection in the client's MCP panel. See the [Claude Code MCP docume
 
 ```bash
 codex mcp add bibliomatics -- \
-  /absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp \
-  --root /absolute/path/to/technical-book-toolkit \
+  /absolute/path/to/bibliomatics/build/bibliomatics-mcp \
+  --root /absolute/path/to/bibliomatics \
   --plan examples/quickstart/verification.json \
   --run-dir build/inspection-demo \
   --edition quickstart \
@@ -50,9 +50,9 @@ Merge this entry into the local project's .cursor/mcp.json or the appropriate us
 {
   "mcpServers": {
     "bibliomatics": {
-      "command": "/absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp",
+      "command": "/absolute/path/to/bibliomatics/build/bibliomatics-mcp",
       "args": [
-        "--root", "/absolute/path/to/technical-book-toolkit",
+        "--root", "/absolute/path/to/bibliomatics",
         "--plan", "examples/quickstart/verification.json",
         "--run-dir", "build/inspection-demo",
         "--edition", "quickstart",
@@ -74,9 +74,9 @@ Use the intended Copilot session's MCP server setup in the Agent Customizations 
   "mcpServers": {
     "bibliomatics": {
       "type": "stdio",
-      "command": "/absolute/path/to/technical-book-toolkit/build/bibliomatics-mcp",
+      "command": "/absolute/path/to/bibliomatics/build/bibliomatics-mcp",
       "args": [
-        "--root", "/absolute/path/to/technical-book-toolkit",
+        "--root", "/absolute/path/to/bibliomatics",
         "--plan", "examples/quickstart/verification.json",
         "--run-dir", "build/inspection-demo",
         "--edition", "quickstart",

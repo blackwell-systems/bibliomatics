@@ -87,7 +87,7 @@ flowchart TD
   O --> K
 ```
 
-The existing core retains its standard-library-only dependency policy. Runtime executables, image/rootfs provisioning and supported-host acceptance are separate requirements. The project is transitioning to [Bibliomatics](name-migration.md); current source paths and commands remain accurate until the migration passes its gates.
+The existing core retains its standard-library-only dependency policy. Runtime executables, image/rootfs provisioning and supported-host acceptance are separate requirements. The source and command names now reflect [Bibliomatics](name-migration.md); the renamed distribution requires full acceptance.
 
 ## Module and distribution boundary
 

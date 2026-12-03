@@ -15,8 +15,6 @@ Bibliomatics brings software engineering practices to the development and mainte
 
 **Build technical publications with the same engineering discipline as software.**
 
-Bibliomatics is the new project name. This development checkout still uses the `bibliomatics` executable and `technical-book-toolkit` repository and Go module paths until the coordinated pre-release [name migration](docs/name-migration.md) is completed. Commands below reflect the actual current executable.
-
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
 ## The problem
