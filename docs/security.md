@@ -29,3 +29,5 @@ Before any public tag, explicitly review source provenance and redistribution te
 Report security issues privately to the maintainer rather than posting credentials, private manuscript text or executable exploit material in public issue reports.
 
 See [A0 acceptance](a0-acceptance.md) for the residual risks and required adapter gates. Follow the [security policy](../SECURITY.md) for private reporting.
+
+G1 precomputed raster previews are read-only, receipt-bound PNG projections, not live PDF execution or a general file server. The next execution boundary is defined in [controlled verification](controlled-verification.md). No execution-enabled agent or browser endpoint exists yet.

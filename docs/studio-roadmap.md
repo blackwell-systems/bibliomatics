@@ -67,6 +67,8 @@ Acceptance: navigate from a diagnostic to its source reference, from an API decl
 
 ## G2 — Authorized verification controls (after G0 and A2)
 
+Use the [controlled verification contract](controlled-verification.md); G2 transport controls remain disabled until the manager and isolated executor pass their respective acceptance gates.
+
 Expose the same capability-gated operations used by MCP: refresh snapshot, check manuscript, run registered examples, generate indexes, verify PDF and compare editions. A run manager displays queued/running/completed/failed/canceled states, progress where measurable, bounded logs and generated artifact references. Do not invent percentages for opaque subprocesses.
 
 Every execution requires operator-configured authority and a visible action. Use the A2 isolation policy, timeouts, resource budgets, cancellation and staged artifact outputs. Do not accept raw shell strings, arbitrary command arguments or browser-provided workspace roots. A failed run never replaces current valid evidence. Human GUI actions are not an excuse to bypass shared policy. Protect state-changing HTTP requests with CSRF defenses and same-origin checks in addition to session authorization.

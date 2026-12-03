@@ -37,3 +37,5 @@ For agent integration status and the distinction between stdio tests and officia
 [Studio development preview](studio.md): local browser inspection of a sealed run.
 
 [Studio acceptance record](studio-acceptance.md): browser verification, performance scope and outstanding gates.
+
+[Controlled verification plan](controlled-verification.md): A2 operation authority, isolation, state and acceptance gates (design only).

@@ -51,6 +51,8 @@ Acceptance: run applicable official MCP conformance scenarios, independent clien
 
 ## A2 — Controlled verification
 
+The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](controlled-verification.md). Start with a nonexecuting authorization/state contract and a separately gated parser-only Linux executor; do not expose the trusted command runner to agents.
+
 Add operations incrementally: refresh_snapshot, check_manuscript, run_examples, generate_indexes, verify_pdf and compare_editions. Every operation uses the shared service and an operator capability allowlist. Deny execution and writes by default. Separate read, parse, execute_examples, render and generate_artifacts privileges. Expose only registered commands and configured toolchain identities; never a general shell or caller-supplied arbitrary argv. Agent-supplied configuration must not expand authority.
 
 Use an isolated disposable workspace for execution; immutable or verified source inputs, bounded process output, deadlines, concurrency limits, explicit network policy, cancellation of descendant work, restricted environment and artifact quota. Existing trusted command execution is not a sandbox: do not claim untrusted execution support until isolation is actually verified. Stage generated artifacts in a configured output root; never overwrite source or approved baselines. Return run identity, input fingerprints, toolchain and policy identity, actual exit status, findings and output digests. Failed or canceled runs cannot replace valid evidence.

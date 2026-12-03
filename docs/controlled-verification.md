@@ -1,0 +1,80 @@
+# Controlled verification — A2 implementation plan
+
+Status: design contract, no execution API implemented. G1 read-only preview and A2 execution authorization are independent. The existing CLI's trusted evidence runner is not an agent sandbox.
+
+## First supported operation
+
+Start with an operator-registered, fixed parser-only verification plan on the public fixture. Restrict the first executor to a tested Linux container backend with a fixed image identity. Do not expose arbitrary command arrays, host shell execution, renderer commands, registered examples or writable manuscript mounts through MCP or Studio.
+
+An operator explicitly starts an execution-enabled service with a reviewed configuration outside manuscript control. Inspection authority alone never grants execution. The first release may retain only the read-only interfaces if the execution gates cannot be met.
+
+## Shared operation architecture
+
+```mermaid
+flowchart TD
+  CLI[Operator CLI] --> M[Operation manager]
+  MCP[MCP: future explicit tool] -.-> M
+  GUI[Studio G2: future visible action] -.-> M
+  M --> A[Capability and fixed plan authorization]
+  A --> Q[Bounded admission and durable run identity]
+  Q --> S[Disposable input snapshot]
+  S --> X[Restricted executor]
+  X --> E[Staged artifacts and terminal job record]
+  E --> V[Evidence verification]
+  V --> R[Read-only inspection of selected run]
+  E -.-> H[Human review; no automatic approval]
+```
+
+The manager is a separate service boundary from read-only Inspection. Transport adapters must delegate; they must not call the existing CLI evidence command or execute user text.
+
+## Request and authorization contract
+
+A proposed versioned start request contains only the registered operation ID, expected input identity, and an idempotency key. The operator's registration supplies a fixed workspace, plan identity, image, argv, input allowlist, output namespace, resource limits and network policy. The client cannot submit paths, commands, environment, toolchain identities or credentials. Unknown operation IDs or fields fail closed. Validate authority before creating directories, acquiring work slots or starting processes.
+
+Keep parser, check, example execution, index generation, render and PDF verification privileges distinct. A read-only session cannot opt itself into execution, and a manuscript cannot modify the registered plan. Any operator-changed plan or toolchain identity invalidates prior authorization; a receipt is not an authorization credential.
+
+## Job lifecycle and recovery
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: authorized admission
+  queued --> running: slot acquired
+  queued --> canceled: canceled before start
+  running --> succeeded: exit and evidence checks pass
+  running --> failed: execution or evidence failure
+  running --> canceled: cancellation confirmed
+  running --> interrupted: owner lost or recovery required
+  queued --> interrupted: manager restart
+  succeeded --> [*]
+  failed --> [*]
+  canceled --> [*]
+  interrupted --> [*]
+```
+
+Use immutable job identities and explicit terminal states. Persist admission and state transitions before reporting success. Scope idempotency keys to the fixed binding/operation, reject reuse for different parameters, and return the original job for exact replay. Bound concurrent runs, queued work, retained job count, artifact bytes and output log size. Only the operator selects a successful new run for later inspection; no automatic replacement of the currently bound run, approval of release or Git action.
+
+Cancellation is a request until the executor confirms termination. Record a failed/interrupted cleanup rather than claiming canceled when descendants may still run. On restart, reconcile only jobs owned by this manager and never retry an uncertain operation automatically. Job records, staging directories and secrets are outside manuscript-controlled paths. Do not claim power-loss durability or concurrent-writer protection without demonstrating it.
+
+## Executor boundary
+
+Use disposable input copies validated against the admitted fingerprint; do not bind the host workspace or home directory writable. Reject symlinks and nonregular files; verify the copied inputs and verify relevant source state again before labeling evidence current. Treat the parser container and Docker daemon as trust dependencies, not a multi-tenant sandbox. Require no network, no host sockets, no credentials, no elevated capabilities, a read-only root filesystem where supported, explicit bounded writable scratch and output, CPU/memory/PID/deadline limits, and a reliable cancellation/cleanup mechanism. Capture bounded stdout/stderr without returning raw environment or absolute private paths.
+
+Disk and output quotas require enforcement during execution, not just checking the final result. If the backend cannot enforce a configured boundary or prove process cleanup, do not enable that operation. A plain Go exec.CommandContext timeout is insufficient for hostile descendants. The existing CLI's trusted execution behavior remains explicitly outside this new boundary.
+
+## Incremental delivery
+
+| Phase | Implementation | Exit gate |
+| --- | --- | --- |
+| A2.0 | Versioned operation definitions, authority and job state model; no executor or transport exposure | Denial, strict decoding, idempotency, terminal states and recovery tests |
+| A2.1 | Fixed parser-only isolated executor and staged output | Actual public fixture, verified input snapshot and image identity, no network or host writes; quotas and cleanup tested |
+| A2.2 | Durable run admission/status/cancel/log inspection, CLI first | Concurrency, replay, changed input, cancellation and interrupted-run recovery |
+| A2.3 | Explicit optional MCP start/status/cancel tools and Studio G2 controls | Same manager, read-only defaults, real client/browser denial and parity tests |
+| A2.4 | Separate example, index, render and PDF verification registrations | Each operation passes its own isolation, resource and provenance gates |
+
+Start with deterministic, auditable operation states, not percentage progress for opaque subprocesses. Keep the root module standard-library-only; any optional backend dependency must be reviewed separately.
+
+## Required negative acceptance
+
+Verify denial before any filesystem or executor side effect; duplicate and conflicting keys; unauthorized operation IDs; attempted path/argument/environment injection; stale or changed copied inputs; exhausted admission and disk quotas; output truncation; oversized logs; canceled queued and running jobs; descendant cleanup; manager interruption; invalid artifact output; failed verification; and successful runs that never overwrite previous evidence. Test both the actual host backend and the manager independently. Publish exact tested host/toolchain limits and avoid generalized sandbox claims.
+
+See [agent roadmap](agent-roadmap.md), [Studio roadmap](studio-roadmap.md), [trust boundaries](security.md) and [evidence](evidence.md).
