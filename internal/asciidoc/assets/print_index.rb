@@ -77,7 +77,7 @@ module TechnicalBookPrintIndex
             end
           }
           File.open(destination, File::WRONLY | File::CREAT | File::EXCL, 0600) do |file|
-            file.write(JSON.pretty_generate(manifest) + "\\n")
+            file.write(JSON.pretty_generate(manifest) + "\n")
           end
         end
         index = %(<div class="sect1 tbk-print-index"><h2 id="#{heading}">Index</h2><div class="sectionbody">#{items}</div></div>\n)

@@ -3,6 +3,7 @@ package pdfverify
 import (
 	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -106,7 +107,7 @@ func parseIndexRow(text, term string) ([]int, error) {
 	return matches[0], nil
 }
 
-func (r *Report) inspectIndex(ctx context.Context, file string, p PrintIndex) error {
+func (r *Report) inspectIndex(ctx context.Context, file string, p PrintIndex, geometry [][2]float64) error {
 	r.Index = []IndexResult{}
 	texts := map[[2]int]string{}
 	for _, e := range p.Entries {
@@ -125,7 +126,11 @@ func (r *Report) inspectIndex(ctx context.Context, file string, p PrintIndex) er
 				args := []string{"-f",page,"-l",page,"-layout","-cropbox","-r","72","-enc","UTF-8"}
 				if len(p.Columns)>0 {
 					column := p.Columns[e.Column]
-					args = append(args,"-x",strconv.Itoa(column.X),"-W",strconv.Itoa(column.Width))
+					size := geometry[e.Page-1]
+					if float64(column.X+column.Width)>math.Ceil(size[0]) {
+						return fmt.Errorf("index column extends past page %d",e.Page)
+					}
+					args = append(args,"-x",strconv.Itoa(column.X),"-W",strconv.Itoa(column.Width),"-H",strconv.Itoa(int(math.Ceil(size[1]))))
 				}
 				data, err := run(ctx,"pdftotext",append(args,file,"-")...)
 				if err != nil {

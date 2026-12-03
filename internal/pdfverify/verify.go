@@ -311,6 +311,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	if err = r.inspectFonts(data, m); err != nil {
 		return r, err
 	}
+	geometry := make([][2]float64,0,r.Pages)
 	// Chunk extraction to bound memory on long manuscripts.
 	for first := 1; first <= r.Pages; first += 16 {
 		last := min(first+15, r.Pages)
@@ -326,6 +327,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 			if err = r.inspectPage(p, first+i, m); err != nil {
 				return r, err
 			}
+			geometry = append(geometry,[2]float64{p.Width,p.Height})
 		}
 	}
 	for _, x := range m.Text {
@@ -343,7 +345,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 		}
 	}
 	if m.PrintIndex != nil {
-		if err = r.inspectIndex(ctx,file,*m.PrintIndex); err != nil {
+		if err = r.inspectIndex(ctx,file,*m.PrintIndex,geometry); err != nil {
 			return r, err
 		}
 	}
