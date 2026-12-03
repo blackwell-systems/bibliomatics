@@ -909,3 +909,121 @@ func TestParallelAgentContention(t *testing.T) {
 		}
 	}
 }
+
+func TestParallelSuccessfulArtifacts(t *testing.T) {
+	image := os.Getenv("BOOKTOOL_ISOLATED_PARSER_IMAGE")
+	if image == "" {
+		t.Skip("requires reviewed parser fixture image")
+	}
+	root, err := workspace.Open("../../examples/quickstart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := parserProfile{imageID: image, entry: "book.adoc"}
+	names := []string{"book.adoc", "hello.go"}
+	limits := SnapshotLimits{Files: 2, FileBytes: 1 << 20, Bytes: 2 << 20}
+	binding, reg, err := parserRegistration(root, p, names, limits, "refresh_snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget := parserDemand(limits)
+	for i := range budget {
+		budget[i] *= 2
+	}
+	cfg := Config{BindingSHA256: binding, Allowed: Parse, Registrations: []Registration{reg},
+		MaxQueued: 2, MaxRunning: 2, MaxRetained: 4,
+		Resources: &ResourcePolicy{Budget: budget, Demand: parserDemand(limits)}}
+	s, err := createStore(filepath.Join(t.TempDir(), "jobs"), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	m, err := newManagedParserWithSlots(s, root, p, names, limits, reg.Operation, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	input, err := CaptureInputs(ctx, root, names, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request("parallel-success-0001")
+	req.InputSHA256 = input.Digest()
+	a, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Idempotency = "parallel-success-0002"
+	b, _, err := m.admit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := m.prepare(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.prepare(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both reservations are durable before either execution begins.
+	used, err := reservedResources(cfg, s.ledger.jobs)
+	if err != nil || used != budget {
+		t.Fatal("both attempts were not reserved", used, err)
+	}
+	done := make(chan dispatchOutcome, 2)
+	for _, attempt := range []preparedAttempt{first, second} {
+		attempt := attempt
+		go func() {
+			job, err := m.complete(attempt)
+			done <- dispatchOutcome{job: job, err: err}
+		}()
+	}
+	var receipts []ParserInspection
+	for i := 0; i < 2; i++ {
+		select {
+		case out := <-done:
+			if out.err != nil || out.job.State != Succeeded || out.job.Reservation != nil {
+				t.Fatal(out.job, out.err)
+			}
+			receipt, err := m.inspectResult(ctx, out.job.ID)
+			if err != nil || receipt.Status != "current" || receipt.Receipt == nil {
+				t.Fatal(receipt.Status, err)
+			}
+			receipts = append(receipts, receipt)
+		case <-ctx.Done():
+			t.Fatal("parallel parser did not complete")
+		}
+	}
+	x, y := receipts[0], receipts[1]
+	if x.JobID == y.JobID || x.ReceiptSHA256 == y.ReceiptSHA256 ||
+		x.Receipt.ResultSHA256 == y.Receipt.ResultSHA256 ||
+		x.Receipt.ContainerID == y.Receipt.ContainerID ||
+		x.Receipt.DocumentSHA256 != y.Receipt.DocumentSHA256 ||
+		string(x.Document) != string(y.Document) {
+		t.Fatal("parallel result identity or deterministic bytes differ")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(s.dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	m, err = newManagedParserWithSlots(reopened, root, p, names, limits, reg.Operation, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prior := range receipts {
+		got, err := m.inspectResult(ctx, prior.JobID)
+		if err != nil || got.Status != "current" || got.ReceiptSHA256 != prior.ReceiptSHA256 {
+			t.Fatal("parallel receipt changed across restart", got.Status, err)
+		}
+	}
+	used, err = reservedResources(cfg, reopened.ledger.jobs)
+	if err != nil || used != (resourceVector{}) || reopened.ledger.quarantined {
+		t.Fatal("successful parallel attempts retained charges", used, err)
+	}
+}

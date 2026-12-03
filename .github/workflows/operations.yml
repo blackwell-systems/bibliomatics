@@ -67,7 +67,7 @@ jobs:
       - name: Execute fixed parser on staged public fixture
         run: |
           export BOOKTOOL_ISOLATED_PARSER_IMAGE="$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:ci)"
-          go test -race -run '^(TestRestrictedParserIntegration|TestManagedParserIntegration|TestLiveOperatorReplay|TestLiveDependencySuccess)$' -v ./internal/operations
+          go test -race -run '^(TestRestrictedParserIntegration|TestManagedParserIntegration|TestLiveOperatorReplay|TestLiveDependencySuccess|TestParallelSuccessfulArtifacts)$' -v ./internal/operations
       - name: Exercise actual operator CLI and exact replay
         shell: bash
         run: |

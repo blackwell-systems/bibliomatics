@@ -135,3 +135,5 @@ P2 expanded Docker acceptance: real successful predecessor/dependent sequencing 
 Both 8beda00 and 66bdd38 runtime gates stopped at TestLiveDependencySuccess: the second submission raced the first departure from the one-entry queue and correctly received ErrCapacity. Added explicit wait for queue departure; no scheduler or queue limit weakened. Re-run all actual runtime tests before acceptance.
 
 Added actual parallel input-generation/mount isolation and 64-call concurrent admission contention probes with two running containers, exact replay, bounded queue, conflicting replay and shutdown checks. Public profile remains single-slot; no MCP acceptance claim. Await CI.
+
+Corrected aa07da1 runtime workflow passed real successful dependency sequencing, transitive dependency cancellation and actual two-container owner death/reconciliation. Added actual concurrent successful parser result acceptance with matching deterministic document bytes and distinct immutable job/result/container/receipt identities, restart-stable receipts and zero transient charges. Await exact CI. No public parallel configuration or MCP execution yet.
