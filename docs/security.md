@@ -13,6 +13,7 @@ Booktool is a trusted-local technical publication toolkit. It is not a general-p
 | Rendering/cache | Explicit trusted command, staging output and input fingerprints | Renderer and its dependencies are trusted; arbitrary commands are not isolated |
 | Evidence receipts | Fresh run directory, declared input and output fingerprints, recorded exit status | Not signatures; no inference of undeclared inputs or protection from malicious receipt writers |
 | PDF verification | Trusted local PDF inputs and installed verification utilities | External PDF readers are not sandboxed by booktool |
+| Read-only shared inspection | Fixed operator binding, explicit capabilities, receipt-bound reads, per-request evidence and response limits; no implicit execution or writes | No hostile-writer isolation, cross-request quotas or transport security; reports can contain sensitive text |
 | Publication approval | Never inferred from automated checks | Maintainer must review actual artifacts and authorize any release |
 
 The parser container is not a secure multi-tenant execution service. A root operator runs the parser with UID 0 inside its restricted container. Do not mount credentials, home directories or unrelated source trees. Use disposable checkouts and keep private evidence artifacts private.
@@ -26,3 +27,5 @@ The release workflow packages the six native booktool binaries, project Apache-2
 Before any public tag, explicitly review source provenance and redistribution terms for the precise toolchain and packaged files. The existence of license files in an artifact is not a completed legal or license audit. The optional MCP SDK is not yet included. The current packaging gate must not be interpreted as legal clearance.
 
 Report security issues privately to the maintainer rather than posting credentials, private manuscript text or executable exploit material in public issue reports.
+
+See [A0 acceptance](a0-acceptance.md) for the residual risks and required adapter gates. Follow the [security policy](../SECURITY.md) for private reporting.

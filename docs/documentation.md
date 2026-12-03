@@ -1,0 +1,22 @@
+# Documentation maintenance
+
+Documentation is part of the product contract, not an optional follow-up. Update it in the same changeset as behavior, interface or architecture changes.
+
+| Change | Documentation to review |
+| --- | --- |
+| New or renamed CLI command/flag | README command table, help text, [CLI guide](cli.md), example and tests |
+| Service operation, schema, permission or limit | [Shared services](shared-services.md), security, architecture, adapter roadmaps |
+| New runtime, dependency or toolchain | Installation prerequisites, release and notice policy, architecture decision if significant |
+| Parser, renderer or report change | Relevant contract guide, runnable fixture, troubleshooting |
+| Milestone or verified capability | README status, roadmap, changelog, handoff and acceptance record with exact CI evidence |
+| New user-visible workflow | Documentation home, quickstart or adoption guide, reproducible test |
+
+Architecture diagrams use Mermaid in Markdown so they remain version-controlled alongside their descriptions. Label implemented and planned paths separately, show authority and dependency boundaries, and link to the detailed contract. A diagram must not imply that an unimplemented adapter exists. Decision records explain significant tradeoffs and are superseded rather than silently rewritten.
+
+## Verification before merge
+
+Review internal links, command examples and current availability claims. Keep the documentation navigation test and executable quickstart checks green. They catch missing linked files, undocumented CLI commands and regressions in runnable examples; they do not establish that every sentence is correct or that every diagram renders. Review Mermaid diagrams and prose when changing them.
+
+Keep the public documentation independent of any private publication. Never copy private examples, paths, reports, internal roadmaps or credentials into public issues, docs or CI. Use synthetic fixtures.
+
+For contributors and agents, see [CONTRIBUTING](../CONTRIBUTING.md) and [AGENTS](../AGENTS.md).

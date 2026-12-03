@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "edition": "quickstart",
+  "command": [
+    "bash",
+    "examples/quickstart/verify.sh",
+    "{output}"
+  ],
+  "inputs": [
+    "examples/quickstart",
+    "build/booktool",
+    "build/quickstart-toolchain.txt"
+  ],
+  "optional_inputs": [],
+  "required_artifacts": [
+    "diagnostics.json",
+    "editorial.json",
+    "dependency-graph.json",
+    "document.json",
+    "dependencies.json",
+    "document-check.json",
+    "concepts.json"
+  ]
+}

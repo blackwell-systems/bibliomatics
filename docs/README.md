@@ -1,0 +1,31 @@
+# Booktool documentation
+
+Booktool verifies technical publications as code. Start with an existing example; you do not need to configure a complete rendering pipeline on day one.
+
+## Choose your path
+
+| Your goal | Start here | Continue with |
+| --- | --- | --- |
+| Try the toolkit | [Quickstart](quickstart.md) | [Inspection quickstart](inspection-quickstart.md) |
+| Maintain an existing manuscript | [Adoption guide](adoption.md) | [Configuration](configuration.md), [policies](policies.md) |
+| Keep examples and concepts consistent | [Language adapters](adapters.md) | [Concepts](concepts.md), [inventory and coverage](inventory.md) |
+| Generate and verify a publication | [Public publishing fixture](../examples/acceptance/README.md) | [Rendering](rendering.md), [print indexing](print-index.md), [PDF verification](pdf-verification.md) |
+| Inspect a verification run | [Inspection quickstart](inspection-quickstart.md) | [Evidence](evidence.md), [quality](quality.md), [CLI](cli.md) |
+| Integrate or contribute | [Architecture](architecture.md) | [Shared services](shared-services.md), [contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md) |
+
+## What you need
+
+The project is pre-release; use a reviewed source revision. The core compiles with Go and has no third-party Go module dependencies. CI uses Go 1.27.4. Docker and a trusted local Asciidoctor image are needed for manuscript checking and parsing. Registered examples require the corresponding language runtime. PDF verification and rendering have separate prerequisites. The existing JSON inspection commands do not invoke any of those external tools.
+
+The published release workflow rehearses Linux, macOS and Windows builds; current cross-compilation is not proof of end-to-end support on every target host. The documented shell walkthroughs use Bash on a POSIX environment. See [releases](releases.md) and [security](security.md).
+
+## Reference and status
+
+- [CLI reference](cli.md): options, examples and exit status.
+- [Parser validation](parser-validation.md) and [document model](document-model.md): semantic contract.
+- [Troubleshooting](troubleshooting.md): safe recovery from common failures.
+- [Roadmap](../ROADMAP.md), [core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md): verified scope.
+- [MCP roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md): planned interfaces, not currently available.
+- [Architecture decisions](decisions/0001-mcp-sdk.md): official SDK decision.
+
+Return to the [project README](../README.md) for the complete capability list. Automated results never grant publication approval.
