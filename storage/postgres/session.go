@@ -64,6 +64,9 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 	if !primary || !durable {
 		return nil, persistence.ErrInvalid
 	}
+	if err := verifyRelation(ctx, conn); err != nil {
+		return nil, err
+	}
 	if _, err := conn.Exec(ctx, "SET synchronous_commit = on"); err != nil {
 		return nil, err
 	}
@@ -99,6 +102,17 @@ func Connect(ctx context.Context, cfg *pgx.ConnConfig, scope string, create bool
 
 type queryer interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// Reject temporary, unlogged, partitioned and foreign relations. This
+// checks durability prerequisites, not administrator trust or replication.
+func verifyRelation(ctx context.Context, q queryer) error {
+	var durable bool
+	err := q.QueryRow(ctx, "SELECT c.relpersistence = 'p' AND c.relkind = 'r' AND NOT c.relispartition FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='bibliomatics_generation_v1'").Scan(&durable)
+	if err != nil || !durable {
+		return errors.Join(persistence.ErrInvalid, err)
+	}
+	return nil
 }
 
 func revisionBytes(n uint64) []byte {
@@ -180,6 +194,16 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
+	// Hold a relation lock across validation and mutation; concurrent DDL
+	// cannot replace the verified relation during this transaction.
+	if _, err := tx.Exec(ctx, "LOCK TABLE public.bibliomatics_generation_v1 IN ROW EXCLUSIVE MODE"); err != nil {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
+	if err := verifyRelation(ctx, tx); err != nil {
+		s.poisoned = true
+		return persistence.Refused, err
+	}
 	current, err := read(ctx, tx, s.scope)
 	if err != nil && !errors.Is(err, persistence.ErrAbsent) {
 		s.poisoned = true
@@ -197,7 +221,7 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	}
 	// Recheck primary and synchronous commit inside the transaction.
 	var durable bool
-	if err := tx.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() AND current_setting('synchronous_commit') = 'on' AND current_setting('fsync') = 'on'").Scan(&durable); err != nil || !durable {
+	if err := tx.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() AND current_setting('synchronous_commit') = 'on' AND current_setting('fsync') = 'on' AND current_setting('full_page_writes') = 'on' AND current_setting('transaction_read_only') = 'off'").Scan(&durable); err != nil || !durable {
 		return unknown(errors.Join(persistence.ErrInvalid, err))
 	}
 	var rows int64
