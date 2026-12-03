@@ -333,6 +333,34 @@ func (s *Session) Load(ctx context.Context) (persistence.Generation, error) {
 }
 
 func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Identity, next persistence.Generation) (persistence.Outcome, error) {
+	return s.compareAndCommit(ctx, expected, next, false)
+}
+
+// SeedMigration creates only a fresh provider directory under an inert
+// destination. The core must verify source retirement before publishing
+// the destination manager lock. This is not a normal state transition.
+func SeedMigration(ctx context.Context, dir string, g persistence.Generation) error {
+	if err := g.Validate(); err != nil {
+		return err
+	}
+	s, err := Create(ctx, dir)
+	if err != nil {
+		return err
+	}
+	out, err := s.compareAndCommit(ctx, persistence.Identity{}, g, true)
+	if err == nil && out != persistence.Committed {
+		err = persistence.ErrUnknown
+	}
+	if err == nil {
+		got, loadErr := s.Load(ctx)
+		if loadErr != nil || got.Identity != g.Identity {
+			err = errors.Join(persistence.ErrUnknown, loadErr)
+		}
+	}
+	return errors.Join(err, s.Close())
+}
+
+func (s *Session) compareAndCommit(ctx context.Context, expected persistence.Identity, next persistence.Generation, importing bool) (persistence.Outcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ready(); err != nil {
@@ -343,7 +371,14 @@ func (s *Session) CompareAndCommit(ctx context.Context, expected persistence.Ide
 	if err := ctx.Err(); err != nil {
 		return persistence.Refused, err
 	}
-	if err := persistence.ValidateSuccessor(expected, next); err != nil {
+	if importing {
+		if expected != (persistence.Identity{}) || s.initialized {
+			return persistence.Refused, persistence.ErrConflict
+		}
+		if err := next.Validate(); err != nil {
+			return persistence.Refused, err
+		}
+	} else if err := persistence.ValidateSuccessor(expected, next); err != nil {
 		return persistence.Refused, err
 	}
 	// Only a newly created, never-initialized session may publish revision

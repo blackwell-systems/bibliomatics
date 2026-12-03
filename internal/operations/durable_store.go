@@ -131,6 +131,12 @@ func lockStoreWithProvider(ctx context.Context, dir string, cfg Config, create b
 	if err != nil {
 		return nil, err
 	}
+	for _, name := range []string{migrationRetirementMarker, migrationRetiredState} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			lock.Close()
+			return nil, ErrDenied
+		}
+	}
 	cfg = cloneConfig(cfg)
 	s := &durableStore{dir: dir, lock: lock, cfg: cfg, stateIO: filesystemStateGeneration{dir: dir}, artifactIO: filesystemArtifactStorage{dir: dir}, scratchIO: filesystemScratchStorage{dir: dir}}
 	if err := s.attachLocalProvider(ctx, create, factory); err != nil {

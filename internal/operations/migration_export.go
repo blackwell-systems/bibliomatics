@@ -41,6 +41,10 @@ const maxMigrationManifestBytes = 1 << 20
 func (s *durableStore) exportQuiescent() (migrationExport, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.exportQuiescentLocked()
+}
+
+func (s *durableStore) exportQuiescentLocked() (migrationExport, error) {
 	if err := s.ready(); err != nil {
 		return migrationExport{}, err
 	}
