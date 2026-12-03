@@ -43,11 +43,12 @@ type Receipt struct {
 }
 
 type Result struct {
-	SchemaVersion int      `json:"schema_version"`
-	Status        string   `json:"status"`
-	ReceiptSHA256 string   `json:"receipt_sha256,omitempty"`
-	Edition       string   `json:"edition,omitempty"`
-	Findings      []string `json:"findings"`
+	SchemaVersion   int      `json:"schema_version"`
+	Status          string   `json:"status"`
+	ReceiptSHA256   string   `json:"receipt_sha256,omitempty"`
+	Edition         string   `json:"edition,omitempty"`
+	Findings        []string `json:"findings"`
+	FindingsOmitted int      `json:"findings_omitted,omitempty"`
 }
 
 func decode[T any](b []byte, dst *T) error {
@@ -203,6 +204,9 @@ func snapshotContext(ctx context.Context, root workspace.Root, p Plan) (map[stri
 		}
 	}
 	for _, name := range p.Optional {
+		if len(files) >= 100000 {
+			return nil, fmt.Errorf("evidence file limit exceeded")
+		}
 		if _, ok := files[name]; ok {
 			return nil, fmt.Errorf("overlapping optional input: %s", name)
 		}
