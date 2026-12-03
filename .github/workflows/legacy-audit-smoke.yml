@@ -1,0 +1,88 @@
+name: Legacy audit Docker smoke test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare synthetic parser image
+        run: |
+          docker build --tag toolkit-legacy-smoke:local - <<'DOCKERFILE'
+          FROM ruby:3.3-slim
+          RUN gem install asciidoctor -v 2.0.23 --no-document
+          DOCKERFILE
+      - name: Exercise isolated audit against synthetic editions
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+
+          audit = Path("legacy_audit.py").resolve()
+          image = "toolkit-legacy-smoke:local"
+          with tempfile.TemporaryDirectory(prefix="toolkit-audit-") as directory:
+              root = Path(directory)
+              files = {
+                  "book.adoc": (
+                      "= Synthetic audit\n\n"
+                      "ifeval::[\"{edition}\" == \"dark\"]\n"
+                      "include::dark.adoc[]\n"
+                      "endif::[]\n\n"
+                      "ifeval::[\"{edition}\" == \"light\"]\n"
+                      "include::light.adoc[]\n"
+                      "endif::[]\n"
+                  ),
+                  "dark.adoc": "== Dark\n\n[source,go]\n----\n// synthetic secret listing\n----\n",
+                  "light.adoc": "== Light\n\nSynthetic prose.\n",
+                  "broken.adoc": "= Broken audit\n\ninclude::missing.adoc[]\n",
+              }
+              for path, source in files.items():
+                  (root / path).write_text(source, encoding="utf-8")
+
+              def snapshot():
+                  return {
+                      p.relative_to(root).as_posix(): p.read_bytes()
+                      for p in root.rglob("*") if p.is_file()
+                  }
+
+              before = snapshot()
+
+              def run(entry, edition, expected_status):
+                  result = subprocess.run(
+                      [sys.executable, str(audit), str(root), entry,
+                       "--image", image, "-a", f"edition={edition}"],
+                      capture_output=True, text=True, timeout=60,
+                  )
+                  assert result.returncode == expected_status, (
+                      result.returncode, result.stdout, result.stderr
+                  )
+                  assert "synthetic secret listing" not in result.stdout
+                  assert snapshot() == before, "audit modified the synthetic manuscript"
+                  report = json.loads(result.stdout)
+                  assert report["entry"] == entry
+                  assert report["attributes"] == [f"edition={edition}"]
+                  return report
+
+              dark = run("book.adoc", "dark", 0)
+              light = run("book.adoc", "light", 0)
+              assert dark["nodes_by_kind"].get("listing") == 1, dark
+              assert light["nodes_by_kind"].get("listing", 0) == 0, light
+              assert light["nodes_by_kind"].get("paragraph") == 1, light
+              assert dark["anchor_count"] == light["anchor_count"] == 1
+              assert not dark["findings"] and not light["findings"]
+              broken = run("broken.adoc", "light", 1)
+              assert any("missing.adoc" in finding for finding in broken["findings"]), broken
+              print("Both editions, parser failure diagnostics, and source preservation passed.")
+          PY
