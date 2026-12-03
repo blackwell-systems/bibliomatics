@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "scope": {
+    "language": "example",
+    "library": "demo",
+    "version": "1.0",
+    "target": "portable"
+  },
+  "rows": [
+    {
+      "id": "demo",
+      "status": "planned"
+    },
+    {
+      "id": "demo.run",
+      "status": "drafted",
+      "section": "target"
+    }
+  ]
+}

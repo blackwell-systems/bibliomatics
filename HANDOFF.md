@@ -15,10 +15,12 @@
 
 - Dependency closure and optional-input caching at b35436e passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47008312175) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47008312200). Conventional interdocument anchors, cyclic/transitive references, absent optional inputs, affected-entry analysis and cache invalidation are verified. Custom reference mappings and full nested provenance remain open.
 
+- Nested semantic extraction and language-neutral inventory at 1e036ff passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009248687) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009248722). Shared concept graph at ae842c7 passed [native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009573434) and [Docker integration](https://github.com/blackwell-systems/technical-book-toolkit/actions/runs/47009573380).
+
 ## Next work
 
 1. Expand semantic verification for nested contexts, renderer asset-base contracts and custom reference mappings. The canonical parser migration removes overlapping source-only parsing; unsupported dependency and reference cases block rather than pass silently.
-2. Establish a language-neutral API inventory contract.
+2. Expand inventory-provider depth: source-level deprecation metadata, promoted members, target matrices and additional languages.
 3. Expand isolated audit and publishing integration coverage with representative public fixtures.
 4. Verify the native binary release workflow and redistribution rights before the first stable release.
 

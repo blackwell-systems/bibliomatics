@@ -82,7 +82,7 @@ In the manuscript, add the explicit definition marker at its anchor:
 == Reader
 ```
 
-Attach `[booktool-requires=reader]` to blocks that depend on the concept. The checker validates explicit declarations, definition order and prerequisite cycles; it does not infer concepts from prose.
+Attach `[booktool-requires=reader]` to blocks that depend on the concept. The checker validates explicit declarations, definition order and prerequisite cycles using the same engine as [booktool concepts](concepts.md); it does not infer concepts from prose.
 
 ### Claims
 
@@ -132,7 +132,7 @@ Commands execute only with `--run-examples`. Run only trusted manifests in a con
 - `--release` adds explicit definition-marker requirements, verified claim and substantive review-finding checks according to the selected policy, and mandatory example execution.
 - Repeated `--changed PATH` reports affected configured entries as JSON. This is declared source dependency analysis, not a complete renderer dependency graph.
 
-Coverage reconciliation, rendering, security review and editorial approval remain consumer gates.
+Run [booktool coverage --release](inventory.md) separately for API references. Rendering, security review and editorial approval remain independent consumer gates.
 
 ## Parser-backed validation
 

@@ -104,9 +104,10 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | --- | --- |
 | Manuscript verification | Parser-authoritative structure, active includes, effective listings, local image inputs and semantic reference checks. |
 | Executable examples | Go, Python, Node.js, Cargo/Rust and arbitrary trusted argv commands; optional runtime version checks, timeouts, bounded output, expected exit codes and golden stdout. |
-| Editorial verification | Explicit concept prerequisites, claim/evidence records, review findings and release-mode checks. |
+| Editorial verification | Explicit concept graphs, prerequisite-first ordering, claim/evidence records, review findings and release-mode checks. |
+| API inventory | Language-neutral declarations, version-bound review fingerprints, coverage reconciliation, explicit exclusions and an installed Go standard-library export-data provider. |
 | Policies | Strict by default; standard and adoption profiles, rule severities, deterministic fingerprints and count-aware debt ratchets. |
-| Parsed document model | Versioned format-neutral JSON, actual consumed includes, parser-registered anchors, semantic inline events, edition attributes and parser diagnostics. |
+| Parsed document model | Versioned format-neutral JSON, actual consumed includes, parser-registered anchors, nested document traversal, semantic inline events, edition attributes and parser diagnostics. |
 | Indexing | Curated glossary, subject, package and API indexes; inline print-index markers and paged-media CSS. |
 | Incremental builds | Transitive document dependencies, missing optional inputs, affected-entry reporting and content-addressed render caching. |
 | Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
@@ -121,6 +122,9 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | `booktool parse` | Extract a semantic document snapshot using isolated Asciidoctor. |
 | `booktool document` | Validate parser output and registry anchors; report consumed include paths. |
 | `booktool dependencies` | Discover declared inputs for a standalone manuscript entry. |
+| `booktool concepts` | Analyze concept prerequisites and export JSON/Graphviz graphs. |
+| `booktool inventory` | Validate an API inventory or generate one for explicit Go standard packages. |
+| `booktool coverage` | Reconcile inventory declarations with editorial evidence and enforce release completeness. |
 | `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |
 | `booktool render-cache` | Execute a trusted render command with content-addressed caching. |
@@ -145,6 +149,8 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | [Configuration](docs/configuration.md) | Book configuration and editorial registries |
 | [Parser-backed validation](docs/parser-validation.md) | Edition-aware checks, dependencies and editorial metadata |
 | [Enforcement policies](docs/policies.md) | Severity profiles, release checks and debt ratchets |
+| [Concept graphs](docs/concepts.md) | Prerequisite ordering and explicit definitions/uses |
+| [API inventory and coverage](docs/inventory.md) | Declaration providers, evidence fingerprints and release reconciliation |
 | [Language adapters](docs/adapters.md) | Runnable examples and runtime requirements |
 | [Document model](docs/document-model.md) | Parser integration and structural contract |
 | [Indexes and quality reports](docs/quality.md) | Generated references and verification summaries |
@@ -156,7 +162,7 @@ The toolkit is independent of any particular book, authoring project, publisher 
 
 ## Project status and boundaries
 
-**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, language-neutral API inventory providers and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
+**Pre-release.** The native core, public quickstart and isolated parser integration are verified by CI. Manuscript validation and dependency discovery use Asciidoctor exclusively. Complete inline/source provenance, custom reference mappings, additional language-specific inventory providers, rendered-document verification and representative adoption audits remain in development. The [roadmap](ROADMAP.md) tracks these separately from the completed native migration.
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility or author-approved layout. Example and renderer commands execute trusted code; do not use the toolkit as a sandbox for untrusted projects.
 

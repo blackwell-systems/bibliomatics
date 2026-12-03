@@ -10,7 +10,7 @@ For trusted, prepared checkouts and an already available local Docker image cont
 booktool parse --root . --entry book/book.adoc \
   --image YOUR_LOCAL_PARSER_IMAGE --attribute print-edition \
   --output build/document.json
-booktool document --input build/document.json --registry metadata/coverage.json
+booktool document --input build/document.json --registry metadata/claims.json
 ```
 
 The parse command shares the read-only, network-disabled Docker execution path with the audit command. Image pulling is prohibited. It emits the full document snapshot, which can contain private manuscript text; do not publish private snapshots. Parser findings result in a nonzero exit status even if a snapshot was written. Use `audit` for a redacted structural summary.
@@ -41,7 +41,7 @@ The semantic instrumentation is tested against Asciidoctor 2.0.23. Other version
 
 Parser identity, includes, anchors and inline events form an all-or-nothing semantic extension. Missing optional include provenance is recorded by the current extractor. A block-only model can still be used for format-independent structural checks; requesting parser include provenance from a block-only model is an error.
 
-Inline events include kind, owner (block index), optional ID and target, and attributes. The extractor records local and interdocument xrefs, anchors, links, image metadata, index terms and footnotes from actual HTML5 conversion callbacks. Events may be deduplicated and do not represent exact occurrence counts, byte offsets, or a complete inline AST. Nested contexts without an indexed ancestor, title conversion timing, and other converter behaviors can limit capture.
+Inline events include kind, owner (block index), optional ID and target, and attributes. The extractor records local and interdocument xrefs, anchors, links, image metadata, index terms and footnotes from actual HTML5 conversion callbacks. Events may be deduplicated and do not represent exact occurrence counts, byte offsets, or a complete inline AST. The root document and nested AsciiDoc table documents have indexed ownership; deferred owner resolution retains events emitted before block indexing, including early title substitutions. Events from transient parser objects or specialized conversion contexts may still be incomplete.
 
 Document checks validate block IDs, catalog anchors, local inline xrefs, alt-text presence, unresolved recorded footnote references, registry anchors and parser warnings. The standalone document command does not verify interdocument targets; the manuscript checker resolves them using additional parser snapshots. Asciidoctor-generated alt text may still be present even when an author supplied none.
 
@@ -61,4 +61,4 @@ Asciidoctor owns parsed block structure, effective listing text, consumed includ
 
 URI reads are disabled. The extractor is for trusted sources and is not a host filesystem sandbox; use the isolated Docker path for inspection. The parser instrumentation rejects successfully consumed include paths outside the selected book root, but this does not constitute a guarantee that no outside data was read before rejection.
 
-The public [semantic fixture](../tests/fixtures/asciidoc/semantic/) exercises conditional editions, multi-tag includes, inline anchors, references, images, index terms and footnotes. Complete inline capture, exact source provenance, and complete asset resolution remain in development.
+The [nested fixture](../tests/fixtures/asciidoc/nested/) verifies nested listings, list items and title/cell references. The public [semantic fixture](../tests/fixtures/asciidoc/semantic/) exercises conditional editions, multi-tag includes, inline anchors, references, images, index terms and footnotes. Complete inline capture, exact source provenance, and complete asset resolution remain in development.

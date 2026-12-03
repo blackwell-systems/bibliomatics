@@ -10,8 +10,8 @@ The toolkit keeps generated reference material and verification summaries separa
 | --- | --- |
 | Glossary | Concepts with term, definition and defined_at |
 | Subject index | Explicit subject terms with anchor arrays |
-| Package index | Coverage rows whose IDs start with package: |
-| API index | Other non-excluded coverage rows |
+| Package index | Reconciled rows whose kind is package, module or namespace |
+| API index | Other reconciled rows with valid anchors, excluding unplanned and excluded rows |
 
 For example, a subject registry can contain:
 
@@ -27,11 +27,11 @@ The indexer rejects duplicate terms and unknown or unsafe anchors. It includes n
 booktool index --input build/document.json \
   --concepts metadata/concepts.json \
   --subjects metadata/subjects.json \
-  --coverage metadata/coverage.json \
+  --coverage build/coverage.json \
   --json build/indexes.json --adoc build/indexes.adoc
 ```
 
-The coverage file is optional. The generated fragment is a build artifact, not an automatically edited manuscript. These indexes link to section anchors; numeric page references use the separate [print-index extension](print-index.md).
+The coverage file is optional; supply the report produced by [booktool coverage](inventory.md), not the editorial plan. It must match the document snapshot. The generated fragment is a build artifact, not an automatically edited manuscript. These indexes link to section anchors; numeric page references use the separate [print-index extension](print-index.md).
 
 ## Quality reporting
 
@@ -58,7 +58,7 @@ The HTML is standalone and can be opened locally or retained as a CI artifact.
 | pass | The supplied report indicates success under that stage's contract. |
 | fail | The supplied report indicates findings or a failed comparison. |
 | incomplete | The inventory reconciliation reports outstanding coverage. |
-| reported-complete | The supplied inventory report accounts for all entries as complete or excluded. |
+| reported-complete | A structurally consistent reconciliation report accounts for all supplied inventory entries as complete or excluded. |
 | not-run | The expected report was not supplied. |
 
 The report never grants publication approval: `release_approved` remains false. It cannot establish input freshness or independently confirm that all examples executed. Run the source commands with the required flags, check exit codes, and collect reports from a fresh build directory.

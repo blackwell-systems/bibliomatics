@@ -2,15 +2,27 @@ package quality
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/document"
+	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
 )
 
 func TestQuality(t *testing.T) {
 	dir := t.TempDir()
-	if e := os.WriteFile(filepath.Join(dir, "coverage.json"), []byte(`{"total":10,"states":{"complete":1},"unplanned":9}`), 0600); e != nil {
+	scope := inventory.Scope{Language: "example", Library: "sample", Version: "1", Target: "portable"}
+	v := inventory.Inventory{SchemaVersion: 1, Scope: scope, Provider: "fixture", Symbols: []inventory.Symbol{{ID: "demo", Kind: "function", Name: "demo", Signature: "demo()"}}}
+	d := document.Document{SchemaVersion: 1, Format: "asciidoc", Entry: "book.adoc", Nodes: []document.Node{}}
+	report := inventory.Reconcile(v, inventory.Plan{SchemaVersion: 1, Scope: scope, Rows: []inventory.Disposition{}}, d)
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := os.WriteFile(filepath.Join(dir, "coverage.json"), data, 0600); e != nil {
 		t.Fatal(e)
 	}
 	r, e := Summarize(dir)

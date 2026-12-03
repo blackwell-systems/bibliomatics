@@ -10,6 +10,9 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
 | `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
+| `concepts` | Document snapshot, concept registry, report path | Graph JSON and optional DOT |
+| `inventory` | Inventory JSON or explicit Go standard package selection | Fingerprints or raw inventory JSON |
+| `coverage` | Inventory, plan, document snapshot and report path | Reconciliation report and release exit status |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
 | `quality` | JSON and HTML destinations; report directory | Standalone summary |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
@@ -58,19 +61,33 @@ booktool dependencies --root . --entry book/sample.adoc
 
 Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
 
+## Analyze concepts and API coverage
+
+```bash
+booktool concepts --document build/document.json \
+  --registry metadata/concepts.json --report build/concepts.json --dot build/concepts.dot --release
+
+booktool inventory --go-package io --go-package strings --output build/inventory.json
+booktool inventory --input build/inventory.json
+booktool coverage --inventory build/inventory.json --plan metadata/coverage-plan.json \
+  --document build/document.json --report build/coverage.json --release
+```
+
+The generic inventory command validates any conforming language-neutral inventory and emits declaration fingerprints. The Go provider generates a bounded inventory of explicitly selected standard-library packages using the installed Go toolchain. Coverage release mode requires every item complete or reviewed-excluded. See [concept graphs](concepts.md) and [inventory contracts](inventory.md).
+
 ## Index and summarize
 
 ```bash
 booktool index --input build/document.json \
   --concepts metadata/concepts.json --subjects metadata/subjects.json \
-  --coverage metadata/coverage.json --json build/indexes.json \
+  --coverage build/coverage.json --json build/indexes.json \
   --adoc build/indexes.adoc
 
 booktool quality --build-dir build \
   --json build/quality.json --html build/quality.html
 ```
 
-Coverage is optional for indexing. Quality reports describe supplied artifacts; a missing report is not-run, and the quality command is not an enforcement gate. See [quality reports](quality.md).
+Coverage is optional for indexing; if supplied it must be the reconciliation report for the same document snapshot. Quality reports describe supplied artifacts; a missing report is not-run, and the quality command is not an enforcement gate. See [quality reports](quality.md).
 
 ## Render and compare
 

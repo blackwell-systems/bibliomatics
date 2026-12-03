@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/inventory"
 )
 
 type Stage struct {
@@ -97,45 +99,22 @@ func Summarize(dir string) (Report, error) {
 		}
 		add("Document structure", status(len(doc.Findings) == 0), fmt.Sprintf("%d nodes; %d anchors; %d findings", *doc.Nodes, len(doc.Anchors), len(doc.Findings)))
 	}
-	type coverage struct {
-		Total     *int           `json:"total"`
-		States    map[string]int `json:"states"`
-		Unplanned *int           `json:"unplanned"`
-		Errors []string `json:"errors"`
-	}
-	c, err := load[coverage](dir, "coverage.json")
-	if err != nil {
-		return r, err
-	}
-	if c == nil {
+	coveragePath := filepath.Join(dir, "coverage.json")
+	if _, err := os.Stat(coveragePath); os.IsNotExist(err) {
 		add("API coverage", "not-run", "No inventory reconciliation")
 	} else {
-		if c.Total == nil || *c.Total <= 0 || c.Unplanned == nil || *c.Unplanned < 0 || *c.Unplanned > *c.Total || c.States == nil {
-			return r, fmt.Errorf("invalid API coverage counts")
-		}
-		sum := 0
-		for state, n := range c.States {
-			switch state {
-			case "planned", "drafted", "reviewed", "complete", "excluded", "invalid":
-			default:
-				return r, fmt.Errorf("invalid API coverage state %s", state)
-			}
-			if n < 0 || n > *c.Total-sum {
-				return r, fmt.Errorf("invalid API coverage state counts")
-			}
-			sum += n
-		}
-		if sum+*c.Unplanned != *c.Total {
-			return r, fmt.Errorf("inconsistent API coverage accounting")
+		c, err := inventory.ReadReport(coveragePath)
+		if err != nil {
+			return r, err
 		}
 		complete, excluded := c.States["complete"], c.States["excluded"]
 		s := "incomplete"
 		if len(c.Errors) != 0 || c.States["invalid"] != 0 {
 			s = "fail"
-		} else if complete+excluded == *c.Total && *c.Unplanned == 0 {
+		} else if c.Complete {
 			s = "reported-complete"
 		}
-		add("API coverage", s, fmt.Sprintf("%d/%d complete; %d excluded; %d unplanned", complete, *c.Total, excluded, *c.Unplanned))
+		add("API coverage", s, fmt.Sprintf("%d/%d complete; %d excluded; %d unplanned", complete, c.Total, excluded, c.Unplanned))
 	}
 	type indexes struct {
 		Glossary []json.RawMessage `json:"glossary"`
