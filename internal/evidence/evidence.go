@@ -364,24 +364,28 @@ func Run(ctx context.Context, root workspace.Root, planName, name string, stdout
 	} else {
 		exitCode = 0
 	}
-	if ctx.Err() != nil {
-		r.Failure = "verification canceled: " + ctx.Err().Error()
-	}
-	current, currentSHA, e := readPlan(root, planName)
-	if e != nil || currentSHA != planSHA {
-		r.Failure = "plan changed during verification"
-	} else if after, e := snapshot(root, current); e != nil || !reflect.DeepEqual(before, after) {
-		r.Failure = "inputs changed during verification"
-	}
-	if artifacts, e := artifactSnapshot(dir); e != nil {
-		if r.Failure == "" {
-			r.Failure = "artifact inspection failed: " + e.Error()
+	if ctx.Err() == nil {
+		current, currentSHA, e := readPlan(root, planName)
+		if e != nil || currentSHA != planSHA {
+			r.Failure = "plan changed during verification"
+		} else if after, e := snapshotContext(ctx, root, current); e != nil || !reflect.DeepEqual(before, after) {
+			r.Failure = "inputs changed during verification"
 		}
-	} else {
-		r.Artifacts = artifacts
-		if missing := requiredMissing(p, artifacts); len(missing) != 0 && r.Failure == "" {
-			r.Failure = "missing or empty required artifacts: " + strings.Join(missing, ", ")
+		if artifacts, e := artifactSnapshotContext(ctx, dir); e != nil {
+			if r.Failure == "" {
+				r.Failure = "artifact inspection failed: " + e.Error()
+			}
+		} else {
+			r.Artifacts = artifacts
+			if missing := requiredMissing(p, artifacts); len(missing) != 0 && r.Failure == "" {
+				r.Failure = "missing or empty required artifacts: " + strings.Join(missing, ", ")
+			}
 		}
+	}
+	// Persist a failed receipt even after cancellation. Do not start a new
+	// full artifact scan solely to describe a canceled run.
+	if canceled := ctx.Err(); canceled != nil {
+		r.Failure = "verification canceled: " + canceled.Error()
 	}
 	if err = saveReceipt(dir, r); err != nil {
 		return err
