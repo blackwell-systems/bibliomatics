@@ -2,8 +2,7 @@
 
 **Build technical books with the same engineering discipline as software.**
 
-[![Native checks](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/ci.yml)
-[![Docker audit](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/go-audit.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/go-audit.yml)
+[![Release rehearsal](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/technical-book-toolkit/actions/workflows/release.yml)
 ![Go standard library](https://img.shields.io/badge/Go-standard%20library-00ADD8?logo=go&logoColor=white)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
@@ -54,7 +53,7 @@ Asciidoctor's native Ruby extensions and print-index CSS are embedded in the bin
 
 ## Quickstart
 
-Build from a reviewed source checkout using the Go 1.27 toolchain used by CI. The project is pre-release; pin an immutable commit for reproducible adoption.
+Build from a reviewed source checkout using the Go 1.27.4 toolchain used by CI. The project is pre-release; pin an immutable commit for reproducible adoption.
 
 ```bash
 git clone https://github.com/blackwell-systems/technical-book-toolkit.git
@@ -113,6 +112,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | PDF preflight | Page count, named-destination page expectations, extracted text and word geometry, optional font embedding, explicit Unicode maps, internal-link annotation checks and numeric print-index reconciliation. |
 | Edition and repeat-build comparison | Per-page extracted text, dimensions and named destinations, or strict SHA-256 byte identity. |
 | Visual verification | PDF page count, dimensions and per-pixel RGB change fractions via Poppler. |
+| Evidence integrity | Run receipts bind declared inputs and generated artifacts; bound summaries reject stale evidence. |
 | Quality reporting | JSON and standalone HTML reports that preserve missing and incomplete verification stages. |
 | Isolated audits | Read-only Docker inspection of trusted, prepared manuscript checkouts with network disabled and image pulling prohibited. |
 
@@ -128,6 +128,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | `booktool inventory` | Validate an API inventory or generate one for explicit Go standard packages. |
 | `booktool coverage` | Reconcile inventory declarations with editorial evidence and enforce release completeness. |
 | `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
+| `booktool evidence` | Run trusted verification plans and recheck recorded input/artifact identity. |
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |
 | `booktool render-cache` | Execute a trusted render command with content-addressed caching. |
 | `booktool pdf-verify` | Verify declared PDF page, font, text and destination expectations. |
@@ -149,6 +150,8 @@ The toolkit is independent of any particular book, authoring project, publisher 
 | Guide | Start here for |
 | --- | --- |
 | [Public publishing example](examples/acceptance/README.md) | Real multi-chapter light/dark PDF rendering, index checks and repeat-build verification |
+| [Core acceptance](docs/core-acceptance.md) | Current acceptance evidence, scope and maintainer gates |
+| [Evidence integrity](docs/evidence.md) | Trusted verification receipts and freshness checks |
 | [Quickstart](docs/quickstart.md) | A complete, reproducible first verification run |
 | [CLI reference](docs/cli.md) | Commands, flags, report files and failure behavior |
 | [Configuration](docs/configuration.md) | Book configuration and editorial registries |

@@ -1,7 +1,5 @@
 name: Public publishing acceptance
 on:
-  push:
-    branches: ['**']
   pull_request:
   workflow_dispatch:
   workflow_call:

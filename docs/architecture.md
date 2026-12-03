@@ -14,9 +14,10 @@ The toolkit is a single standard-library-first Go executable, not a publishing e
       inventory/       language-independent inventory and evidence reconciliation
       goinventory/     installed Go standard-package export-data provider
       indexing/        curated glossary and reference indexes
+      evidence/        trusted run receipts and artifact freshness
       quality/         JSON and HTML quality reports
       cache/           content-addressed render cache
-      pdfverify/       Poppler PDF preflight and declared expectations
+      pdfverify/       Poppler/qpdf PDF preflight, link/index checks and comparisons
       visual/          PDF raster verification
       asciidoc/        embedded native Asciidoctor extensions and isolated audit
     tests/fixtures/     synthetic parser inputs

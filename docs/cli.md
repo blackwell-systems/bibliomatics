@@ -15,7 +15,7 @@ The native binary is `booktool`. Run `booktool --help` or `booktool COMMAND --he
 | `coverage` | Inventory, plan, document snapshot and report path | Reconciliation report and release exit status |
 | `index` | Document JSON, concept object, subject array, JSON destination | Curated indexes; optional AsciiDoc |
 | `evidence` | Trusted verification plan, workspace and fresh run directory | Completed receipt and current/stale/failed/incomplete result |
-| `quality` | JSON and HTML destinations; report directory | Standalone summary |
+| `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
 | `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |
@@ -90,7 +90,7 @@ booktool quality --build-dir build \
   --json build/quality.json --html build/quality.html
 ```
 
-Coverage is optional for indexing; if supplied it must be the reconciliation report for the same document snapshot. Quality reports describe supplied artifacts; a missing report is not-run, and the quality command is not an enforcement gate. See [quality reports](quality.md).
+Coverage is optional for indexing; if supplied it must be the reconciliation report for the same document snapshot. Unbound quality reports describe supplied artifacts; a missing report is not-run. The unbound summary is not an enforcement gate. Bound quality mode rejects stale, failed and incomplete receipts but does not approve publication. See [quality reports](quality.md).
 
 ## Render and compare
 
@@ -130,7 +130,7 @@ Requires a POSIX host with Docker and a locally available trusted Ruby/Asciidoct
 
 | Status | Meaning |
 | --- | --- |
-| 0 | Command completed successfully under its own contract. A quality summary may still contain failed or missing stages. |
+| 0 | Command completed successfully under its own contract. A quality summary may still contain failed or missing stages; bound mode requires current evidence. |
 | 1 | Blocking findings, a failed comparison, or an execution/data error (depending on command). |
 | 2 | Invalid CLI usage; for audit, also parser or execution failure. |
 
