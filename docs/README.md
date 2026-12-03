@@ -39,4 +39,4 @@ For agent integration status and the distinction between stdio tests and officia
 
 [Studio acceptance record](studio-acceptance.md): browser verification, performance scope and outstanding gates.
 
-[Controlled verification](controlled-verification.md): verified internal Linux parser execution, durable job state, receipt scope and conservative recovery; operator interface acceptance remains separate.
+[Controlled verification](controlled-verification.md): verified internal Linux parser execution, durable job state, receipt scope and conservative recovery. [Operator jobs](operator-jobs.md) documents the Linux CLI candidate and its separate acceptance gate.

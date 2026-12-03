@@ -157,6 +157,15 @@ func (m *managedParser) run(ctx context.Context, id string) (Job, error) {
 	if err != nil {
 		return Job{}, errors.Join(ErrQuarantined, err)
 	}
+	if ctx.Err() == context.Canceled && !latest.CancelRequested {
+		latest, err = m.store.Cancel(id)
+		if err != nil {
+			return Job{}, errors.Join(ErrQuarantined, err)
+		}
+		if runErr == nil {
+			runErr = ctx.Err()
+		}
+	}
 	if runErr == nil && !latest.CancelRequested {
 		fresh, err := CaptureInputs(ctx, m.root, m.names, m.limits)
 		if err != nil {

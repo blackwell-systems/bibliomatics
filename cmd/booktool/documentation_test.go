@@ -48,7 +48,7 @@ func TestDocumentationNavigation(t *testing.T) {
 		"docs/inspection-quickstart.md", "docs/adoption.md", "docs/troubleshooting.md",
 		"docs/documentation.md", "docs/shared-services.md", "docs/cli.md",
 		"docs/agent-roadmap.md", "docs/studio-roadmap.md", "docs/a0-acceptance.md",
-		"docs/decisions/0001-mcp-sdk.md", "docs/security.md", "mcp/README.md", "docs/mcp-interoperability.md", "docs/mcp-clients.md", "docs/studio.md", "docs/studio-acceptance.md", "docs/controlled-verification.md",
+		"docs/decisions/0001-mcp-sdk.md", "docs/security.md", "mcp/README.md", "docs/mcp-interoperability.md", "docs/mcp-clients.md", "docs/studio.md", "docs/studio-acceptance.md", "docs/controlled-verification.md", "docs/operator-jobs.md",
 	}
 	link := regexp.MustCompile(`\]\(([^\s()]+)\)`)
 	for _, name := range paths {

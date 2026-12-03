@@ -1,0 +1,59 @@
+# Controlled parser jobs (Linux operator CLI candidate)
+
+The operator interface is for a trusted local operator, not an agent-supplied shell, arbitrary plan or remote executor. It supports a single parser-only profile on a reviewed Linux Docker host with cgroup v2. The underlying manager has passed internal isolation and recovery tests; this new CLI requires its own integration gate. No release has been published.
+
+## Prepare a reviewed local image
+
+From the repository root, review the parser script and pinned dependencies before building:
+
+```bash
+docker build -t booktool-isolated-parser:local -f - . <<'DOCKERFILE'
+FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
+RUN gem install asciidoctor -v 2.0.23 --no-document
+COPY internal/asciidoc/assets/asciidoc_ast.rb /opt/booktool/asciidoc_ast.rb
+DOCKERFILE
+image=$(docker image inspect --format '{{.Id}}' booktool-isolated-parser:local)
+go build -o build/booktool ./cmd/booktool
+```
+
+Run as a nonroot user with access to the trusted local daemon. Docker access is powerful host authority. The executor does not pull an image or accept a tag. A pinned base and gem version are not a reproducible-build attestation.
+
+## Initialize and run the public fixture
+
+Use a private operator-owned parent outside the manuscript workspace. The store path must not exist at initialization. Keep the same binding on every invocation; a different image, entry, root or allowlist is rejected rather than silently reusing prior authorization.
+
+```bash
+parent=$(mktemp -d)
+binding=(--root examples/quickstart --store "$parent/jobs" \
+  --image-id "$image" --entry book.adoc --input book.adoc \
+  --input hello.go --allow parse)
+
+build/booktool jobs init "${binding[@]}"
+build/booktool jobs input "${binding[@]}"
+```
+
+Copy the returned input SHA-256 into the next command. Use a unique key of 16–128 permitted ASCII characters per intended operation; keep the same key on a retry.
+
+```bash
+build/booktool jobs run "${binding[@]}" \
+  --input-sha256 INPUT_SHA256 --key operator-fixture-0001
+build/booktool jobs list "${binding[@]}"
+build/booktool jobs status "${binding[@]}" --id JOB_ID
+build/booktool jobs result "${binding[@]}" --id JOB_ID
+```
+
+A successful run returns a versioned job with its durable history. Exact replay returns the original job and sets replay=true; it cannot start another container. A changed fingerprint with the same key is a conflict. The CLI returns nonzero for a failed or non-successful run; the JSON job may still describe its recorded terminal outcome.
+
+## Interruption and recovery
+
+There is no detached worker or independent submit/start pair in this initial interface. The foreground run holds an exclusive lock; interrupt it with Ctrl-C to request cancellation. A second CLI cannot acquire the store while execution is active. Abrupt process death is different: reopening an abandoned active store records interrupted jobs and quarantines future admission. Even list/status/result open the operator store exclusively and may persist that recovery; these are not read-only publication inspection commands.
+
+```bash
+build/booktool jobs reconcile "${binding[@]}" --id INTERRUPTED_JOB_ID
+```
+
+Reconciliation can act only on a persisted exact container ID after verifying ownership and image identity. It records observed absence; it never clears quarantine, deletes uncertain scratch or retries an interrupted job. Do not reset or delete the store to bypass recovery. Preserve the original idempotency keys and artifacts. There is no automatic recovery from replaced/unavailable daemons or unrecorded ambiguous creation.
+
+## Scope and limits
+
+The CLI supports one immutable parser registration, one execution slot, 128 retained jobs, 1,024 allowlisted files, 16 MiB per input and 128 MiB total input. Encoded result storage is bounded to 128 MiB per store. No retention eviction or implicit new store is provided. Missing optional includes are rejected. The parser result is not a publication receipt or release approval. Only current input identity and verified committed artifacts yield a document in the result projection. The MCP and Studio interfaces remain read-only. See [controlled verification](controlled-verification.md), [security](security.md) and [roadmap](../ROADMAP.md).

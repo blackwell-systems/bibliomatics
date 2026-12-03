@@ -1,0 +1,113 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+
+	"github.com/blackwell-systems/technical-book-toolkit/internal/operations"
+)
+
+func jobsCommand(args []string, out, errOut io.Writer) int {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+		fmt.Fprintln(out, "Usage: booktool jobs <init|input|run|list|status|result|reconcile> [options]\nLinux-only operator preview; fixed parser profile, exclusive foreground store.")
+		if len(args) == 0 {
+			return 2
+		}
+		return 0
+	}
+	action := args[0]
+	switch action {
+	case "init", "input", "run", "list", "status", "result", "reconcile":
+	default:
+		fmt.Fprintln(errOut, "jobs: unknown action")
+		return 2
+	}
+	f := flag.NewFlagSet("jobs "+action, flag.ContinueOnError)
+	f.SetOutput(errOut)
+	var cfg operations.OperatorConfig
+	f.StringVar(&cfg.Root, "root", "", "operator-selected book root")
+	f.StringVar(&cfg.Store, "store", "", "absolute private store path outside the book")
+	f.StringVar(&cfg.ImageID, "image-id", "", "reviewed immutable local parser image ID")
+	f.StringVar(&cfg.Entry, "entry", "", "fixed AsciiDoc entry")
+	var inputs values
+	f.Var(&inputs, "input", "explicit relative input file (repeatable)")
+	allow := f.String("allow", "", "explicit operator authority: parse")
+	var id, input, key string
+	switch action {
+	case "status", "result", "reconcile":
+		f.StringVar(&id, "id", "", "exact job ID")
+	case "run":
+		f.StringVar(&input, "input-sha256", "", "expected input fingerprint")
+		f.StringVar(&key, "key", "", "idempotency key (16–128 ASCII letters, digits, underscores or hyphens)")
+	}
+	if err := f.Parse(args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if f.NArg() != 0 || cfg.Root == "" || cfg.Store == "" || cfg.ImageID == "" || cfg.Entry == "" || len(inputs) == 0 || *allow != "parse" ||
+		((action == "status" || action == "result" || action == "reconcile") && id == "") ||
+		(action == "run" && (input == "" || key == "")) {
+		fmt.Fprintln(errOut, "jobs: explicit root, store, image-id, entry, input and --allow parse required; supply action-specific options")
+		return 2
+	}
+	cfg.Inputs, cfg.AllowParse = []string(inputs), true
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	emit := func(value any) int {
+		if err := json.NewEncoder(out).Encode(value); err != nil {
+			return fail(errOut, "jobs", err)
+		}
+		return 0
+	}
+	if action == "init" {
+		info, err := operations.InitOperator(ctx, cfg)
+		if err != nil {
+			return fail(errOut, "jobs init", err)
+		}
+		return emit(info)
+	}
+	s, err := operations.OpenOperator(cfg)
+	if err != nil {
+		return fail(errOut, "jobs", err)
+	}
+	defer s.Close()
+	var value any
+	switch action {
+	case "input":
+		value, err = s.Input(ctx)
+	case "list":
+		value, err = s.List()
+	case "status":
+		value, err = s.Status(id)
+	case "result":
+		value, err = s.Result(ctx, id)
+	case "reconcile":
+		value, err = s.Reconcile(ctx, id)
+	case "run":
+		var run operations.RunOutcome
+		run, err = s.Run(ctx, input, key)
+		if run.Job.ID != "" {
+			if code := emit(run); code != 0 {
+				return code
+			}
+		}
+		if err != nil {
+			return fail(errOut, "jobs run", err)
+		}
+		if run.Job.State != operations.Succeeded {
+			return 1
+		}
+		return 0
+	}
+	if err != nil {
+		return fail(errOut, "jobs "+action, err)
+	}
+	return emit(value)
+}

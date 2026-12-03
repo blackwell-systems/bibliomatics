@@ -134,6 +134,7 @@ Continue with [real Asciidoctor parsing, generated indexes and a deliberate fail
 | `booktool coverage` | Reconcile inventory declarations with editorial evidence and enforce release completeness. |
 | `booktool index` | Generate curated JSON and AsciiDoc reference indexes. |
 | `booktool serve` | Launch the local read-only Studio workbench (development preview). |
+| `booktool jobs` | Explicit Linux-only operator parser jobs, durable state and result inspection (candidate). |
 | `booktool inspect` | Inspect current evidence, manuscript sections, reports, dependency impact and readiness. |
 | `booktool evidence` | Run trusted verification plans and recheck recorded input/artifact identity. |
 | `booktool quality` | Consolidate verification reports into JSON and HTML. |

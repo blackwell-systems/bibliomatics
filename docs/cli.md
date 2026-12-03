@@ -170,3 +170,7 @@ Use `--operation evidence` or `--operation quality` for read-only inspection of 
 G1 verified read-only operations: `inspect --operation section-reference --snapshot RECEIPT_SHA256 --filter ANCHOR`; `inspect --operation pdf-index --filter light`; `inspect --operation pdf-destinations --filter dark`; `inspect --operation pdf-comparison`. Supply the usual root, plan, run directory and expected edition. See [Studio](studio.md) for recorded PDF conventions and limits.
 
 Additional G1 read-only operations: `inspect --operation dependency-edges --filter book.adoc`, `inspect --operation coverage-search --filter errors.New`, and `inspect --operation pdf-preview --filter both --snapshot RECEIPT_SHA256 --node-index 2`. The last command emits base64-encoded sealed raster data, not PDF bytes. Prefer Studio for visual review. Each command also requires the usual operator-bound plan/run options.
+
+## Controlled parser jobs (Linux operator candidate)
+
+See [operator jobs](operator-jobs.md) for explicit image/root/allowlist binding, initialization, foreground execution, idempotent replay, result inspection and conservative recovery. This is separate from `inspect`, `evidence run`, and the read-only MCP and Studio interfaces.
