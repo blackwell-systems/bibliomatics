@@ -65,3 +65,7 @@
 - Public quickstart, CLI and architecture guides with a runnable synthetic book.
 
 No stable release has been tagged. Complete inline/source provenance, additional inventory providers, additional publishing integrations and representative external adoption remain open. See [roadmap](ROADMAP.md).
+
+### Experimental persistence consolidation
+
+- Merge storage-only PostgreSQL, AWS SDK immutable-object/conditional-pointer transport contracts, and offline export/inert staging at their verified scopes. No public backend selector, active migration, cloud acceptance or production distribution.

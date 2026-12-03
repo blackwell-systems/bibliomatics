@@ -158,3 +158,5 @@ P1a–P1c and P2 are accepted: private state-generation, immutable artifact and 
 P3a storage-only SQLite prototype and canonical provider metadata validation are accepted in an isolated optional module. No manager selection or additional runtime authority is exposed. P3b integrates the session under the existing exclusive owner in a separate candidate.
 
 P3b accepted experimental SQLite session integration: the core owns the parent lock and authoritative ledger, the provider holds a distinct nested session lock, and close releases provider first. The fixed provider namespace is disjoint from filesystem state. Both Docker and rootless Podman have passed internal parser/replay/receipt tests; no public selector or combined physical capacity envelope is exposed.
+
+Experimental persistence consolidation adds the optional PostgreSQL storage-only session, AWS immutable-object/conditional-pointer transports and offline export/inert staging to the tree. The authoritative ledger, local runtime ownership and filesystem default remain unchanged; no supported remote execution or migration activation interface. See [provider evaluation](persistence-providers.md).

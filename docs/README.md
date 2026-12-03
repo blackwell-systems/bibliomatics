@@ -32,7 +32,7 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 - [Glossary](glossary.md), [architecture views](architecture-views.md) and [implementation architecture](architecture.md).
 - [Document model](document-model.md), [parser validation](parser-validation.md) and [shared services](shared-services.md).
 - [Security](security.md), [controlled verification](controlled-verification.md), [coordinated parallel execution](parallel-execution.md) and [execution backends](execution-backends.md). Internal two-slot and combined-envelope acceptance is merged; public multi-agent scheduling and whole-host guarantees remain gated.
-- [Persistence overview](persistence-overview.md), [contract](persistence-contract.md), [provider evaluation](persistence-providers.md) and [roadmap](persistence-roadmap.md). Local filesystem is the default; SQLite experimental integration is accepted internally, not a public selection option.
+- [Persistence overview](persistence-overview.md), [contract](persistence-contract.md), [provider evaluation](persistence-providers.md) and [roadmap](persistence-roadmap.md), [offline migration](persistence-migration.md). Local filesystem is the default; SQLite experimental integration is accepted internally, not a public selection option.
 
 ## Reference and status
 

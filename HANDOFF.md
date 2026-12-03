@@ -1,37 +1,35 @@
 # Development handoff
 
-## Current checkpoint
+## Current priorities
 
-Current accepted implementation: [5062fbe](https://github.com/blackwell-systems/bibliomatics/commit/5062fbe62eb8f38afb99015e386d5858d3821a5e). This is a pre-release development checkpoint, not publication or distribution approval. [Historical handoff records](HANDOFF-HISTORY.md) retain the full chronology, including superseded next-step instructions; use this page for current priorities.
+This is a pre-release development checkpoint, not release approval. [Historical handoff](HANDOFF-HISTORY.md) and the Git history retain earlier evidence. The accepted native CLI and Hugo preview are on main. Consolidation merges previously verified experimental persistence components, preserving exact source blobs and their individual scope; run combined-main gates before promotion beyond that scope.
 
-| Workstream | Current state |
+| Workstream | State |
 | --- | --- |
-| Native core, shared inspection | Accepted public synthetic verification suite |
-| MCP / Studio | Verified read-only previews; named-client, browser/accessibility and redistribution gates remain |
-| Controlled execution | Docker default and explicit rootless Podman Linux single-slot foreground preview; internal parallel and combined envelope accepted, public scheduling not enabled |
-| Persistence | P0–P2 and experimental P3a/P3b SQLite manager integration merged; no public selector |
-| Documentation | D0–D11 workstream; see [documentation roadmap](docs/documentation-roadmap.md) |
+| Native core | Accepted public synthetic verification and packaging |
+| CLI | Registry, shared flags, help, Bash and generated reference accepted (47153007775) |
+| Documentation | Tutorials and link checks passed; Hugo local preview verified (47153512035, 47153511776); no deployment |
+| MCP / Studio | Verified read-only previews; named-client and accessibility gates remain |
+| Controlled execution | Restricted Linux foreground Docker/rootless Podman; internal parallel envelope accepted, public scheduling not enabled |
+| Persistence | P0–P2, experimental SQLite manager integration, PostgreSQL storage-only, AWS transport contracts and inert migration staging merged; no public selector |
 | Release | No release authorized |
 
-## Active engineering candidates
+## Next engineering steps
 
-- PostgreSQL: [c6bdcc0](https://github.com/blackwell-systems/bibliomatics/commit/c6bdcc05fb479767798fdca06b77fe68acc82dc9), storage-only native-service checks passed; integration, restart/role/TLS and distribution review remain.
-- AWS: [2acc70a](https://github.com/blackwell-systems/bibliomatics/commit/2acc70a529d1621655b9b1bd0a8f32f7c28228f5), conditional S3 and DynamoDB SDK contract candidate; exact lock gate, cloud/IAM acceptance and accounting remain.
-- Migration: [b9c86aa](https://github.com/blackwell-systems/bibliomatics/commit/b9c86aa01b4430bc5825afc6d43586e79df5ace4), export and inert staging candidate; source retirement, activation and selection outstanding.
-- SQLite: integrated Docker/Podman acceptance and SQLite-only ENOSPC passed; combined physical journal/page accounting and public selection remain gated.
+1. Complete combined-main verification and review pending CLI multi-shell and documentation self-check candidates.
+2. Finish SQLite page/journal and local runtime storage accounting, then explicit separately built provider selection. Do not silently switch existing stores.
+3. Integrate PostgreSQL under the authoritative owner lifecycle; verify connection/server death, role isolation and TLS.
+4. Verify actual AWS conditional storage behavior, IAM and accounting before integrating the remote transports; no automatic cloud provisioning.
+5. Finish offline migration import, source retirement and explicit activation. Preserve exact history, replay and artifacts; no dual execution authority.
+6. Close pinned Studio screenshots, Mermaid/anchor and accessibility checks; extend self-verification. Then named-client MCP acceptance and agent workflows.
 
-Review exact candidate CI and reconcile current main before promotion. Keep optional providers in separate modules. Do not weaken permissions, broaden runtime authority, copy private manuscripts, or create release tags. See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [provider design](docs/persistence-providers.md) and [architecture](docs/architecture.md).
+## Evidence and candidates
 
-## Documentation priority
+- PostgreSQL c6bdcc0: native database 47146212377 and packaging 47146212285 passed.
+- AWS 2acc70a: pinned SDK contract 47147353469 and packaging 47147353528 passed; actual AWS service acceptance not performed. Source normalization still requires review.
+- Migration b9c86aa: controlled 47147057709, MCP 47147057703 and packaging 47147057575 passed. No active import or cutover.
+- SQLite e47d1ba: Docker/SQLite/pressure 47144690151, rootless 47144689859 and packaging 47144689970 passed at restricted scope.
+- Multi-shell CLI 627b3eb failed compilation in generated PowerShell source; corrected at 5fb2f7c, verification pending.
+- D11 8be85fd site preview 47155136782 passed; integrated self-verification pending at recording.
 
-Start with user-visible correctness, quickstart hierarchy, installation and navigation. Keep historical evidence intact; use real public synthetic fixture screenshots, not generated mockups. Track gates separately from implementation.
-
-## Native CLI and documentation
-
-CLI0 introduces a native top-level registry and deterministic JSON/Markdown command discovery. Existing handlers retain flag parsing and runtime authority. Follow CLI1–CLI4 in [CLI roadmap](docs/cli-roadmap.md). D-series work continues; concept tutorial rehearsal 47149701301 and screenshot import helper rehearsal 47149811347 passed. Newer API/multi-language tutorial and expanded navigation gates must be checked; no pinned screenshot set yet.
-
-CLI1 candidate on cli/native-flag-metadata: all leaf and nested action flag definitions shared with versioned catalog and hierarchical help. Existing parsing and operator validation retained. Require exact integrated CI and controlled operation regression before promotion; no new authority or dependency.
-
-CLI2/CLI3 candidate adds static Bash completion and generated per-path flag reference with native CI artifact. Zsh/Fish/PowerShell and full acceptance remain pending; no changes to authority or root dependencies.
-
-CLI0–CLI1 and Bash/flag reference accepted at 08a898f, full rehearsal 47153007775. D10 c26cfdd dedicated preview 47153512035 and integrated rehearsal 47153511776 passed. Merge site with current CLI source and reconciled docs; verify combined main. No deployment, root dependencies or authority changes. Multi-shell candidate 770ef70 remains separate. D11, pinned screenshots, Mermaid/anchor and accessibility acceptance remain.
+See [AGENTS](AGENTS.md), [roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md) and [documentation](docs/documentation-roadmap.md). Keep root stdlib-only, optional adapters isolated, authority explicit, historical identifiers stable and private manuscripts out of public fixtures. No release tags or website deployment without authorization.
