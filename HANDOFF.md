@@ -249,3 +249,5 @@ P1a compilation correction at 1d18b3a; a7fc3ca adds canonical-byte/inode/revisio
 P1b stacked candidate: extract private artifactStorageIO and filesystem implementation; keep codec, job validation, capacity, orphan decisions and durable success in core. No artifact format or receipt change; no remote adapter. P1a must be accepted independently before promotion. Require exact P1b native, Docker, Podman and MCP regressions.
 
 P1c stacked candidate extracts private host-local scratch allocation and exact-identity cleanup, plus manager query/binding methods. No public storage selection, schema change, new remote ownership or automatic removal of uncertain work. Require exact native, controlled Docker, Podman and MCP tests before promotion.
+
+P2a stacked candidate adds exact expected-generation comparison (revision/config/canonical envelope digest), explicit refused/committed/unknown outcomes, and exact observation resolution classification. Existing owner lock and conservative poison/reopen semantics remain; no external adapter or automatic replay. Await P1 and P2 acceptance.
