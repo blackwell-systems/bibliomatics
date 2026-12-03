@@ -3,6 +3,7 @@
 package operations
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -100,7 +101,7 @@ func TestDurableStoreRecovery(t *testing.T) {
 }
 
 func TestDurableStoreCommitBoundary(t *testing.T) {
-	for _, point := range []string{"before-rename", "after-rename"} {
+	for _, point := range []string{"before-rename", "after-rename", "after-directory-sync"} {
 		t.Run(point, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "jobs")
 			cfg := config(Parse)
@@ -131,7 +132,7 @@ func TestDurableStoreCommitBoundary(t *testing.T) {
 			}
 			defer s2.Close()
 			j, replay, err := s2.Admit(req, req.InputSHA256)
-			if err != nil || replay != (point == "after-rename") {
+			if err != nil || replay != (point != "before-rename") {
 				t.Fatal(j, replay, err)
 			}
 			if replay && j.State != Interrupted {
@@ -387,5 +388,66 @@ func TestDurableStorePrivateFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(state); err != nil {
 		t.Fatal("state damaged while rejecting staging", err)
+	}
+}
+
+// TestStateGenerationCanonicalReplay checks the extracted I/O seam against
+// the existing codec and verifies that exact replay does not rewrite state.
+func TestStateGenerationCanonicalReplay(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "jobs")
+	cfg := config(Parse)
+	s, err := createStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	req := request("0123456789abcdef")
+	j, replay, err := s.Admit(req, req.InputSHA256)
+	if err != nil || replay {
+		t.Fatal(j, replay, err)
+	}
+	j, err = s.Cancel(j.ID)
+	if err != nil || j.State != Canceled {
+		t.Fatal(j, err)
+	}
+	want, err := encodeState(snapshotLedger(s.ledger, configIdentity(s.cfg), s.revision))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.json")
+	before, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, want) {
+		t.Fatal("state differs from canonical codec", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := s.revision
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openStore(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, replay, err := reopened.Admit(req, req.InputSHA256)
+	if err != nil || !replay || got.ID != j.ID || got.State != Canceled {
+		t.Fatal(got, replay, err)
+	}
+	if _, err := reopened.Cancel(j.ID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) || reopened.revision != revision {
+		t.Fatal("replay changed canonical generation", err)
+	}
+	afterInfo, err := os.Stat(path)
+	if err != nil || !os.SameFile(info, afterInfo) {
+		t.Fatal("replay replaced committed inode", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "state.next")); !os.IsNotExist(err) {
+		t.Fatal("unexpected candidate after replay", err)
 	}
 }
