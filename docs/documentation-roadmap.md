@@ -10,7 +10,7 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 | D3 | Actual public fixture screenshots and automated capture | Real artifact catalog linked; additional capture steps implemented; pinned images and CI pending |
 | D4 | Glossary and conceptual foundations | Initial glossary implemented |
 | D5 | Context, component, execution, persistence and trust diagrams | Five conceptual views implemented; diagram render review pending |
-| D6 | Runnable user-oriented examples | Existing quickstart and public fixture; expand incrementally |
+| D6 | Runnable user-oriented examples | Concept-dependency success/failure tutorial added to integrated CI; further examples pending |
 | D7 | Operational and persistence navigation | Conceptual persistence guide and audience-based navigation implemented |
 | D8 | Agent discovery, recipes, capability and schema references | First workflow and llms.txt implemented; capability/schema reconciliation pending |
 | D9 | Automated documentation verification | Existing CLI table and navigation tests extended; full checks pending |

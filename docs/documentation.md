@@ -22,3 +22,5 @@ Keep the public documentation independent of any private publication. Never copy
 For contributors and agents, see [CONTRIBUTING](../CONTRIBUTING.md) and [AGENTS](../AGENTS.md).
 
 The [documentation roadmap](documentation-roadmap.md) tracks user-focused learning paths and acceptance. The maintained navigation test also includes the glossary, installation, architecture views, agent workflow, demonstrations, handoff and llms.txt. Browser capture uses the public synthetic fixture only; never replace real captures with fabricated UI. The link check does not verify anchors, external URLs, Mermaid rendering or every CLI flag.
+
+The new [concept tutorial](../examples/concept-dependencies/README.md) is exercised in native CI with the real parser and asserts both success and deliberate failure. Acceptance of this new fixture depends on the exact integrated run.

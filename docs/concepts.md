@@ -47,3 +47,5 @@ dot -Tsvg build/concepts.dot -o build/concepts.svg
 The checker and graph command share the same analyzer. The checker concatenates configured primary document entries in declared order; the standalone command analyzes one snapshot. For global prerequisite order use a canonical entry containing the intended manuscript. Referenced-only documents do not contribute to primary concept order.
 
 The graph describes author declarations; it does not infer semantic dependencies, detect every undeclared use, or establish conceptual correctness. Use editorial review for those responsibilities.
+
+Try the [runnable concept dependency tutorial](../examples/concept-dependencies/README.md) to compare a correct manuscript and the same declared graph with reversed teaching order.

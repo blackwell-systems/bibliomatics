@@ -1,0 +1,14 @@
+= Values and functions
+
+[#value]
+[booktool-defines=value]
+== Values
+
+A value represents data.
+
+[#function]
+[booktool-defines=function]
+== Functions
+
+[booktool-requires=value]
+A function can operate on values.

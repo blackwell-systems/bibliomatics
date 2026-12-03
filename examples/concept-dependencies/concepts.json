@@ -1,0 +1,16 @@
+{
+  "value": {
+    "defined_at": "value",
+    "requires": [],
+    "term": "Value",
+    "definition": "A representation of data."
+  },
+  "function": {
+    "defined_at": "function",
+    "requires": [
+      "value"
+    ],
+    "term": "Function",
+    "definition": "An operation that can act on values."
+  }
+}
