@@ -142,10 +142,11 @@ flowchart TD
   M --> R[Exact interrupted-container reconciliation]
   R --> S
   MCP[Read-only MCP] --> Q[Shared publication inspection]
-  UI[Read-only Studio] --> Q
+  UI[Read-only Studio inspection] --> Q
+  G2[Explicit G2 parser supervisor] --> M
 ```
 
-The internal manager passed actual process-death and cancellation tests; the Linux operator CLI passed its binary acceptance gate; MCP and Studio execution remain disabled. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. [Coordinated parallel execution](parallel-execution.md) defines the planned shared live owner and aggregate scheduling boundary; multiple stores are not a coordinated worker pool. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.
+The internal manager passed actual process-death and cancellation tests; the Linux operator CLI passed its binary acceptance gate; MCP execution remains disabled; Studio has separately authorized restricted G2 parser supervision. Its parser-only result is not the full publication evidence receipt. No automatic retry or quarantine reset is permitted. [Coordinated parallel execution](parallel-execution.md) defines the planned shared live owner and aggregate scheduling boundary; multiple stores are not a coordinated worker pool. See [controlled verification](controlled-verification.md) for isolation assumptions, supported host and remaining gates.
 
 ## Durable persistence boundary and experimental adapters
 
@@ -159,6 +160,6 @@ P3a storage-only SQLite prototype and canonical provider metadata validation are
 
 P3b accepted experimental SQLite session integration: the core owns the parent lock and authoritative ledger, the provider holds a distinct nested session lock, and close releases provider first. The fixed provider namespace is disjoint from filesystem state. Both Docker and rootless Podman have passed internal parser/replay/receipt tests; the separate Linux/CGO SQLite jobs-only executable explicitly selects the dedicated ext4 Docker profile. Its headroom is not a universal physical capacity guarantee.
 
-Experimental persistence consolidation adds the optional PostgreSQL storage session and accepted internal local-owner manager, AWS immutable-object/conditional-pointer transports and offline export/inert staging to the tree. The authoritative ledger, local runtime ownership and filesystem default remain unchanged; no supported remote execution or migration activation interface. See [provider evaluation](../persistence-providers.md).
+Experimental persistence consolidation adds the optional PostgreSQL storage session and accepted internal local-owner manager, AWS immutable-object/conditional-pointer transports and offline export/inert staging to the tree. The authoritative ledger, local runtime ownership and filesystem default remain unchanged; no distributed execution ownership. One-way offline migration and restricted post-retirement activation resume are accepted at experimental scope; see [persistence profiles](persistence-profiles.md). See [provider evaluation](../persistence-providers.md).
 
-The default native command registry drives routing, help, flag discovery, generated reference and shell completion. The shared foreground operator CLI is reused by the optional SQLite executable. PostgreSQL's separate launcher is still a candidate. No provider enables agent execution authority or distributed ownership. See [CLI modernization](../cli-roadmap.md) and [persistence overview](../persistence-overview.md).
+The default native command registry drives routing, help, flag discovery, generated reference and shell completion. The shared foreground operator CLI is reused by the optional SQLite executable. PostgreSQL and AWS have optional explicit jobs-only launchers at documented experimental scope. No provider enables agent execution authority or distributed ownership. See [CLI modernization](../cli-roadmap.md) and [persistence overview](../persistence-overview.md).

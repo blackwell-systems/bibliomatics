@@ -1,6 +1,6 @@
 # Coordinated parallel execution (A2.5)
 
-**Status:** Internal shared owner, two-slot scheduler and combined Docker container/storage/supervisor envelope accepted; rootless parallel fixtures passed. Public multi-agent transport and multi-slot scheduling remain gated. The P0–P5 sequence below records the original design and acceptance requirements. The verified Linux operator CLI is foreground-only, with one execution slot per store. Read-only MCP and Studio do not expose execution.
+**Status:** Internal shared owner, two-slot scheduler and combined Docker container/storage/supervisor envelope accepted; rootless parallel fixtures passed. Public multi-agent transport and multi-slot scheduling remain gated. The P0–P5 sequence below records the original design and acceptance requirements. The verified Linux operator CLI is foreground-only, with one execution slot per store. MCP remains read-only; Studio inspection is read-only, with a separately authorized G2 parser-only supervisor preview.
 
 Agents operate concurrently; the manager determines which operations may execute concurrently. Parallelism is not permission to run arbitrary agent commands or edit a shared manuscript.
 
@@ -25,14 +25,14 @@ A single owner serializes durable state commits. Client sessions share that owne
 
 ## Delivery sequence
 
-| Phase | Deliverable | Acceptance |
-| --- | --- | --- |
-| P0 | Live shared manager, one execution slot | Concurrent admission/replay, status/cancel while running, bounded pending work, explicit shutdown, no detached work after owner close |
-| P1 | Resource-aware bounded worker pool | Atomic reservations for aggregate CPU, memory, PIDs, scratch, staging and output; no overcommit under races; capacity held until cleanup is confirmed |
-| P2 | Operation compatibility and dependencies | Fixed operator-owned operation profiles, deterministic queue order, conflict checks, dependency failure propagation; unknown combinations denied |
-| P3 | Per-job immutable inputs and artifact namespaces | Distinct scratch, exact input fingerprints, no shared writable publication paths; freshness before publication |
-| P4 | Parallel cancellation and recovery | Independent job cancellation; uncertain cleanup quarantines new starts, records identities and retains reservations; restart never retries ambiguous work |
-| P5 | Multi-agent acceptance | Real simultaneous containers, contention, duplicate and conflicting requests, input mutation, crashes, daemon interruption, capacity exhaustion, and transport parity |
+| Phase | Deliverable | Acceptance | Status |
+| --- | --- | --- | --- |
+| P0 | Live shared manager, one execution slot | Concurrent admission/replay, status/cancel while running, bounded pending work, explicit shutdown, no detached work after owner close | Accepted |
+| P1 | Resource-aware bounded worker pool | Atomic reservations for aggregate CPU, memory, PIDs, scratch, staging and output; no overcommit under races; capacity held until cleanup is confirmed | Accepted internal scope |
+| P2 | Operation compatibility and dependencies | Fixed operator-owned operation profiles, deterministic queue order, conflict checks, dependency failure propagation; unknown combinations denied | Accepted internal scope |
+| P3 | Per-job immutable inputs and artifact namespaces | Distinct scratch, exact input fingerprints, no shared writable publication paths; freshness before publication | Accepted internal scope |
+| P4 | Parallel cancellation and recovery | Independent job cancellation; uncertain cleanup quarantines new starts, records identities and retains reservations; restart never retries ambiguous work | Accepted internal scope |
+| P5 | Multi-agent acceptance | Real simultaneous containers, contention, duplicate and conflicting requests, input mutation, crashes, daemon interruption, capacity exhaustion, and transport parity | Internal runtime accepted; public multi-agent transport gated |
 
 Internal P0–P5 implementation checkpoints are recorded below. Execution-enabled MCP/Studio and public multi-agent scheduling still require explicit authority and transport acceptance; do not advertise unrestricted parallel execution. A2.4 additional operation profiles require their own isolation gates. A4 transactional authoring separately handles conflicting patches, review, atomic application and recovery. No shared manuscript writes are enabled by A2.5.
 
@@ -51,6 +51,10 @@ Internal P0–P5 implementation checkpoints are recorded below. Execution-enable
 No arbitrary code execution, distributed worker fleet, multi-tenant hostile-user isolation, concurrent authoring, automatic retry of interrupted jobs or implicit quarantine clearing. No global exactly-once claim. No release claim from a passing unit suite. Live sessions need their own transport authority and lifecycle tests.
 
 See [controlled verification](controlled-verification.md), [operator jobs](../operator-jobs.md), [agent roadmap](../agent-roadmap.md), [Studio roadmap](../studio-roadmap.md), and [primary roadmap](../../ROADMAP.md).
+
+## Historical implementation checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 ## P0 implementation checkpoint
 
@@ -126,4 +130,4 @@ Aggregate storage checkpoint 422db1a passed all exact branch gates and was merge
 
 ### Combined envelope acceptance (merged)
 
-The combined internal profile passed [actual runtime acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47105866220); the checkpoint is merged. Dedicated filesystem pressure and supervisor acceptance are recorded in [47104355810](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104355810) and [47104966902](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104966902). Subsequent rootless Podman internal parallel and foreground operator acceptance is recorded in [execution backends](execution-backends.md). This closes the implemented combined-envelope milestone, not whole-host containment. Operator provisioning, non-thin backing, external writers, other mount namespaces, Docker daemon/runtime overhead and independently managed rootless helpers remain outside the claim. Public multi-slot scheduling and MCP/Studio execution remain gated; see [issue #1](https://github.com/blackwell-systems/bibliomatics/issues/1).
+The combined internal profile passed [actual runtime acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47105866220); the checkpoint is merged. Dedicated filesystem pressure and supervisor acceptance are recorded in [47104355810](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104355810) and [47104966902](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104966902). Subsequent rootless Podman internal parallel and foreground operator acceptance is recorded in [execution backends](execution-backends.md). This closes the implemented combined-envelope milestone, not whole-host containment. Operator provisioning, non-thin backing, external writers, other mount namespaces, Docker daemon/runtime overhead and independently managed rootless helpers remain outside the claim. Public multi-slot scheduling, MCP execution and broader Studio execution remain gated; see [issue #1](https://github.com/blackwell-systems/bibliomatics/issues/1).

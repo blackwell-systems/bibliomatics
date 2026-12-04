@@ -4,7 +4,7 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| D0 | Reconcile current status and trust boundaries | Current README, master/agent/runtime/persistence/CLI roadmaps, architecture, installation, troubleshooting and release boundaries reconciled; continuous review required |
+| D0 | Reconcile current status and trust boundaries | Current README and roadmap/architecture status reconciliation maintained; six-area navigation accepted; continuous review required |
 | D1 | README hierarchy and early quickstart | Implemented |
 | D2 | Installation and platform compatibility | Guide implemented and optional provider scope reconciled |
 | D3 | Actual public fixture screenshots and automated capture | Real artifact catalog and six-view capture implemented; explicit provenance import helper added; actual pinned images pending |
@@ -14,7 +14,7 @@ Documentation is a parallel engineering workstream, not final release polish. A 
 | D7 | Operational and persistence navigation | Persistence overview, operator guide, troubleshooting, optional SQLite build instructions and audience navigation reconciled |
 | D8 | Agent discovery, recipes, capability and schema references | First workflow, llms.txt and CLI JSON catalog, shared flag metadata, four-shell completion and generated flag-reference accepted; service capability/schema reconciliation pending |
 | D9 | Automated documentation verification | CLI table, generated command catalog drift test, automatic docs/examples link discovery and screenshot checks implemented; integrated checks passed; anchors and external links remain |
-| D10 | Hugo/GitHub Pages documentation site | Local Hugo single-source preview accepted (47153512035); no deployment; diagram and accessibility review pending |
+| D10 | Hugo/GitHub Pages documentation site | Local Hugo single-source preview and six-area migration accepted (47278512791); no deployment; diagram and accessibility review pending |
 | D11 | Self-verification using Bibliomatics | Accepted initial CLI overview projection: all top-level commands drafted, omission detected, release denied (47155137009); nested/flag coverage pending; no general Markdown support |
 
 Keep tests and screenshots based on public synthetic inputs. Check documentation links, flags, examples, terminology, statuses, diagrams and schemas against real implementation. Historical identifiers are compatibility-sensitive; never globally rename them. Technical acceptance, previews and planned work must remain visibly distinct. Preserve the root standard-library constraint and separate user guides from implementation contracts.

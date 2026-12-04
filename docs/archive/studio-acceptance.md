@@ -1,6 +1,6 @@
 # G0 acceptance record
 
-Status: G0 integration, keyboard and security smoke, and large-snapshot service benchmark verified and merged; broader browser/performance and accessibility review remain preview gates.
+Status: G0/G1 verified previews and G2 restricted parser supervisor merged. This document records G0/G1 historical evidence; the [Studio roadmap](studio-roadmap.md) records G2 and current scope. Broader browser/performance and accessibility remain preview gates.
 
 ## Verified checkpoints
 

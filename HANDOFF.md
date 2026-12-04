@@ -4,6 +4,8 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 
 ## Current state
 
+Consolidation candidate 8d00811 passed native, Docker, publishing, documentation and nonpublishing binary packaging acceptance. The [dependency audit](docs/architecture/dependency-audit.md) is recorded; A4 restoration and documentation reorganization are verified. PR #3 remains unmerged; subsequent changes require their own acceptance.
+
 | Workstream | Accepted scope | Remaining gates |
 | --- | --- | --- |
 | Core C0–C4 | Public synthetic pipeline and packaging | Maintainer artifact review, release |
@@ -19,7 +21,8 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | G2 | Opt-in parser supervisor merged | Maintain existing restricted scope |
 | A3 | Scripted authoring reference accepted | Independent A5 evaluation |
 | A4 | Previously merged internal experiment retained | Revision-storage and authority review; advanced candidate archived |
-| G3–G5 | Deferred | Demonstrated consumer need |
+| G4/A4.5 | Planned proposal and evidence review | A3 real workflow, A4 storage/authority review |
+| G3/G5 | Deferred | Demonstrated consumer need |
 | R0 | No release | Explicit approval and distribution review |
 
 ## Persistence closure
@@ -32,13 +35,14 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 
 ## Knowledge graph study
 
+KG0–KG5 is closed and archived; the native graph and its acceptance tests remain active. See [study archive](docs/archive/knowledge-graph-study.md).
 
 **Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. Merged A4 authoring primitives are retained internally; advanced application remains archived. Prefer Git/editor workflows while reassessing revision storage. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](docs/decisions/0002-product-scope.md).
 
 
 ## Next work in order
 
-1. Complete revised consolidation acceptance and dependency audit; retain merged A4 and preserve advanced archived descendants without merging them.
+1. Complete consolidation integration after final checks; the core dependency audit and A4 restoration are done. Preserve advanced archived descendants without merging them.
 2. Test a substantial public technical publication; improve semantic diagnostics, graph navigation and evidence-backed coverage where observed defects justify changes.
 3. Verify first-time installation, named-client read-only MCP, Studio accessibility and performance; evaluate independent agents on held-out tasks with ordinary editors and Git.
 4. Prepare the core release review. Existing optional execution/persistence profiles remain experimental, maintained at current scope; profile-specific deployment issues #1/#2 stay open. No release authorization or claim of production acceptance.
@@ -54,6 +58,8 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 See [master roadmap](ROADMAP.md), [persistence](docs/persistence-roadmap.md), [CLI](docs/cli-roadmap.md), [documentation](docs/documentation-roadmap.md), [agent roadmap](docs/agent-roadmap.md) and [Studio](docs/studio-roadmap.md). Preserve root stdlib-only, explicit authority, historical identifiers and public synthetic fixtures. No new release, external deployment or distributed takeover is authorized.
 
 ## Historical persistence checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 The entries below retain contemporaneous evidence; the closure above supersedes historical candidate status.
 

@@ -46,14 +46,14 @@ Separate scratch allocation, inspection and cleanup from durable metadata. Bind 
 
 ## Delivery order
 
-| ID | Scope | Acceptance |
-| --- | --- | --- |
-| P0 | Inventory and specify the transactional contract; identify manager and store coupling | Explicit durability, ownership, revision, error, artifact publication, and recovery invariants; design review |
-| P1 | Extract internal state/artifact/scratch boundaries around existing filesystem implementation | Preserve historical state encoding and receipts; all exact Docker and rootless Podman acceptance and fault tests pass; no public API change |
-| P2 | Extract shared adapter conformance suite | Concurrent admissions, exact replay, cancellation races, compare-and-commit conflict, ambiguous commit, partial publication, corruption, crash/reopen, quarantine and resource retention |
-| P3 | Evaluate a second local adapter (SQLite) and one shared service adapter (PostgreSQL or DynamoDB) | Choose based on actual deployment requirements; real database tests and failure injection, not mocks alone; root core remains standard-library-only |
-| P4 | Add optional remote immutable artifact adapter (e.g. S3) | Idempotent publication, verified bytes, absent or corrupted result refusal, orphan policy, independent auth and timeout handling |
-| P5 | Operator selection and migration tooling | Explicit store identity and supported guarantees; read-only export/import or reviewed migration, never silently switch backends; no remote multi-host ownership until a separate fencing and runtime reconciliation gate passes |
+| ID | Scope | Acceptance | Status |
+| --- | --- | --- | --- |
+| P0 | Inventory and specify the transactional contract; identify manager and store coupling | Explicit durability, ownership, revision, error, artifact publication, and recovery invariants; design review | Complete |
+| P1 | Extract internal state/artifact/scratch boundaries around existing filesystem implementation | Preserve historical state encoding and receipts; all exact Docker and rootless Podman acceptance and fault tests pass; no public API change | Complete |
+| P2 | Extract shared adapter conformance suite | Concurrent admissions, exact replay, cancellation races, compare-and-commit conflict, ambiguous commit, partial publication, corruption, crash/reopen, quarantine and resource retention | Complete at bounded scope |
+| P3 | Evaluate a second local adapter (SQLite) and one shared service adapter (PostgreSQL or DynamoDB) | Choose based on actual deployment requirements; real database tests and failure injection, not mocks alone; root core remains standard-library-only | Complete experimentally; deployment gates #2 |
+| P4 | Add optional remote immutable artifact adapter (e.g. S3) | Idempotent publication, verified bytes, absent or corrupted result refusal, orphan policy, independent auth and timeout handling | Complete experimentally; live AWS gate #2 |
+| P5 | Operator selection and migration tooling | Explicit store identity and supported guarantees; read-only export/import or reviewed migration, never silently switch backends; no remote multi-host ownership until a separate fencing and runtime reconciliation gate passes | Complete for three one-way routes; other routes deferred |
 
 The filesystem adapter remains the default for local installations; no database, cloud service or driver dependency is required to install the core. Use optional modules or separately built adapters for external drivers/SDKs. A concrete adapter must pass the same contract and deployment-specific tests before being described as supported. Do not promise arbitrary stores or distributed exactly-once effects.
 
@@ -69,6 +69,8 @@ Provider design and ordering: [P3–P5 provider evaluation and migration decisio
 P3 progress: the storage-only SQLite prototype at [33a4f01](https://github.com/blackwell-systems/bibliomatics/commit/33a4f01b4f4b2e1d4169b5dc135d216f0249955e) passed [SQLite](https://github.com/blackwell-systems/bibliomatics/actions/runs/47143374916), [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47143374860) and [core packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47143375092); [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47143375050) also passed. P3b [integration candidate](https://github.com/blackwell-systems/bibliomatics/tree/persistence/p3-sqlite-integration) connects the optional provider under the manager's exclusive parent lock and adds Docker, rootless Podman and actual filesystem pressure fixtures. P3a/P3b are merged as experimental internal implementations. The default CLI cannot select SQLite; the optional SQLite jobs-only executable is accepted at restricted scope. The separate internal dedicated-mount Docker profile has passed its restricted acceptance; see the checkpoint below.
 
 ## Historical experimental persistence checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 The following checkpoints preserve evidence and historical limitations. The status at the top of this page is authoritative.
 

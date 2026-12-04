@@ -32,7 +32,9 @@ A0 supports one operator-bound semantic document and run at a time; the recorded
 
 The root module remains standard-library-only. No protocol or GUI dependency, network listener, background worker, model runtime, release tag or publication authority was added.
 
-## Residual risks and A1/G0 gates
+## Historical residual risks and A1/G0 gates
+
+A1 and G0/G1 subsequently passed preview acceptance; see the [agent roadmap](agent-roadmap.md) and [Studio roadmap](studio-roadmap.md) for current limits.
 
 This is a trusted local workspace contract, not a security boundary against hostile concurrent writers, hardlinks, compromised toolchains, fabricated receipts, resource exhaustion across requests or other local users. Receipt digests establish declared-input integrity, not authenticated authorship. Some filesystem metadata work and JSON decoding are synchronous. The byte budget is not a process memory/CPU quota. There is no cross-request concurrency, rate, deadline or transport quota yet. Repeated freshness checks may be expensive for large books; do not add an unverified cache.
 

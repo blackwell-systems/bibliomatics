@@ -1,6 +1,6 @@
 # Controlled verification
 
-**Status:** A2.0–A2.2 are verified internal parser-only checkpoints, merged at [5dc3f02](https://github.com/blackwell-systems/bibliomatics/commit/5dc3f023ca846c84ec24c432725f1476888285a0). A2.3 has a verified Linux [operator jobs CLI](../operator-jobs.md) preview at 3b5453d. The optional MCP adapter and Studio remain read-only. No public release has been approved.
+**Status:** A2.0–A2.2 are verified internal parser-only checkpoints, merged at [5dc3f02](https://github.com/blackwell-systems/bibliomatics/commit/5dc3f023ca846c84ec24c432725f1476888285a0). A2.3 has a verified Linux [operator jobs CLI](../operator-jobs.md) preview at 3b5453d. The optional MCP adapter remains read-only. Studio inspection remains read-only; G2 is an accepted separately authorized Linux/Docker/filesystem parser-only supervisor preview at 2e7fbb8. A2.5 internal combined-envelope acceptance is merged; public multi-slot transport remains gated. No public release has been approved.
 
 Controlled verification is a separate boundary from the trusted manuscript-checking and evidence commands. It provides explicitly authorized, bounded and recoverable work. It neither hosts agents nor grants publication approval.
 
@@ -130,9 +130,9 @@ The dedicated operation workflow uses Go 1.23.12, strict formatting, vet, repeat
 | A2.1 | Verified restricted parser profile |
 | A2.2 | Verified internal durable parser manager; conservative recovery only |
 | A2.3 | Verified operator CLI; separate MCP control capability and client tests pending |
-| G2 | Studio execution controls after shared authority and transport review |
-| A2.4 | Independently authorized example, index, render and PDF profiles; full publication receipt integration |
-| A2.5 | [Coordinated parallel execution](parallel-execution.md): P0 shared live owner, then resource-aware scheduling and multi-agent acceptance |
+| G2 | Accepted restricted parser supervision; additional authority gated |
+| A2.4 | Deferred additional example, index, render and PDF profiles; full publication receipt integration |
+| A2.5 | [Coordinated parallel execution](parallel-execution.md): shared live owner and internal combined envelope accepted; public multi-agent transport gated |
 
 Before enabling agent or browser execution, verify denied authority, strict request/response schemas, fixed workspace and toolchain binding, active-job supervision, cancellation, replay, fresh evidence, interruption recovery, quotas and adapter parity. A transport must not invoke the trusted CLI runner or expose arbitrary paths. Broader supported-host enforcement, daemon interruption/replacement procedures and maintainer release/redistribution review remain gates. Additional operation profiles require their own isolation and resource acceptance.
 

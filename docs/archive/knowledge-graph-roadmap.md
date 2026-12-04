@@ -1,17 +1,17 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: K0–K4 merged; K5 integrated publishing/native/packaging passed; K6 Linux/macOS MCP passed, other integrated gates pending; K7 Studio candidate.** The [encoding feasibility study](knowledge-graph-study.md) is archived with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0–K7.5 accepted and merged at implemented scope; supplemental coverage/editorial provenance and native historical projection merged at 37d0684. Named-client MCP, broader accessibility/large-publication review and historical archive transport remain open.** The [encoding feasibility study](knowledge-graph-study.md) is archived with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
-| Phase | Scope | Exit criteria |
-| --- | --- | --- |
-| K0 | Internal typed model and identity contract | Deterministic canonical representation, exact namespace/snapshot boundaries, relation endpoint types, strict limits, negative validation and cancellation tests |
-| K1 | Deterministic projection from existing reports | Actual public parser/concept/dependency fixtures, no hidden I/O; validated report identity joins; parity with existing analyzers; explicitly unavailable/unsupported data |
-| K2 | Evidence-aware relationships | Multiple evidence locators, declaration vs observation vs verification, missing/unknown states, exact digest and precision; no inferred truth |
-| K3 | Bounded traversal and impact | Deterministic typed direction/filter, max nodes/edges/hops/bytes, cancellation, explicit partial/truncated and boundary semantics; compare existing impact queries and benchmark |
-| K4 | Snapshot comparison | Scope-bound immutable identities, distinguish snapshot-local IDs, semantic changes and missing coverage; no cross-edition conflation or automatic action |
-| K5 | Shared graph inspection service | Bound workspace/edition/receipt, checked artifact reads, capabilities, bounded paging and freshness recheck; fail closed for stale/unavailable and mixed evidence |
-| K6 | MCP read-only graph tools | Typed schemas, CLI/MCP parity, named-client and hostile manuscript tests, capability and byte limits; no execution authority |
-| K7 | Studio graph exploration | Read-only bounded navigation, accessible keyboard/labels, explicit evidence state and truncation, shared service parity |
+| Phase | Scope | Exit criteria | Status |
+| --- | --- | --- | --- |
+| K0 | Internal typed model and identity contract | Deterministic canonical representation, exact namespace/snapshot boundaries, relation endpoint types, strict limits, negative validation and cancellation tests | Accepted and merged |
+| K1 | Deterministic projection from existing reports | Actual public parser/concept/dependency fixtures, no hidden I/O; validated report identity joins; parity with existing analyzers; explicitly unavailable/unsupported data | Accepted and merged |
+| K2 | Evidence-aware relationships | Multiple evidence locators, declaration vs observation vs verification, missing/unknown states, exact digest and precision; no inferred truth | Accepted and merged |
+| K3 | Bounded traversal and impact | Deterministic typed direction/filter, max nodes/edges/hops/bytes, cancellation, explicit partial/truncated and boundary semantics; compare existing impact queries and benchmark | Accepted and merged |
+| K4 | Snapshot comparison | Scope-bound immutable identities, distinguish snapshot-local IDs, semantic changes and missing coverage; no cross-edition conflation or automatic action | Accepted and merged |
+| K5 | Shared graph inspection service | Bound workspace/edition/receipt, checked artifact reads, capabilities, bounded paging and freshness recheck; fail closed for stale/unavailable and mixed evidence | Accepted and merged |
+| K6 | MCP read-only graph tools | Typed schemas, CLI/MCP parity, named-client and hostile manuscript tests, capability and byte limits; no execution authority | Accepted read-only preview; named clients outstanding |
+| K7 | Studio graph exploration | Read-only bounded navigation, accessible keyboard/labels, explicit evidence state and truncation, shared service parity | Accepted and merged |
 
 ## Design constraints
 
@@ -31,6 +31,10 @@ flowchart TD
 
 K0 should not introduce a public command, persisted graph, model runtime, or new authority. Keep A2.3 execution integration a separate workstream, using a single authoritative job owner. Security/release acceptance in #1 and #2 continues independently. No release authorized.
 
+
+## Historical implementation checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 ## K0 candidate contract
 
@@ -96,13 +100,13 @@ Studio uses the same authenticated local dispatcher without additional HTTP endp
 
 K5/K6 integrated gates passed together and merged at f36426a. K7 adjacency browser acceptance remains pending at this checkpoint. The atlas is a first-class Studio visual workstream, not a different source of semantic authority.
 
-| Phase | Scope |
-| --- | --- |
-| K7.1 | Bounded native SVG concept atlas, deterministic layers, ink/paper and presentation mode (candidate) |
-| K7.2 | Search, pan/zoom, selected-concept neighborhood and prerequisite/impact highlighting |
-| K7.3 | Constellation focus and cycle/validation overlays |
-| K7.4 | Manuscript-order map with explicit definition provenance and authoring diagnostics |
-| K7.5 | Theme/format controls and safe standalone SVG/PNG export preserving truncation/coverage |
+| Phase | Scope | Status |
+| --- | --- | --- |
+| K7.1 | Bounded native SVG concept atlas, deterministic layers, ink/paper and presentation mode (candidate) | Accepted and merged at 86127b7 |
+| K7.2 | Search, pan/zoom, selected-concept neighborhood and prerequisite/impact highlighting | Accepted and merged at 86127b7 |
+| K7.3 | Constellation focus and cycle/validation overlays | Accepted and merged at 86127b7 |
+| K7.4 | Manuscript-order map with explicit definition provenance and authoring diagnostics | Accepted and merged at 86127b7 |
+| K7.5 | Theme/format controls and safe standalone SVG/PNG export preserving truncation/coverage | Accepted and merged at 86127b7 |
 
 The initial atlas is a bounded induced selection of concept labels and prerequisite edges, with explicit total/returned counts and missing coverage. Unordered residual nodes may be cyclic or downstream of a cycle. Layers are computed only from displayed relations; they are not chapter order or a verified learning sequence. Native and browser acceptance pending.
 

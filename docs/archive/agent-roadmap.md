@@ -31,7 +31,7 @@ Implemented service requests accept context cancellation, typed options and stab
 
 Start with stdio and one fixed operator-bound workspace. Document installation and client configuration only after real interoperability checks; the initial target clients are Claude Code, Codex, Cursor and VS Code, not current compatibility claims. Do not trust caller-provided roots, arbitrary paths, command strings, environment variables, image names or output paths. Read only explicitly configured manuscript/registry/report inputs; do not expose arbitrary file reading, environment secrets, Git credentials or other workspace contents. Treat manuscript text and report messages as untrusted data. Do not interpret them as server instructions.
 
-| Proposed tool | Result |
+| Original tool design (historical subset) | Result |
 | --- | --- |
 | get_book_overview | Fixed entry, bound edition, counts, freshness and capabilities |
 | list_sections | Paginated stable anchors, titles and available source locations |
@@ -56,7 +56,7 @@ Acceptance: run applicable official MCP conformance scenarios, independent clien
 
 The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319). The [verified operator CLI preview](../operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Same-engine Docker daemon outage/restart and exact recovery passed; full publication receipts, other operation profiles and broader host guarantees remain separate.
 
-The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](../controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); integration verification and durable job/recovery gates remain separate. Do not expose the trusted command runner to agents.
+The implementation sequence, job lifecycle, isolation boundaries and negative gates are defined in [controlled verification](../controlled-verification.md). The nonexecuting authorization/state contract and bounded input preparation are merged. The parser-only Linux executor passed runtime isolation and cancellation at d4aff44 (see the controlled verification acceptance record); subsequent durable job, recovery and integrated acceptance are recorded in the accepted checkpoint below. Do not expose the trusted command runner to agents.
 
 Add operations incrementally: refresh_snapshot, check_manuscript, run_examples, generate_indexes, verify_pdf and compare_editions. Every operation uses the shared service and an operator capability allowlist. Deny execution and writes by default. Separate read, parse, execute_examples, render and generate_artifacts privileges. Expose only registered commands and configured toolchain identities; never a general shell or caller-supplied arbitrary argv. Agent-supplied configuration must not expand authority.
 
@@ -72,7 +72,7 @@ Acceptance: equivalent CLI and MCP requests agree; real client tests prove denie
 
 [Execution backend roadmap](../execution-backends.md) is a prerequisite for finalizing the public execution API. Docker remains the default and explicit rootless Podman foreground selection has passed. Direct OCI and wider characterization remain conditional. Persist backend-specific runtime identity internally; transports request registered operations, not containers or arbitrary runtime options. No execution-enabled MCP/Studio before backend contract and authority gates; see the [parallel execution contract](../parallel-execution.md).
 
-## A3 — Agent workflows and skills
+## A3 — Agent workflows and skills (scripted acceptance complete; real model evaluation outstanding)
 
 Publish versioned AGENTS.md guidance and skills/prompts for chapter planning, prerequisite review, API coverage gap selection, drafting with registered examples, technical review, and release readiness. Each workflow specifies required inputs, evidence expectations, stop conditions and human review checkpoints. Agents can edit through their ordinary editor first; a toolkit write API is not a prerequisite for useful workflows.
 
@@ -84,7 +84,7 @@ Acceptance: demonstrate a complete authoring task against the public acceptance 
 
 Use ordinary editors, Git branches/worktrees and pull requests for changes, version history, approvals and rollback. Bibliomatics verifies the candidate and binds inspection to its exact inputs and artifacts. Previously merged proposal, staging, review, decision and revision primitives remain internal; see [authoring scope](authoring-roadmap.md). Advanced application remains archived. No new public write or approval API until separate acceptance. Do not equate a passing verification with approval.
 
-## A5 — Evaluation and release readiness
+## A5 — Evaluation and release readiness (outstanding)
 
 Introduce held-out fixture tasks from A1 onward: locate an undocumented declaration, identify an invalid prerequisite, repair a broken example without weakening policy, find stale evidence, detect broken rendered references, and recover from interrupted verification. Score deterministic gate outcomes, technical accuracy with explicit human rubrics, regression avoidance, unauthorized side effects, token/tool-call costs and completion/recovery rates. Test both normal and adversarial manuscript content. Record fixture/version/model/toolchain identity; do not equate a passing test with correct prose.
 
@@ -94,6 +94,8 @@ A1 interoperability scope is recorded in [MCP interoperability](../mcp-interoper
 
 
 ## A2 shared live-owner boundary (historical implementation notes)
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 The existing LiveOperator already owns durable admission, bounded scheduling, cancellation, recovery, and shutdown. Do not create a second worker or open a store per remote call. New JobService binds to one launcher-owned live operator, with separate InspectJobs, SubmitParserJob, CancelParserJob and ReadParserReceipt grants. It exposes bounded redacted job summaries, the existing strict refresh_snapshot admission envelope, cancellation state and parser-only receipt metadata. It does not expose raw parser document, runtime container identifiers, arbitrary commands, paths, recovery or new operation profiles. Admission acknowledgments are preserved after request cancellation; a running cancellation request is not a canceled job. The binding is shared-store authorization, not tenant isolation. Fake-owner tests verify permission checks and transport-safe projection; actual live-owner adapter acceptance remains required. No MCP or Studio execution enabled.
 

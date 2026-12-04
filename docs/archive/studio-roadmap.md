@@ -70,19 +70,21 @@ Acceptance: navigate from a diagnostic to its source reference, from an API decl
 
 The explicitly enabled Linux/Docker/filesystem parser supervisor is accepted at 2e7fbb8. It uses the separate job credential and shared live owner, never the ordinary inspection credential. Keep current safety and recovery tests; no additional operation profiles or general execution bridge are planned. CLI/CI remain the primary trusted verification surfaces.
 
-## G3–G5 — Deferred
+## G3/G5 — Deferred; G4 proposal review planned
 
-Keep the embedded browser workbench. A desktop shell, built-in editor, proprietary approval/revision workflow and agent orchestration are not current priorities. Prefer opening ordinary source files in an external editor and using existing Git review. Improve recorded evidence navigation, accessibility, large-publication performance and actionable diagnostics based on actual use. No new write or approval endpoints.
+Keep the embedded browser workbench. A desktop shell, built-in editor, proprietary revision workflow and agent orchestration are deferred. G4/A4.5 evidence-bound proposal review is planned after real A3 workflow acceptance and A4 storage/authority review. Prefer opening ordinary source files in an external editor and using existing Git review. Improve recorded evidence navigation, accessibility, large-publication performance and actionable diagnostics based on actual use. No new write or approval endpoints.
 
 ## Sequencing and success measures
 
-Prioritize G0/G1 inspection usability and independent A5 evaluation. Maintain the accepted restricted G2 preview; G3–G5 remain deferred until demonstrated need. Do not delay a useful core release for desktop or authoring infrastructure.
+Prioritize G0/G1 inspection usability and independent A5 evaluation. Maintain the accepted restricted G2 preview; G3/G5 remain deferred until demonstrated need; G4 is planned at evidence-review scope. Do not delay a useful core release for desktop or authoring infrastructure.
 
 Measure time to locate an API gap, diagnose a broken reference, determine stale evidence, inspect an affected PDF page and review an agent proposal, against the existing CLI workflow. Measure launch time, large-book memory/latency, accessibility, unauthorized side effects and user task completion. Establish actual baselines before setting numerical targets. The workbench is successful only if it makes verified publication state easier to understand and act on without weakening the underlying contracts.
 
 Documentation captures now include six real views from the public synthetic publication; see [demonstrations](../demonstrations.md). Pinned screenshots, visual review and accessibility remain separate. The optional database state providers do not change Studio authority: G2 requires a shared live owner, explicit transport authorization and security/UX acceptance.
 
-## G2 transport boundary candidate
+## Historical G2 transport boundary checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 The internal NewWithJobs constructor requires an explicitly bound JobService and creates a separate high-entropy credential. /api/jobs is absent from normal read-only Studio. Exact same-origin POST, separate credential, bounded body/response and one request slot; stable job errors distinguish capacity, stale input, conflicts and quarantine. The job token is not in the inspection launch URL or assets. Handler tests verify rejection of read-only credentials, cross-origin requests, malformed/oversized requests and capacity. This is not an execution-enabled CLI launcher or a GUI control yet. The actual owner integration and operator launch lifecycle must be accepted before browser exposure. No new runtime dependency.
 

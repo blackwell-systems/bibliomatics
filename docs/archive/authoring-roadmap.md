@@ -4,14 +4,18 @@
 
 The A3 reference workflow is intentionally separate from applying an agent's changes. A proposal is untrusted data, not an executable patch or permission.
 
-| Milestone | Scope | Gate |
-| --- | --- | --- |
-| A4.0 | Immutable proposal contract | Exact preconditions, deterministic identity, bounded replacement, path policy, cancellation and mutation tests |
-| A4.1 | Receipt-bound proposal preparation | Trusted workspace and allowlist, exact source reads, before/after receipt check, stale suppression |
-| A4.2 | Isolated candidate workspace | Complete trusted input staging, no source writes, candidate fingerprint and separately recorded verification |
-| A4.3 | Durable review and decision | Exact proposal and candidate evidence identities, authenticated operator authority, replay and stale refusal |
-| A4.4 | Apply/recover | Explicit supported transaction boundary, exclusive coordination, crash/partial failure tests, audit and recovery |
-| A4.5 | Studio review | Readable diff, affected objects, verification notices, separate approval credential; MCP proposal-only until separately accepted |
+| Milestone | Scope | Gate | Status |
+| --- | --- | --- | --- |
+| A4.0 | Immutable proposal contract | Exact preconditions, deterministic identity, bounded replacement, path policy, cancellation and mutation tests | Accepted and merged (f2b6fcf) |
+| A4.1 | Receipt-bound proposal preparation | Trusted workspace and allowlist, exact source reads, before/after receipt check, stale suppression | Accepted and merged (8d61cce) |
+| A4.2 | Isolated candidate workspace | Complete trusted input staging, no source writes, candidate fingerprint and separately recorded verification | Accepted and merged (8d61cce); stage only |
+| A4.3 | Durable review and decision | Exact proposal and candidate evidence identities, authenticated operator authority, replay and stale refusal | Local decision primitives merged (d16be6b); authenticated authority outstanding |
+| A4.4 | Apply/recover | Explicit supported transaction boundary, exclusive coordination, crash/partial failure tests, audit and recovery | Ledger and candidate content retention merged (c8c57a8, 11af2c7); apply/recover candidate archived |
+| A4.5 | Studio review | Readable diff, affected objects, verification notices, separate approval credential; MCP proposal-only until separately accepted | Planned; no public authority |
+
+## Historical implementation checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 A4.0 is a native candidate. It does not open paths, stage real files, run checks, authenticate reviewers, approve or apply edits. The initial path policy only permits explicitly named existing chapter files. Extending to registered examples and draft coverage dispositions requires content-specific policy and tests. Do not include approval fingerprints, claims review status, toolchain/configuration changes, credentials, build plans or publication controls in the proposal authority.
 
