@@ -10,7 +10,7 @@ The first product is a local-first technical publication engineering toolkit: ch
 | --- | --- | --- |
 | Semantic model, verification, coverage, evidence, native graph | Core; maintain and improve for real use | Native binary; Docker/Asciidoctor for manuscript checks; language and PDF tools only where needed |
 | CLI and local Studio | Core experience; Studio remains preview | Browser for Studio; no database or cloud |
-| Read-only MCP | Optional product interface | Separate SDK module, named-client acceptance |
+| Read-only MCP | Optional product interface, not required for local agent authoring | Separate SDK module, named-client acceptance for this preview |
 | A3 reference workflow | Product validation | Real agent evaluation outstanding |
 | A4 proposals, staging, review and decisions | Retain internally; no public write or approval authority | Trusted workspace and exact evidence; review storage before expansion |
 | Filesystem jobs and restricted Docker/Podman, G2 | Advanced opt-in operator preview; maintenance only | Verified Linux profiles, explicit authority and host requirements |
@@ -33,7 +33,7 @@ Before expanding a subsystem, identify a real consumer problem, its simplest exi
 
 1. Complete: consolidation merged after acceptance. Maintain the infrastructure feature freeze.
 2. Observe a first-time author installing, verifying and inspecting the public example; record actual friction and time, not invented targets.
-3. Use a real named MCP client and a substantial publication; complete an evidence-backed agent correction with ordinary Git review, then determine what Studio proposal review actually needs.
+3. Complete an evidence-backed correction in a substantial publication with a real CLI-capable agent and ordinary Git review. Independently verify a named MCP client for the optional preview; neither MCP expansion nor named-client acceptance is a prerequisite for validating CLI authoring. Determine what Studio proposal review actually needs.
 4. Complete release review. Keep provider-specific deployment gates separate from ordinary core use.
 
 The source and documentation audit establishes current requirements, not a measured onboarding study or comprehensive maintenance-cost measurement. No new subsystem or service is authorized.

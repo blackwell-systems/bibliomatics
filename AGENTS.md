@@ -13,7 +13,7 @@ Read [README](README.md), [architecture](docs/architecture.md), [roadmap](ROADMA
 
 This file guides development of the toolkit; it does not grant an agent permissions in a consumer's book workspace.
 
-For consumer publication tasks, use the versioned [agent workflow contracts](docs/agent-workflows.md). They are guidance, not authority. Keep fixture reference solutions separate from actual agent evaluations.
+For consumer publication tasks, use the versioned [agent workflow contracts](docs/agent-workflows.md). They are guidance, not authority. Prefer CLI-based discovery and structured inspection for authorized shell-capable agents, with ordinary editor/Git tools for changes. MCP is optional and read-only; do not introduce generic file mutation or command execution tools merely to duplicate client capabilities. Keep fixture reference solutions separate from actual agent evaluations.
 
 ## Scope discipline
 

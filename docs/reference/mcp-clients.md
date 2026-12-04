@@ -2,6 +2,8 @@
 
 **Development preview.** These examples use the published client configuration formats reviewed on 2026-12-02, but do not establish named-client compatibility. See the [verification matrix](../mcp-interoperability.md). Start with the synthetic public example, not a private manuscript.
 
+MCP is optional. If your agent already has authorized terminal access, the [CLI-first agent workflow](../getting-started/first-agent-workflow.md) requires no adapter. This guide is for clients that benefit from read-only tool integration; connecting MCP does not grant file editing or job execution.
+
 ## Prepare Bibliomatics
 
 Follow the [inspection quickstart](../inspection-quickstart.md) through the creation of a current run, before the deliberate tampering exercise. Build the adapter using the [source-build guide](../../mcp/README.md). If you previously tampered with the example run, create a fresh run and adjust the run directory below.

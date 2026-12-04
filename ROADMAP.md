@@ -10,7 +10,7 @@ Bibliomatics is a compiler-like verification and semantic inspection toolkit, no
 
 1. Exercise a substantial public technical publication, including real rendered editions, navigation and graph/coverage correctness. Record actual limitations and fix demonstrated defects.
 2. Make installation, CLI, read-only MCP and Studio straightforward for a first-time author. Verify named MCP clients, accessibility and large-publication performance.
-3. Evaluate independent agents on held-out authoring/review tasks using ordinary editors and Git, measuring correctness, evidence use, regressions and cost.
+3. Evaluate independent agents on held-out authoring/review tasks using the CLI, ordinary editors and Git, measuring correctness, evidence use, regressions and cost. Test optional MCP interoperability separately; no MCP write or execution expansion is needed for local authoring.
 4. Complete core distribution, security and artifact review; request explicit release approval. Optional profiles must not silently become prerequisites for the core.
 
 K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and historical projection at 37d0684, A2/G2 parser supervision at 2e7fbb8, and A3 scripted reference rehearsal at 4d30b5a. Preserve these acceptance records. Previously merged A4 proposal/staging/decision/revision primitives remain internal experimental capabilities; advanced unmerged application is archived pending revision-storage review. See [authoring scope](docs/authoring-roadmap.md).
