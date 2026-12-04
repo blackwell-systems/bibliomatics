@@ -234,14 +234,9 @@ func VerifyStage(ctx context.Context, stage Stage) (RevisionManifest, error) {
 	if err != nil {
 		return m, err
 	}
-	if hash(raw) != stage.Digest || json.Unmarshal(raw, &m) != nil {
-		return RevisionManifest{}, ErrStale
-	}
-	canonical, err := json.Marshal(m)
-	if err != nil || string(canonical) != string(raw) || m.SchemaVersion != 1 ||
-		!digestPattern.MatchString(m.Publication) || !segmentPattern.MatchString(m.Edition) ||
-		!digestPattern.MatchString(m.BaseReceipt) || !digestPattern.MatchString(m.Proposal) || !digestPattern.MatchString(m.PlanSHA256) {
-		return RevisionManifest{}, ErrInvalid
+	m, err = decodeRevisionManifest(raw, stage.Digest)
+	if err != nil {
+		return RevisionManifest{}, err
 	}
 	layout, err := stageLayout(m.Inputs)
 	if err != nil {
@@ -298,6 +293,26 @@ func VerifyStage(ctx context.Context, stage Stage) (RevisionManifest, error) {
 		}
 	}
 	if err := ctx.Err(); err != nil {
+		return RevisionManifest{}, err
+	}
+	return m, nil
+}
+
+func decodeRevisionManifest(raw []byte, digest string) (RevisionManifest, error) {
+	var m RevisionManifest
+	if len(raw) > 4<<20 {
+		return m, ErrLimit
+	}
+	if hash(raw) != digest || json.Unmarshal(raw, &m) != nil {
+		return RevisionManifest{}, ErrStale
+	}
+	canonical, err := json.Marshal(m)
+	if err != nil || string(canonical) != string(raw) || m.SchemaVersion != 1 ||
+		!digestPattern.MatchString(m.Publication) || !segmentPattern.MatchString(m.Edition) ||
+		!digestPattern.MatchString(m.BaseReceipt) || !digestPattern.MatchString(m.Proposal) || !digestPattern.MatchString(m.PlanSHA256) {
+		return RevisionManifest{}, ErrInvalid
+	}
+	if _, err := stageLayout(m.Inputs); err != nil {
 		return RevisionManifest{}, err
 	}
 	return m, nil
