@@ -1,6 +1,6 @@
 # MCP and agent-native publishing roadmap
 
-**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and historical projection candidates have passed native tests; integration/adapter gates remain. A2 shared job service is a candidate, not an execution-enabled transport. Security and release acceptance continue independently.
+**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. A4 custom version management is archived; use ordinary Git/editor workflows. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](decisions/0002-product-scope.md).
 
 **Status: A0 accepted; A1 verified 27-tool read-only development preview; A2.0–A2.3 restricted parser and operator CLI verified; A2.5 internal parallel resource envelope accepted.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](mcp-interoperability.md).
 
@@ -52,7 +52,7 @@ Resources use stable, workspace-scoped URIs for selected sections, concepts, API
 
 Acceptance: run applicable official MCP conformance scenarios, independent client tests and target-host installation checks. An SDK client initializes (where required by the negotiated revision), negotiates capabilities, lists tools/resources, reads a section, filters diagnostics and retrieves an inventory gap. Unknown IDs, oversized requests, path escapes, symlinks, malformed cursors, prompt-injection text and stale snapshots are covered by negative tests. Confirm no writes and no subprocess launches; verify clean protocol stdout and stderr-only operational logging.
 
-## A2 — Controlled verification
+## A2 — Controlled verification (maintenance-only scope)
 
 The internal parser-only manager, durable receipts and reconciliation passed the exact [5dc3f02 runtime gate](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319). The [verified operator CLI preview](operator-jobs.md) is the first execution interface; agent-facing start/cancel tools remain planned and must not inherit inspection authority. Same-engine Docker daemon outage/restart and exact recovery passed; full publication receipts, other operation profiles and broader host guarantees remain separate.
 
@@ -66,7 +66,7 @@ Acceptance: equivalent CLI and MCP requests agree; real client tests prove denie
 
 ## A2.5 — Coordinated parallel execution
 
-[Parallel execution contract](parallel-execution.md) defines P0–P5. A shared live owner precedes execution-enabled MCP and Studio. Internal two-slot combined envelope and rootless parallel cases passed. Public multi-slot scheduling still requires explicit transport acceptance and operator provisioning; additional profiles require independent compatibility, isolation and recovery checks. Do not infer parallel execution support from concurrent MCP reads. A4 separately governs transactional authoring.
+[Parallel execution contract](parallel-execution.md) defines P0–P5. A shared live owner precedes execution-enabled MCP and Studio. Internal two-slot combined envelope and rootless parallel cases passed. Public multi-slot scheduling still requires explicit transport acceptance and operator provisioning; additional profiles require independent compatibility, isolation and recovery checks. Do not infer parallel execution support from concurrent MCP reads. Authoring uses external editor/Git workflows; no custom transaction authority.
 
 ## E0–E5 — Backend-neutral and daemonless execution (primary phase accepted)
 
@@ -80,13 +80,9 @@ Typical flow: inspect snapshot → choose work item → retrieve prerequisites a
 
 Acceptance: demonstrate a complete authoring task against the public acceptance book, with reproducible tool transcripts, a reviewable diff, successful checks and an intentionally broken variant that fails.
 
-## A4 — Authoring transactions and evidence
+## A4 — Use existing authoring and review infrastructure (archived)
 
-Only after A2, consider propose_patch and apply_approved_patch. Proposals include exact source preconditions, bounded diffs and affected objects. Stage atomically, reject stale or conflicting edits, prohibit changes to protected policy/approval paths and provide rollback or discard. The operator, not the agent, authorizes application. Preserve a durable audit trail of requests, actor/capability decisions, source identity and resulting artifacts. Do not treat reviewer strings as authenticated identities.
-
-Baseline approval, policy weakening, coverage exclusions, evidence approval, credentials, publishing and release tagging remain outside the agent's authority. Separate evidence creation from approval. No automatic Git pushes, deployments or publication.
-
-Acceptance: concurrent edits, stale proposals, path escapes, interruption, partial writes and unauthorized policy changes fail safely; approved patches remain reviewable and reversible.
+Use ordinary editors, Git branches/worktrees and pull requests for changes, version history, approvals and rollback. Bibliomatics verifies the candidate and binds inspection to its exact inputs and artifacts. A custom authoring transaction experiment is preserved in Git but removed from the active implementation; see [authoring scope](authoring-roadmap.md). No write or approval API is planned. Do not equate a passing verification with approval.
 
 ## A5 — Evaluation and release readiness
 
@@ -97,7 +93,7 @@ Before release, require independent core and optional MCP module builds, depende
 A1 interoperability scope is recorded in [MCP interoperability](mcp-interoperability.md). The official server harness currently targets HTTP; test the shipped stdio interface independently and retain actual named-client verification as a separate gate. Do not introduce remote authority solely for testing or assert full HTTP conformance.
 
 
-## A2 shared live-owner boundary (candidate)
+## A2 shared live-owner boundary (historical implementation notes)
 
 The existing LiveOperator already owns durable admission, bounded scheduling, cancellation, recovery, and shutdown. Do not create a second worker or open a store per remote call. New JobService binds to one launcher-owned live operator, with separate InspectJobs, SubmitParserJob, CancelParserJob and ReadParserReceipt grants. It exposes bounded redacted job summaries, the existing strict refresh_snapshot admission envelope, cancellation state and parser-only receipt metadata. It does not expose raw parser document, runtime container identifiers, arbitrary commands, paths, recovery or new operation profiles. Admission acknowledgments are preserved after request cancellation; a running cancellation request is not a canceled job. The binding is shared-store authorization, not tenant isolation. Fake-owner tests verify permission checks and transport-safe projection; actual live-owner adapter acceptance remains required. No MCP or Studio execution enabled.
 
@@ -113,10 +109,6 @@ Live replay acceptance passed on cf464e6; cancellation fixture failed when reque
 
 A2 real-owner [47206354618](https://github.com/blackwell-systems/bibliomatics/actions/runs/47206354618) passed replay, ordinary confirmed-running cancellation, combined resource/storage envelope and daemon outage tests. G2 [47207056180](https://github.com/blackwell-systems/bibliomatics/actions/runs/47207056180) and [47207056069](https://github.com/blackwell-systems/bibliomatics/actions/runs/47207056069) passed actual Chrome supervisor, durable parser receipt/staleness, shutdown and packaging; main advanced to 2e7fbb8. The opt-in authority is Linux/Docker/filesystem parser-only; early-create cancellation may quarantine; no MCP execution.
 
-A3 v1 [workflow contracts](agent-workflows.md) and scripted reference task now candidate: exact sealed baseline, coverage gap selection, prerequisite inspection, four-file draft, fixed example/negative checks and unchanged original receipt. No model calls or full rendered candidate evidence. Actual model task acceptance, A4 approved transaction protocol and A5 held-out evaluation remain outstanding.
+A3 v1 [workflow contracts](agent-workflows.md) and scripted reference task accepted at 4d30b5a: exact sealed baseline, coverage gap selection, prerequisite inspection, four-file draft, fixed example/negative checks and unchanged original receipt. No model calls or full rendered candidate evidence. Actual model task acceptance and A5 held-out evaluation remain outstanding. A4 custom transactions are archived.
 
-## A4.0 immutable authoring contract candidate
-
-Native authoring proposals are non-writing objects with deterministic canonical JSON, explicit publication/edition/receipt scope, exact before and after content SHA-256, trusted exact-path allowlist and bounded UTF-8 replacements. Initial scope is existing chapter .adoc files only; policies, registries, source examples, hidden paths, portable path aliases and arbitrary commands are outside the contract. Strict decoder rejects duplicate/null/unknown fields. Candidate materialization is in memory, all source preconditions rechecked, no partial result or caller-owned mutation. Receipt freshness and source reads must be bound by a separate trusted service; this package does not establish freshness or authenticate approval. No filesystem writer, execution endpoint, or approval authority. Next gates: receipt-bound proposal service and isolated candidate workspace, candidate evidence binding, durable approval/transaction recovery, explicit operator apply. Multi-file atomicity cannot be claimed from a series of file renames.
-
-A3 native and integrated [47209177504](https://github.com/blackwell-systems/bibliomatics/actions/runs/47209177504) passed and merged at 4d30b5a: actual scripted gap/graph/registered example/negative checks and unchanged original receipt. A4.1 adds separately authorized receipt-bound preparation without write or transport authority; verification pending. See [authoring roadmap](authoring-roadmap.md).
+The accepted A2/G2 Linux parser supervisor remains available as an explicit opt-in; no new execution-enabled MCP tools, additional job profiles, parallel public transport or provider integration is on the active roadmap. Retain resource and authorization regression checks.

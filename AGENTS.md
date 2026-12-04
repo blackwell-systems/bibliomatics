@@ -14,3 +14,7 @@ Read [README](README.md), [architecture](docs/architecture.md), [roadmap](ROADMA
 This file guides development of the toolkit; it does not grant an agent permissions in a consumer's book workspace.
 
 For consumer publication tasks, use the versioned [agent workflow contracts](docs/agent-workflows.md). They are guidance, not authority. Keep fixture reference solutions separate from actual agent evaluations.
+
+## Scope discipline
+
+Follow [ADR 0002](docs/decisions/0002-product-scope.md). Use Git, ordinary editors and existing review/CI tools for manuscript changes; do not recreate A4 transaction, approval, content archive or revision-ledger infrastructure. Do not merge archived A4 descendant branches. Treat optional controlled execution and persistence as maintenance-only: preserve safety and compatibility, no new providers, execution-enabled MCP, desktop shell or migration routes without explicit maintainer scope approval. Prefer demonstrated user problems, actual public fixtures and removal of unused complexity over architectural expansion. Keep existing regression and release gates.

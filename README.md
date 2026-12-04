@@ -115,12 +115,13 @@ flowchart TD
     G --> J[Run receipt and quality summary]
     J --> K[CLI, Studio and read-only MCP]
     J --> L[Human review and release decision]
-    K -. future agent-assisted proposals .-> M[Review and controlled application]
-    M -. planned transactional authoring .-> A
+    K --> M[Author or agent in ordinary editor]
+    M --> N[Git branch and review]
+    N -->|revise and verify| A
     L -->|revise| A
 ```
 
-The solid paths represent available or verified preview workflows. Dashed paths show planned agent-assisted authoring; they are not current execution or editing capabilities.
+Bibliomatics provides verification and inspection; ordinary editors and Git own changes, version history, review, integration and rollback. No Bibliomatics write or approval API is required.
 
 ## Capabilities
 
@@ -133,7 +134,7 @@ The solid paths represent available or verified preview workflows. Dashed paths 
 | Publication pipelines | Transitive dependencies, affected-entry reporting, content-addressed render caching, glossary and reference indexes |
 | Rendered artifact verification | PDF preflight, internal links, numeric print-index reconciliation, edition comparison, raster regression, and exact-byte comparison |
 | Verification evidence | Run receipts, freshness checks, deterministic diagnostics, policy profiles, and JSON/HTML quality summaries |
-| Application interfaces | Native CLI, read-only Studio and MCP previews, and a restricted Linux operator parser-job preview |
+| Application interfaces | Native CLI, Studio and read-only MCP previews; optional restricted Linux parser-job supervision |
 
 The implementation language is independent of the language taught by a publication. Registered examples can use Go, Python, Node.js, Cargo/Rust, or other trusted argv-based commands. The installed Go export-data inventory provider is one implementation of the generic API inventory contract, not a restriction on the subject of a book.
 
@@ -147,15 +148,15 @@ The optional MCP adapter currently provides bounded, read-only inspection of an 
 
 The [controlled Linux parser-job manager](docs/operator-jobs.md) supports Docker (default) and [explicit rootless Podman](docs/podman-operator-setup.md) for the verified single-slot foreground preview. It provides durable job identity, idempotent admission, immutable input staging, bounded execution, cancellation, artifact persistence, and fail-closed recovery. Its public operator interface is a single-slot foreground preview. Internal parallel parser tests and kernel resource-envelope tests do not establish unrestricted agent execution.
 
-Future work includes explicitly authorized execution requests through MCP and Studio, coordinated parallel operations, structured workflow orchestration, transactional manuscript proposals, review, and agent evaluations. Agents do not inherit execution or publication authority from read access.
+Use the [agent workflow contracts](docs/agent-workflows.md) with an ordinary editor and Git branch or worktree. Verify the candidate in CI, inspect current evidence, and review the diff using existing review tools. No toolkit-specific manuscript repository or transaction system is needed. Future work prioritizes real publication adoption, named MCP clients and independent agent evaluations. Advanced execution and persistence profiles are experimental and not prerequisites for normal verification. Agents do not inherit execution or publication authority from read access.
 
 [MCP adapter](mcp/README.md) · [Agent roadmap](docs/agent-roadmap.md) · [Controlled verification](docs/controlled-verification.md) · [Parallel execution](docs/parallel-execution.md)
 
 ## Bibliomatics Studio
 
-Studio is an embedded, local, read-only browser workbench for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
+Studio is an embedded, local browser workbench (read-only by default) for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
 
-It uses the same shared inspection contracts as the CLI and MCP. It neither reruns verification silently nor serves arbitrary workspace files.
+It uses the same shared inspection contracts as the CLI and MCP. It neither reruns verification silently nor serves arbitrary workspace files. Optional, explicitly authorized Linux/Docker/filesystem parser supervision uses a separate credential; it is not a general execution or authoring environment.
 
 [Launch Studio](docs/studio.md) · [Inspection quickstart](docs/inspection-quickstart.md) · [Studio roadmap](docs/studio-roadmap.md)
 

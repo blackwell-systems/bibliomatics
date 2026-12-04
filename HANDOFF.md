@@ -10,14 +10,16 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | Native CLI | Registry, shared flags, hierarchical help, generated reference, four shell adapters ([47156816879](https://github.com/blackwell-systems/bibliomatics/actions/runs/47156816879)) | Broader platform/compatibility checks |
 | Documentation | Runnable tutorials, navigation, local Hugo preview, initial self-verification | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage; no deployment |
 | A0/A1, G0/G1 | Shared inspection, 27-tool read-only MCP, read-only Studio | Named clients, accessibility and large-publication acceptance |
-| A2/E0–E5 | Restricted foreground Docker and explicit rootless Podman; internal parallel combined envelope | Public multi-slot and execution-enabled transports; broader host boundary |
+| A2/E0–E5 | Restricted foreground Docker and explicit rootless Podman; internal parallel combined envelope | Maintain safety; broader host boundary #1; no expansion |
 | P0–P2 | Filesystem state/artifact/scratch boundaries, conditional generations | Maintain regression parity |
 | P3 SQLite | Internal Docker/Podman, dedicated ext4 Docker, separate explicit jobs-only executable | Distribution review, broader accounting; no SQLite CLI Podman |
 | P3 PostgreSQL | TLS/role enforcement and persistent local owner with Docker | Server restart and production deployment/distribution review |
 | P4 AWS | Optional explicit Linux jobs executable, bounded state and S3-result profile; real Docker and stateful SDK doubles | Live AWS and IAM, version/physical accounting (#2) |
 | P5 migration | Three one-way offline routes and restricted activation resume; native SQLite/PostgreSQL, AWS SDK-double Docker | Live AWS acceptance (#2); other routes deferred |
-| G2 | Opt-in parser supervisor merged | Other operations, hosts, providers and wider UX |
-| A3–A5/G3–G5 | Planned / A3 reference candidate | Workflow, authoring, evaluation and supervision acceptance |
+| G2 | Opt-in parser supervisor merged | Maintain existing restricted scope |
+| A3 | Scripted authoring reference accepted | Independent A5 evaluation |
+| A4 | Archived experiment | Git/editor/review workflow replaces custom transaction system |
+| G3–G5 | Deferred | Demonstrated consumer need |
 | R0 | No release | Explicit approval and distribution review |
 
 ## Persistence closure
@@ -31,15 +33,15 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 ## Knowledge graph study
 
 
-**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and native historical projection are merged at 37d0684; historical archive transport remains gated. A2 shared live-owner and G2 optional Linux/Docker/filesystem parser supervisor passed real-owner/browser and packaging gates and merged at 2e7fbb8. A3 reference workflow acceptance is next. Security and release acceptance continue independently.
+**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. A4 custom version management is archived; use ordinary Git/editor workflows. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](docs/decisions/0002-product-scope.md).
 
 
 ## Next work in order
 
-1. Close visualization acceptance and merge; extend graph evidence coverage and historical comparison; retain the read-only boundary. Continue release-readiness and security/dependency/distribution audit in parallel (#1/#2).
-2. Verify named-client MCP parity and plan execution-enabled transport with explicit shared owner and authority.
-3. Finish documentation visual/anchor/accessibility gates and the installation/operator guides.
-4. Proceed with A3 workflows, A4 reviewed authoring, A5 evaluations and G2 supervision only at their own acceptance gates.
+1. Complete the product-scope consolidation acceptance; preserve archived A4 history without merging its descendant branches.
+2. Test a substantial public technical publication; improve semantic diagnostics, graph navigation and evidence-backed coverage where observed defects justify changes.
+3. Verify first-time installation, named-client read-only MCP, Studio accessibility and performance; evaluate independent agents on held-out tasks with ordinary editors and Git.
+4. Prepare the core release review. Existing optional execution/persistence profiles remain experimental, maintained at current scope; profile-specific deployment issues #1/#2 stay open. No release authorization or claim of production acceptance.
 
 ## Exact acceptance references
 

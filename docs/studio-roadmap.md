@@ -22,7 +22,7 @@ flowchart TD
   CLI[CLI: available] --> S[Shared typed application services: available]
   MCP[Optional official SDK module: preview] --> S
   Web[Local HTTP adapter: preview] --> S
-  Desktop[Optional desktop shell: planned] -.-> Web
+  Desktop[Desktop shell: deferred] -.-> Web
   S --> P[Workspace and capability policy]
   P --> Q[Bounded snapshot queries]
   P -. future explicit authority .-> V[Internal A2 parser manager: verified]
@@ -66,46 +66,17 @@ Use explicit artifact IDs tied to current receipt digests. The first candidate u
 
 Acceptance: navigate from a diagnostic to its source reference, from an API declaration to a section, from a concept to its prerequisites and from a print-index row to the corresponding PDF page. Compare actual public fixture editions and inspect a deliberately changed PDF. Verify no stale artifacts are presented as current. Keyboard and accessibility smoke checks remain mandatory; the application UI is distinct from publication accessibility certification.
 
-## G2 — Authorized verification controls (after G0 and A2)
+## G2 — Restricted parser supervision (accepted preview; maintain)
 
-Use the [controlled verification contract](controlled-verification.md); The internal parser manager and restricted Linux executor have passed technical checks; G2 controls remain disabled pending a shared live operation owner (P0 of [parallel execution](parallel-execution.md)) and explicit transport authority/acceptance.
+The explicitly enabled Linux/Docker/filesystem parser supervisor is accepted at 2e7fbb8. It uses the separate job credential and shared live owner, never the ordinary inspection credential. Keep current safety and recovery tests; no additional operation profiles or general execution bridge are planned. CLI/CI remain the primary trusted verification surfaces.
 
-Expose the same capability-gated operations used by MCP: refresh snapshot, check manuscript, run registered examples, generate indexes, verify PDF and compare editions. A run manager displays queued/running/completed/failed/canceled states, progress where measurable, bounded logs and generated artifact references. Do not invent percentages for opaque subprocesses.
+## G3–G5 — Deferred
 
-Every execution requires operator-configured authority and a visible action. Use the A2 isolation policy, timeouts, resource budgets, cancellation and staged artifact outputs. Do not accept raw shell strings, arbitrary command arguments or browser-provided workspace roots. A failed run never replaces current valid evidence. Human GUI actions are not an excuse to bypass shared policy. Protect state-changing HTTP requests with CSRF defenses and same-origin checks in addition to session authorization.
-
-Acceptance: GUI, CLI and MCP produce equivalent findings for the same declared operation and snapshot. Denied requests cause no writes or subprocesses; canceled runs retain failure state without becoming current evidence. Test duplicate submissions, concurrent runs, stale inputs and interrupted execution.
-
-## G3 — Optional desktop application (after G1; G2 may follow independently)
-
-Evaluate Wails as the preferred first desktop-shell candidate because it uses a Go backend and platform webviews. This is a provisional choice, not a selected version or dependency commitment. Compare its current supported platforms, build requirements, licensing, accessibility, PDF handling and security with a browser launcher and native alternatives at implementation time. Do not commit to a framework release before a working spike.
-
-Keep desktop code in an optional nested module and reuse the workbench frontend and shared application service contract. Native additions should be limited initially to workspace selection, menus, open-in-editor, window lifecycle, recent-workspace metadata and packaged offline launch. Use either a secured loopback adapter or a narrow, reviewed native binding layer; do not expose a generic filesystem or shell bridge. Restrict webview navigation, new windows, external links and native privileges. Opening an editor must be an explicit operator action through a configured editor integration, not an arbitrary command.
-
-Acceptance: a packaged prototype opens the public workspace offline, displays the same views as the browser workbench, previews PDFs or provides a documented safe fallback, and closes without leaving orphan server processes. Validate real runtime behavior on macOS, Windows and Linux before claiming those platforms supported. Cross-compilation alone is insufficient. Establish platform-specific installer/signing/notarization, system webview requirements, artifact checksums, dependency/license notices and upgrade behavior before desktop release. Keep desktop release cadence independent of core and MCP releases.
-
-Decision gate: proceed beyond the prototype only if the shell provides demonstrated value over opening the browser (native workspace UX, preview reliability, offline installation or review supervision). If not, keep the browser workbench as the supported GUI.
-
-## G4 — Agent supervision and review (after G2 and A4)
-
-The workbench becomes a human review surface for agent-assisted publishing. It displays real operation and proposal records from the shared service; it is not a general-purpose agent orchestration runtime.
-
-- Work items, changed sections, proposed patches, affected dependencies and before/after verification.
-- Evidence identity, actor/capability decision, run timestamps, cancellation and failure details.
-- Reviewable diffs with explicit accept/reject decisions and snapshot preconditions.
-- Review status, outstanding human decisions, conflict handling and recovery.
-
-Agents cannot grant review approval, weaken policy, approve visual baselines, publish, or mint their own authority. A GUI review decision must be tied to a specific proposal and current snapshot; do not treat display names as authenticated reviewers. Apply only an explicitly authorized patch using A4's atomicity and recovery contract. No automatic Git push, tag or publication. Protect source and approval paths.
-
-Acceptance: an agent proposes a bounded change in the public fixture; the author can inspect affected sections, run authorized checks and accept or reject the proposal. Concurrent mutation invalidates approval preconditions. Demonstrate denied edits, stale evidence, failed verification, cancellation and recovery. Link this exercise to A5 held-out evaluations.
-
-## G5 — Optional authoring affordances
-
-Only consider source editing after the review and verification workbench proves useful. Start with external editor integration and small, reviewable changes. Any built-in editor must respect source encoding, provenance limitations, version control, conflict detection and protected paths. Do not build WYSIWYG conversion, a proprietary format, collaborative editing, a cloud sync service, a general document editor, or a new renderer without a separate product decision.
+Keep the embedded browser workbench. A desktop shell, built-in editor, proprietary approval/revision workflow and agent orchestration are not current priorities. Prefer opening ordinary source files in an external editor and using existing Git review. Improve recorded evidence navigation, accessibility, large-publication performance and actionable diagnostics based on actual use. No new write or approval endpoints.
 
 ## Sequencing and success measures
 
-A0 serves A1 and G0. G0 unlocks G1. A2 unlocks G2; G1 unlocks the G3 desktop evaluation. G4 depends on A4 and G2. A3 and A5 inform workflow UX and testing throughout. G5 is optional. Maintain independent acceptance gates and release artifacts for CLI, MCP and Studio; do not delay a useful core release merely because a desktop shell is unfinished.
+Prioritize G0/G1 inspection usability and independent A5 evaluation. Maintain the accepted restricted G2 preview; G3–G5 remain deferred until demonstrated need. Do not delay a useful core release for desktop or authoring infrastructure.
 
 Measure time to locate an API gap, diagnose a broken reference, determine stale evidence, inspect an affected PDF page and review an agent proposal, against the existing CLI workflow. Measure launch time, large-book memory/latency, accessibility, unauthorized side effects and user task completion. Establish actual baselines before setting numerical targets. The workbench is successful only if it makes verified publication state easier to understand and act on without weakening the underlying contracts.
 

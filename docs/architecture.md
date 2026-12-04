@@ -1,6 +1,6 @@
 # Architecture and repository layout
 
-The available toolkit is a standard-library-only Go CLI with a shared read-only application layer and a separate internally verified controlled parser operation manager, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows.
+The available toolkit is a standard-library-only Go CLI with a shared read-only application layer and a separate internally verified controlled parser operation manager, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows. Git and ordinary editors own source changes, version history, review and rollback; Bibliomatics owns semantic analysis and verification. See [scope decision](decisions/0002-product-scope.md).
 
     cmd/bibliomatics/       unified CLI
     internal/
@@ -11,6 +11,8 @@ The available toolkit is a standard-library-only Go CLI with a shared read-only 
       execution/       runtime adapters and trusted subprocesses
       document/        versioned format-independent semantic model
       concepts/        prerequisite graph and shared ordering checks
+      knowledge/       receipt-bound typed graph projections and queries
+      studio/          embedded local inspection and opt-in parser supervision
       inventory/       language-independent inventory and evidence reconciliation
       goinventory/     installed Go standard-package export-data provider
       indexing/        curated glossary and reference indexes
@@ -38,7 +40,6 @@ flowchart TD
   CLI[CLI: available] --> Q[Shared service Query: available]
   MCP[Optional MCP adapter: preview] --> Q
   WEB[Local HTTP workbench: preview] --> Q
-  DESK[Desktop shell: planned] -.-> WEB
   Q --> P[Fixed operator binding and read permissions]
   P --> E[Receipt verification and bounded artifact reads]
   E --> D[Semantic model and report validators]
@@ -47,7 +48,7 @@ flowchart TD
   T --> E
 ```
 
-Solid paths are implemented and integration-tested; dashed paths are planned. Preview adapters retain their independent acceptance gates. The diagram separates explicit CLI execution from read-only service authority. MCP and Studio must not route reads through CLI subprocesses or create a second parser or validator.
+Solid paths are implemented and integration-tested. Preview adapters retain their independent acceptance gates. The diagram separates explicit CLI execution from read-only service authority. The accepted optional parser-job endpoint uses a separate capability and credential; it is not a source editing or approval path. MCP and Studio must not route reads through CLI subprocesses or create a second parser or validator.
 
 ## Evidence and inspection lifecycle
 
@@ -74,14 +75,13 @@ The service is bound to a trusted workspace, plan, run and optionally an explici
 
 ## Execution backend architecture
 
-The [backend-neutral and daemonless execution phase](execution-backends.md) has accepted Docker and explicit rootless local Podman for the restricted Linux parser profile. Docker remains the default. The durable manager retains scheduling, authorization, input identity and evidence; reviewed backends own runtime-specific preparation, lifecycle and reconciliation. The public operator CLI remains single-slot foreground; internal parallel acceptance does not enable MCP or Studio execution. Direct OCI remains conditional.
+The [backend-neutral and daemonless execution phase](execution-backends.md) has accepted Docker and explicit rootless local Podman for the restricted Linux parser profile. Docker remains the default. The durable manager retains scheduling, authorization, input identity and evidence; reviewed backends own runtime-specific preparation, lifecycle and reconciliation. The public operator CLI remains single-slot foreground; optional Studio supervision binds a separate Linux/Docker/filesystem parser owner. Internal parallel acceptance does not enable MCP execution or general-purpose Studio execution. Direct OCI and further backend expansion are deferred.
 
 ```mermaid
 flowchart TD
   M[Durable operation owner] --> C[Backend-neutral lifecycle contract]
   C --> D[Docker - default]
   C --> P[Rootless local Podman - explicit operator selection]
-  C -. feasibility and acceptance .-> O[Direct OCI runtime - proposed]
   D --> K[Linux isolation primitives]
   P --> K
   O --> K

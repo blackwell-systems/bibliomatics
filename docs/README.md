@@ -1,6 +1,6 @@
 # Bibliomatics documentation
 
-**Current graph priority: [native publication knowledge graph K0–K7](knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and native historical projection are merged at 37d0684; historical archive transport remains gated. A2 shared live-owner and G2 optional Linux/Docker/filesystem parser supervisor passed real-owner/browser and packaging gates and merged at 2e7fbb8. A3 reference workflow acceptance is next. Security and release acceptance continue independently.
+**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. A4 custom version management is archived; use ordinary Git/editor workflows. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](decisions/0002-product-scope.md).
 
 Bibliomatics verifies technical publications as code. Start with a small public example; no rendering pipeline is required for your first check.
 
@@ -40,10 +40,10 @@ Bibliomatics verifies technical publications as code. Start with a small public 
 
 - [CLI reference](cli.md), [generated command catalog](command-catalog.md), [CLI modernization](cli-roadmap.md), [configuration](configuration.md), [MCP adapter](../mcp/README.md), [MCP interoperability](mcp-interoperability.md).
 - [Core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md), [Studio acceptance](studio-acceptance.md), [execution benchmarks](execution-benchmarks.md).
-- [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [reviewed authoring roadmap](authoring-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
+- [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [authoring scope and archived experiment](authoring-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
 - [Release policy](releases.md), [name migration](name-migration.md), [SDK decision](decisions/0001-mcp-sdk.md).
 - [Documentation self-verification](self-verification.md) (verified structural coverage).
 - [Local Hugo documentation preview](../site/README.md) (verified build; no deployment).
 - [Contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md), [current handoff](../HANDOFF.md).
 
-The core has no third-party Go module dependencies. Use the [installation guide](installation.md) to select the required external tools and review host limits. The toolkit and its read-only previews are pre-release. Automated evidence never grants publication approval. Return to the [project README](../README.md).
+The core has no third-party Go module dependencies. Use the [installation guide](installation.md) to select the required external tools and review host limits. The toolkit and its preview interfaces are pre-release. Ordinary editor/Git workflows are preferred; optional controlled jobs and persistence are not required for ordinary verification. Automated evidence never grants publication approval. Return to the [project README](../README.md).
