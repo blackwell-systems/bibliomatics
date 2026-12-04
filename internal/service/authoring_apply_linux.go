@@ -141,6 +141,11 @@ func (s *RevisionApplication) loadAcceptedDecision(proposal, digest string) (Dra
 	if err != nil || !bytes.Equal(canonical, raw) || d.Review.Proposal != proposal || d.Outcome != "accept_draft" {
 		return DraftDecision{}, authoring.ErrDenied
 	}
+	// The decision may have become visible before a directory sync failed.
+	// Confirm durable directory metadata before using it for selection.
+	if err := syncDecisionDir(s.decisions.dir); err != nil {
+		return DraftDecision{}, err
+	}
 	return d, nil
 }
 
@@ -267,5 +272,8 @@ func (s *RevisionApplication) RecordedHead(ctx context.Context, expectedDigest s
 	if last != head {
 		return RecordedRevision{}, authoring.ErrRevisionConflict
 	}
-	return RecordedRevision{Head: head, Manifest: m, Status: "retained_draft_only"}, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return RecordedRevision{}, err
+	}
+	return RecordedRevision{Head: head, Manifest: m, Status: "retained_draft_only"}, nil
 }

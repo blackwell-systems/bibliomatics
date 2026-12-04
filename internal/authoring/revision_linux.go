@@ -132,6 +132,7 @@ func (s *RevisionLedger) history(ctx context.Context) ([]RevisionHead, error) {
 	}
 	chain := make([]RevisionHead, 0, len(names))
 	seen := map[string]bool{}
+	decisions := map[string]bool{}
 	for i, name := range names {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -157,10 +158,13 @@ func (s *RevisionLedger) history(ctx context.Context) ([]RevisionHead, error) {
 			if record.ParentRecord != "" || record.Decision != "" || record.Revision != s.baseline {
 				return nil, ErrRevisionCorrupt
 			}
-		} else if record.ParentRecord != chain[i-1].Digest || !digestPattern.MatchString(record.Decision) {
+		} else if record.ParentRecord != chain[i-1].Digest || !digestPattern.MatchString(record.Decision) || decisions[record.Decision] {
 			return nil, ErrRevisionCorrupt
 		}
 		seen[record.Revision] = true
+		if i > 0 {
+			decisions[record.Decision] = true
+		}
 		chain = append(chain, RevisionHead{Record: record, Digest: hash(raw)})
 	}
 	if err := ctx.Err(); err != nil {

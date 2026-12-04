@@ -58,7 +58,15 @@ func exerciseRevisionApplication(t *testing.T, store *DecisionStore, p *authorin
 	if _, err := reopened.RecordedHead(ctx, genesis.Head.Digest); !errors.Is(err, authoring.ErrRevisionConflict) {
 		t.Fatal("stale head exposed", err)
 	}
+	// Recovery must depend on retained bytes, not a surviving stage.
+	detached := stage.Directory + "-detached"
+	if err := os.Rename(stage.Directory, detached); err != nil {
+		t.Fatal(err)
+	}
 	selected, err := reopened.RecordedHead(ctx, committed.Head.Digest)
+	if restoreErr := os.Rename(detached, stage.Directory); restoreErr != nil {
+		t.Fatal(restoreErr)
+	}
 	if err != nil || selected.Manifest.Proposal != p.Digest() || selected.Status != "retained_draft_only" {
 		t.Fatal(selected, err)
 	}
