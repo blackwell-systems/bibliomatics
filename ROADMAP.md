@@ -4,6 +4,8 @@ The publication engineering core and its public synthetic verification suite are
 
 ## Current priority: adoption and publication intelligence
 
+Feature freeze on infrastructure expansion: follow the [initial product scope and complexity budget](docs/architecture/product-scope.md). Prioritize observed first-use friction, real publication workflows, named MCP clients and release acceptance. Keep optional operator previews out of the ordinary author onboarding path.
+
 Bibliomatics is a compiler-like verification and semantic inspection toolkit, not a replacement for Git or an agent runtime; a future hosted platform may compose the toolkit. See [ADR 0002: product scope](docs/decisions/0002-product-scope.md).
 
 1. Exercise a substantial public technical publication, including real rendered editions, navigation and graph/coverage correctness. Record actual limitations and fix demonstrated defects.

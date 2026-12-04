@@ -19,6 +19,8 @@ Record the resolved commit; pin it for repeatable adoption. The core uses only t
 
 ## Install only what your workflow needs
 
+No database, job manager, remote provider or cloud account is needed for ordinary verification and inspection. Start with the core binary; add only the parser, example runtimes or PDF tools required by your publication.
+
 | Capability | Requirements and limits |
 | --- | --- |
 | Native core build | Go 1.27.4 reference toolchain; Git for source checkout |
@@ -27,11 +29,9 @@ Record the resolved commit; pin it for repeatable adoption. The core uses only t
 | Execute examples | Reviewed registry and corresponding runtime/version (Go for quickstart); see [adapters](../adapters.md) |
 | Render publication | Consumer-selected trusted renderer and dependencies; see [rendering](../rendering.md) |
 | Verify PDF | Installed tools for selected checks, including Poppler and qpdf where needed; see [PDF verification](../pdf-verification.md) |
-| Studio | Native binary, compatible browser, recorded evidence; local read-only preview |
+| Studio | Native binary, compatible browser, recorded evidence; read-only inspection preview by default |
 | MCP | Separately built optional adapter, explicit workspace binding and compatible client; see [MCP clients](../mcp-clients.md) |
-| Controlled Docker jobs | Supported Linux host, local Docker daemon and reviewed image; see [operator jobs](../operator-jobs.md) |
-| Controlled Podman jobs | Supported rootless Linux, reviewed systemd/cgroup/storage profile and explicit preflight; see [Podman setup](../podman-operator-setup.md) |
-| Persistence | Default private local filesystem; separate experimental SQLite Linux/CGO executable; separate experimental PostgreSQL jobs-only executable; AWS contracts only |
+
 
 ## Platform scope
 
@@ -46,6 +46,6 @@ Cross-compilation is not evidence of end-to-end host compatibility. Do not assum
 
 Next: [first verification](quickstart.md), [read-only inspection](inspection-quickstart.md), [troubleshooting](troubleshooting.md).
 
-An optional [SQLite-enabled jobs-only operator](../../storage/sqlite/CLI-PREVIEW.md) can be built separately on reviewed Linux/CGO for the experimental dedicated ext4 Docker profile. It is not the default CLI or a supported distributed release.
+## Advanced operator previews (not required)
 
-The [PostgreSQL jobs-only executable](../../storage/postgres/CLI-PREVIEW.md) is separately built on reviewed Linux and accepted experimentally. Do not deploy as a supported production operator. The default binary remains independent of database drivers. See [persistence roadmap](../persistence-roadmap.md) for acceptance status.
+For restricted Linux Docker/Podman parser jobs, experimental SQLite/PostgreSQL/AWS jobs-only binaries and provider-specific deployment requirements, see [advanced operator previews](../guides/README.md#advanced-operator-previews). The default binary remains independent of database drivers. These are not production distribution claims.
