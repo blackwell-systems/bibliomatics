@@ -154,6 +154,28 @@ func TestReceiptBoundAuthoring(t *testing.T) {
 		if err != nil || identity.Candidate != stage.Digest || identity.ReleaseApproved || identity.Verification == identity.BaseReceipt {
 			t.Fatal(identity, err)
 		}
+		if runtime.GOOS == "linux" {
+			store, err := BindDecisions(review, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			wrong := identity
+			wrong.Candidate = current.ReceiptSHA256
+			if _, err := store.Record(ctx, preview.Proposal, stage, wrong, "accept_draft"); !errors.Is(err, authoring.ErrStale) {
+				t.Fatal("different reviewed identity accepted", err)
+			}
+			decision, err := store.Record(ctx, preview.Proposal, stage, identity, "accept_draft")
+			if err != nil || decision.Replay || decision.Record.Review.ReleaseApproved {
+				t.Fatal(decision, err)
+			}
+			replay, err := store.Record(ctx, preview.Proposal, stage, identity, "accept_draft")
+			if err != nil || !replay.Replay || replay.Digest != decision.Digest {
+				t.Fatal(replay, err)
+			}
+			if _, err := store.Record(ctx, preview.Proposal, stage, identity, "reject_draft"); !errors.Is(err, ErrReviewConflict) {
+				t.Fatal("decision overwritten", err)
+			}
+		}
 		if _, err := review.Inspect(ctx, preview.Proposal, stage, current.ReceiptSHA256); !errors.Is(err, authoring.ErrStale) {
 			t.Fatal("baseline receipt accepted as candidate", err)
 		}
