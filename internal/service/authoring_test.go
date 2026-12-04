@@ -85,6 +85,28 @@ func TestReceiptBoundAuthoring(t *testing.T) {
 	if actual, err := os.ReadFile(filepath.Join(chapter, "a.adoc")); err != nil || string(actual) != "original" {
 		t.Fatal("source mutated", err)
 	}
+	if _, err := BindStaging(s, string(root)); !errors.Is(err, authoring.ErrDenied) {
+		t.Fatal("staging inside original accepted", err)
+	}
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stager, err := BindStaging(s, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, err := stager.Stage(ctx, preview.Proposal, preview.Proposal.Digest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := authoring.VerifyStage(ctx, stage)
+	if err != nil || len(m.Inputs) != 3 || m.BaseReceipt != current.ReceiptSHA256 {
+		t.Fatal(m, err)
+	}
+	if actual, err := os.ReadFile(filepath.Join(stage.Directory, "workspace", "chapters", "a.adoc")); err != nil || string(actual) != "draft" {
+		t.Fatal("candidate mismatch", err)
+	}
 	for _, path := range []string{"chapters/denied.adoc", "chapters/unrecorded.adoc"} {
 		req.Edits[0].Path = path
 		if p, err := prepare(); !errors.Is(err, authoring.ErrDenied) || p.Proposal != nil {
