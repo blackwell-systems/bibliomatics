@@ -155,7 +155,11 @@ func TestReceiptBoundAuthoring(t *testing.T) {
 			t.Fatal(identity, err)
 		}
 		if runtime.GOOS == "linux" {
-			store, err := BindDecisions(review, t.TempDir())
+			decisionDir := t.TempDir()
+			if err := os.Chmod(decisionDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			store, err := BindDecisions(review, decisionDir)
 			if err != nil {
 				t.Fatal(err)
 			}
