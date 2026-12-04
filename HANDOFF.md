@@ -4,7 +4,7 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 
 ## Current state
 
-Consolidation candidate 8d00811 passed native, Docker, publishing, documentation and nonpublishing binary packaging acceptance. The [dependency audit](docs/architecture/dependency-audit.md) is recorded; A4 restoration and documentation reorganization are verified. PR #3 remains unmerged; subsequent changes require their own acceptance.
+Consolidation PR #3 merged at [ef43646](https://github.com/blackwell-systems/bibliomatics/commit/ef43646c5ce6840cae9611c83f3cca3416691368). Accepted head 0c865c8 passed native, Docker, publishing, Hugo and nonpublishing binary packaging. The [dependency audit](docs/architecture/dependency-audit.md), A4 restoration, documentation reorganization and [product complexity budget](docs/architecture/product-scope.md) are integrated. No production release or deployment is authorized. Optional-module tests retain their prior exact acceptance scope.
 
 | Workstream | Accepted scope | Remaining gates |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ KG0–KG5 is closed and archived; the native graph and its acceptance tests rema
 
 ## Next work in order
 
-1. Complete consolidation integration after final checks; the core dependency audit and A4 restoration are done. Preserve advanced archived descendants without merging them.
+1. Consolidation is merged. Preserve advanced archived descendants without merging them; observe a first-use installation and verification workflow.
 2. Test a substantial public technical publication; improve semantic diagnostics, graph navigation and evidence-backed coverage where observed defects justify changes.
 3. Verify first-time installation, named-client read-only MCP, Studio accessibility and performance; evaluate independent agents on held-out tasks with ordinary editors and Git.
 4. Prepare the core release review. Existing optional execution/persistence profiles remain experimental, maintained at current scope; profile-specific deployment issues #1/#2 stay open. No release authorization or claim of production acceptance.

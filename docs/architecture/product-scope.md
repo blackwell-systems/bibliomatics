@@ -1,6 +1,6 @@
 # Initial product scope and complexity budget
 
-This is a product-minimization decision on the consolidation branch, not a release claim or hosted architecture implementation. It follows [ADR 0002](decisions/0002-product-scope.md) and the [verified package audit](dependency-audit.md).
+This product-minimization decision is integrated into main through PR #3 (ef43646), not a release claim or hosted architecture implementation. It follows [ADR 0002](decisions/0002-product-scope.md) and the [verified package audit](dependency-audit.md).
 
 ## Product surface
 
@@ -31,7 +31,7 @@ Before expanding a subsystem, identify a real consumer problem, its simplest exi
 
 ## Next acceptance, not another architecture project
 
-1. Integrate the consolidation after acceptance; no feature expansion while it is open.
+1. Complete: consolidation merged after acceptance. Maintain the infrastructure feature freeze.
 2. Observe a first-time author installing, verifying and inspecting the public example; record actual friction and time, not invented targets.
 3. Use a real named MCP client and a substantial publication; complete an evidence-backed agent correction with ordinary Git review, then determine what Studio proposal review actually needs.
 4. Complete release review. Keep provider-specific deployment gates separate from ordinary core use.

@@ -1,6 +1,6 @@
 # ADR 0002 — Publication intelligence and product boundaries
 
-Status: proposed on the consolidation branch; acceptance pending.
+Status: accepted as product-scope direction in PR #3, merged at ef43646. This is not release or deployment approval.
 
 ## Decision
 
@@ -14,9 +14,9 @@ Keep existing optional execution and persistence profiles at documented experime
 
 ## Sequencing
 
-1. Restore merged A4 and reconcile documentation.
-2. Audit package dependencies and trust boundaries.
-3. Verify links, generated references, Hugo, native tests, publishing, MCP, packaging and affected infrastructure regression gates before integration.
+1. Complete: restore merged A4 and reconcile documentation.
+2. Complete at audited core scope: audit package dependencies and trust boundaries.
+3. Complete for consolidation: native, Docker, publishing, Hugo and packaging checks passed; prior optional-module acceptance retained because production implementations are unchanged. Separate optional-module reruns were not performed at the final head.
 4. Prioritize actual publication adoption, independent agent evaluations and named-client MCP acceptance.
 5. Reassess A4 revision storage and a Studio review workflow with concrete acceptance fixtures.
 6. Complete release readiness; discover hosted demand before implementing cloud services.
