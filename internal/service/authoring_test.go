@@ -14,6 +14,7 @@ import (
 
 	"github.com/blackwell-systems/bibliomatics/internal/authoring"
 	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func TestReceiptBoundAuthoring(t *testing.T) {
@@ -108,6 +109,59 @@ func TestReceiptBoundAuthoring(t *testing.T) {
 		}
 		if actual, err := os.ReadFile(filepath.Join(stage.Directory, "workspace", "chapters", "a.adoc")); err != nil || string(actual) != "draft" {
 			t.Fatal("candidate mismatch", err)
+		}
+		// A trusted operator prepares an independent verification workspace.
+		// The fixture command is the same exact plan, not an agent command.
+		verificationRoot, err := workspace.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"book.adoc", "chapters/a.adoc", "chapters/denied.adoc"} {
+			bytes, err := os.ReadFile(filepath.Join(stage.Directory, "workspace", filepath.FromSlash(name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(string(verificationRoot), filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(target, bytes, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(string(verificationRoot), "plan.json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := evidence.Run(ctx, verificationRoot, "plan.json", "run", io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		v, err := Bind(Binding{Root: string(verificationRoot), Plan: "plan.json", Run: "run", Edition: "light", Capabilities: ReadEvidence})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := BindReview(stager, inspection); !errors.Is(err, authoring.ErrDenied) {
+			t.Fatal("original accepted as verification", err)
+		}
+		review, err := BindReview(stager, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		verified, err := v.EvidenceStatus(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		identity, err := review.Inspect(ctx, preview.Proposal, stage, verified.ReceiptSHA256)
+		if err != nil || identity.Candidate != stage.Digest || identity.ReleaseApproved || identity.Verification == identity.BaseReceipt {
+			t.Fatal(identity, err)
+		}
+		if _, err := review.Inspect(ctx, preview.Proposal, stage, current.ReceiptSHA256); !errors.Is(err, authoring.ErrStale) {
+			t.Fatal("baseline receipt accepted as candidate", err)
+		}
+		if err := os.WriteFile(filepath.Join(string(verificationRoot), "chapters", "a.adoc"), []byte("different"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := review.Inspect(ctx, preview.Proposal, stage, verified.ReceiptSHA256); !errors.Is(err, authoring.ErrStale) || got.Candidate != "" {
+			t.Fatal("stale review identity exposed", got, err)
 		}
 	}
 	for _, path := range []string{"chapters/denied.adoc", "chapters/unrecorded.adoc"} {
