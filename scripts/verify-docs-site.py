@@ -23,7 +23,7 @@ def main():
     parser.add_argument("--base-url", required=True)
     args = parser.parse_args()
     base = urlsplit(args.base_url)
-    for required in ("index.html", "docs/index.html", "docs/quickstart/index.html", "docs/cli/index.html", "examples/concept-dependencies/index.html", "mcp/index.html", "style.css"):
+    for required in ("index.html", "docs/index.html", "docs/getting-started/quickstart/index.html", "docs/reference/cli/index.html", "examples/concept-dependencies/index.html", "mcp/index.html", "style.css"):
         if not (args.directory / required).is_file():
             raise SystemExit(f"Missing output: {required}")
     count = 0
