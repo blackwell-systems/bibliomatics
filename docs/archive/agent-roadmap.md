@@ -1,6 +1,6 @@
 # MCP and agent-native publishing roadmap
 
-**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. A4 custom version management is archived; use ordinary Git/editor workflows. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](../decisions/0002-product-scope.md).
+**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. Merged A4 authoring primitives are retained internally; advanced revision application remains archived pending storage review. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](../decisions/0002-product-scope.md).
 
 **Status: A0 accepted; A1 verified 27-tool read-only development preview; A2.0–A2.3 restricted parser and operator CLI verified; A2.5 internal parallel resource envelope accepted.** The optional stdio executable passed native host, SDK and independent wire tests, real-fixture parity and packaging at 51db3d4. Named-client execution and redistribution review remain separate gates. See [A0 acceptance](a0-acceptance.md) and [MCP interoperability](../mcp-interoperability.md).
 
@@ -80,9 +80,9 @@ Typical flow: inspect snapshot → choose work item → retrieve prerequisites a
 
 Acceptance: demonstrate a complete authoring task against the public acceptance book, with reproducible tool transcripts, a reviewable diff, successful checks and an intentionally broken variant that fails.
 
-## A4 — Use existing authoring and review infrastructure (archived)
+## A4 — Evidence-bound authoring (internal experiment)
 
-Use ordinary editors, Git branches/worktrees and pull requests for changes, version history, approvals and rollback. Bibliomatics verifies the candidate and binds inspection to its exact inputs and artifacts. A custom authoring transaction experiment is preserved in Git but removed from the active implementation; see [authoring scope](authoring-roadmap.md). No write or approval API is planned. Do not equate a passing verification with approval.
+Use ordinary editors, Git branches/worktrees and pull requests for changes, version history, approvals and rollback. Bibliomatics verifies the candidate and binds inspection to its exact inputs and artifacts. Previously merged proposal, staging, review, decision and revision primitives remain internal; see [authoring scope](authoring-roadmap.md). Advanced application remains archived. No new public write or approval API until separate acceptance. Do not equate a passing verification with approval.
 
 ## A5 — Evaluation and release readiness
 
@@ -109,6 +109,6 @@ Live replay acceptance passed on cf464e6; cancellation fixture failed when reque
 
 A2 real-owner [47206354618](https://github.com/blackwell-systems/bibliomatics/actions/runs/47206354618) passed replay, ordinary confirmed-running cancellation, combined resource/storage envelope and daemon outage tests. G2 [47207056180](https://github.com/blackwell-systems/bibliomatics/actions/runs/47207056180) and [47207056069](https://github.com/blackwell-systems/bibliomatics/actions/runs/47207056069) passed actual Chrome supervisor, durable parser receipt/staleness, shutdown and packaging; main advanced to 2e7fbb8. The opt-in authority is Linux/Docker/filesystem parser-only; early-create cancellation may quarantine; no MCP execution.
 
-A3 v1 [workflow contracts](../agent-workflows.md) and scripted reference task accepted at 4d30b5a: exact sealed baseline, coverage gap selection, prerequisite inspection, four-file draft, fixed example/negative checks and unchanged original receipt. No model calls or full rendered candidate evidence. Actual model task acceptance and A5 held-out evaluation remain outstanding. A4 custom transactions are archived.
+A3 v1 [workflow contracts](../agent-workflows.md) and scripted reference task accepted at 4d30b5a: exact sealed baseline, coverage gap selection, prerequisite inspection, four-file draft, fixed example/negative checks and unchanged original receipt. No model calls or full rendered candidate evidence. Actual model task acceptance and A5 held-out evaluation remain outstanding. Merged A4 remains internal; advanced application is archived.
 
 The accepted A2/G2 Linux parser supervisor remains available as an explicit opt-in; no new execution-enabled MCP tools, additional job profiles, parallel public transport or provider integration is on the active roadmap. Retain resource and authorization regression checks.

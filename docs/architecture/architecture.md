@@ -1,6 +1,6 @@
 # Architecture and repository layout
 
-The available toolkit is a standard-library-only Go CLI with a shared read-only application layer and a separate internally verified controlled parser operation manager, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows. Git and ordinary editors own source changes, version history, review and rollback; Bibliomatics owns semantic analysis and verification. See [scope decision](../decisions/0002-product-scope.md).
+The available toolkit is a standard-library-only Go CLI with a shared read-only application layer and a separate internally verified controlled parser operation manager, not a publishing engine. The optional MCP adapter uses an isolated official-SDK module; the embedded Studio workbench reuses the same core. Both are development previews. Consumer books own canonical manuscripts, toolchain and renderer configuration, generated assets, editorial decisions and release workflows. Git and ordinary editors remain preferred source/history owners. Bibliomatics owns semantic analysis, verification and internal experimental evidence-bound authoring; no new public authoring authority. See [scope decision](../decisions/0002-product-scope.md).
 
     cmd/bibliomatics/       unified CLI
     internal/

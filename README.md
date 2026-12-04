@@ -148,7 +148,7 @@ The optional MCP adapter currently provides bounded, read-only inspection of an 
 
 The [controlled Linux parser-job manager](docs/operator-jobs.md) supports Docker (default) and [explicit rootless Podman](docs/podman-operator-setup.md) for the verified single-slot foreground preview. It provides durable job identity, idempotent admission, immutable input staging, bounded execution, cancellation, artifact persistence, and fail-closed recovery. Its public operator interface is a single-slot foreground preview. Internal parallel parser tests and kernel resource-envelope tests do not establish unrestricted agent execution.
 
-Use the [agent workflow contracts](docs/agent-workflows.md) with an ordinary editor and Git branch or worktree. Verify the candidate in CI, inspect current evidence, and review the diff using existing review tools. No toolkit-specific manuscript repository or transaction system is needed. Future work prioritizes real publication adoption, named MCP clients and independent agent evaluations. Advanced execution and persistence profiles are experimental and not prerequisites for normal verification. Agents do not inherit execution or publication authority from read access.
+Use the [agent workflow contracts](docs/agent-workflows.md) with an ordinary editor and Git branch or worktree. Verify the candidate in CI, inspect current evidence, and review the diff using existing review tools. Internal experimental A4 proposals, staging and evidence-bound reviews are retained; ordinary Git/editor workflows remain the supported source lifecycle. No public A4 write or approval interface. Future work prioritizes real publication adoption, named MCP clients and independent agent evaluations. Advanced execution and persistence profiles are experimental and not prerequisites for normal verification. Agents do not inherit execution or publication authority from read access.
 
 [MCP adapter](mcp/README.md) · [Agent roadmap](docs/agent-roadmap.md) · [Controlled verification](docs/controlled-verification.md) · [Parallel execution](docs/parallel-execution.md)
 
@@ -213,7 +213,7 @@ The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiD
 | Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
 | Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
 | Durable persistence | Filesystem default; experimental SQLite jobs-only executable and experimental PostgreSQL jobs-only executable and local-owner integration accepted; AWS transport contracts only; no distributed ownership |
-| Agent-controlled execution and transactional authoring | Planned |
+| Evidence-bound authoring | Internal experimental; public authority not enabled |
 | Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
 | Stable release | Not yet published |
 

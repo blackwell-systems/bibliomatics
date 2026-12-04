@@ -6,7 +6,7 @@ Historical milestones and completed experiments; the current roadmap takes prece
 - [Shared service acceptance](a0-acceptance.md)
 - [Studio acceptance](studio-acceptance.md)
 - [Agent roadmap history](agent-roadmap.md)
-- [Archived authoring experiment](authoring-roadmap.md)
+- [A4 authoring roadmap and historical evidence](authoring-roadmap.md)
 - [CLI modernization](cli-roadmap.md)
 - [Documentation roadmap](documentation-roadmap.md)
 - [Execution benchmarks](execution-benchmarks.md)

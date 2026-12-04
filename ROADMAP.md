@@ -4,14 +4,14 @@ The publication engineering core and its public synthetic verification suite are
 
 ## Current priority: adoption and publication intelligence
 
-Bibliomatics is a compiler-like verification and semantic inspection toolkit, not a version-control system, agent runtime or publishing platform. See [ADR 0002: product scope](docs/decisions/0002-product-scope.md).
+Bibliomatics is a compiler-like verification and semantic inspection toolkit, not a replacement for Git or an agent runtime; a future hosted platform may compose the toolkit. See [ADR 0002: product scope](docs/decisions/0002-product-scope.md).
 
 1. Exercise a substantial public technical publication, including real rendered editions, navigation and graph/coverage correctness. Record actual limitations and fix demonstrated defects.
 2. Make installation, CLI, read-only MCP and Studio straightforward for a first-time author. Verify named MCP clients, accessibility and large-publication performance.
 3. Evaluate independent agents on held-out authoring/review tasks using ordinary editors and Git, measuring correctness, evidence use, regressions and cost.
 4. Complete core distribution, security and artifact review; request explicit release approval. Optional profiles must not silently become prerequisites for the core.
 
-K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and historical projection at 37d0684, A2/G2 parser supervision at 2e7fbb8, and A3 scripted reference rehearsal at 4d30b5a. Preserve these acceptance records. A4 custom proposal/staging/decision/revision infrastructure is archived, not a current product direction. See [authoring scope](docs/authoring-roadmap.md).
+K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and historical projection at 37d0684, A2/G2 parser supervision at 2e7fbb8, and A3 scripted reference rehearsal at 4d30b5a. Preserve these acceptance records. Previously merged A4 proposal/staging/decision/revision primitives remain internal experimental capabilities; advanced unmerged application is archived pending revision-storage review. See [authoring scope](docs/authoring-roadmap.md).
 
 **Maintenance-only experimental profiles:** existing Docker/rootless Podman controlled execution and filesystem/SQLite/PostgreSQL/AWS local-owner persistence remain available at their documented scope. No new backend, migration route, distributed scheduler, remote execution transport or desktop application without demonstrated consumer need and separate scope approval. Fix safety defects and retain existing regression checks. [#1](https://github.com/blackwell-systems/bibliomatics/issues/1) and [#2](https://github.com/blackwell-systems/bibliomatics/issues/2) remain open for the profiles to which they apply; no claim of broader deployment acceptance or implicit release authorization. No credentials or resources provisioned.
 
@@ -50,7 +50,7 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Archived; no active study workflow or codec dependency |
 | K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): K0–K7.5 merged and integrated acceptance passed | Large-publication and supplemental evidence/historical transport gates |
 | A3 | Scripted reference rehearsal accepted | Independent model evaluation |
-| A4 | Archived; use editor and Git | No custom transactions on active roadmap |
+| A4 | Internal experimental implementation retained | Review storage boundaries; no new public authority |
 | A5 | Held-out agent evaluation | Real model transcripts and correctness rubric |
 | R0 | No release | Explicit maintainer approval and distribution gates |
 | G3–G5 | Deferred | Demonstrated need and explicit scope decision |
@@ -104,7 +104,7 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 | A1 | Local read-only MCP | Optional official Go MCP SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources, interoperability and client integration tests; no subprocesses or writes. |
 | A2 | Controlled verification | Operator-approved parser/example/render execution, fixed toolchain identities, isolated work, quotas, cancellation, fresh evidence and auditable results. |
 | A3 | Agent skills and workflows | Versioned authoring, review and coverage workflows exercised against the public acceptance book. |
-| A4 | Archived experiment | Git and external review own revisions, approvals and rollback; Bibliomatics verifies content. |
+| A4 | Evidence-bound authoring | Preserve proposals, staging and review; reassess revision retention and application against Git and existing persistence. |
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
 | R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 

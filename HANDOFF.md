@@ -18,7 +18,7 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 | P5 migration | Three one-way offline routes and restricted activation resume; native SQLite/PostgreSQL, AWS SDK-double Docker | Live AWS acceptance (#2); other routes deferred |
 | G2 | Opt-in parser supervisor merged | Maintain existing restricted scope |
 | A3 | Scripted authoring reference accepted | Independent A5 evaluation |
-| A4 | Archived experiment | Git/editor/review workflow replaces custom transaction system |
+| A4 | Previously merged internal experiment retained | Revision-storage and authority review; advanced candidate archived |
 | G3–G5 | Deferred | Demonstrated consumer need |
 | R0 | No release | Explicit approval and distribution review |
 
@@ -33,12 +33,12 @@ Outstanding production acceptance is tracked in [#2](https://github.com/blackwel
 ## Knowledge graph study
 
 
-**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. A4 custom version management is archived; use ordinary Git/editor workflows. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](docs/decisions/0002-product-scope.md).
+**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. Merged A4 authoring primitives are retained internally; advanced application remains archived. Prefer Git/editor workflows while reassessing revision storage. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](docs/decisions/0002-product-scope.md).
 
 
 ## Next work in order
 
-1. Complete the product-scope consolidation acceptance; preserve archived A4 history without merging its descendant branches.
+1. Complete revised consolidation acceptance and dependency audit; retain merged A4 and preserve advanced archived descendants without merging them.
 2. Test a substantial public technical publication; improve semantic diagnostics, graph navigation and evidence-backed coverage where observed defects justify changes.
 3. Verify first-time installation, named-client read-only MCP, Studio accessibility and performance; evaluate independent agents on held-out tasks with ordinary editors and Git.
 4. Prepare the core release review. Existing optional execution/persistence profiles remain experimental, maintained at current scope; profile-specific deployment issues #1/#2 stay open. No release authorization or claim of production acceptance.
