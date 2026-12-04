@@ -15,7 +15,7 @@ K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and h
 
 **Maintenance-only experimental profiles:** existing Docker/rootless Podman controlled execution and filesystem/SQLite/PostgreSQL/AWS local-owner persistence remain available at their documented scope. No new backend, migration route, distributed scheduler, remote execution transport or desktop application without demonstrated consumer need and separate scope approval. Fix safety defects and retain existing regression checks. [#1](https://github.com/blackwell-systems/bibliomatics/issues/1) and [#2](https://github.com/blackwell-systems/bibliomatics/issues/2) remain open for the profiles to which they apply; no claim of broader deployment acceptance or implicit release authorization. No credentials or resources provisioned.
 
-The KG0–KG5 study is closed with GCF deferred; the optional study remains reproducible. Name migration N0–N3 and CLI modernization are accepted. No new production dependencies.
+The KG0–KG5 study is closed with GCF deferred; the optional study and its reproduction workflow are archived at a pinned commit. Name migration N0–N3 and CLI modernization are accepted. No new production dependencies.
 
 ## Documentation workstream
 
@@ -47,7 +47,7 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | CLI0–CLI4 | [Native CLI](docs/cli-roadmap.md): registry, flags, help, four shell adapters, generated reference accepted | Wider platform and compatibility checks |
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
-| KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Optional follow-up evidence; upstream GCF #17 |
+| KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Archived; no active study workflow or codec dependency |
 | K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): K0–K7.5 merged and integrated acceptance passed | Large-publication and supplemental evidence/historical transport gates |
 | A3 | Scripted reference rehearsal accepted | Independent model evaluation |
 | A4 | Archived; use editor and Git | No custom transactions on active roadmap |

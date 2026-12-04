@@ -1,6 +1,6 @@
 # Native publication knowledge graph roadmap (K0–K7)
 
-**Status: K0–K4 merged; K5 integrated publishing/native/packaging passed; K6 Linux/macOS MCP passed, other integrated gates pending; K7 Studio candidate.** The [encoding feasibility study](knowledge-graph-study.md) is closed with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
+**Status: K0–K4 merged; K5 integrated publishing/native/packaging passed; K6 Linux/macOS MCP passed, other integrated gates pending; K7 Studio candidate.** The [encoding feasibility study](knowledge-graph-study.md) is archived with GCF deferred. Existing publication validators, evidence and job ownership remain authoritative. A graph is a read-only derived view, not a source of truth, an execution planner or approval authority.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
