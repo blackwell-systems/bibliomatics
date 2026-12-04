@@ -15,7 +15,7 @@ Bibliomatics verifies technical publications as code and makes recorded publicat
 
 1. [Install the toolkit](getting-started/installation.md).
 2. [Run the public quickstart](getting-started/quickstart.md).
-3. [Inspect evidence](getting-started/inspection-quickstart.md) or open [Studio](studio.md).
+3. [Inspect evidence](getting-started/inspection-quickstart.md) or open [Studio](guides/studio.md).
 4. [Connect a read-only MCP client](mcp-clients.md) or [adopt your publication](getting-started/adoption.md).
 
 No database, cloud service, proprietary manuscript repository or specialized graph encoding is required. Optional controlled jobs and persistence are experimental and maintenance-only. The project is pre-release; recorded verification is not publication approval.

@@ -1,0 +1,91 @@
+# PDF preflight
+
+Verify explicit expectations against an actual rendered PDF, independently of source verification and raster comparison. The command uses Poppler's pdfinfo, pdftotext and pdffonts on trusted PDFs, and qpdf 11+ for opt-in internal-link inspection; it does not require a Python runtime or a Go PDF dependency.
+
+```bash
+bibliomatics pdf-verify --input build/book.pdf \
+  --manifest metadata/pdf-checks.json --report build/pdf-light.json
+```
+
+## Expectation manifest
+
+```json
+{
+  "schema_version": 1,
+  "pages": 2,
+  "embedded_fonts": true,
+  "unicode_maps": true,
+  "min_words_per_page": 1,
+  "text_margin_pt": 12,
+  "destinations": {"chapter-one": 1, "chapter-two": 2},
+  "text": [
+    {"page": 1, "text": "Chapter one"},
+    {"page": 2, "text": "Chapter two"}
+  ]
+}
+```
+
+All fields except schema_version are optional. Page numbering is the 1-based physical PDF page index, not printed labels or Roman-numbered front matter. Set pages to zero to omit an exact-count expectation; min_words_per_page and text_margin_pt default to zero. An all-page word minimum or margin must be appropriate for covers, blanks, running headers and page numbers. Font embedding and explicit ToUnicode requirements are opt-in. ToUnicode is a PDF property, not a guarantee of correct extracted characters.
+
+Named destinations are read from pdfinfo -dests, including a renderer-emitted empty document-root name when present. Expected named targets must still be nonempty. The manifest names must be actual renderer-emitted PDF destinations; a source anchor is not automatically a PDF destination. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
+
+## Internal links
+
+Set `"internal_links": true` to inspect PDF page annotation arrays using qpdf JSON version 2 (qpdf 11 or later). Optionally set `"min_internal_links": 1` or another known minimum to detect loss of internal links.
+
+Named destinations and explicit local page destinations (direct `/Dest` or `/GoTo` actions) must resolve to a page in the current PDF. Unsupported destination forms, unknown or chained link actions, and missing targets fail verification. URI and remote/embedded-document actions are counted as external, never opened or claimed reachable. This is a target-resolution check, not validation of link hitboxes, accessibility, URI validity or intended semantics. The command fails if qpdf is absent when requested, if it reports diagnostics, or if its JSON is malformed. See [qpdf JSON format](https://qpdf.readthedocs.io/en/stable/json.html).
+
+## Numeric print-index reconciliation
+
+Add the following optional fields to the same manifest:
+
+```json
+{
+  "internal_links": true,
+  "min_internal_links": 2,
+  "print_index": {
+    "first_numbered_page": 5,
+    "first_label": 1,
+    "columns": [
+      {"x_pt": 30, "width_pt": 220},
+      {"x_pt": 260, "width_pt": 220}
+    ],
+    "entries": [
+      {"page": 200, "column": 0, "term": "Reader",
+       "destinations": ["tbk-index-occurrence-1", "tbk-index-occurrence-5"]},
+      {"page": 200, "column": 1, "term": "Writer",
+       "destinations": ["tbk-index-occurrence-9"]}
+    ]
+  }
+}
+```
+
+Each entry names actual renderer-emitted destinations in the index's reference order. The checker resolves them to physical PDF pages and computes printed labels using `first_label + physical_page - first_numbered_page`. It compares the exact ordered list with the numbers extracted from the declared index page and column. Repeated page labels are retained because separate occurrence targets can fall on the same page. Missing, incorrect, extra or ambiguous numeric rows are findings. The report includes expected and actual numbers for each entry.
+
+Columns are optional, zero-based, nonoverlapping horizontal extraction regions in 72-dpi PDF points, measured from the left crop-box edge. Without columns, extract the entire page. Every configured entry must fit on a single extracted line of the form `Term 12, 15, 15` or `Term, 12, 15, 15` (the bundled print-index CSS uses the comma separator). Wrapped rows, ranges, Roman-numeral or noncontiguous numbering, automatic discovery of index entries, and automatic selection of index pages/columns are not supported. Choose the layout and numbering contract explicitly; this check does not independently prove printed labels or associate each printed number with the particular link annotation over that number.
+
+See [print indexing](print-index.md) for exporting the exact generated destination names from the Asciidoctor HTML converter.
+
+## What the command checks
+
+| Check | Evidence |
+| --- | --- |
+| Page count | pdfinfo physical page count; optional exact expectation |
+| Destinations | Named destinations and explicit expected page mappings |
+| Font embedding | pdffonts embedding flag, when required |
+| Unicode maps | pdffonts ToUnicode flag, when required |
+| Text availability | Optional minimum extractable words and page-specific expected text |
+| Text bounds | pdftotext crop-box word geometry; 0.5 pt tolerance |
+| Replacement characters | U+FFFD in extracted text |
+| Internal link targets | qpdf annotation object graph and named destination map, when enabled |
+| Printed index numbers | Destination-derived decimal labels compared with declared extracted rows, when enabled |
+
+It extracts word boxes in batches and bounds subprocess output. It fails on tool diagnostics, malformed output, missing expected destinations/text, or failing declared policies. It fingerprints the PDF before and after verification and rejects a changed artifact. A successful report includes the manifest, PDF SHA-256, page/font counts, named destinations, per-page word counts and findings. It can contain sensitive destination names and expectation text: keep private book artifacts private.
+
+## Limits
+
+PDF text extraction may omit wholly clipped or unextractable content, and extraction order can differ from visual order. Bounding boxes cannot identify every clipping, overlap or layout defect. Replacement-character detection cannot prove that a glyph is visually present; a missing glyph might extract as a valid character. The command does not verify remote destination reachability, link placement, every possible PDF action, figure boundary, font licensing requirement, printed page label, accessibility property or semantic equivalence of editions. Those remain separate verification and editorial gates.
+
+Use approved-baseline [visual comparison](rendering.md) in addition to PDF preflight. The dashboard recognizes pdf-light.json and pdf-dark.json separately; an absent report remains not-run. It checks report accounting but does not rerun Poppler or establish freshness.
+
+The native suite generates a self-contained two-page PDF and exercises real Poppler success and failure cases, including wrong page counts, incorrect or absent destinations, wrong page text, font-policy violations and word margins. No private book is used. The native suite also generates a three-page PDF with named and direct internal links, external annotations and a two-column index, then verifies incorrect numbers and missing targets. CI requires Poppler and qpdf; local integration tests skip if the required tools are unavailable.

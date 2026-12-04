@@ -1,35 +1,3 @@
-# Paged-media index
+# Print indexes
 
-The inline print index complements the metadata glossary, subject, package and API indexes. It follows the established Asciidoctor and CSS paged-media method: mark terms in prose, insert unique anchors at the marked positions, group the first occurrence of each case-insensitive term in each section, sort the terms, and append linked index entries.
-
-Use visible `((term))` and hidden `(((term)))` AsciiDoc markers in body prose. As in the original technique, multi-level index terms are currently grouped by their first term. Use explicit metadata indexes for separate API names, glossary definitions, or subject relationships.
-
-Load the HTML5 converter extension:
-
-    asciidoctor -r /path/to/print_index.rb -b html5 book.adoc
-
-Include the extracted print_index.css after the consumer's layout stylesheet. Vivliostyle computes printed page numbers from the anchor targets using `target-counter(attr(href url), page)`. The extension does not estimate page numbers from manuscript line counts. In nonpaged HTML, the CSS provides an occurrence-label fallback where supported; these fallback numbers are not printed page numbers.
-
-The stylesheet is neutral, with two columns and no fixed typeface or theme. Consumers can override typography, pagination, and layout. Do not combine two HTML5 converter extensions that both override index-term conversion without an explicit integration test.
-
-## Verify the rendered numbers
-
-When converting HTML, explicitly request a sidecar describing the generated index entries and their exact destination IDs:
-
-```bash
-BOOKTOOL_PRINT_INDEX_TARGETS=build/index-targets.json \
-  asciidoctor -r /path/to/print_index.rb -b html5 book.adoc
-```
-
-Use a new sidecar path in an existing directory. The converter refuses to overwrite an existing file; the caller must manage generated artifacts. The sidecar records the heading and ordered destination list for each emitted term, not page numbers. It contains manuscript-derived terms; do not publish private sidecars.
-
-Use the same HTML for the PDF render. Copy the sidecar entries into the `print_index.entries` array of the PDF expectation manifest, adding the physical index page and optional column index to each. Set the first numbered physical page and first decimal label to match the layout. Then run:
-
-```bash
-bibliomatics pdf-verify --input build/book.pdf \
-  --manifest metadata/pdf-checks.json --report build/pdf-light.json
-```
-
-The checker derives each expected printed number from the actual named PDF destination and compares it with the extracted row. It does not estimate page numbers from source lines or accept fallback occurrence numbers. The PDF renderer must preserve named destinations, and the declared rows must fit on single extracted lines. See [PDF verification](pdf-verification.md) for exact contracts and limits.
-
-Tests verify visible and invisible markers, anchors, per-section deduplication, alphabetical order, and independent document state using the real Asciidoctor parser. The converter sidecar and HTML anchors are tested together. The PDF preflight is tested with real synthetic PDFs; integration with a particular paged-media renderer and its page numbering remains a consumer gate. PDF/EPUB rendering, page-number semantics across front matter, and multi-volume index design remain consumer responsibilities.
+This page moved to [Print indexes](guides/print-index.md). See the [documentation home](README.md).
