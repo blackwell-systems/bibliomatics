@@ -136,7 +136,11 @@ def main():
                 # GitHub-specific raw logo markup is not needed in the site.
                 body = re.sub(r"^<h1[^>]*>[\s\S]*?</h1>\s*", "", body, count=1)
             body = rewrite(body, source, routes, tracked, commit)
-            dest = stage / "content" / content_path(source)
+            # Hugo also identifies pages by their content path, not just URL.
+            staged_path = content_path(source)
+            if url != route(source):
+                staged_path = source[:-3] + "-legacy.md"
+            dest = stage / "content" / staged_path
             dest.parent.mkdir(parents=True, exist_ok=True)
             frontmatter = json.dumps({"title": title, "url": url}, ensure_ascii=False)
             dest.write_text(frontmatter + "\n\n" + body, encoding="utf-8")
