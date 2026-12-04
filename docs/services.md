@@ -1,3 +1,3 @@
-# Application services
+# Service compatibility entry
 
-See [shared inspection services](shared-services.md) for the consolidated A0 contracts.
+This page moved to [Service compatibility entry](architecture/services.md). See the [documentation home](README.md).
