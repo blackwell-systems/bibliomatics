@@ -17,7 +17,7 @@ func TestStageInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources["book.adoc"] = []byte("unchanged")
-	recorded := map[string]string{"chapters": "directory", "empty": "directory", "optional.adoc": "absent"}
+	recorded := map[string]string{"chapters": "directory", "empty": "directory", "optional.adoc": "absent", "not-created/optional.adoc": "absent"}
 	for name, data := range sources {
 		recorded[name] = hash(data)
 	}
@@ -40,6 +40,9 @@ func TestStageInputs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "optional.adoc")); !os.IsNotExist(err) {
 		t.Fatal("absent input created", err)
 	}
+	if _, err := os.Stat(filepath.Join(root, "not-created")); !os.IsNotExist(err) {
+		t.Fatal("absent-only parent created", err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "extra.adoc"), []byte("extra"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -58,5 +61,21 @@ func TestStageInputs(t *testing.T) {
 	recorded["chapters/A.adoc"] = recorded["chapters/a.adoc"]
 	if _, err := StageInputs(ctx, parent, b, p, p.Digest(), req.BaseReceipt, strings.Repeat("c", 64), recorded, sources); !errors.Is(err, ErrInvalid) {
 		t.Fatal("case alias accepted", err)
+	}
+}
+
+func TestStageLayoutPortablePaths(t *testing.T) {
+	for _, inputs := range []map[string]string{
+		{"book.": strings.Repeat("a", 64)},
+		{"../outside": strings.Repeat("a", 64)},
+		{"C:/outside": strings.Repeat("a", 64)},
+		{"dir/CON": strings.Repeat("a", 64)},
+		{"Dir/a": "absent", "dir/b": strings.Repeat("a", 64)},
+		{"dir": "absent", "dir/a": strings.Repeat("a", 64)},
+		{"file": strings.Repeat("a", 64), "file/child": "absent"},
+	} {
+		if _, err := stageLayout(inputs); !errors.Is(err, ErrInvalid) {
+			t.Fatal(inputs, err)
+		}
 	}
 }

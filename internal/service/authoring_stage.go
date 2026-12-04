@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/authoring"
@@ -18,7 +19,7 @@ type StagingService struct {
 }
 
 func BindStaging(s *AuthoringService, parent string) (*StagingService, error) {
-	if s == nil || s.binding == nil || !filepath.IsAbs(parent) {
+	if runtime.GOOS == "windows" || s == nil || s.binding == nil || !filepath.IsAbs(parent) {
 		return nil, ErrCapabilityDenied
 	}
 	p, err := filepath.EvalSymlinks(parent)

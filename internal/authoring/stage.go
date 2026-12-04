@@ -40,7 +40,7 @@ type Stage struct {
 func stagePath(name string) bool {
 	// Same portable segment restrictions as proposals, without the chapter
 	// prefix. Reject hidden/control paths in this initial staging profile.
-	return chapterPath("chapters/" + name + ".adoc")
+	return portablePath(name)
 }
 
 func stageLayout(inputs map[string]string) (map[string]string, error) {
@@ -49,6 +49,8 @@ func stageLayout(inputs map[string]string) (map[string]string, error) {
 	}
 	layout := map[string]string{}
 	fold := map[string]string{}
+	// Record names and ancestor spellings first. Absent optional paths
+	// participate in alias checks but do not manufacture directories.
 	for name, value := range inputs {
 		if !stagePath(name) || (value != "directory" && value != "absent" && !digestPattern.MatchString(value)) {
 			return nil, ErrInvalid
@@ -59,16 +61,19 @@ func stageLayout(inputs map[string]string) (map[string]string, error) {
 				return nil, ErrInvalid
 			}
 			fold[key] = p
-			state := "directory"
-			if p == name {
-				state = value
+			if len(fold) > MaxStageEntries {
+				return nil, ErrLimit
 			}
-			if old, ok := layout[p]; ok && old != state {
+		}
+		layout[name] = value
+	}
+	for name, value := range inputs {
+		for p := filepath.ToSlash(filepath.Dir(name)); p != "."; p = filepath.ToSlash(filepath.Dir(p)) {
+			if old, ok := layout[p]; ok && old != "directory" {
 				return nil, ErrInvalid
 			}
-			layout[p] = state
-			if len(layout) > MaxStageEntries {
-				return nil, ErrLimit
+			if value != "absent" {
+				layout[p] = "directory"
 			}
 		}
 	}
@@ -292,5 +297,8 @@ func VerifyStage(ctx context.Context, stage Stage) (RevisionManifest, error) {
 			return RevisionManifest{}, ErrStale
 		}
 	}
-	return m, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return RevisionManifest{}, err
+	}
+	return m, nil
 }

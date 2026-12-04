@@ -63,7 +63,11 @@ func (b *Binding) Allows(name string) bool { return b != nil && b.allowed[name] 
 // chapterPath is deliberately portable and narrow. This is lexical policy,
 // not a filesystem sandbox or evidence of the file's editorial purpose.
 func chapterPath(name string) bool {
-	if len(name) > 512 || path.Clean(name) != name || !strings.HasPrefix(name, "chapters/") || !strings.HasSuffix(name, ".adoc") {
+	return strings.HasPrefix(name, "chapters/") && strings.HasSuffix(name, ".adoc") && portablePath(name)
+}
+
+func portablePath(name string) bool {
+	if len(name) > 512 || path.Clean(name) != name {
 		return false
 	}
 	for _, part := range strings.Split(name, "/") {
