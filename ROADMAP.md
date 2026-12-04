@@ -2,21 +2,22 @@
 
 The publication engineering core and its public synthetic verification suite are operational. Prioritize real publishing requirements over expanding the architecture for its own sake.
 
-## Current priority: native knowledge graph engineering and production readiness
+## Current priority: adoption and publication intelligence
 
-The primary foreground [Docker and rootless Podman phase](docs/execution-backends.md) is accepted. Docker remains the default; Podman is an explicit Linux single-slot foreground option.
+Feature freeze on infrastructure expansion: follow the [initial product scope and complexity budget](docs/architecture/product-scope.md). Prioritize observed first-use friction, real publication workflows, named MCP clients and release acceptance. Keep optional operator previews out of the ordinary author onboarding path.
 
-**P0–P5 persistence engineering: complete at bounded experimental scope.** Default filesystem state/artifacts, optional SQLite and PostgreSQL local-result profiles, AWS DynamoDB/S3 generations with explicit local or S3 result profiles, and one-way offline onboarding from filesystem into fresh SQLite, PostgreSQL or AWS local-result destinations. Restricted activation resume is available only for a durably retired source and exactly verified inert destination. The default module remains standard-library-only. Scratch and execution ownership remain local. No universal migration matrix, reverse migration, automatic takeover or distributed runtime fencing. See [persistence profiles](docs/persistence-profiles.md), [persistence roadmap](docs/persistence-roadmap.md) and [migration](docs/persistence-migration.md).
+Bibliomatics is a compiler-like verification and semantic inspection toolkit, not a replacement for Git or an agent runtime; a future hosted platform may compose the toolkit. See [ADR 0002: product scope](docs/decisions/0002-product-scope.md).
 
-Outstanding production acceptance is tracked in [#2](https://github.com/blackwell-systems/bibliomatics/issues/2): actual PostgreSQL server restart, authorized live AWS and IAM evidence, version/physical accounting, dependency/security/notices, supported distribution and explicit release approval. Whole-host resource envelope remains [#1](https://github.com/blackwell-systems/bibliomatics/issues/1). These are release gates, not additional P0–P5 features. No resources or credentials are requested or provisioned.
+1. Exercise a substantial public technical publication, including real rendered editions, navigation and graph/coverage correctness. Record actual limitations and fix demonstrated defects.
+2. Make installation, CLI, read-only MCP and Studio straightforward for a first-time author. Verify named MCP clients, accessibility and large-publication performance.
+3. Evaluate independent agents on held-out authoring/review tasks using ordinary editors and Git, measuring correctness, evidence use, regressions and cost.
+4. Complete core distribution, security and artifact review; request explicit release approval. Optional profiles must not silently become prerequisites for the core.
 
-Prioritize release/security review, named-client MCP acceptance and shared execution authority, documentation quality and then planned Studio supervision. Do not expand provider or migration scope without demonstrated demand.
+K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and historical projection at 37d0684, A2/G2 parser supervision at 2e7fbb8, and A3 scripted reference rehearsal at 4d30b5a. Preserve these acceptance records. Previously merged A4 proposal/staging/decision/revision primitives remain internal experimental capabilities; advanced unmerged application is archived pending revision-storage review. See [authoring scope](docs/authoring-roadmap.md).
 
+**Maintenance-only experimental profiles:** existing Docker/rootless Podman controlled execution and filesystem/SQLite/PostgreSQL/AWS local-owner persistence remain available at their documented scope. No new backend, migration route, distributed scheduler, remote execution transport or desktop application without demonstrated consumer need and separate scope approval. Fix safety defects and retain existing regression checks. [#1](https://github.com/blackwell-systems/bibliomatics/issues/1) and [#2](https://github.com/blackwell-systems/bibliomatics/issues/2) remain open for the profiles to which they apply; no claim of broader deployment acceptance or implicit release authorization. No credentials or resources provisioned.
 
-
-**Current graph priority: [native publication knowledge graph K0–K7](docs/knowledge-graph-roadmap.md).** The [KG0–KG5 encoding study](docs/knowledge-graph-study.md) is closed with GCF deferred. Verified research remains reproducible in its isolated module; no production GCF dependency. K0–K7 base graph, four read-only MCP graph tools and Studio adjacency exploration are merged. K7.1–K7.5 Atlas, Constellation, teaching-order and SVG/PNG export, including screenshot review refinements, passed browser, packaging and cross-platform MCP acceptance and merged at 86127b7. Supplemental coverage/editorial and native historical projection are merged at 37d0684; historical archive transport remains gated. A2 shared live-owner and G2 optional Linux/Docker/filesystem parser supervisor passed real-owner/browser and packaging gates and merged at 2e7fbb8. A3 reference workflow acceptance is next. Security and release acceptance continue independently.
-
-The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed native and MCP binaries have passed subsequent packaging rehearsals. Preserve versioned internal identifiers and historical evidence. Public release still requires explicit authorization.
+The KG0–KG5 study is closed with GCF deferred; the optional study and its reproduction workflow are archived at a pinned commit. Name migration N0–N3 and CLI modernization are accepted. No new production dependencies.
 
 ## Documentation workstream
 
@@ -27,6 +28,8 @@ The [Bibliomatics name migration](docs/name-migration.md) is merged; renamed nat
 [CLI0–CLI4](docs/cli-roadmap.md) has accepted the standard-library command registry, structured discovery, generated reference, hierarchical help and Bash/Zsh/Fish/PowerShell 7 completion at tested scope. Existing command behavior and authority remain separate from metadata.
 
 ## Current implementation checkpoint
+
+The consolidation candidate [8d00811](https://github.com/blackwell-systems/bibliomatics/commit/8d008115e6b4ec439b868397c52b0f7f3b934468) passed [native](https://github.com/blackwell-systems/bibliomatics/actions/runs/47278512688), [publishing](https://github.com/blackwell-systems/bibliomatics/actions/runs/47278512767), [Docker](https://github.com/blackwell-systems/bibliomatics/actions/runs/47278512707), [Hugo](https://github.com/blackwell-systems/bibliomatics/actions/runs/47278512791) and [binary packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47278506347). Publishing the release was skipped. Core dependency inventory, A4 restoration and six-area documentation migration are accepted on the candidate; PR #3 integration remains pending. Production Go code is unchanged from main. Optional module regression evidence remains at its prior exact checkpoints.
 
 Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-systems/bibliomatics/commit/c68c3797f144b83078d255016fd5141a88708f95), with native PostgreSQL CLI acceptance on [837f778](https://github.com/blackwell-systems/bibliomatics/commit/837f7780b7bb644c1ab59175103bf582131d1703). See [handoff](HANDOFF.md) for exact evidence. This is not a release tag.
 
@@ -39,20 +42,24 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | A2.0 | Verified operation contract | Keep execution authority separate from reads |
 | A2.1 | Verified restricted Linux parser | Supported-host limits; same-engine daemon outage/restart verified |
 | A2.2 | Verified internal durable parser manager | Operator recovery and full publication receipt scope |
-| A2.3 | [Operator CLI verified preview](docs/operator-jobs.md); MCP controls planned | Shared live owner, explicit authority and client acceptance |
+| A2.3 | [Operator CLI verified preview](docs/operator-jobs.md) | MCP execution deferred; retain current isolation and recovery checks |
 | G2 | Verified opt-in parser supervisor preview | Additional profiles, backend/provider and wider UI acceptance |
-| A2.4 | Planned additional operation profiles | Each example/index/render/PDF privilege separately verified |
+| A2.4 | Deferred additional operation profiles | Existing explicit trusted-local CLI/CI verification remains available |
 | A2.5 | [Coordinated parallel execution](docs/parallel-execution.md): internal multi-slot runtime, storage and supervisor limits verified | Combined-envelope acceptance merged; public multi-agent transport remains gated |
 | E0–E5 | [Execution backends](docs/execution-backends.md): primary foreground phase accepted | E3 conditional OCI feasibility; broader E4 characterization; public multi-slot control remains gated |
 | P0–P5 | [Pluggable persistence](docs/persistence-roadmap.md): engineering complete (experimental) | [Deployment and release acceptance #2](https://github.com/blackwell-systems/bibliomatics/issues/2); broader migrations explicitly deferred |
 | CLI0–CLI4 | [Native CLI](docs/cli-roadmap.md): registry, flags, help, four shell adapters, generated reference accepted | Wider platform and compatibility checks |
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
-| KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Optional follow-up evidence; upstream GCF #17 |
+| KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Archived; no active study workflow or codec dependency |
 | K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): K0–K7.5 merged and integrated acceptance passed | Large-publication and supplemental evidence/historical transport gates |
-| A3–A5 | Planned workflows, editing and evaluation | Held-out evaluation and human approval |
+| A3 | Scripted reference rehearsal accepted | Independent model evaluation |
+| A4.0–A4.3 | Accepted internal proposals, staging, review and local decisions | Authenticated authority and deployment acceptance remain gated |
+| A4.4a/b | Merged internal ledger and candidate content retention | Storage redesign; advanced application archived, not accepted |
+| A4.5/G4 | Planned Studio evidence-bound proposal review | Concrete workflow and separate transport/authority acceptance |
+| A5 | Outstanding: held-out agent evaluation | Real model transcripts and correctness rubric |
 | R0 | No release | Explicit maintainer approval and distribution gates |
-| G3–G5 | Planned/optional | Desktop evaluation and demonstrated authoring need |
+| G3/G5 | Deferred | Demonstrated need and explicit scope decision |
 
 A2 evidence: [operation/runtime tests](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973319), [core regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973396), [MCP regression](https://github.com/blackwell-systems/bibliomatics/actions/runs/47090973260). See [controlled verification](docs/controlled-verification.md) for the precise scope. Aggregate container enforcement and actual daemon outage/restart passed [controlled operations](https://github.com/blackwell-systems/bibliomatics/actions/runs/47100830123), [core packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47100829514) and [MCP packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47100829585). Dedicated filesystem admission, physical exhaustion, and concurrent storage-pressure tests passed [storage acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104355810). Supervisor limits passed [systemd acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47104966902). Combined-envelope runtime passed [actual combined acceptance](https://github.com/blackwell-systems/bibliomatics/actions/runs/47105866220); all required packaging gates passed and this checkpoint is merged. [Issue #1](https://github.com/blackwell-systems/bibliomatics/issues/1) tracks the broader host boundary, including provisioning and limitations. Parser-only receipts are not full publication evidence. No MCP execution authority is enabled; optional Studio parser supervision requires a separate explicit grant.
 
@@ -99,11 +106,11 @@ Exact inline macro offsets, complete selected-line mapping, promoted API members
 
 | ID | Work | Exit criteria |
 | --- | --- | --- |
-| A0 | Shared typed application services | CLI, future MCP and workbench share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
+| A0 | Shared typed application services | CLI, MCP and workbench share cancellation-aware operations, typed findings and explicit capability policy; equivalent requests produce equivalent results. |
 | A1 | Local read-only MCP | Optional official Go MCP SDK module, stdio, fixed operator workspace, bounded snapshot queries, resources, interoperability and client integration tests; no subprocesses or writes. |
 | A2 | Controlled verification | Operator-approved parser/example/render execution, fixed toolchain identities, isolated work, quotas, cancellation, fresh evidence and auditable results. |
 | A3 | Agent skills and workflows | Versioned authoring, review and coverage workflows exercised against the public acceptance book. |
-| A4 | Evidence and authoring transactions | Reviewable patches, snapshot preconditions, atomic application, human-controlled approvals and recovery. |
+| A4 | Evidence-bound authoring | Preserve proposals, staging and review; reassess revision retention and application against Git and existing persistence. |
 | A5 | Agent evaluations | Held-out tasks measuring technical correctness, regressions, permission boundaries, recovery, resource usage and CLI/MCP parity. |
 | R0 | Public release | Verified packaging, redistribution review, published contracts and explicit maintainer approval; core, optional MCP and Studio may release separately. |
 
@@ -116,9 +123,9 @@ See [MCP and agent roadmap](docs/agent-roadmap.md) for concrete contracts and ac
 | G0 | Read-only local web workbench | A0 | One fixed workspace; current-evidence overview, manuscript, diagnostics, concepts and coverage views; local transport security and real browser tests. |
 | G1 | Interactive inspection | G0 | Graph navigation, dependency impact, index/PDF inspection, side-by-side edition views and bounded large-book navigation. |
 | G2 | Authorized verification controls | G0, A2 | Shared capability-gated operation manager, bounded logs, cancellation, fresh evidence and CLI/MCP/GUI parity. |
-| G3 | Optional desktop shell | G1 | Evaluate Wails and alternatives; reuse frontend; native workspace UX; real platform tests and distribution review. |
-| G4 | Agent supervision and review | G2, A4 | Reviewable proposals and diffs, current evidence, explicit human decisions and recovery, with held-out evaluation. |
-| G5 | Optional authoring affordances | G4 and demonstrated demand | External editor integration first; no proprietary format or general-purpose editor. |
+| G3 | Deferred desktop shell | Demonstrated need | Browser workbench is the default. |
+| G4 | Planned evidence-bound proposal review | A3 real workflow and A4 boundary review | Review exact candidate evidence and diff; separate acceptance before any approval or apply authority. |
+| G5 | Deferred authoring affordances | Demonstrated need | Ordinary editor and Git remain the authoring workflow. |
 
 See [Studio roadmap](docs/studio-roadmap.md) for security, architecture, acceptance tests and desktop decision gates. Start A1 and G0 independently once A0 is ready; do not build a second engine or duplicate frontend. The core CLI remains dependency-free. The [optional MCP module](mcp/README.md) is a verified development preview pending named-client and redistribution review; the [Studio workbench](docs/studio.md) is a verified G0/G1 development preview with recorded browser and large-snapshot service tests. See [Studio acceptance](docs/studio-acceptance.md). No release tag is created by ordinary development.
 
@@ -129,6 +136,8 @@ Before calling an interface publicly supported, provide tested installation inst
 See [handoff](HANDOFF.md) for the precise development checkpoint.
 
 ## Historical persistence checkpoints
+
+Historical implementation notes below preserve the state at their cited checkpoints; any candidate, pending or next-work wording in those notes is superseded by the current status above and the master roadmap.
 
 The following entries preserve evidence at the time of each checkpoint. The status above supersedes older candidate language.
 

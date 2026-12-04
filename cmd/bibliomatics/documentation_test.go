@@ -11,7 +11,7 @@ import (
 
 // Keep the public command table aligned with actual CLI help.
 func TestCLICommandTable(t *testing.T) {
-	reference, err := os.ReadFile("../../docs/cli.md")
+	reference, err := os.ReadFile("../../docs/reference/cli.md")
 	if err != nil {
 		t.Fatal(err)
 	}

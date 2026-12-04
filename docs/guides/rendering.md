@@ -1,0 +1,43 @@
+# Render cache and visual comparisons
+
+The toolkit provides independent commands rather than mandating a renderer.
+
+Render cache example:
+
+    bibliomatics render-cache --root . --input book/chapter.adoc --input book/style --output build/chapter.pdf --identity 'renderer=v1;fonts=v1;os=linux' -- renderer book/chapter.adoc -o '{output}'
+
+The command must create a single nonempty file at the placeholder path. The cache fingerprints all declared input file contents, argv and the supplied toolchain identity. A corrupt artifact or changed input triggers a rebuild. Failed rendering preserves an existing artifact. Inputs must not include the output directory. Use --force for full release verification. Consumers must declare all inputs, including fonts, lockfiles, cross-reference context, renderer settings, generated figures and other relevant dependencies. The cache does not infer external dependencies, lock concurrent writers, or establish renderer determinism. Use one writer per output.
+
+Visual comparison example (requires Poppler pdftoppm):
+
+    bibliomatics visual --reference approved.pdf --candidate candidate.pdf --dpi 96 --report build/visual.json
+
+Comparison checks page count, dimensions and per-page RGB pixel change fraction, rasterized at the same DPI. A pixel is changed if any channel differs by more than --channel-threshold. Each page must satisfy --allowed-changed-fraction (0–1); defaults are exact comparison. Keep approved baselines under review, not automatically regenerated on CI failure. Use a consistent renderer, font and Poppler environment; do not interpret a match as proof of layout quality or accessibility. A visual change can be intentional; inspect it and explicitly approve a replacement baseline. Missing baselines must not be called a successful regression comparison.
+
+## Optional render inputs
+
+Repeat `--optional-input PATH` for explicitly optional, root-relative regular files. A missing optional file has a distinct fingerprint from a present file, and creation, deletion or modification invalidates a previous cache entry. Missing required inputs still fail. Optional directories, symlinks and conflicting required/optional declarations are rejected.
+
+Use `bibliomatics dependencies --entry PATH --manifest` to distinguish required and currently absent optional inputs. Recompute the manifest before rendering, and add the renderer, styles, fonts and other explicit inputs separately. Avoid declaring the same file both through a required directory and as an optional input. The dependency manifest does not discover every renderer input.
+
+## PDF preflight
+
+Use [bibliomatics pdf-verify](pdf-verification.md) on rendered PDFs before visual comparison. Its checks concern actual page count, extractable text and geometry, declared named destinations and optional font policies. Neither this preflight nor pixel comparison proves all hyperlinks resolve or that figures and listings are unclipped.
+
+## Edition consistency and repeat-build verification
+
+```bash
+bibliomatics pdf-compare --mode edition --reference build/light.pdf \
+  --candidate build/dark.pdf --report build/edition-comparison.json
+
+bibliomatics pdf-compare --mode bytes --reference build/first.pdf \
+  --candidate build/second.pdf --report build/reproducibility.json
+```
+
+Both modes require Poppler (pdfinfo and pdftotext) and two distinct trusted PDF files; the same file or hard-linked alias is rejected. Both record file SHA-256, crop-box dimensions, per-page word counts and normalized extracted-text digests, and named-destination page maps. Input fingerprints are checked again after extraction.
+
+Edition mode is intended for matching-pagination themes, not abridged or repaginated editions. It requires nonempty extracted text somewhere in each PDF, identical page counts, dimensions, per-page normalized extracted word order and named-destination mappings. Whitespace is normalized, not spelling, case or punctuation. Image-only changes, font/appearance differences, link annotation changes and wholly unextractable content are not detected by this comparison; retain separate preflight and visual gates.
+
+Bytes mode requires identical file digests, not merely equal extracted text or pixel appearance. PDF metadata, object ordering and compression differences can therefore cause a valid repeat build to fail this strict check. No normalization or rewriting is performed. For a reproducibility test, independently render the same inputs and pinned toolchain twice with the cache disabled, ideally in fresh output directories, then compare the results. The checker cannot establish that two files were independently rendered; copied outputs are not reproducibility evidence.
+
+The quality dashboard reads edition-comparison.json (edition mode) and reproducibility.json (bytes mode). Neither is a visual baseline or a release approval. The reports contain digests rather than extracted prose, but destination names may disclose manuscript details.

@@ -50,7 +50,7 @@ func TestCommandDiscovery(t *testing.T) {
 	if code := run([]string{"commands", "--format", "markdown"}, &out, &errs); code != 0 {
 		t.Fatal(code, errs.String())
 	}
-	doc, err := os.ReadFile("../../docs/command-catalog.md")
+	doc, err := os.ReadFile("../../docs/reference/command-catalog.md")
 	if err != nil || strings.ReplaceAll(string(doc), "\r\n", "\n") != out.String() {
 		t.Fatal("command catalog drift; regenerate using commands --format markdown", err)
 	}

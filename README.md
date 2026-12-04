@@ -16,7 +16,7 @@ Bibliomatics is an open-source publication engineering toolkit for authors, engi
 
 Validate manuscripts, test source examples, inspect concept relationships, reconcile coverage, and verify rendered editions through a native Go CLI. Authors and agents can inspect the same receipt-bound evidence through the CLI, Bibliomatics Studio, and the optional MCP adapter.
 
-The core has no third-party Go module dependencies. Bibliomatics is independent of the language taught, publisher, and external rendering pipeline; AsciiDoc is the currently implemented manuscript format.
+Start locally: no database, cloud account, job manager or custom manuscript repository is required. Build and verify with the tools your publication actually uses. The core has no third-party Go module dependencies. Bibliomatics is independent of the language taught, publisher, and external rendering pipeline; AsciiDoc is the currently implemented manuscript format.
 
 [Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
@@ -115,12 +115,13 @@ flowchart TD
     G --> J[Run receipt and quality summary]
     J --> K[CLI, Studio and read-only MCP]
     J --> L[Human review and release decision]
-    K -. future agent-assisted proposals .-> M[Review and controlled application]
-    M -. planned transactional authoring .-> A
+    K --> M[Author or agent in ordinary editor]
+    M --> N[Git branch and review]
+    N -->|revise and verify| A
     L -->|revise| A
 ```
 
-The solid paths represent available or verified preview workflows. Dashed paths show planned agent-assisted authoring; they are not current execution or editing capabilities.
+Bibliomatics provides verification and inspection; ordinary editors and Git own changes, version history, review, integration and rollback. No Bibliomatics write or approval API is required.
 
 ## Capabilities
 
@@ -133,7 +134,7 @@ The solid paths represent available or verified preview workflows. Dashed paths 
 | Publication pipelines | Transitive dependencies, affected-entry reporting, content-addressed render caching, glossary and reference indexes |
 | Rendered artifact verification | PDF preflight, internal links, numeric print-index reconciliation, edition comparison, raster regression, and exact-byte comparison |
 | Verification evidence | Run receipts, freshness checks, deterministic diagnostics, policy profiles, and JSON/HTML quality summaries |
-| Application interfaces | Native CLI, read-only Studio and MCP previews, and a restricted Linux operator parser-job preview |
+| Application interfaces | Native CLI, Studio and read-only MCP previews; optional restricted Linux parser-job supervision |
 
 The implementation language is independent of the language taught by a publication. Registered examples can use Go, Python, Node.js, Cargo/Rust, or other trusted argv-based commands. The installed Go export-data inventory provider is one implementation of the generic API inventory contract, not a restriction on the subject of a book.
 
@@ -145,17 +146,15 @@ The toolkit is infrastructure for agents, not an agent runtime or model host. Ag
 
 The optional MCP adapter currently provides bounded, read-only inspection of an explicitly configured workspace: manuscript sections, search, concept relationships, API coverage, dependencies, diagnostics, editorial findings, evidence freshness, and readiness.
 
-The [controlled Linux parser-job manager](docs/operator-jobs.md) supports Docker (default) and [explicit rootless Podman](docs/podman-operator-setup.md) for the verified single-slot foreground preview. It provides durable job identity, idempotent admission, immutable input staging, bounded execution, cancellation, artifact persistence, and fail-closed recovery. Its public operator interface is a single-slot foreground preview. Internal parallel parser tests and kernel resource-envelope tests do not establish unrestricted agent execution.
+Use the [agent workflow contracts](docs/agent-workflows.md) with an ordinary editor and Git branch or worktree. Verify the candidate in CI, inspect current evidence, and review the diff using existing review tools. Internal experimental A4 proposals, staging and evidence-bound reviews are retained; ordinary Git/editor workflows remain the supported source lifecycle. No public A4 write or approval interface. Future work prioritizes real publication adoption, named MCP clients and independent agent evaluations. Advanced execution and persistence profiles are experimental and not prerequisites for normal verification. Agents do not inherit execution or publication authority from read access.
 
-Future work includes explicitly authorized execution requests through MCP and Studio, coordinated parallel operations, structured workflow orchestration, transactional manuscript proposals, review, and agent evaluations. Agents do not inherit execution or publication authority from read access.
-
-[MCP adapter](mcp/README.md) · [Agent roadmap](docs/agent-roadmap.md) · [Controlled verification](docs/controlled-verification.md) · [Parallel execution](docs/parallel-execution.md)
+[MCP adapter](mcp/README.md) · [First agent workflow](docs/getting-started/first-agent-workflow.md) · [Agent roadmap](docs/agent-roadmap.md)
 
 ## Bibliomatics Studio
 
-Studio is an embedded, local, read-only browser workbench for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
+Studio is an embedded, local browser workbench (read-only by default) for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
 
-It uses the same shared inspection contracts as the CLI and MCP. It neither reruns verification silently nor serves arbitrary workspace files.
+It uses the same shared inspection contracts as the CLI and MCP. It neither reruns verification silently nor serves arbitrary workspace files. Optional, explicitly authorized Linux/Docker/filesystem parser supervision uses a separate credential; it is not a general execution or authoring environment.
 
 [Launch Studio](docs/studio.md) · [Inspection quickstart](docs/inspection-quickstart.md) · [Studio roadmap](docs/studio-roadmap.md)
 
@@ -177,7 +176,7 @@ The [public publishing example](examples/acceptance/README.md) demonstrates an a
 
 ## Platform architecture
 
-The core is a native Go application with no third-party Go module dependencies. The separately built [SQLite operator preview](storage/sqlite/CLI-PREVIEW.md) and optional [PostgreSQL operator preview](storage/postgres/CLI-PREVIEW.md) isolate external dependencies. See [persistence overview](docs/persistence-overview.md) for exact scope. Its shared inspection service provides the same typed evidence model to the CLI, Bibliomatics Studio, and optional MCP adapter.
+The native Go core and shared inspection service support CLI, Studio and optional MCP without requiring a database or remote service. Optional controlled jobs and persistence are advanced operator previews, not part of first-time setup.
 
 ```mermaid
 flowchart TD
@@ -189,16 +188,13 @@ flowchart TD
     W[Publication workspace] --> V
     T[Selected parser, runtimes and renderer] --> V
     V --> R
-    O[Linux operator CLI preview] --> J[Durable restricted parser manager]
-    J --> P[Docker or explicit rootless Podman]
-    J --> D[Durable filesystem state and immutable results]
-    MCP -. planned execution authority .-> J
-    UI -. planned execution authority .-> J
 ```
 
 The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiDoc is the implemented manuscript format; the semantic document model is format-neutral. Parsing, example execution, rendering, and PDF inspection use the appropriate external tools. The optional MCP adapter uses the official Go SDK in a separate module.
 
 [Architecture and trust boundaries](docs/architecture.md) · [Shared services](docs/shared-services.md) · [Security](docs/security.md)
+
+For advanced opt-in Linux parser jobs, optional persistence providers and their limits, see the [operator guide](docs/guides/README.md#advanced-operator-previews). They are not prerequisites for normal manuscript verification.
 
 ## Project status
 
@@ -208,12 +204,12 @@ The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiD
 | --- | --- |
 | Native core and shared inspection | Technically accepted; CI-verified public fixtures |
 | Read-only MCP | Verified development preview; named-client and redistribution review remain |
-| Studio | Verified read-only development preview; wider browser/accessibility review remains |
+| Studio | Verified inspection preview; optional separately authorized Linux parser supervision; wider accessibility review remains |
 | Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
 | Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
-| Durable persistence | Filesystem default; experimental SQLite jobs-only executable and experimental PostgreSQL jobs-only executable and local-owner integration accepted; AWS transport contracts only; no distributed ownership |
-| Agent-controlled execution and transactional authoring | Planned |
-| Native renderer, desktop application | Native rendering is not provided; desktop shell is planned/optional |
+| Optional durable jobs and persistence | Filesystem default; experimental SQLite, PostgreSQL and AWS jobs-only profiles; live AWS/IAM and deployment gates remain; no distributed ownership |
+| Evidence-bound authoring | Internal experimental; public authority not enabled |
+| Native renderer, desktop application | Consumer-selected renderer; desktop shell deferred |
 | Stable release | Not yet published |
 
 A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility, or author-approved layout. Example and renderer commands execute trusted code. Do not use this toolkit as a sandbox for untrusted projects. The restricted parser backend has a separate, explicitly bounded trust model.
@@ -233,7 +229,7 @@ See the [roadmap](ROADMAP.md), [core acceptance](docs/core-acceptance.md), [rele
 | [Evidence integrity](docs/evidence.md) and [quality reports](docs/quality.md) | Receipts, freshness, and verification summaries |
 | [Glossary](docs/glossary.md) | Publication engineering terminology |
 | [Architecture](docs/architecture.md) and [document model](docs/document-model.md) | Implementation and integration contracts |
-| [Operator jobs](docs/operator-jobs.md), [Podman setup](docs/podman-operator-setup.md), and [persistence roadmap](docs/persistence-roadmap.md) | Controlled execution, host requirements and durable storage |
+| [Advanced operator previews](docs/guides/README.md#advanced-operator-previews) | Optional controlled execution and persistence |
 | [MCP](mcp/README.md) and [Studio](docs/studio.md) | Agent and visual inspection interfaces |
 | [Roadmap](ROADMAP.md) and [handoff](HANDOFF.md) | Acceptance evidence and development checkpoints |
 | [Contributing](CONTRIBUTING.md) and [troubleshooting](docs/troubleshooting.md) | Development, adoption, and recovery |

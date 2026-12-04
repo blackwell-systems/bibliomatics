@@ -14,3 +14,7 @@ Read [README](README.md), [architecture](docs/architecture.md), [roadmap](ROADMA
 This file guides development of the toolkit; it does not grant an agent permissions in a consumer's book workspace.
 
 For consumer publication tasks, use the versioned [agent workflow contracts](docs/agent-workflows.md). They are guidance, not authority. Keep fixture reference solutions separate from actual agent evaluations.
+
+## Scope discipline
+
+Follow [ADR 0002](docs/decisions/0002-product-scope.md). Preserve merged A4 internal experimental authoring and its tests; do not merge advanced archived descendants or introduce authoring authority without separate acceptance. Prefer Git/editor source ownership; reassess custom revision storage before expansion. Preserve native graph, optional execution and persistence safety, compatibility and regression gates. Freeze speculative providers, migration routes, distributed execution and graph encoding. Audit package boundaries before refactoring. Follow the [initial product scope and complexity budget](docs/architecture/product-scope.md): no speculative expansion during the feature freeze; a new capability needs a real consumer problem, simplest alternative, maintenance/installation cost and acceptance fixture. Prefer observed correctness and onboarding defects, real workflow acceptance and release readiness. Do not remove working implementation solely to reduce code count.

@@ -19,6 +19,23 @@ jobs:
       - name: Install PDF and shell verification tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf zsh fish
       - run: go vet ./...
+      - name: Inventory Go package dependencies
+        run: |
+          mkdir -p build/dependency-audit
+          python3 scripts/audit-go-dependencies.py > build/dependency-audit/core.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open("build/dependency-audit/core.json"))
+          for p in data["."]:
+              print(p["package"] + " -> " + ", ".join(p["direct_internal"]))
+              if p["direct_external"]:
+                  raise SystemExit("Unexpected external core imports: " + repr(p))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-dependency-audit
+          path: build/dependency-audit/core.json
+          if-no-files-found: error
       - run: BOOKTOOL_REQUIRE_POPPLER=1 go test -race ./...
       - name: Measure large synthetic publication inspection
         run: |
