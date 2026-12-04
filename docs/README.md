@@ -1,49 +1,23 @@
 # Bibliomatics documentation
 
-**Current priority: adoption, semantic analysis and release readiness.** K0–K7.5 knowledge inspection and visualization, coverage/editorial provenance, A2/G2 restricted parser supervision and A3 scripted authoring rehearsal are accepted. A4 custom version management is archived; use ordinary Git/editor workflows. A5 independent agent evaluations, large-publication testing and named-client MCP acceptance take precedence over new infrastructure. See the [scope decision](decisions/0002-product-scope.md).
+Bibliomatics verifies technical publications as code and makes recorded publication evidence understandable to humans and agents. Use your ordinary editor, Git and CI.
 
-Bibliomatics verifies technical publications as code. Start with a small public example; no rendering pipeline is required for your first check.
-
-## Getting started
-
-| Your goal | Start here |
+| Area | What you will find |
 | --- | --- |
-| Install and understand requirements | [Installation and compatibility](installation.md) |
-| Run your first check | [Quickstart](quickstart.md) |
-| Inspect recorded evidence without rendering | [Inspection quickstart](inspection-quickstart.md) |
-| Explore the visual workbench | [Studio](studio.md) and [real demonstration captures](demonstrations.md) |
-| Try an agent workflow | [First agent workflow](first-agent-workflow.md), [workflow contracts](agent-workflows.md) |
-| Adopt an existing manuscript | [Adoption guide](adoption.md) |
+| [Getting started](getting-started/README.md) | Installation, first check, inspection and adoption |
+| [Guides](guides/README.md) | Practical verification, authoring and Studio workflows |
+| [Reference](reference/README.md) | Commands, configuration, policy and MCP setup |
+| [Concepts](concepts/README.md) | Semantic structure, prerequisites, API coverage and evidence |
+| [Architecture](architecture/README.md) | Maintainer contracts, safety and implementation decisions |
+| [Archive](archive/README.md) | Historical milestones and completed experiments |
 
-## How-to guides
+## Your first steps
 
-| Task | Guide |
-| --- | --- |
-| Configure a publication | [Configuration](configuration.md), [policies](policies.md) |
-| Verify source examples | [Multi-language tutorial](../examples/multi-language-book/README.md), [language adapters](adapters.md) |
-| Declare concepts and prerequisites | [Runnable concept example](../examples/concept-dependencies/README.md), [concepts](concepts.md) |
-| Reconcile coverage | [API reference tutorial](../examples/api-reference/README.md), [inventory and coverage](inventory.md) |
-| Generate and verify rendered editions | [Public publishing fixture](../examples/acceptance/README.md), [rendering](rendering.md), [print indexing](print-index.md), [PDF verification](pdf-verification.md) |
-| Integrate trusted checks in CI | [Evidence](evidence.md), [quality](quality.md), [public fixture](../examples/acceptance/README.md) |
-| Configure a local agent client | [MCP clients](mcp-clients.md), [adapter guide](../mcp/README.md) |
-| Run restricted Linux parser jobs | [Operator jobs](operator-jobs.md), [Podman setup](podman-operator-setup.md) |
-| Investigate a problem | [Troubleshooting](troubleshooting.md) |
+1. [Install the toolkit](getting-started/installation.md).
+2. [Run the public quickstart](getting-started/quickstart.md).
+3. [Inspect evidence](getting-started/inspection-quickstart.md) or open [Studio](studio.md).
+4. [Connect a read-only MCP client](mcp-clients.md) or [adopt your publication](getting-started/adoption.md).
 
-## Concepts and architecture
+No database, cloud service, proprietary manuscript repository or specialized graph encoding is required. Optional controlled jobs and persistence are experimental and maintenance-only. The project is pre-release; recorded verification is not publication approval.
 
-- [Glossary](glossary.md), [architecture views](architecture-views.md) and [implementation architecture](architecture.md).
-- [Document model](document-model.md), [parser validation](parser-validation.md) and [shared services](shared-services.md).
-- [Security](security.md), [controlled verification](controlled-verification.md), [coordinated parallel execution](parallel-execution.md) and [execution backends](execution-backends.md). Internal two-slot and combined-envelope acceptance is merged; public multi-agent scheduling and whole-host guarantees remain gated.
-- [Persistence overview](persistence-overview.md), [contract](persistence-contract.md), [provider evaluation](persistence-providers.md) and [roadmap](persistence-roadmap.md), [offline migration](persistence-migration.md). Local filesystem is the default; [SQLite jobs-only executable](../storage/sqlite/CLI-PREVIEW.md) and [internal PostgreSQL manager](../storage/postgres/README.md) are accepted experimental previews. PostgreSQL launcher and active disconnect recovery are blocked; AWS contracts are not live-service acceptance.
-
-## Reference and status
-
-- [CLI reference](cli.md), [generated command catalog](command-catalog.md), [CLI modernization](cli-roadmap.md), [configuration](configuration.md), [MCP adapter](../mcp/README.md), [MCP interoperability](mcp-interoperability.md).
-- [Core acceptance](core-acceptance.md), [A0 acceptance](a0-acceptance.md), [Studio acceptance](studio-acceptance.md), [execution benchmarks](execution-benchmarks.md).
-- [Master roadmap](../ROADMAP.md), [agent roadmap](agent-roadmap.md), [authoring scope and archived experiment](authoring-roadmap.md), [Studio roadmap](studio-roadmap.md), [documentation roadmap](documentation-roadmap.md).
-- [Release policy](releases.md), [name migration](name-migration.md), [SDK decision](decisions/0001-mcp-sdk.md).
-- [Documentation self-verification](self-verification.md) (verified structural coverage).
-- [Local Hugo documentation preview](../site/README.md) (verified build; no deployment).
-- [Contributing](../CONTRIBUTING.md), [documentation maintenance](documentation.md), [current handoff](../HANDOFF.md).
-
-The core has no third-party Go module dependencies. Use the [installation guide](installation.md) to select the required external tools and review host limits. The toolkit and its preview interfaces are pre-release. Ordinary editor/Git workflows are preferred; optional controlled jobs and persistence are not required for ordinary verification. Automated evidence never grants publication approval. Return to the [project README](../README.md).
+[Current roadmap](../ROADMAP.md) · [Product scope](decisions/0002-product-scope.md) · [Project README](../README.md)
