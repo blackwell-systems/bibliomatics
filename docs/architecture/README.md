@@ -3,6 +3,7 @@
 Maintainer contracts and implementation details; advanced execution and persistence are maintenance-only.
 
 - [Repository architecture](architecture.md)
+- [Package dependency audit](dependency-audit.md)
 - [Architecture diagrams](architecture-views.md)
 - [Parser-backed validation](parser-validation.md)
 - [Shared inspection services](shared-services.md)
