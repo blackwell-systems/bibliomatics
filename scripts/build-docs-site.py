@@ -107,6 +107,15 @@ def main():
     commit = git(root, "rev-parse", "HEAD").decode().strip()
     tracked = set(git(root, "ls-tree", "-r", "--name-only", "-z", commit).decode().split("\0")) - {""}
     routes = {p: route(p) for p in sorted(tracked) if is_page(p)}
+    # Section landing pages own the historical directory route. A flat
+    # compatibility page with the same stem remains reachable at a distinct
+    # URL; relative Markdown links are rewritten using this same route map.
+    for source in routes:
+        if source.endswith("/README.md") or source == "README.md":
+            continue
+        section = source[:-3] + "/README.md"
+        if section in routes and routes[source] == routes[section]:
+            routes[source] = routes[source].rstrip("/") + "-legacy/"
     if len(set(routes.values())) != len(routes):
         raise SystemExit("Duplicate documentation routes")
     hugo = shutil.which("hugo")
