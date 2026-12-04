@@ -99,6 +99,14 @@ func TestReceiptBoundAuthoring(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		baseline, err := stager.StageBaseline(ctx, current.ReceiptSHA256)
+		if err != nil {
+			t.Fatal(err)
+		}
+		original, err := authoring.VerifyBaselineStage(ctx, baseline)
+		if err != nil || original.Proposal != "" || original.Inputs["chapters/a.adoc"] != req.Edits[0].BeforeSHA256 {
+			t.Fatal(original, err)
+		}
 		stage, err := stager.Stage(ctx, preview.Proposal, preview.Proposal.Digest())
 		if err != nil {
 			t.Fatal(err)

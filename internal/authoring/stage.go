@@ -91,33 +91,9 @@ func StageInputs(ctx context.Context, parent string, b *Binding, p *Proposal, pr
 	if !filepath.IsAbs(parent) || !digestPattern.MatchString(planDigest) {
 		return Stage{}, ErrInvalid
 	}
-	layout, err := stageLayout(recorded)
+	layout, total, err := validateStageSources(ctx, recorded, sources)
 	if err != nil {
 		return Stage{}, err
-	}
-	total, files := 0, 0
-	for name, want := range recorded {
-		if err := ctx.Err(); err != nil {
-			return Stage{}, err
-		}
-		raw, exists := sources[name]
-		if want == "directory" || want == "absent" {
-			if exists {
-				return Stage{}, ErrInvalid
-			}
-			continue
-		}
-		if len(raw) > MaxStageFile || len(raw) > MaxStageBytes-total {
-			return Stage{}, ErrLimit
-		}
-		if !exists || hash(raw) != want {
-			return Stage{}, ErrStale
-		}
-		files++
-		total += len(raw)
-	}
-	if files != len(sources) {
-		return Stage{}, ErrInvalid
 	}
 	changes, err := p.Candidate(ctx, b, proposalDigest, receipt, sources)
 	if err != nil {
@@ -136,6 +112,63 @@ func StageInputs(ctx context.Context, parent string, b *Binding, p *Proposal, pr
 		return Stage{}, ErrLimit
 	}
 	manifest := RevisionManifest{SchemaVersion: 1, Publication: m.Publication, Edition: m.Edition, BaseReceipt: receipt, Proposal: proposalDigest, PlanSHA256: planDigest, Inputs: inputs}
+	return writeStage(ctx, parent, manifest, layout, sources, changes)
+}
+
+// StageBaselineInputs captures the exact recorded baseline without a
+// proposal. The trusted caller establishes source and receipt freshness.
+func StageBaselineInputs(ctx context.Context, parent string, b *Binding, receipt, planDigest string, recorded map[string]string, sources map[string][]byte) (Stage, error) {
+	if err := ctx.Err(); err != nil {
+		return Stage{}, err
+	}
+	if b == nil || !filepath.IsAbs(parent) || !digestPattern.MatchString(receipt) || !digestPattern.MatchString(planDigest) {
+		return Stage{}, ErrInvalid
+	}
+	layout, _, err := validateStageSources(ctx, recorded, sources)
+	if err != nil {
+		return Stage{}, err
+	}
+	inputs := make(map[string]string, len(recorded))
+	for name, value := range recorded {
+		inputs[name] = value
+	}
+	manifest := RevisionManifest{SchemaVersion: 1, Publication: b.publication, Edition: b.edition, BaseReceipt: receipt, PlanSHA256: planDigest, Inputs: inputs}
+	return writeStage(ctx, parent, manifest, layout, sources, nil)
+}
+
+func validateStageSources(ctx context.Context, recorded map[string]string, sources map[string][]byte) (map[string]string, int, error) {
+	layout, err := stageLayout(recorded)
+	if err != nil {
+		return nil, 0, err
+	}
+	total, files := 0, 0
+	for name, want := range recorded {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		raw, exists := sources[name]
+		if want == "directory" || want == "absent" {
+			if exists {
+				return nil, 0, ErrInvalid
+			}
+			continue
+		}
+		if len(raw) > MaxStageFile || len(raw) > MaxStageBytes-total {
+			return nil, 0, ErrLimit
+		}
+		if !exists || hash(raw) != want {
+			return nil, 0, ErrStale
+		}
+		files++
+		total += len(raw)
+	}
+	if files != len(sources) {
+		return nil, 0, ErrInvalid
+	}
+	return layout, total, nil
+}
+
+func writeStage(ctx context.Context, parent string, manifest RevisionManifest, layout map[string]string, sources, changes map[string][]byte) (Stage, error) {
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		return Stage{}, err
@@ -184,7 +217,7 @@ func StageInputs(ctx context.Context, parent string, b *Binding, p *Proposal, pr
 		return Stage{}, err
 	}
 	stage := Stage{Directory: dir, Digest: hash(raw)}
-	if _, err := VerifyStage(ctx, stage); err != nil {
+	if _, err := verifyStage(ctx, stage); err != nil {
 		return Stage{}, err
 	}
 	ok = true
@@ -215,6 +248,29 @@ func readStageFile(name string, limit int64) ([]byte, error) {
 // The caller pins the expected manifest digest independently. This is
 // trusted-local byte integrity, not crash durability or hostile-writer safety.
 func VerifyStage(ctx context.Context, stage Stage) (RevisionManifest, error) {
+	m, err := verifyStage(ctx, stage)
+	if err != nil {
+		return RevisionManifest{}, err
+	}
+	if m.Proposal == "" {
+		return RevisionManifest{}, ErrInvalid
+	}
+	return m, nil
+}
+
+// VerifyBaselineStage requires an exact baseline manifest, not a proposal.
+func VerifyBaselineStage(ctx context.Context, stage Stage) (RevisionManifest, error) {
+	m, err := verifyStage(ctx, stage)
+	if err != nil {
+		return RevisionManifest{}, err
+	}
+	if m.Proposal != "" {
+		return RevisionManifest{}, ErrInvalid
+	}
+	return m, nil
+}
+
+func verifyStage(ctx context.Context, stage Stage) (RevisionManifest, error) {
 	var m RevisionManifest
 	if err := ctx.Err(); err != nil {
 		return m, err
@@ -309,7 +365,7 @@ func decodeRevisionManifest(raw []byte, digest string) (RevisionManifest, error)
 	canonical, err := json.Marshal(m)
 	if err != nil || string(canonical) != string(raw) || m.SchemaVersion != 1 ||
 		!digestPattern.MatchString(m.Publication) || !segmentPattern.MatchString(m.Edition) ||
-		!digestPattern.MatchString(m.BaseReceipt) || !digestPattern.MatchString(m.Proposal) || !digestPattern.MatchString(m.PlanSHA256) {
+		!digestPattern.MatchString(m.BaseReceipt) || (m.Proposal != "" && !digestPattern.MatchString(m.Proposal)) || !digestPattern.MatchString(m.PlanSHA256) {
 		return RevisionManifest{}, ErrInvalid
 	}
 	if _, err := stageLayout(m.Inputs); err != nil {

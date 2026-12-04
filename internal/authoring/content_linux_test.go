@@ -146,3 +146,41 @@ func TestContentStoreRejectsStaleStage(t *testing.T) {
 		t.Fatal("invalid archive committed", entries, err)
 	}
 }
+
+func TestContentStoreBaseline(t *testing.T) {
+	ctx := context.Background()
+	b, req, sources := fixture(t)
+	recorded := map[string]string{"optional.adoc": "absent"}
+	for name, raw := range sources {
+		recorded[name] = hash(raw)
+	}
+	stage, err := StageBaselineInputs(ctx, t.TempDir(), b, req.BaseReceipt, strings.Repeat("c", 64), recorded, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyStage(ctx, stage); !errors.Is(err, ErrInvalid) {
+		t.Fatal("baseline accepted as candidate", err)
+	}
+	m, err := VerifyBaselineStage(ctx, stage)
+	if err != nil || m.Proposal != "" || m.BaseReceipt != req.BaseReceipt {
+		t.Fatal(m, err)
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := OpenContentStore(dir, b.publication, b.edition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install(ctx, stage); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(stage.Directory); err != nil {
+		t.Fatal(err)
+	}
+	m, restored, err := s.ReadInputs(ctx, stage.Digest)
+	if err != nil || m.Proposal != "" || string(restored["chapters/a.adoc"]) != "before a" {
+		t.Fatal(m, err)
+	}
+}

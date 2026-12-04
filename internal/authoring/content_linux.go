@@ -18,7 +18,7 @@ const archiveMagic = "BIBREV01"
 const maxArchiveManifest = 4 << 20
 const maxArchiveBytes = MaxStageBytes + maxArchiveManifest + 4*MaxStageEntries + 12
 
-// ContentStore retains private candidate input archives by manifest digest.
+// ContentStore retains private baseline and candidate input archives by manifest digest.
 // It grants no authority to advance a ledger, extract into a checkout,
 // execute a verification plan, approve or publish content.
 type ContentStore struct {
@@ -185,7 +185,7 @@ func separateTrees(a, b string) bool {
 	return !inside(a, b) && !inside(b, a)
 }
 
-// Install commits one verified content archive. The stage is reverified
+// Install commits one verified baseline or candidate content archive. The stage is reverified
 // before publication of the archive; this is not a publication revision
 // commit. Failed sync after link is ambiguous, so retry the exact digest.
 func (s *ContentStore) Install(ctx context.Context, stage Stage) (ContentInstall, error) {
@@ -203,7 +203,7 @@ func (s *ContentStore) Install(ctx context.Context, stage Stage) (ContentInstall
 	if resolved != stage.Directory || !separateTrees(s.dir, resolved) {
 		return ContentInstall{}, ErrDenied
 	}
-	m, err := VerifyStage(ctx, stage)
+	m, err := verifyStage(ctx, stage)
 	if err != nil {
 		return ContentInstall{}, err
 	}
@@ -266,7 +266,7 @@ func (s *ContentStore) Install(ctx context.Context, stage Stage) (ContentInstall
 	if _, _, err := s.readArchive(ctx, f.Name(), stage.Digest, false); err != nil {
 		return ContentInstall{}, err
 	}
-	if _, err := VerifyStage(ctx, stage); err != nil {
+	if _, err := verifyStage(ctx, stage); err != nil {
 		return ContentInstall{}, err
 	}
 	if err := ctx.Err(); err != nil {

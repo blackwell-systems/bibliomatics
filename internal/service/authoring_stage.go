@@ -50,37 +50,75 @@ func (s *StagingService) Stage(ctx context.Context, p *authoring.Proposal, diges
 	if first.Status != "current" || first.ReceiptSHA256 != p.Manifest().BaseReceipt {
 		return authoring.Stage{}, authoring.ErrStale
 	}
-	inputs, plan, err := evidence.RecordedInputs(ctx, a.inspection.root, a.inspection.run, first)
+	inputs, sources, plan, err := readStageInputs(ctx, a.inspection, first)
 	if err != nil {
 		return authoring.Stage{}, err
-	}
-	if len(inputs) > authoring.MaxStageEntries {
-		return authoring.Stage{}, authoring.ErrLimit
-	}
-	sources := map[string][]byte{}
-	remaining := authoring.MaxStageBytes
-	for name, sha := range inputs {
-		if err := ctx.Err(); err != nil {
-			return authoring.Stage{}, err
-		}
-		if sha == "directory" || sha == "absent" {
-			continue
-		}
-		data, err := evidence.ReadVerifiedInput(ctx, a.inspection.root, a.inspection.run, name, first, int64(max(1, min(remaining, authoring.MaxStageFile))))
-		if err != nil {
-			return authoring.Stage{}, err
-		}
-		remaining -= len(data)
-		if remaining < 0 {
-			return authoring.Stage{}, authoring.ErrLimit
-		}
-		sources[name] = data
 	}
 	stage, err := authoring.StageInputs(ctx, s.parent, a.binding, p, digest, first.ReceiptSHA256, plan, inputs, sources)
 	if err != nil {
 		return authoring.Stage{}, err
 	}
-	second, err := a.inspection.EvidenceStatus(ctx)
+	return finishStage(ctx, a.inspection, first, stage)
+}
+
+// StageBaseline records the exact current original input inventory without
+// a proposal or manuscript mutation. This remains operator-only staging.
+func (s *StagingService) StageBaseline(ctx context.Context, expectedReceipt string) (authoring.Stage, error) {
+	if s == nil || s.authoring == nil || len(expectedReceipt) != 64 {
+		return authoring.Stage{}, authoring.ErrDenied
+	}
+	a := s.authoring
+	ctx = evidence.WithReadBudget(ctx, MaxInspectionBytes)
+	first, err := a.inspection.EvidenceStatus(ctx)
+	if err != nil {
+		return authoring.Stage{}, err
+	}
+	if first.Status != "current" || first.ReceiptSHA256 != expectedReceipt {
+		return authoring.Stage{}, authoring.ErrStale
+	}
+	inputs, sources, plan, err := readStageInputs(ctx, a.inspection, first)
+	if err != nil {
+		return authoring.Stage{}, err
+	}
+	stage, err := authoring.StageBaselineInputs(ctx, s.parent, a.binding, first.ReceiptSHA256, plan, inputs, sources)
+	if err != nil {
+		return authoring.Stage{}, err
+	}
+	return finishStage(ctx, a.inspection, first, stage)
+}
+
+func readStageInputs(ctx context.Context, inspection *Inspection, first evidence.Result) (map[string]string, map[string][]byte, string, error) {
+	inputs, plan, err := evidence.RecordedInputs(ctx, inspection.root, inspection.run, first)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if len(inputs) > authoring.MaxStageEntries {
+		return nil, nil, "", authoring.ErrLimit
+	}
+	sources := map[string][]byte{}
+	remaining := authoring.MaxStageBytes
+	for name, sha := range inputs {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, "", err
+		}
+		if sha == "directory" || sha == "absent" {
+			continue
+		}
+		data, err := evidence.ReadVerifiedInput(ctx, inspection.root, inspection.run, name, first, int64(max(1, min(remaining, authoring.MaxStageFile))))
+		if err != nil {
+			return nil, nil, "", err
+		}
+		remaining -= len(data)
+		if remaining < 0 {
+			return nil, nil, "", authoring.ErrLimit
+		}
+		sources[name] = data
+	}
+	return inputs, sources, plan, nil
+}
+
+func finishStage(ctx context.Context, inspection *Inspection, first evidence.Result, stage authoring.Stage) (authoring.Stage, error) {
+	second, err := inspection.EvidenceStatus(ctx)
 	if err != nil || second.Status != "current" || second.ReceiptSHA256 != first.ReceiptSHA256 || ctx.Err() != nil {
 		_ = os.RemoveAll(stage.Directory)
 		if err != nil {
