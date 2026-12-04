@@ -1,0 +1,145 @@
+# Book configuration
+
+A book owns its configuration, sources, examples and editorial registries. The toolkit validates declared inputs without modifying the manuscript. The default configuration file is `bookcheck.json` in the book root.
+
+```bash
+bibliomatics check --root . --run-examples --report build/diagnostics.json
+```
+
+See the [runnable quickstart](../quickstart.md) for an entire example repository layout.
+
+## Configuration fields
+
+| Field | Type | Purpose / default |
+| --- | --- | --- |
+| `schema_version` | integer | Version 1; defaults to 1. |
+| `profile` | string | `strict-v1` (default), `standard-v1`, or `compatibility-v1`. |
+| `rules` | object | Editorial rule severity overrides; hard integrity rules cannot be weakened. |
+| `entries` | string array | Required nonempty list of root-relative manuscript entries. |
+| `parser_image` | string | Trusted local Docker image containing Asciidoctor; required for manuscript checks unless overridden by `--parser-image`. |
+| `attributes` | object | Asciidoctor document attributes. |
+| `listing` | object | Positive line and column limits; defaults to 30 and 72. |
+| `prose` | object | Optional `no_em_dash` and `forbidden` terms. |
+| `concepts` | string | Root-relative concept registry path. |
+| `claims` | string | Root-relative claim/evidence registry path. |
+| `findings` | string | Root-relative review registry path. |
+| `examples` | string | Root-relative example manifest path. |
+| `languages` | object | Named runtime adapter configurations. |
+| `baseline` | string | Optional reviewed root-relative debt baseline. |
+| `example_source_suffixes` | string array | Defaults to .go, .py, .rs, .java, .js. |
+| `global_dependencies` | string array | Root-relative paths affecting every configured entry. |
+| `global_prefixes` | string array | Root-relative path prefixes affecting every configured entry. |
+
+Unknown configuration fields are rejected. The strict profile requires all four registry paths; the standard profile requires findings. See [policies](policies.md). Workspace paths are confined to the trusted book root and symbolic-link paths are rejected.
+
+## Example configuration
+
+```json
+{
+  "schema_version": 1,
+  "profile": "strict-v1",
+  "parser_image": "booktool-parser:local",
+  "entries": ["book/book.adoc"],
+  "attributes": {"codedir": "examples"},
+  "concepts": "metadata/concepts.json",
+  "claims": "metadata/claims.json",
+  "findings": "metadata/findings.json",
+  "examples": "metadata/examples.json",
+  "languages": {
+    "go": {"adapter": "go", "version": "1.27"}
+  },
+  "listing": {"lines": 30, "columns": 72},
+  "prose": {"no_em_dash": true, "forbidden": ["seamless"]},
+  "global_prefixes": ["book/style/", "metadata/"],
+  "global_dependencies": ["bookcheck.json", "toolkit.lock"]
+}
+```
+
+Use a canonical manuscript entry for global IDs and prerequisite ordering. Do not list the same included manuscript twice. Use `bibliomatics dependencies --entry PATH` for a standalone preview.
+
+## Editorial registries
+
+### Concepts
+
+A JSON object keyed by concept ID. Each concept has a `defined_at` manuscript anchor and a `requires` prerequisite array. Optional `term` and `definition` fields populate the glossary.
+
+```json
+{
+  "reader": {
+    "defined_at": "reader-interface",
+    "requires": [],
+    "term": "Reader",
+    "definition": "An interface for reading bytes."
+  }
+}
+```
+
+In the manuscript, add the explicit definition marker at its anchor:
+
+```asciidoc
+[#reader-interface]
+[booktool-defines=reader]
+== Reader
+```
+
+Attach `[booktool-requires=reader]` to blocks that depend on the concept. The checker validates explicit declarations, definition order and prerequisite cycles using the same engine as [bibliomatics concepts](../concepts.md); it does not infer concepts from prose.
+
+### Claims
+
+A JSON array with `id`, `section`, `claim`, `evidence`, `status` (pending or verified), and `verified_against` when verified. Evidence may be a URL or a reference to recorded tests.
+
+```json
+[
+  {
+    "id": "reader-contract",
+    "section": "reader-interface",
+    "claim": "Reader reads bytes into a supplied slice.",
+    "evidence": "https://pkg.go.dev/io#Reader",
+    "status": "pending"
+  }
+]
+```
+
+The checker validates evidence fields and declared statuses, not the truth of a claim or the contents of a URL.
+
+### Review findings
+
+A JSON array with `id`, `section`, `description`, `severity` (must-fix, should-fix, note), `status` (open, resolved, accepted), and `resolution` for resolved or accepted findings.
+
+### Examples
+
+A JSON array with `id`, `sources` (root-relative paths) and either `command` (argv array) or a named `language` with `action` and `args`. Optional fields: `cwd` (default root), `timeout` (default 60 seconds, maximum 600), `stdout` (golden file), and `exit` (default 0).
+
+```json
+[
+  {
+    "id": "reader-demo",
+    "sources": ["examples/reader/main.go"],
+    "language": "go",
+    "action": "run",
+    "args": ["./examples/reader"],
+    "stdout": "examples/reader/stdout.txt",
+    "timeout": 120
+  }
+]
+```
+
+Commands execute only with `--run-examples`. Run only trusted manifests in a controlled environment without secrets. See [language adapters](../adapters.md).
+
+## Verification modes
+
+- Normal checks validate manuscript structure and configured registries. Example execution is opt-in.
+- `--release` adds explicit definition-marker requirements, verified claim and substantive review-finding checks according to the selected policy, and mandatory example execution.
+- Repeated `--changed PATH` reports affected configured entries as JSON. This is declared source dependency analysis, not a complete renderer dependency graph.
+
+Run [bibliomatics coverage --release](../inventory.md) separately for API references. Rendering, security review and editorial approval remain independent consumer gates.
+
+## Parser-backed validation
+
+Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--attribute NAME[=VALUE]` flags. Config attributes are passed to Asciidoctor as document attributes; CLI attributes override the corresponding config values. Editorial declarations use `booktool-defines` and `booktool-requires` block attributes instead of comment markers. See [parser-backed validation](../parser-validation.md) for the exact contract. Asciidoctor is the only manuscript parser.
+
+## Supported syntax and limits
+
+The [Asciidoctor integration](../document-model.md) handles conditional editions, tagged and line-range includes, anchors and effective listing source. The validator tracks absent optional includes and resolves conventional local interdocument references; unsupported output mappings remain blocking. See [parser validation](../parser-validation.md) for remaining coverage limits.
+
+Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. Figure alt-text presence does not certify its quality. Use [rendering verification](../rendering.md) to compare actual output, and maintain independent technical and editorial review.
