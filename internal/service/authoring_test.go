@@ -187,6 +187,7 @@ func TestReceiptBoundAuthoring(t *testing.T) {
 			if _, err := store.Record(ctx, preview.Proposal, stage, identity, "reject_draft"); !errors.Is(err, ErrReviewConflict) {
 				t.Fatal("decision overwritten", err)
 			}
+			exerciseRevisionApplication(t, store, preview.Proposal, baseline, stage, decision)
 		}
 		if _, err := review.Inspect(ctx, preview.Proposal, stage, current.ReceiptSHA256); !errors.Is(err, authoring.ErrStale) {
 			t.Fatal("baseline receipt accepted as candidate", err)
