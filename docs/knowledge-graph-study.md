@@ -1,5 +1,3 @@
-# Graph encoding experiment (archived)
+# Archived graph-encoding research
 
-The isolated KG0–KG5 encoding study is complete. Its native JSON/GCF comparison, token measurements, indexed-delta experiment and evaluation harness are preserved in the [pinned research source](https://github.com/blackwell-systems/bibliomatics/tree/eb81d4bd2f679d8798ffd4c110a33884d45b285b/studies/knowledge-graph) and [original report](https://github.com/blackwell-systems/bibliomatics/blob/eb81d4bd2f679d8798ffd4c110a33884d45b285b/docs/knowledge-graph-study.md). The [archive branch](https://github.com/blackwell-systems/bibliomatics/tree/archive/graph-encoding-study) retains the original workflow and pinned dependencies.
-
-The experiment did not establish sufficient product value to justify a separate graph transmission format. No production codec dependency was introduced. The native typed knowledge graph, graph queries, visualization and acceptance tests remain in the active product. No independent model evaluation was performed by this study. Reopen only with demonstrated consumer need.
+This historical record moved to [Archived graph-encoding research](archive/knowledge-graph-study.md). See the [documentation home](README.md).
