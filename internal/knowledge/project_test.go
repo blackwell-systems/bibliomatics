@@ -169,4 +169,18 @@ func TestPlannedReferenceProjection(t *testing.T) {
 	if !found {
 		t.Fatal("no incoming planned-reference edge")
 	}
+	g, err := b.finish(context.Background(), in.Scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Traverse(context.Background(), Traversal{
+		GraphDigest: g.Digest(), Start: target, Direction: Incoming,
+		Predicates: []Predicate{PlannedReference}, Nodes: 8, Edges: 8, Hops: 1, Bytes: MaxQueryBytes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Edges) != 1 || len(got.Nodes) != 2 || got.Edges[0].Target != target || got.Edges[0].Predicate != PlannedReference {
+		t.Fatalf("unexpected incoming traversal: %+v", got)
+	}
 }
