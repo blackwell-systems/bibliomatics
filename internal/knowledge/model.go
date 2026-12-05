@@ -50,6 +50,7 @@ const (
 	Entry             Kind = "entry"
 	File              Kind = "file"
 	UnresolvedAnchor  Kind = "unresolved_anchor"
+	PlannedAnchor     Kind = "planned_anchor"
 	UnresolvedConcept Kind = "unresolved_concept"
 	IncludeDirective  Kind = "include_directive"
 	APIDeclaration    Kind = "api_declaration"
@@ -75,6 +76,7 @@ const (
 	SourceFile                  Predicate = "source_file"
 	ReferencesAnchor            Predicate = "references_anchor"
 	UnresolvedReference         Predicate = "unresolved_reference"
+	PlannedReference            Predicate = "planned_reference"
 	RequiresFile                Predicate = "requires_file"
 	MissingOptionalFile         Predicate = "missing_optional_file"
 	DeclaresMissingDefinition   Predicate = "declares_missing_definition"
@@ -172,7 +174,7 @@ func validID(id ID) bool {
 	switch id.Kind {
 	case Concept, UnresolvedConcept, Entry, File:
 		return id.Namespace == ""
-	case Anchor, UnresolvedAnchor:
+	case Anchor, UnresolvedAnchor, PlannedAnchor:
 		return label(id.Namespace)
 	case APIDeclaration:
 		return digest(id.Namespace)
@@ -236,6 +238,8 @@ func validRelation(e Edge) bool {
 		return s.Kind == Block && t.Kind == Anchor && sameEntry
 	case UnresolvedReference:
 		return s.Kind == Block && t.Kind == UnresolvedAnchor && sameEntry
+	case PlannedReference:
+		return s.Kind == Block && t.Kind == PlannedAnchor && sameEntry
 	case SourceFile:
 		return s.Kind == Block && t.Kind == File
 	case RequiresFile, MissingOptionalFile:

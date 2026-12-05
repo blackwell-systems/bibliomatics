@@ -30,6 +30,7 @@ type Config struct {
 	Claims                string                     `json:"claims"`
 	Findings              string                     `json:"findings"`
 	Examples              string                     `json:"examples"`
+	PlannedDestinations   string                     `json:"planned_destinations"`
 	Baseline              string                     `json:"baseline"`
 	Languages             map[string]json.RawMessage `json:"languages"`
 	ExampleSourceSuffixes []string                   `json:"example_source_suffixes"`

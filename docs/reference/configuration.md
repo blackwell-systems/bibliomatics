@@ -26,6 +26,7 @@ See the [runnable quickstart](../quickstart.md) for an entire example repository
 | `examples` | string | Root-relative example manifest path. |
 | `languages` | object | Named runtime adapter configurations. |
 | `baseline` | string | Optional reviewed root-relative debt baseline. |
+| `planned_destinations` | string | Optional root-relative declaration of future local cross-reference targets. |
 | `example_source_suffixes` | string array | Defaults to .go, .py, .rs, .java, .js. |
 | `global_dependencies` | string array | Root-relative paths affecting every configured entry. |
 | `global_prefixes` | string array | Root-relative path prefixes affecting every configured entry. |
@@ -143,3 +144,15 @@ Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--at
 The [Asciidoctor integration](../document-model.md) handles conditional editions, tagged and line-range includes, anchors and effective listing source. The validator tracks absent optional includes and resolves conventional local interdocument references; unsupported output mappings remain blocking. See [parser validation](../parser-validation.md) for remaining coverage limits.
 
 Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. Figure alt-text presence does not certify its quality. Use [rendering verification](../rendering.md) to compare actual output, and maintain independent technical and editorial review.
+
+## Planned destinations
+
+A staged publication can declare future local anchors without inventing manuscript content. Set `planned_destinations` to a root-relative JSON file:
+
+```json
+{"schema_version":1,"entries":{"book.adoc":["later-topic"]}}
+```
+
+Use ordinary AsciiDoc references such as `<<later-topic,Later topic>>`. A declared absent local destination is reported in `pending_references` during draft checking. An unknown destination remains a hard integrity error. Every pending reference blocks `check --release` under the existing non-overridable cross-reference rule. Unused declarations do not block release. A declaration never creates an anchor or satisfies claim, coverage, concept or registry checks. A real anchor resolves the reference automatically. The plan is a tracked dependency; include it in sealed evidence inputs. Entries are separate namespaces; missing interdocument paths and anchors retain strict behavior.
+
+For explicit snapshot extraction, pass `parse --planned-destinations PATH`; the snapshot records the entry's declarations and `document` reports pending reference events. The native graph distinguishes `planned_anchor` and `planned_reference` from observed anchors and unknown references. Event counts are not exact macro occurrence counts. For draft HTML with the bundled print-index converter, set the trusted process environment `BOOKTOOL_PLANNED_DESTINATIONS` to the plan file and `BOOKTOOL_PLANNED_ENTRY` to the corresponding entry key. Declared missing local links render as non-clickable text with a forthcoming marker; real links retain their ordinary HTML. Do not set these environment variables for release rendering; run the strict release check and verify actual rendered destinations separately.

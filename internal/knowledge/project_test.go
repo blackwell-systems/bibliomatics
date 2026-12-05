@@ -143,3 +143,44 @@ func TestPublicProjection(t *testing.T) {
 	n, e := p.Graph.Counts()
 	t.Logf("public projection: nodes=%d edges=%d canonical_bytes=%d", n, e, len(p.Graph.CanonicalJSON()))
 }
+
+func TestPlannedReferenceProjection(t *testing.T) {
+	in := projectionFixture(t, false)
+	d, err := document.Decode(in.Document.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.PlannedDestinations = []string{"missing"}
+	b := newBuilder()
+	p := &Projection{}
+	if err := projectDocument(context.Background(), b, inputJSON(t, d), d, p); err != nil {
+		t.Fatal(err)
+	}
+	target := ID{Kind: PlannedAnchor, Namespace: d.Entry, Key: "missing"}
+	if refs := b.nodes[target]; len(refs) != 1 || refs[0].Basis != "declared" {
+		t.Fatal(refs)
+	}
+	found := false
+	for edge := range b.edges {
+		if edge.Target == target && edge.Predicate == PlannedReference {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no incoming planned-reference edge")
+	}
+	g, err := b.finish(context.Background(), in.Scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Traverse(context.Background(), Traversal{
+		GraphDigest: g.Digest(), Start: target, Direction: Incoming,
+		Predicates: []Predicate{PlannedReference}, Nodes: 8, Edges: 8, Hops: 1, Bytes: MaxQueryBytes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Edges) != 1 || len(got.Nodes) != 2 || got.Edges[0].Target != target || got.Edges[0].Predicate != PlannedReference {
+		t.Fatalf("unexpected incoming traversal: %+v", got)
+	}
+}

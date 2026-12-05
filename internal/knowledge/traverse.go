@@ -52,7 +52,7 @@ type Neighborhood struct {
 func validPredicate(p Predicate) bool {
 	switch p {
 	case PrerequisiteOf, DeclaresDefinitionAt, Contains, HasBlockAnchor,
-		SourceFile, ReferencesAnchor, UnresolvedReference, RequiresFile,
+		SourceFile, ReferencesAnchor, UnresolvedReference, PlannedReference, RequiresFile,
 		MissingOptionalFile, DeclaresMissingDefinition, DeclaresUnknownPrerequisite,
 		DefinesConcept, UsesConcept, DefinesUnknownConcept, UsesUnknownConcept,
 		HasIncludeDirective, IncludeSourceFile, PresentInclude,

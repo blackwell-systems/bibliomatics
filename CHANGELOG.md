@@ -74,3 +74,5 @@ No stable release has been tagged. Complete inline/source provenance, additional
 ### Experimental persistence consolidation
 
 - Merge storage-only PostgreSQL, AWS SDK immutable-object/conditional-pointer transport contracts, and offline export/inert staging at their verified scopes. No default backend selector, active migration, live cloud acceptance or production distribution.
+
+- Planned local cross-reference destinations: explicit entry-scoped declarations, pending reference diagnostics, strict release enforcement, graph projection and opt-in draft HTML treatment. No external dependencies.

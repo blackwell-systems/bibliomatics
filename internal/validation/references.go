@@ -83,6 +83,7 @@ func (c *Check) resolveReferences(primary document.Document, load documentLoader
 				c.recordLocal(primary.Entry, p, d.Entry)
 			}
 			c.recordOptional(primary.Entry, d)
+			c.recordPlannedReferences(d)
 			for _, finding := range d.Findings() {
 				c.integrity(d.Entry, finding)
 			}

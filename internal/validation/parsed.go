@@ -16,6 +16,19 @@ import (
 
 // Manuscript uses Asciidoctor as the only structural authority.
 func (c *Check) Manuscript(ctx context.Context, image string, attributes []string) {
+	var plan document.DestinationPlan
+	if c.Config.PlannedDestinations != "" {
+		p, err := c.Root.Resolve("", c.Config.PlannedDestinations)
+		if err != nil || !workspace.Regular(p) {
+			c.integrity(c.Config.PlannedDestinations, "missing or unsafe destination plan")
+			return
+		}
+		plan, err = document.ReadDestinationPlan(p)
+		if err != nil {
+			c.integrity(c.Config.PlannedDestinations, err.Error())
+			return
+		}
+	}
 	keys := make([]string, 0, len(c.Config.Attributes))
 	for key := range c.Config.Attributes {
 		keys = append(keys, key)
@@ -65,6 +78,7 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		if err != nil {
 			failures[entry] = err
 		} else {
+			plan.Apply(&d)
 			snapshots[entry] = d
 		}
 		return d, err
@@ -80,6 +94,9 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		if err != nil {
 			c.integrity(entry, "parser failed: "+err.Error())
 			continue
+		}
+		if c.Config.PlannedDestinations != "" {
+			c.recordLocal(entry, c.Config.PlannedDestinations, entry)
 		}
 		c.consumeDocument(d)
 		c.resolveReferences(d, load)
@@ -176,6 +193,7 @@ func (c *Check) consumeDocument(d document.Document) {
 		}
 	}
 	c.recordOptional(d.Entry, d)
+	c.recordPlannedReferences(d)
 	for _, finding := range d.Findings() {
 		// Parser diagnostics are always hard findings. Explicit alt-text
 		// presence checks remain an editorial policy.

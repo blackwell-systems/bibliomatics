@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func parseBook(args []string, out, errOut io.Writer) int {
@@ -36,6 +38,21 @@ func parseBook(args []string, out, errOut io.Writer) int {
 	if err != nil {
 		return fail(errOut, "parse", err)
 	}
+	if *opts.planned != "" {
+		ws, err := workspace.Open(*root)
+		if err != nil {
+			return fail(errOut, "parse", err)
+		}
+		p, err := ws.Resolve("", *opts.planned)
+		if err != nil || !workspace.Regular(p) {
+			return fail(errOut, "parse", fmt.Errorf("missing or unsafe destination plan"))
+		}
+		plan, err := document.ReadDestinationPlan(p)
+		if err != nil {
+			return fail(errOut, "parse", err)
+		}
+		plan.Apply(&d)
+	}
 	if *report != "" {
 		if err := writeJSON(*report, d); err != nil {
 			return fail(errOut, "parse", err)
@@ -54,11 +71,12 @@ func parseBook(args []string, out, errOut io.Writer) int {
 }
 
 type cliParseOptions struct {
-	root   *string
-	entry  *string
-	image  *string
-	report *string
-	attrs  *values
+	root    *string
+	entry   *string
+	image   *string
+	report  *string
+	attrs   *values
+	planned *string
 }
 
 func bindParseFlags(f *flag.FlagSet) cliParseOptions {
@@ -69,10 +87,11 @@ func bindParseFlags(f *flag.FlagSet) cliParseOptions {
 	var attrs values
 	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
 	return cliParseOptions{
-		root:   root,
-		entry:  entry,
-		image:  image,
-		report: report,
-		attrs:  &attrs,
+		root:    root,
+		entry:   entry,
+		image:   image,
+		report:  report,
+		attrs:   &attrs,
+		planned: f.String("planned-destinations", "", "root-relative planned destination JSON"),
 	}
 }

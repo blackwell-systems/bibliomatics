@@ -94,6 +94,33 @@ jobs:
           FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
           DOCKERFILE
+      - name: Verify planned destinations from draft to release
+        run: |
+          root=$(mktemp -d)
+          bin=/tmp/bibliomatics
+          printf '= Synthetic publication\n\nSee <<later,Later topic>>.\n' > "$root/book.adoc"
+          printf '%s\n' '{"schema_version":1,"entries":{"book.adoc":["later"]}}' > "$root/destinations.json"
+          printf '%s\n' '{"schema_version":1,"profile":"compatibility-v1","entries":["book.adoc"],"planned_destinations":"destinations.json"}' > "$root/bookcheck.json"
+          "$bin" check --root "$root" --parser-image booktool-parser:local --report "$root/check.json"
+          jq -e '.blocking == 0 and any(.pending_references[]; .target == "later")' "$root/check.json"
+          "$bin" parse --root "$root" --entry book.adoc --image booktool-parser:local --planned-destinations destinations.json --output "$root/document.json"
+          "$bin" document --input "$root/document.json" --report "$root/document-check.json"
+          jq -e '(.anchors | index("later") == null) and any(.pending_references[]; .target == "later")' "$root/document-check.json"
+          "$bin" dependencies --root "$root" --entry book.adoc --parser-image booktool-parser:local | jq -e 'index("destinations.json") != null'
+          if "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/release.json"; then exit 1; fi
+          jq -e 'any(.diagnostics[]; .rule == "cross-reference" and .disposition == "blocking" and (.message | contains("later")))' "$root/release.json"
+          BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/draft.html" "$root/book.adoc"
+          grep -F 'class="tbk-planned-reference"' "$root/draft.html"
+          if grep -F 'href="#later"' "$root/draft.html"; then exit 1; fi
+          printf '\nSee <<typo,Unknown>>.\n' >> "$root/book.adoc"
+          if "$bin" check --root "$root" --parser-image booktool-parser:local --report "$root/invalid.json"; then exit 1; fi
+          jq -e 'any(.diagnostics[]; .disposition == "blocking" and (.message | contains("typo")))' "$root/invalid.json"
+          printf '= Synthetic publication\n\nSee <<later,Later topic>>.\n\n[#later]\n== Later topic\n\nContent.\n' > "$root/book.adoc"
+          "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/resolved.json"
+          jq -e '.blocking == 0 and ((.pending_references // []) | length == 0)' "$root/resolved.json"
+          BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/resolved.html" "$root/book.adoc"
+          grep -F 'href="#later"' "$root/resolved.html"
+          if grep -F 'class="tbk-planned-reference"' "$root/resolved.html"; then exit 1; fi
       - name: Native end-to-end manuscript, examples and indexes
         run: |
           root=$(mktemp -d)

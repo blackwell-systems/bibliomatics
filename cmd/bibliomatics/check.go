@@ -60,6 +60,7 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	v.Manuscript(context.Background(), image, parserAttrs)
+	pending := v.CheckPlannedReferences(*release)
 	v.Concepts(*release)
 	editorial := v.Editorial(*release)
 	v.Examples(context.Background(), *execute, *release)
@@ -102,6 +103,10 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "check", e)
 	}
 	result.CheckScope = &policy.CheckScope{ExamplesRequested: *execute, ReleaseMode: *release}
+	result.PendingReferences = pending
+	for _, ref := range pending {
+		fmt.Fprintln(errOut, "planned reference:", ref.Path, ref.Target)
+	}
 	for _, d := range result.Diagnostics {
 		fmt.Fprintf(errOut, "%s [%s] %s: %s (%s)\n", d.Severity, d.Rule, d.Where, d.Message, d.Disposition)
 	}
