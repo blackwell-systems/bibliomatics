@@ -71,11 +71,11 @@ func parseBook(args []string, out, errOut io.Writer) int {
 }
 
 type cliParseOptions struct {
-	root   *string
-	entry  *string
-	image  *string
-	report *string
-	attrs  *values
+	root    *string
+	entry   *string
+	image   *string
+	report  *string
+	attrs   *values
 	planned *string
 }
 
@@ -87,11 +87,11 @@ func bindParseFlags(f *flag.FlagSet) cliParseOptions {
 	var attrs values
 	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
 	return cliParseOptions{
-		root:   root,
-		entry:  entry,
-		image:  image,
-		report: report,
-		attrs:  &attrs,
+		root:    root,
+		entry:   entry,
+		image:   image,
+		report:  report,
+		attrs:   &attrs,
 		planned: f.String("planned-destinations", "", "root-relative planned destination JSON"),
 	}
 }

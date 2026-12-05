@@ -64,3 +64,6 @@ Asciidoctor owns parsed block structure, effective listing text, consumed includ
 URI reads are disabled. The extractor is for trusted sources and is not a host filesystem sandbox; use the isolated Docker path for inspection. The parser instrumentation rejects successfully consumed include paths outside the selected book root, but this does not constitute a guarantee that no outside data was read before rejection.
 
 The [nested fixture](../../tests/fixtures/asciidoc/nested/) verifies nested listings, list items and title/cell references. The public [semantic fixture](../../tests/fixtures/asciidoc/semantic/) exercises conditional editions, multi-tag includes, inline anchors, references, images, index terms and footnotes. Complete inline capture, exact source provenance, and complete asset resolution remain in development.
+
+
+Optional planned destination declarations are recorded separately from observed anchors. Pending local references are exposed in document reports and projected as declared planned-anchor nodes with observed incoming reference edges. They do not satisfy any registry anchor check; release checking rejects unresolved planned references. See [configuration](../reference/configuration.md#planned-destinations).

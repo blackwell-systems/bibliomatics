@@ -140,13 +140,13 @@ type CheckScope struct {
 }
 
 type Report struct {
-	SchemaVersion   int         `json:"schema_version"`
-	Profile         string      `json:"profile"`
-	PolicySignature string      `json:"policy_signature"`
-	Diagnostics     []Row       `json:"diagnostics"`
-	StaleBaseline   []string    `json:"stale_baseline"`
-	Blocking        int         `json:"blocking"`
-	CheckScope      *CheckScope `json:"check_scope,omitempty"`
+	SchemaVersion     int                         `json:"schema_version"`
+	Profile           string                      `json:"profile"`
+	PolicySignature   string                      `json:"policy_signature"`
+	Diagnostics       []Row                       `json:"diagnostics"`
+	StaleBaseline     []string                    `json:"stale_baseline"`
+	Blocking          int                         `json:"blocking"`
+	CheckScope        *CheckScope                 `json:"check_scope,omitempty"`
 	PendingReferences []document.PlannedReference `json:"pending_references,omitempty"`
 }
 

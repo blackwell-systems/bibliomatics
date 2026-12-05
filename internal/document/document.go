@@ -53,31 +53,31 @@ type Inline struct {
 }
 
 type Document struct {
-	SchemaVersion   int            `json:"schema_version"`
-	Format          string         `json:"format"`
-	Entry           string         `json:"entry"`
-	Nodes           []Node         `json:"nodes"`
-	Diagnostics     []Diagnostic   `json:"diagnostics"`
-	Parser          *Parser        `json:"parser"`
-	Includes        []string       `json:"includes"`
-	MissingOptional []string       `json:"missing_optional_includes"`
-	Catalog         []string       `json:"anchors"`
-	Inline          []Inline       `json:"inline"`
-	IncludeEvents   []IncludeEvent `json:"include_events,omitempty"`
-	UnownedInline   map[string]int `json:"unowned_inline,omitempty"`
-	PlannedDestinations []string `json:"planned_destinations,omitempty"`
-	decodedBytes    int
+	SchemaVersion       int            `json:"schema_version"`
+	Format              string         `json:"format"`
+	Entry               string         `json:"entry"`
+	Nodes               []Node         `json:"nodes"`
+	Diagnostics         []Diagnostic   `json:"diagnostics"`
+	Parser              *Parser        `json:"parser"`
+	Includes            []string       `json:"includes"`
+	MissingOptional     []string       `json:"missing_optional_includes"`
+	Catalog             []string       `json:"anchors"`
+	Inline              []Inline       `json:"inline"`
+	IncludeEvents       []IncludeEvent `json:"include_events,omitempty"`
+	UnownedInline       map[string]int `json:"unowned_inline,omitempty"`
+	PlannedDestinations []string       `json:"planned_destinations,omitempty"`
+	decodedBytes        int
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`
 	Section *string `json:"section"`
 }
 type Report struct {
-	Format   string   `json:"format"`
-	Entry    string   `json:"entry"`
-	Nodes    int      `json:"nodes"`
-	Anchors  []string `json:"anchors"`
-	Findings []string `json:"findings"`
+	Format            string             `json:"format"`
+	Entry             string             `json:"entry"`
+	Nodes             int                `json:"nodes"`
+	Anchors           []string           `json:"anchors"`
+	Findings          []string           `json:"findings"`
 	PendingReferences []PlannedReference `json:"pending_references,omitempty"`
 }
 
