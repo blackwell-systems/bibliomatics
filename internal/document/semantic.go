@@ -125,6 +125,10 @@ func (d Document) inlineFindings() []string {
 	for _, id := range d.Anchors() {
 		anchors[id] = true
 	}
+	planned := make(map[string]bool, len(d.PlannedDestinations))
+	for _, id := range d.PlannedDestinations {
+		planned[id] = true
+	}
 	out := []string{}
 	// Conversion callbacks may repeat, so detect only distinct-owner anchor
 	// collisions here. Native parser warnings and duplicate block IDs remain
@@ -156,7 +160,7 @@ func (d Document) inlineFindings() []string {
 		case "xref":
 			ref, _ := n.Attributes["refid"].(string)
 			external, _ := n.Attributes["path"].(string)
-			if external == "" && ref != "" && !anchors[ref] {
+			if external == "" && ref != "" && !anchors[ref] && !planned[ref] {
 				out = append(out, where+": unresolved inline cross-reference "+ref)
 			}
 		case "image":

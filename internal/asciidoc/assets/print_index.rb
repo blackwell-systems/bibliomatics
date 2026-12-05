@@ -23,8 +23,36 @@ module TechnicalBookPrintIndex
     end
   end
 
+  def self.planned?(key)
+    path = ENV["BOOKTOOL_PLANNED_DESTINATIONS"]
+    entry = ENV["BOOKTOOL_PLANNED_ENTRY"]
+    return false if !path || path.empty? || !entry || entry.empty?
+    @planned ||= begin
+      raw = File.read(path, 1_048_577)
+      raise "destination plan exceeds byte limit" if raw.bytesize > 1_048_576
+      plan = JSON.parse(raw)
+      raise "invalid destination plan" unless plan["schema_version"] == 1 && plan["entries"].is_a?(Hash)
+      ids = plan["entries"].fetch(entry, [])
+      raise "invalid destination IDs" unless ids.is_a?(Array) && ids.length <= 10_000 && ids.uniq == ids && ids.all? { |id| id.is_a?(String) && id.match?(/\A[A-Za-z_][A-Za-z0-9_.:-]{0,255}\z/) }
+      ids.to_h { |id| [id, true] }
+    end
+    @planned.key?(key)
+  end
+
   class Converter < (Asciidoctor::Converter.for 'html5')
     register_for 'html5'
+
+    # Explicit renderer opt-in only; manuscript attributes cannot supply a plan.
+    def convert_inline_anchor(node)
+      if node.type == :xref && !node.attr("path", nil, false)
+        key = node.attr("refid", nil, false)
+        if key && !node.document.catalog[:refs].key?(key) && TechnicalBookPrintIndex.planned?(key)
+          label = node.text || CGI.escapeHTML(key)
+          return %(<span class="tbk-planned-reference">#{label} <em>(forthcoming)</em></span>)
+        end
+      end
+      super
+    end
 
     def convert_inline_indexterm(node)
       doc = node.document

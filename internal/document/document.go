@@ -65,6 +65,7 @@ type Document struct {
 	Inline          []Inline       `json:"inline"`
 	IncludeEvents   []IncludeEvent `json:"include_events,omitempty"`
 	UnownedInline   map[string]int `json:"unowned_inline,omitempty"`
+	PlannedDestinations []string `json:"planned_destinations,omitempty"`
 	decodedBytes    int
 }
 type RegistryRow struct {
@@ -77,6 +78,7 @@ type Report struct {
 	Nodes    int      `json:"nodes"`
 	Anchors  []string `json:"anchors"`
 	Findings []string `json:"findings"`
+	PendingReferences []PlannedReference `json:"pending_references,omitempty"`
 }
 
 const MaxSnapshotBytes = 64 << 20
@@ -110,6 +112,12 @@ func Decode(data []byte) (Document, error) {
 		if n.Parent != nil && (*n.Parent < 0 || *n.Parent >= i) {
 			return d, fmt.Errorf("node %d: invalid parent", i)
 		}
+	}
+	if err := validatePlanned(d.PlannedDestinations); err != nil {
+		return d, err
+	}
+	if len(d.PlannedDestinations) > 0 && d.Parser == nil {
+		return d, fmt.Errorf("planned destinations require parser identity")
 	}
 	if err := d.validateSemantic(); err != nil {
 		return d, err
@@ -215,5 +223,5 @@ func (d Document) Validate(rows []RegistryRow) Report {
 			findings = append(findings, id+": unknown AST anchor "+*r.Section)
 		}
 	}
-	return Report{d.Format, d.Entry, len(d.Nodes), anchors, findings}
+	return Report{Format: d.Format, Entry: d.Entry, Nodes: len(d.Nodes), Anchors: anchors, Findings: findings, PendingReferences: d.PendingReferences()}
 }

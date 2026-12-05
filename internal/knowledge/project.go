@@ -324,6 +324,10 @@ func projectDocument(ctx context.Context, b *builder, input ReportInput, d docum
 			return err
 		}
 	}
+	planned := make(map[string]int, len(d.PlannedDestinations))
+	for i, id := range d.PlannedDestinations {
+		planned[id] = i
+	}
 	for i, event := range d.Inline {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -345,7 +349,12 @@ func projectDocument(ctx context.Context, b *builder, input ReportInput, d docum
 		a, pred := anchor(key), ReferencesAnchor
 		if _, exists := b.nodes[a]; !exists {
 			a.Kind, pred = UnresolvedAnchor, UnresolvedReference
-			if err := b.ensure(a, r); err != nil {
+			anchorRef := r
+			if i, ok := planned[key]; ok {
+				a.Kind, pred = PlannedAnchor, PlannedReference
+				anchorRef = reportRef("document.json", input, rowLocator("planned_destinations", i), "record", "declared")
+			}
+			if err := b.ensure(a, anchorRef); err != nil {
 				return err
 			}
 		}

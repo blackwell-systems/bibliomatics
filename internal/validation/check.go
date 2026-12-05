@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/blackwell-systems/bibliomatics/internal/concepts"
 	"github.com/blackwell-systems/bibliomatics/internal/config"
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 	"github.com/blackwell-systems/bibliomatics/internal/policy"
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"os"
@@ -31,6 +32,7 @@ type Check struct {
 	Optional       map[string]map[string]bool
 	locations      map[string]location
 	refs           []reference
+	pending        []document.PlannedReference
 	uses           []concepts.Event
 	nextPosition   int
 	exampleSources map[string]bool
@@ -126,3 +128,23 @@ func (c *Check) Affected(changed []string) ([]string, error) {
 	return out, nil
 }
 func (c *Check) ReferenceCount() int { return len(c.refs) }
+
+func (c *Check) recordPlannedReferences(d document.Document) {
+	c.pending = append(c.pending, d.PendingReferences()...)
+}
+
+// CheckPlannedReferences preserves draft obligations and enforces them in
+// release mode through the existing non-overridable cross-reference rule.
+func (c *Check) CheckPlannedReferences(release bool) []document.PlannedReference {
+	out := append([]document.PlannedReference{}, c.pending...)
+	if release {
+		for _, ref := range out {
+			where := ref.Path
+			if ref.Line != nil {
+				where += fmt.Sprintf(":%d", *ref.Line)
+			}
+			c.add(where, "unresolved planned cross-reference "+ref.Target, "cross-reference")
+		}
+	}
+	return out
+}
