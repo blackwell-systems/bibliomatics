@@ -107,9 +107,9 @@ jobs:
           "$bin" document --input "$root/document.json" --report "$root/document-check.json"
           jq -e '(.anchors | index("later") == null) and any(.pending_references[]; .target == "later")' "$root/document-check.json"
           "$bin" dependencies --root "$root" --entry book.adoc --parser-image booktool-parser:local | jq -e 'index("destinations.json") != null'
-          if "$bin" check --root "$root" --parser-image booktool-parser:local --release --report "$root/release.json"; then exit 1; fi
+          if "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/release.json"; then exit 1; fi
           jq -e 'any(.diagnostics[]; .rule == "cross-reference" and .disposition == "blocking" and (.message | contains("later")))' "$root/release.json"
-          BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby -S asciidoctor -r /tmp/bibliomatics-assets/print_index.rb -o "$root/draft.html" "$root/book.adoc"
+          BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/draft.html" "$root/book.adoc"
           grep -F 'class="tbk-planned-reference"' "$root/draft.html"
           if grep -F 'href="#later"' "$root/draft.html"; then exit 1; fi
           printf '\nSee <<typo,Unknown>>.\n' >> "$root/book.adoc"
@@ -118,7 +118,7 @@ jobs:
           printf '= Synthetic publication\n\nSee <<later,Later topic>>.\n\n[#later]\n== Later topic\n\nContent.\n' > "$root/book.adoc"
           "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/resolved.json"
           jq -e '.blocking == 0 and ((.pending_references // []) | length == 0)' "$root/resolved.json"
-          BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby -S asciidoctor -r /tmp/bibliomatics-assets/print_index.rb -o "$root/resolved.html" "$root/book.adoc"
+          BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/resolved.html" "$root/book.adoc"
           grep -F 'href="#later"' "$root/resolved.html"
           if grep -F 'class="tbk-planned-reference"' "$root/resolved.html"; then exit 1; fi
       - name: Native end-to-end manuscript, examples and indexes
