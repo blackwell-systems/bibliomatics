@@ -14,8 +14,8 @@ func TestPlannedDestinations(t *testing.T) {
 	}
 	d := Document{
 		SchemaVersion: 1, Format: "asciidoc", Entry: "book.adoc",
-		Parser: &Parser{Name: "fixture", Version: "1"},
-		Nodes: []Node{{Kind: "paragraph", Path: "book.adoc"}},
+		Parser:   &Parser{Name: "fixture", Version: "1"},
+		Nodes:    []Node{{Kind: "paragraph", Path: "book.adoc"}},
 		Includes: []string{}, Catalog: []string{},
 		Inline: []Inline{
 			{Kind: "xref", Owner: 0, Attributes: map[string]any{"refid": "later"}},

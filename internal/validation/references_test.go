@@ -45,7 +45,7 @@ func TestPlannedReferenceReleaseGate(t *testing.T) {
 	c := New(root, config.Config{}, p)
 	d := document.Document{
 		Entry: "book.adoc", PlannedDestinations: []string{"later"},
-		Nodes: []document.Node{{Kind: "paragraph", Path: "book.adoc"}},
+		Nodes:  []document.Node{{Kind: "paragraph", Path: "book.adoc"}},
 		Inline: []document.Inline{{Kind: "xref", Owner: 0, Attributes: map[string]any{"refid": "later"}}},
 	}
 	c.recordPlannedReferences(d)
