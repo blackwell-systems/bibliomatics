@@ -96,6 +96,13 @@ jobs:
           FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
           DOCKERFILE
+      - name: Exercise direct-parser doctor with a real Docker mount
+        run: |
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          BIBLIOMATICS_PARSER_TMPDIR="$scratch" /tmp/bibliomatics doctor --parser-image booktool-parser:local --report /tmp/doctor.json
+          jq -e '.passed and any(.checks[]; .name=="parser-scratch" and .status=="passed")' /tmp/doctor.json
+          test -z "$(ls -A "$scratch")"
       - name: Verify planned destinations from draft to release
         run: |
           root=$(mktemp -d)

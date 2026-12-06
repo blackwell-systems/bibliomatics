@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
 
 func TestRenderedInspectionBoundaries(t *testing.T) {
@@ -52,5 +53,25 @@ func TestRenderedInspectionBoundaries(t *testing.T) {
 	}
 	if _, err := denied.EditionPages(ctx, ReportRequest{}); !errors.Is(err, ErrCapabilityDenied) {
 		t.Fatal(err)
+	}
+}
+
+func TestPrintedDestinationProjection(t *testing.T) {
+	entry := pdfverify.IndexEntry{Destinations: []string{"intro", "cost"}}
+	row := pdfverify.IndexResult{ResolvedDestinations: []string{"render-intro", "render-cost"}}
+	pages := map[string]int{"render-intro": 2, "render-cost": 3, "intro": 1}
+	got := printedDestinations("source-anchor", entry, row, pages)
+	if len(got) != 2 || got[0].SourceAnchor != "intro" || got[0].Name != "render-intro" ||
+		got[0].PhysicalPage != 2 || got[1].PhysicalPage != 3 {
+		t.Fatal(got)
+	}
+	row.ResolvedDestinations = nil
+	got = printedDestinations("source-anchor", entry, row, pages)
+	if got[0].Name != "" || got[0].PhysicalPage != 0 || got[0].SourceAnchor != "intro" {
+		t.Fatal("unresolved source ID must not claim a page", got)
+	}
+	got = printedDestinations("", entry, row, pages)
+	if got[0].Name != "intro" || got[0].SourceAnchor != "" || got[0].PhysicalPage != 1 {
+		t.Fatal("legacy exact-name projection changed", got)
 	}
 }

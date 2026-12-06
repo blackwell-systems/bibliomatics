@@ -12,6 +12,7 @@ import (
 type PrintedDestination struct {
 	Name         string `json:"name"`
 	PhysicalPage int    `json:"physical_page,omitempty"`
+	SourceAnchor string `json:"source_anchor,omitempty"`
 }
 
 type PrintIndexRow struct {
@@ -63,6 +64,25 @@ func (s *Inspection) checkRecordedPDF(ctx context.Context, current evidence.Resu
 	return nil
 }
 
+// Preserve unresolved source IDs without inventing a physical page. Only
+// resolved renderer names are used for physical-page lookups.
+func printedDestinations(mode string, entry pdfverify.IndexEntry, row pdfverify.IndexResult, pages map[string]int) []PrintedDestination {
+	out := make([]PrintedDestination, 0, len(entry.Destinations))
+	for i, target := range entry.Destinations {
+		if mode == "source-anchor" {
+			d := PrintedDestination{SourceAnchor: target}
+			if len(row.ResolvedDestinations) == len(entry.Destinations) {
+				d.Name = row.ResolvedDestinations[i]
+				d.PhysicalPage = pages[d.Name]
+			}
+			out = append(out, d)
+		} else {
+			out = append(out, PrintedDestination{Name: target, PhysicalPage: pages[target]})
+		}
+	}
+	return out
+}
+
 func (s *Inspection) PrintIndex(ctx context.Context, req ReportRequest) (ReportPage[PrintIndexRow], error) {
 	if err := s.require(ReadRendered); err != nil {
 		return ReportPage[PrintIndexRow]{}, err
@@ -87,10 +107,7 @@ func (s *Inspection) PrintIndex(ctx context.Context, req ReportRequest) (ReportP
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			dests := []PrintedDestination{}
-			for _, name := range r.Expectations.PrintIndex.Entries[i].Destinations {
-				dests = append(dests, PrintedDestination{Name: name, PhysicalPage: r.Destinations[name]})
-			}
+			dests := printedDestinations(r.Expectations.PrintIndex.DestinationMode, r.Expectations.PrintIndex.Entries[i], row, r.Destinations)
 			rows = append(rows, PrintIndexRow{Term: row.Term, IndexPage: row.Page, Column: row.Column, Expected: row.Expected, Actual: row.Actual, Passed: row.Passed, PDFSHA256: r.PDFSHA256, Destinations: dests})
 		}
 		return rows, nil

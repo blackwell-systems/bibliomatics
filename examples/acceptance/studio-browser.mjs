@@ -111,10 +111,16 @@ try {
   await client.send("Page.setDownloadBehavior",{behavior:"allow",downloadPath:downloadDir});
   async function downloaded(name){
     for(let i=0;i<100;i++){
-      try{return await readFile(resolve(downloadDir,name));}catch(e){if(e.code!=="ENOENT")throw e;}
+      try{
+        const bytes=await readFile(resolve(downloadDir,name));
+        const complete=name.endsWith(".png")
+          ? bytes.length>=24&&bytes.subarray(-12).toString("hex")==="0000000049454e44ae426082"
+          : name.endsWith(".svg")&&bytes.toString().trimEnd().endsWith("</svg>");
+        if(complete)return bytes;
+      }catch(e){if(e.code!=="ENOENT")throw e;}
       await delay(100);
     }
-    throw new Error("Missing export: "+name);
+    throw new Error("Missing or incomplete export: "+name);
   }
   await graphClick("Export SVG");
   await waitText(".atlas-export-notice","SVG prepared");

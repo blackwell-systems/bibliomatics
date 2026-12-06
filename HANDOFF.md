@@ -109,3 +109,5 @@ See [persistence profile and migration scope](docs/persistence-profiles.md) for 
 ### Planned destinations candidate
 
 The toolkit candidate supports entry-local declared destinations, separate pending reference reports, hard release gating, native graph projection and opt-in draft HTML rendering. Synthetic fixture only. Exact-head CI evidence and real consumer verification are pending; no release approval.
+
+#8 verification: 566247b passed native Go 1.27.4 format/vet/race (required Poppler), parser smoke and the public PDF/receipt checks. Publishing failed on a zero-byte file read during Studio PNG download (run 47616076583). Follow-up waits for complete export bytes without weakening format assertions, projects source-anchor destinations correctly through shared inspection, and adds a real Docker doctor mount probe in native CI. Full exact-head integrated acceptance and macOS/Colima remain outstanding.
