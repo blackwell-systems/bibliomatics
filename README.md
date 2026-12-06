@@ -2,9 +2,6 @@
   <img src="assets/branding/bibliomatics.png" alt="Bibliomatics" width="780">
 </h1>
 
-
-**Agent-native publication engineering.**
-
 [![Release rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml)
 ![Go standard library](https://img.shields.io/badge/core-Go%20standard%20library-00ADD8?logo=go&logoColor=white)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -12,41 +9,74 @@
 
 **Build technical publications with the same engineering discipline as software.**
 
-Bibliomatics is an open-source publication engineering toolkit for authors, engineering teams, CI pipelines, and AI agents. It treats a technical publication as a structured, versioned artifact with executable examples, dependencies, concepts, API coverage, editorial evidence, and rendered outputs.
+Bibliomatics is an open-source publication engineering toolkit for authors, engineering teams, CI pipelines, and AI agents. It treats a technical publication as a structured, versioned artifact and verifies it the way CI verifies code: it parses the manuscript, checks structure and cross-references, runs the code examples against their expected output, reconciles API coverage, checks rendered PDFs and printed indexes, and seals the results in a receipt tied to exact inputs. Authors, CI and AI agents read the same evidence through the CLI, a local browser workbench (Studio) or an optional read-only MCP adapter.
 
-Validate manuscripts, test source examples, inspect concept relationships, reconcile coverage, and verify rendered editions through a native Go CLI. Authors and agents can inspect the same receipt-bound evidence through the CLI, Bibliomatics Studio, and the optional MCP adapter.
+It runs on your machine with no database, cloud account or custom manuscript repository, and it keeps your editor, Git workflow and renderer. The core is a single Go binary with no third-party module dependencies. AsciiDoc is the implemented manuscript format.
 
-Start locally: no database, cloud account, job manager or custom manuscript repository is required. Build and verify with the tools your publication actually uses. The core has no third-party Go module dependencies. Bibliomatics is independent of the language taught, publisher, and external rendering pipeline; AsciiDoc is the currently implemented manuscript format.
+[Quickstart](#quickstart) · [Adopt an existing book](#adopt-an-existing-book) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
-[Quickstart](#quickstart) · [Adopt an existing manuscript](docs/adoption.md) · [Public publishing example](examples/acceptance/README.md) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
+## What it answers
 
-## Bibliomatics in action
+| Question | Command |
+| --- | --- |
+| Is my Docker and parser setup usable? | `doctor` |
+| Do includes, anchors and cross-references resolve? | `check` |
+| Do my code examples still run and match their recorded output? | `check --run-examples` |
+| What does the parsed manuscript actually contain? | `parse`, `document` |
+| Are concepts introduced before they are needed? | `concepts` |
+| Which APIs have I covered, and which are missing or excluded? | `inventory`, `coverage` |
+| Which entries does a changed file affect? | `dependencies` |
+| Can I generate the glossary and subject and API indexes? | `index` |
+| Are PDF pages, fonts, destinations and printed index page numbers correct? | `pdf-verify` |
+| Do editions or rebuilds differ in content or pixels? | `pdf-compare`, `visual` |
+| What was verified, for which inputs and toolchain, and is it still current? | `evidence run`, `evidence verify`, `quality` |
+| Can I browse or query all of that? | `serve` (Studio), `inspect` |
 
-The [public publishing example](examples/acceptance/README.md) demonstrates a multi-chapter technical publication with executable examples, light and dark PDFs, numeric print indexes and deliberately failing checks. See [actual Studio captures and reproducible demonstrations](docs/demonstrations.md). For a smaller first run, use the quickstart below. You can inspect a sealed run in the CLI, [Studio](docs/studio.md), or [MCP](mcp/README.md) without rerunning its verification.
+Every command has `--help`. `bibliomatics commands` emits a machine-readable catalog. See the [CLI reference](docs/reference/cli.md).
+
+## Requirements
+
+| Capability | Needs |
+| --- | --- |
+| Build the CLI | Go 1.27.4 (the CI reference toolchain) and Git |
+| Manuscript checks | Docker, or a compatible engine such as Colima, plus a local Asciidoctor image (built below) |
+| Example execution | The runtimes your examples use (Go, Python, Node.js, Rust and others) |
+| PDF checks | Poppler; qpdf for internal-link checks |
+| Rendering | Your own renderer; Bibliomatics checks its output and does not replace it |
+| Studio | A browser and a sealed verification run |
+
+Linux is the reference host. macOS works with a local Docker engine, but Docker must be able to see the parser's scratch directory (see [known limits](#known-limits)). See [installation](docs/getting-started/installation.md) for platform details.
 
 ## Quickstart
 
-Build from a reviewed source checkout using the Go 1.27.4 toolchain used by CI. See [installation and compatibility](docs/installation.md) for capability-specific requirements and platform limits. The project is pre-release; pin an immutable commit for reproducible adoption.
+Build from a clean checkout. The project is pre-release, so pin an exact commit when you adopt it.
 
 ```bash
 git clone https://github.com/blackwell-systems/bibliomatics.git
 cd bibliomatics
-
 mkdir -p build
 CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
-./build/bibliomatics --help
 ```
 
-Prepare the local parser image (Docker is required for manuscript checks):
+**1. Check the host.** `doctor` reports Docker CLI, engine, context and credential-helper problems before they turn into confusing parser failures.
+
+```bash
+./build/bibliomatics doctor
+```
+
+**2. Build the parser image.**
 
 ```bash
 docker build -t booktool-parser:local - <<'DOCKERFILE'
 FROM ruby:3.3-slim
 RUN gem install asciidoctor -v 2.0.23 --no-document
 DOCKERFILE
+./build/bibliomatics doctor --parser-image booktool-parser:local
 ```
 
-Run the included [minimal technical book](examples/quickstart/). It contains a manuscript, a tagged Go listing, a golden output file and editorial registries.
+The second `doctor` run also probes whether Docker can see the parser's scratch directory.
+
+**3. Verify the sample book.** The [minimal technical book](examples/quickstart/) has a manuscript, a tagged Go listing, golden output and editorial registries.
 
 ```bash
 ./build/bibliomatics check \
@@ -55,9 +85,9 @@ Run the included [minimal technical book](examples/quickstart/). It contains a m
   --report build/quickstart/diagnostics.json
 ```
 
-The check follows source includes, verifies cross-references and explicit concept declarations, executes the example and compares its output. It returns a nonzero exit code on blocking findings.
+This follows includes, verifies cross-references and concept declarations, runs the example and compares its output. It exits nonzero on blocking findings.
 
-Generate a standalone HTML and JSON quality summary:
+**4. Summarize the results.**
 
 ```bash
 ./build/bibliomatics quality \
@@ -66,176 +96,80 @@ Generate a standalone HTML and JSON quality summary:
   --html build/quickstart/quality.html
 ```
 
-Open `build/quickstart/quality.html` in a browser. Only the checks actually represented by supplied reports are shown as completed; other stages remain `not-run`.
+Open `build/quickstart/quality.html`. Stages without a supplied report show as `not-run`, never as passed.
 
-Continue with [real Asciidoctor parsing, generated indexes and a deliberate failure](docs/quickstart.md). The quickstart is exercised by CI.
+**5. Open Studio.**
 
-## Why publication engineering?
-
-A successful render establishes that a document can be formatted. It does not establish that examples still execute, prerequisite concepts appear in the right order, references resolve, or changed APIs have been reviewed.
-
-Bibliomatics makes these obligations explicit and repeatable. A manuscript change can be evaluated against its dependencies, declared coverage, executable examples, and recorded verification evidence. The same model supports human review and AI-assisted development without treating generated prose or a passing check as publication approval.
-
-## Core principles
-
-- **Determinism:** use explicit inputs, bounded operations, stable identifiers, and reproducible analysis where supported.
-- **Evidence:** record what was actually checked, which inputs and artifacts it covered, and whether it remains current.
-- **Reproducibility:** bind dependencies, edition configuration, and toolchain identity; verify independently generated outputs when required.
-- **Correctness within declared scope:** expose failures, coverage gaps, unsupported cases, and checks that did not run. Never turn missing evidence into a passing result.
-- **Human authority:** automated verification supports review; it does not establish factual truth or authorize publication. Inspection, execution, editing, and approval have distinct authority boundaries.
-
-## The publication engineering model
-
-| Software engineering practice | Publication engineering counterpart |
-| --- | --- |
-| Compilation and static analysis | Parser-backed semantic manuscript validation |
-| Unit and integration testing | Executable examples, expected output, and publication pipeline tests |
-| Dependency analysis | Includes, assets, cross-references, and affected publication entries |
-| Type and interface contracts | Explicit concept, editorial, and API inventory registries |
-| Coverage analysis | Reconciliation of declared API scope with reviewed manuscript evidence |
-| Build artifacts and provenance | Input-bound verification receipts and generated outputs |
-| Regression testing | PDF content, destination, index, and raster comparison |
-| Continuous integration | Repeatable verification, quality reporting, and release gates |
-| Code review and release approval | Author and editor review of recorded evidence |
-
-```mermaid
-flowchart TD
-    A[Manuscript and source examples] --> B[Semantic document model]
-    B --> C[Structure and references]
-    B --> D[Concept dependencies]
-    B --> E[API coverage and editorial evidence]
-    A --> F[Executable examples]
-    C --> G[Verification reports]
-    D --> G
-    E --> G
-    F --> G
-    A --> H[External rendering pipeline]
-    H --> I[PDF and index verification]
-    I --> G
-    G --> J[Run receipt and quality summary]
-    J --> K[CLI, Studio and read-only MCP]
-    J --> L[Human review and release decision]
-    K --> M[Author or agent in ordinary editor]
-    M --> N[Git branch and review]
-    N -->|revise and verify| A
-    L -->|revise| A
+```bash
+bash examples/quickstart/studio.sh
 ```
 
-Bibliomatics provides verification and inspection; ordinary editors and Git own changes, version history, review, integration and rollback. No Bibliomatics write or approval API is required.
+The script needs a clean checkout. It seals a fresh verification run, verifies its receipt and starts Studio on a loopback port. Open the private URL it prints; stop it with Ctrl+C. See the [Studio guide](docs/guides/studio.md) for reusing an existing run.
 
-## Capabilities
+Next: [the full quickstart](docs/getting-started/quickstart.md) adds real parsing, generated indexes and a deliberate failure. The [public publishing example](examples/acceptance/README.md) shows a complete multi-chapter pipeline with light and dark PDFs and numeric print indexes. The quickstart and that example both run in CI.
 
-| Subsystem | Available functionality |
-| --- | --- |
-| Semantic manuscript analysis | Parser-authoritative structure, includes, anchors, listings, assets, cross-references, edition attributes, and bounded source provenance |
-| Executable examples | Tagged source, registered trusted commands, timeouts, bounded output, expected exit status, golden stdout, and runtime version checks |
-| Structured knowledge | Explicit concept definitions, prerequisites, topological layers, graph export, and ordering diagnostics |
-| Editorial evidence and coverage | Claim/evidence registries, review findings, versioned API inventories, coverage dispositions, explicit exclusions, and release-mode checks |
-| Publication pipelines | Transitive dependencies, affected-entry reporting, content-addressed render caching, glossary and reference indexes |
-| Rendered artifact verification | PDF preflight, internal links, numeric print-index reconciliation, edition comparison, raster regression, and exact-byte comparison |
-| Verification evidence | Run receipts, freshness checks, deterministic diagnostics, policy profiles, and JSON/HTML quality summaries |
-| Application interfaces | Native CLI, Studio and read-only MCP previews; optional restricted Linux parser-job supervision |
+## Adopt an existing book
 
-The implementation language is independent of the language taught by a publication. Registered examples can use Go, Python, Node.js, Cargo/Rust, or other trusted argv-based commands. The installed Go export-data inventory provider is one implementation of the generic API inventory contract, not a restriction on the subject of a book.
+Bibliomatics works beside your current tools, so you can adopt it one stage at a time.
 
-[CLI reference](docs/cli.md) · [Native command discovery and completion](docs/cli-roadmap.md) · [Concept graphs](docs/concepts.md) · [Inventory and coverage](docs/inventory.md) · [PDF verification](docs/pdf-verification.md)
+1. **Pin it.** Record the toolkit commit, for example in a lock file, and build the binary from that commit with the flags above. Pin the parser image and example toolchains too.
+2. **Wrap it.** Call the binary from your own Makefile or scripts, so the routine path is one command for authors and CI. On macOS, set `BIBLIOMATICS_PARSER_TMPDIR` to a directory under your home or project.
+3. **Start with structure.** Copy the [sample configuration](examples/quickstart/bookcheck.json) and run `check`. For an existing book, start from a reviewed baseline of current findings instead of disabling rules.
+4. **Add examples.** Link printed listings to tagged source files and enable `check --run-examples`.
+5. **Add knowledge.** Declare concept prerequisites, reconcile API coverage and record claims and review findings, as far as your book needs them.
+6. **Seal and render.** Record a trusted verification plan, seal runs into receipts, and add PDF and print-index checks for the editions you build.
 
-## Agent-native publication workflows
+See the [adoption guide](docs/getting-started/adoption.md), [configuration reference](docs/reference/configuration.md) and [troubleshooting](docs/getting-started/troubleshooting.md).
 
-The toolkit is infrastructure for agents, not an agent runtime or model host. Agents should consume the same structured publication evidence as humans and CI rather than infer verification status from raw prose.
+## What a passing result means
 
-For an agent with authorized shell and editor access, use the CLI directly: `bibliomatics commands` discovers machine-readable operations and `bibliomatics inspect --envelope` returns structured evidence. MCP is not required for agent-assisted authoring. The optional MCP adapter currently provides bounded, read-only inspection of an explicitly configured workspace: manuscript sections, search, concept relationships, API coverage, dependencies, diagnostics, editorial findings, evidence freshness, and readiness.
+- A passing check is evidence about the inputs supplied and the rules implemented. It is not proof of factual accuracy, complete API coverage, accessibility or approved layout.
+- Checks that did not run are reported as `not-run`. Missing evidence never becomes a pass.
+- A receipt records exact inputs and toolchain identity. If any of them changes, the receipt is stale until you verify again.
+- Publication approval stays with the author and editor. Bibliomatics has no approval API.
+- Example and renderer commands execute trusted code. Do not use Bibliomatics as a sandbox for untrusted projects.
 
-Use the [agent workflow contracts](docs/agent-workflows.md) with an ordinary editor and Git branch or worktree. Verify the candidate in CI, inspect current evidence, and review the diff using existing review tools. Internal experimental A4 proposals, staging and evidence-bound reviews are retained; ordinary Git/editor workflows remain the supported source lifecycle. No public A4 write or approval interface. Future work prioritizes real publication adoption, named MCP clients and independent agent evaluations. Advanced execution and persistence profiles are experimental and not prerequisites for normal verification. Agents do not inherit execution or publication authority from read access. MCP cannot edit manuscripts, submit A4 proposals, run jobs or approve changes; editing and Git operations use the agent's separately authorized tools.
+## Interfaces
 
-[MCP adapter](mcp/README.md) · [First agent workflow](docs/getting-started/first-agent-workflow.md) · [Agent roadmap](docs/agent-roadmap.md)
+- **CLI:** the primary interface, for people, CI and agents with shell access. Agents can use `bibliomatics commands` to discover operations and `bibliomatics inspect --envelope` to get structured evidence. See [agent workflows](docs/guides/agent-workflows.md).
+- **Studio:** a local, read-only browser workbench covering sections, search, concept relationships, coverage, diagnostics, readiness and receipt-bound page previews. It never reruns verification or serves arbitrary files. See the [Studio guide](docs/guides/studio.md).
+- **MCP:** an optional adapter, built separately, that gives MCP clients bounded read-only inspection of one configured workspace. It cannot edit, run jobs or approve anything. See the [MCP adapter](mcp/README.md).
 
-## Bibliomatics Studio
+All three use the same shared inspection services and report the same evidence.
 
-Studio is an embedded, local browser workbench (read-only by default) for inspecting a publication's recorded state. It provides section navigation and search, concept and dependency relationships, API coverage, diagnostics, editorial evidence, readiness, and receipt-bound rendered page previews.
+## Known limits
 
-It uses the same shared inspection contracts as the CLI and MCP. It neither reruns verification silently nor serves arbitrary workspace files. Optional, explicitly authorized Linux/Docker/filesystem parser supervision uses a separate credential; it is not a general execution or authoring environment.
-
-[Launch Studio](docs/studio.md) · [Inspection quickstart](docs/inspection-quickstart.md) · [Studio roadmap](docs/studio-roadmap.md)
-
-The public publishing acceptance workflow captures real Studio browser screenshots as CI artifacts. See the [Studio acceptance record](docs/studio-acceptance.md) for recorded verification; the visual workbench is a development preview, not a released desktop application.
-
-## Example workflow
-
-Consider a technical publication with multiple chapters, executable examples, concept prerequisites, and light and dark editions.
-
-1. Change a source listing and the section that explains it.
-2. Discover affected manuscript entries and validate the semantic document model.
-3. Execute registered examples and reconcile API and concept coverage.
-4. Generate indexes and render the affected editions with the selected external renderer.
-5. Verify PDF links, printed index references, edition consistency, and visual regressions.
-6. Seal the results in a verification receipt and inspect quality and readiness in the CLI or Studio.
-7. Review the evidence and decide whether the change or publication is ready.
-
-The [public publishing example](examples/acceptance/README.md) demonstrates an actual multi-chapter workflow, including light/dark PDFs, repeat-build comparisons, and deliberately failing verification cases.
-
-## Platform architecture
-
-The native Go core and shared inspection service support CLI, Studio and optional MCP without requiring a database or remote service. Optional controlled jobs and persistence are advanced operator previews, not part of first-time setup.
-
-```mermaid
-flowchart TD
-    CLI[CLI and CI] --> S[Shared inspection services]
-    UI[Local Studio preview] --> S
-    MCP[Read-only MCP preview] --> S
-    S --> R[Receipt-bound reports and snapshots]
-    CLI --> V[Explicit trusted verification]
-    W[Publication workspace] --> V
-    T[Selected parser, runtimes and renderer] --> V
-    V --> R
-```
-
-The Go core embeds Asciidoctor integration resources and print-index CSS. AsciiDoc is the implemented manuscript format; the semantic document model is format-neutral. Parsing, example execution, rendering, and PDF inspection use the appropriate external tools. The optional MCP adapter uses the official Go SDK in a separate module.
-
-[Architecture and trust boundaries](docs/architecture.md) · [Shared services](docs/shared-services.md) · [Security](docs/security.md)
-
-For advanced opt-in Linux parser jobs, optional persistence providers and their limits, see the [operator guide](docs/guides/README.md#advanced-operator-previews). They are not prerequisites for normal manuscript verification.
+- **Format:** AsciiDoc is the only implemented manuscript format.
+- **Docker scratch mounts:** parsing needs Docker. If Docker cannot see the default temporary directory, which is common on macOS, set `BIBLIOMATICS_PARSER_TMPDIR`; `doctor --parser-image` detects this.
+- **Strict PDF preflight:** `pdf-verify` refuses a PDF when Poppler reports diagnostics. Some renderers emit named destinations longer than the PDF limit of 127 bytes, for example names derived from a long preview URL plus the anchor. Keep source anchors and served preview paths short if you rely on PDF checks.
+- **Optional tools:** individual PDF checks need their tools installed, for example qpdf for internal links.
+- **Linux-only operator features:** controlled parser jobs, and the optional persistence providers they use, are experimental and Linux-only. Normal verification does not need them.
 
 ## Project status
 
-**Pre-release.** Technical acceptance of a subsystem is not release approval.
+**Pre-release.** No stable release has been published.
 
-| Area | Status |
+| Tier | Includes |
 | --- | --- |
-| Native core and shared inspection | Technically accepted; CI-verified public fixtures |
-| Read-only MCP | Verified development preview; named-client and redistribution review remain |
-| Studio | Verified inspection preview; optional separately authorized Linux parser supervision; wider accessibility review remains |
-| Controlled parser operations | Verified Linux single-slot foreground preview: Docker default, explicit rootless Podman |
-| Coordinated parallel execution | Internal two-slot runtime and combined resource-envelope acceptance; public scheduling and whole-host guarantees remain gated |
-| Optional durable jobs and persistence | Filesystem default; experimental SQLite, PostgreSQL and AWS jobs-only profiles; live AWS/IAM and deployment gates remain; no distributed ownership |
-| Evidence-bound authoring | Internal experimental; public authority not enabled |
-| Native renderer, desktop application | Consumer-selected renderer; desktop shell deferred |
-| Stable release | Not yet published |
+| Accepted core | Native CLI, semantic checks, example execution, concepts, coverage, indexes, PDF checks, receipts and quality reports; CI-verified on public fixtures |
+| Previews | Studio and the read-only MCP adapter |
+| Experimental | Controlled Linux parser jobs, durable job persistence (SQLite, PostgreSQL, AWS) and internal evidence-bound authoring; not needed for normal use |
 
-A successful automated check is evidence about supplied inputs and implemented rules, not proof of factual accuracy, complete API coverage, accessibility, or author-approved layout. Example and renderer commands execute trusted code. Do not use this toolkit as a sandbox for untrusted projects. The restricted parser backend has a separate, explicitly bounded trust model.
-
-See the [roadmap](ROADMAP.md), [core acceptance](docs/core-acceptance.md), [release policy](docs/releases.md), and [security boundaries](docs/security.md) for exact scope and outstanding gates.
+See the [roadmap](ROADMAP.md) for exact scope and outstanding gates, the [release policy](docs/reference/releases.md) and the [security boundaries](docs/architecture/security.md).
 
 ## Documentation
 
 | Start here | Purpose |
 | --- | --- |
-| [Documentation home](docs/README.md) | Find the right learning or integration path |
-| [Installation](docs/installation.md) | Toolchain and environment requirements by capability |
-| [Quickstart](docs/quickstart.md) | First verified manuscript and executable example |
-| [Adoption guide](docs/adoption.md) | Introduce checks incrementally to an existing publication |
-| [Public publishing example](examples/acceptance/README.md) | Complete rendered publication pipeline |
-| [CLI reference](docs/cli.md) and [configuration](docs/configuration.md) | Commands, policies, registries, inputs and outputs |
-| [Evidence integrity](docs/evidence.md) and [quality reports](docs/quality.md) | Receipts, freshness, and verification summaries |
-| [Glossary](docs/glossary.md) | Publication engineering terminology |
-| [Architecture](docs/architecture.md) and [document model](docs/document-model.md) | Implementation and integration contracts |
-| [Advanced operator previews](docs/guides/README.md#advanced-operator-previews) | Optional controlled execution and persistence |
-| [MCP](mcp/README.md) and [Studio](docs/studio.md) | Agent and visual inspection interfaces |
-| [Roadmap](ROADMAP.md) and [handoff](HANDOFF.md) | Acceptance evidence and development checkpoints |
-| [Contributing](CONTRIBUTING.md) and [troubleshooting](docs/troubleshooting.md) | Development, adoption, and recovery |
+| [Documentation home](docs/README.md) | All guides, by task |
+| [Quickstart](docs/getting-started/quickstart.md) and [adoption](docs/getting-started/adoption.md) | First verified book, then your own |
+| [CLI](docs/reference/cli.md) and [configuration](docs/reference/configuration.md) | Commands, registries, policies, inputs and outputs |
+| [Evidence](docs/concepts/evidence.md) and [quality reports](docs/guides/quality.md) | Receipts, freshness and summaries |
+| [PDF verification](docs/guides/pdf-verification.md) and [print indexes](docs/guides/print-index.md) | Rendered-output checks |
+| [Publication engineering](docs/concepts/publication-engineering.md) | Why the toolkit exists, its principles and architecture |
+
+Contributors: [CONTRIBUTING](CONTRIBUTING.md), [architecture](docs/architecture/README.md), [handoff](HANDOFF.md), [changelog](CHANGELOG.md).
 
 ## License
 
-Bibliomatics is independent of any particular publication, author, publisher, or rendering pipeline. Its public examples and tests use self-contained synthetic manuscripts.
-
-Open source under the [Apache License, Version 2.0](LICENSE).
+[Apache License, Version 2.0](LICENSE). Public examples and tests use self-contained synthetic manuscripts.

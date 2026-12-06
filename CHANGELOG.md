@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
+
 - Extend PDF print-index verification with opt-in labelled/wrapped rows, source-anchor destination resolution and ascending page labels (#8).
 - Add explicit Docker host diagnosis and an opt-in synthetic direct-parser scratch mount probe (#8).
 
