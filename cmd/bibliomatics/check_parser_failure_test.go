@@ -35,7 +35,10 @@ func TestCheckUnavailableParserStopsDependentChecks(t *testing.T) {
 			if partial {
 				entries = `["good.adoc","bad.adoc"]`
 			}
-			put("bookcheck.json", `{"schema_version":1,"profile":"strict-v1","entries":`+entries+`,"claims":"claims.json","parser_image":"fixture:local"}`, 0600)
+			put("bookcheck.json", `{"schema_version":1,"profile":"strict-v1","entries":`+entries+`,"concepts":"concepts.json","claims":"claims.json","findings":"findings.json","examples":"examples.json","parser_image":"fixture:local"}`, 0600)
+			put("concepts.json", "{}", 0600)
+			put("findings.json", "[]", 0600)
+			put("examples.json", "[]", 0600)
 			put("good.adoc", "= Fixture\n", 0600)
 			put("bad.adoc", "= Fixture\n", 0600)
 			put("claims.json", `[{"id":"a","section":"missing","claim":"fixture","evidence":"fixture","status":"pending"},{"id":"b","section":"missing","claim":"fixture","evidence":"fixture","status":"pending"}]`, 0600)
@@ -72,6 +75,19 @@ exit 125
 				if _, err := os.Stat(p); !os.IsNotExist(err) {
 					t.Fatalf("unexpected output %s: %v", p, err)
 				}
+			}
+			if partial {
+				return
+			}
+			// A valid snapshot does not excuse a genuinely absent anchor.
+			put("docker", `#!/bin/sh
+printf '%s\n' '{"schema_version":1,"format":"asciidoc","entry":"bad.adoc","nodes":[{"kind":"section","id":"good"}]}'
+`, 0700)
+			out.Reset()
+			errs.Reset()
+			code = checkBook([]string{"--root", dir, "--report", report}, &out, &errs)
+			if code != 1 || !strings.Contains(errs.String(), "unknown section anchor") {
+				t.Fatalf("genuine missing anchor: code=%d stderr=%s", code, errs.String())
 			}
 		})
 	}

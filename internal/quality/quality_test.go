@@ -75,6 +75,8 @@ func TestSkippedExamplesAreIncomplete(t *testing.T) {
 		input string
 		want  string
 	}{
+		{`{"blocking":1,"diagnostics":[{"disposition":"blocking"}],"stale_baseline":[],"check_scope":{"examples_requested":true,"release_mode":false,"manuscript_unavailable":true}}`, "fail"},
+		{`{"blocking":0,"diagnostics":[],"stale_baseline":[],"check_scope":{"examples_requested":true,"release_mode":false,"manuscript_unavailable":true}}`, ""},
 		{`{"blocking":0,"diagnostics":[],"stale_baseline":[],"check_scope":{"examples_requested":false,"release_mode":false}}`, "incomplete"},
 		{`{"blocking":0,"diagnostics":[],"stale_baseline":[],"check_scope":{"examples_requested":true,"release_mode":false}}`, "pass"},
 		{`{"blocking":1,"diagnostics":[],"stale_baseline":["old"],"check_scope":{"examples_requested":false,"release_mode":false}}`, "fail"},

@@ -71,8 +71,9 @@ func summarize(read reportReader) (Report, error) {
 		Blocking      *int     `json:"blocking"`
 		StaleBaseline []string `json:"stale_baseline"`
 		CheckScope    *struct {
-			ExamplesRequested *bool `json:"examples_requested"`
-			ReleaseMode       *bool `json:"release_mode"`
+			ExamplesRequested     *bool `json:"examples_requested"`
+			ReleaseMode           *bool `json:"release_mode"`
+			ManuscriptUnavailable bool  `json:"manuscript_unavailable"`
 		} `json:"check_scope"`
 		Diagnostics []struct {
 			Disposition string `json:"disposition"`
@@ -104,7 +105,14 @@ func summarize(read reportReader) (Report, error) {
 		if *d.Blocking == 0 && !*d.CheckScope.ExamplesRequested {
 			s = "incomplete"
 		}
-		add("Manuscript and examples", s, fmt.Sprintf("%d blocking; %d warnings; %d baseline; example execution requested: %t; release mode: %t", *d.Blocking, counts["warning"], counts["baseline"], *d.CheckScope.ExamplesRequested, *d.CheckScope.ReleaseMode))
+		if d.CheckScope.ManuscriptUnavailable {
+			if *d.Blocking == 0 {
+				return r, fmt.Errorf("unavailable manuscript must have a blocking diagnostic")
+			}
+			add("Manuscript and examples", "fail", fmt.Sprintf("%d blocking; manuscript unavailable; dependent checks not evaluated", *d.Blocking))
+		} else {
+			add("Manuscript and examples", s, fmt.Sprintf("%d blocking; %d warnings; %d baseline; example execution requested: %t; release mode: %t", *d.Blocking, counts["warning"], counts["baseline"], *d.CheckScope.ExamplesRequested, *d.CheckScope.ReleaseMode))
+		}
 	}
 	type document struct {
 		Nodes    *int     `json:"nodes"`
