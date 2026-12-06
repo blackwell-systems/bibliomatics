@@ -19,7 +19,9 @@ K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and h
 
 The KG0–KG5 study is closed with GCF deferred; the optional study and its reproduction workflow are archived at a pinned commit. Name migration N0–N3 and CLI modernization are accepted. No new production dependencies.
 
-Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/issues/7): standardize reproducible core builds, test clean checkout byte identity and receipt replay, and offer an explicit quickstart-to-Studio helper. No weakening of evidence or automatic resealing. Exact candidate acceptance remains required.
+Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/issues/7): reproducible core builds, clean checkout byte identity and receipt replay regression implemented and exact CI passed at 94aadfe. Explicit quickstart-to-Studio helper smoke and downstream acceptance remain open. Preserve exact hashing and VCS provenance.
+
+[Issue #8](https://github.com/blackwell-systems/bibliomatics/issues/8) is merged at 6b69ef491c90d07983cd2cef34c1551d856a17d2. Opt-in labelled/wrapped rows, unique source-anchor resolution, nondecreasing page labels, inspection of resolved destinations and explicit Docker doctor are implemented. Exact-head [native/parser/publishing/packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47616462344), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47616462323) and [knowledge graph](https://github.com/blackwell-systems/bibliomatics/actions/runs/47616462377) workflows passed. Required Poppler tests, real synthetic PDF fixtures, actual Docker scratch mount/cleanup and Studio browser export acceptance passed. The real consumer adoption and macOS/Colima doctor checks remain open; no release. See [PDF verification](docs/guides/pdf-verification.md) and the CLI doctor guide. Numeric verification supports contiguous decimal labels with explicit physical-page offset, not arbitrary numbering schemes or automatic index-region discovery.
 
 ## Documentation workstream
 
