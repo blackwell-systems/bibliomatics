@@ -1,8 +1,8 @@
 # Editorial engineering audit and E1/E2 contracts
 
-Status: E0 audit for [#10](https://github.com/blackwell-systems/bibliomatics/issues/10) under the [editorial engineering roadmap](https://github.com/blackwell-systems/bibliomatics/issues/9). This is a proposal for maintainer review, not authorization to implement E1, E2 or later phases, and not release approval. Audited at main 71b7d2c. File references are to that revision.
+Status: E0 audit for [#10](https://github.com/blackwell-systems/bibliomatics/issues/10) under the [editorial engineering roadmap](https://github.com/blackwell-systems/bibliomatics/issues/9). Audited at main 71b7d2c; file references in the audit sections are to that revision. The maintainer accepted the recommended answers to the review questions (see [Decisions](#decisions)) and authorized ED1. ED2 and later phases are not authorized by this document, and nothing here is release approval.
 
-Naming: the repository already uses E0–E5 for [execution backends](execution-backends.md) and the top-level roadmap. To avoid confusion in documentation and commit messages, this document refers to the editorial phases as ED0–ED7 (issues #10–#17). Renaming the issues is recommended but not required.
+Naming: the repository already uses E0–E5 for [execution backends](execution-backends.md) and the top-level roadmap. To avoid confusion in documentation and commit messages, this document refers to the editorial phases as ED0–ED7 (issues #10–#17), and the issues are titled to match.
 
 ## Summary
 
@@ -56,17 +56,18 @@ For each local target (key: entry plus refid), report:
 
 - `class`: `resolved` (actual anchor), `pending` (declared in the plan, not present), or `unresolved` (neither). Actual anchors take precedence over planned declarations, as today.
 - `events`: number of classified parser events naming the target. Documented as events, never as occurrences, because the emitter deduplicates identical events.
-- `sources`: distinct owner blocks, each with source path, line, precision and the enclosing section anchor when `sectionMembership` resolves one, `null` otherwise. Bounded to a fixed maximum per target with an explicit `truncated` flag and total count. No source text excerpt in ED1; callers that need text use the existing bounded `SectionContent`.
+- `sources`: distinct owner blocks, each with source path, line, precision and the nearest enclosing section (node index and anchor), omitted outside every section. At most 20 per target, with `source_count` giving the full number and an explicit `truncated` flag. No source text excerpt in ED1; callers that need text use the existing bounded `SectionContent`.
 - `declared`: whether the plan lists the target.
+- `owner_state` and `owner`: for resolved targets defined by exactly one node or inline anchor, `located` with the enclosing section, or `outside-section`; `unlocated` for catalog-only or ambiguous anchors. Pending targets are `undeclared` (see ownership below); unresolved targets are `unknown`.
 
 Separately, report:
 
-- `unused_planned`: plan declarations with no events and no actual anchor. Informational, not a finding, matching current documented behavior.
+- `unused_planned`: plan declarations with no events and no actual anchor. They are listed as pending targets with zero events and counted in the totals. Informational, not a finding, matching current documented behavior.
 - `interdocument`: events with a non-empty `path`, counted and listed by path and fragment, excluded from local target totals. Their resolution remains owned by the existing interdocument check.
 - `unclassified`: xref events with an empty refid, counted with their sources. These are currently merged with interdocument in `Projection.UnprojectedCrossReferences`; ED1 separates them in its own output without changing the graph field.
 - Totals: events and distinct targets per class. The totals must reconcile with `PendingReferences()` and with graph `planned_reference`, `references_anchor` and `unresolved_reference` edge counts for the same snapshot; this reconciliation is a required test.
 
-Ordering is deterministic: by class, then target ID; sources by path, line and node index.
+Ordering is deterministic: by class, then path, then target ID; sources by path, line and node index.
 
 ### Ownership (deferred step ED1b)
 
@@ -78,11 +79,20 @@ If ownership is accepted after ED1 core, the proposed shape is an optional `owne
 
 Compare two ED1 projections by stable target key, not graph edges. `knowledge.Compare` is unsuitable by design: it excludes block-local identities, so every reference edge is invisible to it. Changing that would alter an existing contract.
 
-Transitions per target: `newly_resolved` (pending or unresolved before, resolved after), `regressed` (resolved before, pending or unresolved after), `removed` (events before, none after, and not declared), `new` (no events before, events after), `declaration_dropped` (declared before, not after), `unchanged`.
+Transitions per target, keyed by scope, path and target:
+
+- `newly_resolved`: resolved after, and pending or unresolved before (including a declared target with no prior references).
+- `regressed`: resolved before, pending or unresolved after.
+- `now_pending` and `now_unresolved`: changes between the two unresolved classes, typically a declaration added or dropped while references remain.
+- `new`: references after, none before.
+- `removed`: references before, none after. Deleting a reference is never reported as resolution.
+- `changed`: no reference change, but the declaration was added or dropped.
+- `unchanged`: counted in the totals, not listed.
 
 Compatibility checks, failing with an explicit error rather than a partial comparison:
 
 - same projection `schema_version`;
+- neither report filtered;
 - same entry key;
 - both receipt-bound with the same edition, or both unbound;
 - different identities (identical identity with different content is an error, as in `knowledge.Compare`);
@@ -92,9 +102,8 @@ Identity: receipt SHA-256 and edition when read through the service; otherwise `
 
 ### Interfaces and compatibility
 
-- Service operation `references` (receipt-bound, `DocumentResult` envelope, existing page and row limits) dispatched through `Query`, so CLI `inspect --operation references` and Studio get it at once.
-- Standalone CLI over a snapshot file, for use before sealing: `document --references` or a dedicated subcommand, to be settled in review.
-- A destination filter (exact target ID) and class filter.
+- Service operation `references` (receipt-bound, `DocumentResult` envelope, read-sections capability, at most 50 targets per page with a receipt- and filter-bound cursor, optional exact target filter) dispatched through `Query`, so CLI `inspect --operation references` and the Studio query API share it. A Studio view is ED6 scope.
+- Standalone `references` subcommand over a snapshot file, for use before sealing, with `--target`, `--class`, `--report`, `--baseline` and `--fail-on-regression`. It applies `--planned-destinations` only to a snapshot that records none.
 - MCP exposure is deferred to ED6 (#16) and requires allowlist review.
 - No change to `check`, release gating, parser diagnostics, `policy.Report` or graph output. Existing outputs are byte-compatible.
 
@@ -190,9 +199,11 @@ ED2:
 
 ED1b ownership, example-to-section links, MCP exposure (ED6), configurable gates (ED3), teaching obligations (ED4), section review and acceptance records (ED5), and Studio views. Each needs the consumer evidence and review the roadmap requires.
 
-## Questions for maintainer review
+## Decisions
 
-1. Accept ED0–ED7 naming in documentation, or rename the issues?
-2. Standalone CLI shape for ED1: a `document --references` flag or a new subcommand?
-3. Is ED1b ownership wanted at all, or is "incoming from section X" (derivable today) sufficient?
-4. Should `unused_planned` remain informational, or become an opt-in finding?
+The maintainer accepted these recommendations on 2026-12-06:
+
+1. Use ED0–ED7 in documentation and retitle issues #10–#17 to match.
+2. ED1's standalone interface is a new `references` subcommand. A flag on `document` would change that command's output shape, and comparison needs its own inputs.
+3. Defer ED1b ownership. Pending targets report `undeclared`, and every source names its enclosing section, which answers "which section depends on this target" without new data. Revisit with a consumer that needs declared ownership.
+4. Keep unused planned declarations informational.
