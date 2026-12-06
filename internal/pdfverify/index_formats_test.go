@@ -69,7 +69,7 @@ func TestIndexReportPolicies(t *testing.T) {
 		Entries: []IndexEntry{{Page: 3, Term: "Widgets", Destinations: []string{"a", "b"}}}}
 	r := Report{SchemaVersion: 1, PDFSHA256: strings.Repeat("0", 64),
 		Expectations: Manifest{SchemaVersion: 1, PrintIndex: p},
-		Pages: 3, Destinations: map[string]int{"a": 1, "b": 2}, WordsPerPage: []int{1, 1, 1}, Findings: []Finding{}, Passed: true,
+		Pages:        3, Destinations: map[string]int{"a": 1, "b": 2}, WordsPerPage: []int{1, 1, 1}, Findings: []Finding{}, Passed: true,
 		Index: []IndexResult{{Page: 3, Term: "Widgets", Expected: []int{1, 2}, Actual: []int{1, 2}, ResolvedDestinations: []string{"a", "b"}, Passed: true}}}
 	check := func(ok bool) {
 		t.Helper()
