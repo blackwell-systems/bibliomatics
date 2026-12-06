@@ -409,14 +409,15 @@ func DecodeReport(b []byte) (Report, error) {
 		if len(r.Index) != len(r.Expectations.PrintIndex.Entries) {
 			return r, fmt.Errorf("inconsistent print-index result count")
 		}
+		lookup := destinationLookup(*r.Expectations.PrintIndex, r.Destinations)
 		for i, row := range r.Index {
 			e := r.Expectations.PrintIndex.Entries[i]
 			if row.Page != e.Page || row.Term != e.Term || row.Column != e.Column || (r.Passed && !row.Passed) {
 				return r, fmt.Errorf("inconsistent print-index result")
 			}
 			if row.Passed {
-				want, err := expectedLabels(*r.Expectations.PrintIndex, e, r.Destinations)
-				if err != nil || !slices.Equal(want, row.Expected) || !slices.Equal(row.Expected, row.Actual) || row.Page > r.Pages {
+				want, resolved, err := resolveLabels(*r.Expectations.PrintIndex, e, r.Destinations, lookup)
+				if err != nil || !slices.Equal(want, row.Expected) || !slices.Equal(resolved, row.ResolvedDestinations) || !slices.Equal(row.Expected, row.Actual) || (r.Expectations.PrintIndex.RequireAscending && !slices.IsSorted(row.Actual)) || row.Page > r.Pages {
 					return r, fmt.Errorf("inconsistent print-index labels")
 				}
 			}

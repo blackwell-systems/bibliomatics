@@ -27,7 +27,7 @@ bibliomatics pdf-verify --input build/book.pdf \
 
 All fields except schema_version are optional. Page numbering is the 1-based physical PDF page index, not printed labels or Roman-numbered front matter. Set pages to zero to omit an exact-count expectation; min_words_per_page and text_margin_pt default to zero. An all-page word minimum or margin must be appropriate for covers, blanks, running headers and page numbers. Font embedding and explicit ToUnicode requirements are opt-in. ToUnicode is a PDF property, not a guarantee of correct extracted characters.
 
-Named destinations are read from pdfinfo -dests, including a renderer-emitted empty document-root name when present. Expected named targets must still be nonempty. The manifest names must be actual renderer-emitted PDF destinations; a source anchor is not automatically a PDF destination. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
+Named destinations are read from pdfinfo -dests, including a renderer-emitted empty document-root name when present. Expected named targets must still be nonempty. Top-level destination expectations still use exact renderer-emitted names. Print-index entries can opt into source-anchor resolution as described below. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
 
 ## Internal links
 
@@ -62,7 +62,27 @@ Add the following optional fields to the same manifest:
 
 Each entry names actual renderer-emitted destinations in the index's reference order. The checker resolves them to physical PDF pages and computes printed labels using `first_label + physical_page - first_numbered_page`. It compares the exact ordered list with the numbers extracted from the declared index page and column. Repeated page labels are retained because separate occurrence targets can fall on the same page. Missing, incorrect, extra or ambiguous numeric rows are findings. The report includes expected and actual numbers for each entry.
 
-Columns are optional, zero-based, nonoverlapping horizontal extraction regions in 72-dpi PDF points, measured from the left crop-box edge. Without columns, extract the entire page. Every configured entry must fit on a single extracted line of the form `Term 12, 15, 15` or `Term, 12, 15, 15` (the bundled print-index CSS uses the comma separator). Wrapped rows, ranges, Roman-numeral or noncontiguous numbering, automatic discovery of index entries, and automatic selection of index pages/columns are not supported. Choose the layout and numbering contract explicitly; this check does not independently prove printed labels or associate each printed number with the particular link annotation over that number.
+Columns are optional, zero-based, nonoverlapping horizontal extraction regions in 72-dpi PDF points, measured from the left crop-box edge. Without columns, extract the entire page. By default, every configured entry must fit on a single extracted line of the form `Term 12, 15, 15` or `Term, 12, 15, 15` (the bundled print-index CSS uses the comma separator). Ranges, Roman-numeral or noncontiguous numbering, automatic discovery of index entries, and automatic selection of index pages/columns are not supported. Choose the layout and numbering contract explicitly; this check does not independently prove printed labels or associate each printed number with the particular link annotation over that number.
+
+### Opt-in index formats and source anchors
+
+For labelled index rows, use per-entry `separator` (colon, comma or space), `reference_label` (one literal token, for example `p.`), and `allow_wrapped`. A continuation must be adjacent in the same extraction region, separated by an explicit comma, or complete a split reference label. Blank lines, missing separators, malformed numbers, duplicate entries and ambiguous extraction fail. For multi-column layouts declare explicit nonoverlapping column regions. This is not a general page-layout reconstruction.
+
+```json
+{
+  "first_numbered_page": 1,
+  "first_label": 1,
+  "destination_mode": "source-anchor",
+  "require_ascending": true,
+  "entries": [
+    {"page": 8, "term": "Widgets", "separator": ":",
+     "reference_label": "p.", "allow_wrapped": true,
+     "destinations": ["widgets-intro", "widgets-cost"]}
+  ]
+}
+```
+
+The opt-in source-anchor mode accepts exact anchor names and the decoded URL fragment of the known Vivliostyle `viv-id-` destination namespace. A source ID must match exactly one destination, including when multiple candidates land on the same page; missing or ambiguous names fail. Other renderer name formats remain exact-only. The report records resolved destination names in source reference order. `require_ascending` requires nondecreasing printed labels (equal labels remain valid). The verifier does not sort the expected or actual lists, deduplicate occurrences, or rewrite a rendered index. Report decoding rechecks resolution, order and labels against the recorded destination map.
 
 See [print indexing](print-index.md) for exporting the exact generated destination names from the Asciidoctor HTML converter.
 

@@ -30,6 +30,6 @@ bibliomatics pdf-verify --input build/book.pdf \
   --manifest metadata/pdf-checks.json --report build/pdf-light.json
 ```
 
-The checker derives each expected printed number from the actual named PDF destination and compares it with the extracted row. It does not estimate page numbers from source lines or accept fallback occurrence numbers. The PDF renderer must preserve named destinations, and the declared rows must fit on single extracted lines. See [PDF verification](pdf-verification.md) for exact contracts and limits.
+The checker derives each expected printed number from the actual named PDF destination and compares it with the extracted row. It does not estimate page numbers from source lines or accept fallback occurrence numbers. The PDF renderer must preserve named destinations. Exact names and single extracted lines remain defaults; the verifier supports opt-in source-anchor resolution and explicit labelled/wrapped syntax for compatible renderers and layouts. See [PDF verification](pdf-verification.md) for exact contracts and limits.
 
 Tests verify visible and invisible markers, anchors, per-section deduplication, alphabetical order, and independent document state using the real Asciidoctor parser. The converter sidecar and HTML anchors are tested together. The PDF preflight is tested with real synthetic PDFs; integration with a particular paged-media renderer and its page numbering remains a consumer gate. PDF/EPUB rendering, page-number semantics across front matter, and multi-volume index design remain consumer responsibilities.
