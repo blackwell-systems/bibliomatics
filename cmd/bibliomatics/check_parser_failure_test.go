@@ -45,7 +45,7 @@ func TestCheckUnavailableParserStopsDependentChecks(t *testing.T) {
 			put("docker", `#!/bin/sh
 for arg do
   if [ "$arg" = good.adoc ]; then
-    printf '%s\n' '{"schema_version":1,"format":"asciidoc","entry":"good.adoc","nodes":[{"kind":"section","id":"good"}]}'
+    printf '%s\n' '{"schema_version":1,"format":"asciidoc","entry":"good.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"includes":[],"anchors":["good"],"inline":[],"nodes":[{"kind":"section","id":"good"}]}'
     exit 0
   fi
 done
@@ -81,12 +81,12 @@ exit 125
 			}
 			// A valid snapshot does not excuse a genuinely absent anchor.
 			put("docker", `#!/bin/sh
-printf '%s\n' '{"schema_version":1,"format":"asciidoc","entry":"bad.adoc","nodes":[{"kind":"section","id":"good"}]}'
+printf '%s\n' '{"schema_version":1,"format":"asciidoc","entry":"bad.adoc","parser":{"name":"asciidoctor","version":"2.0.23"},"includes":[],"anchors":["good"],"inline":[],"nodes":[{"kind":"section","id":"good"}]}'
 `, 0700)
 			out.Reset()
 			errs.Reset()
 			code = checkBook([]string{"--root", dir, "--report", report}, &out, &errs)
-			if code != 1 || !strings.Contains(errs.String(), "unknown section anchor") {
+			if code != 1 || !strings.Contains(errs.String(), "unknown section anchor") || strings.Contains(errs.String(), "provenance is unavailable") {
 				t.Fatalf("genuine missing anchor: code=%d stderr=%s", code, errs.String())
 			}
 		})
