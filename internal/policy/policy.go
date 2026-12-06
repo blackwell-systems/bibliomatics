@@ -135,8 +135,9 @@ type Row struct {
 
 // CheckScope records what the check command requested, not an assertion that all work passed.
 type CheckScope struct {
-	ExamplesRequested bool `json:"examples_requested"`
-	ReleaseMode       bool `json:"release_mode"`
+	ExamplesRequested     bool `json:"examples_requested"`
+	ReleaseMode           bool `json:"release_mode"`
+	ManuscriptUnavailable bool `json:"manuscript_unavailable,omitempty"`
 }
 
 type Report struct {

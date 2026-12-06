@@ -102,6 +102,27 @@ func cleanupContainer(cidfile string) error {
 	return nil
 }
 
+// ParserScratchEnv selects an operator-controlled, Docker-visible scratch base.
+// When unset, os.MkdirTemp uses the platform temporary directory (TMPDIR on POSIX).
+const ParserScratchEnv = "BIBLIOMATICS_PARSER_TMPDIR"
+
+func parserScratch() (string, error) {
+	base := os.Getenv(ParserScratchEnv)
+	if base != "" && !filepath.IsAbs(base) {
+		return "", fmt.Errorf("%s must be an absolute path to an existing directory", ParserScratchEnv)
+	}
+	temp, err := os.MkdirTemp(base, "booktool-audit-")
+	if err != nil {
+		return "", fmt.Errorf("create parser scratch (%s): %w", ParserScratchEnv, err)
+	}
+	resolved, err := filepath.EvalSymlinks(temp)
+	if err != nil {
+		os.RemoveAll(temp)
+		return "", fmt.Errorf("resolve parser scratch: %w", err)
+	}
+	return resolved, nil
+}
+
 // Parse runs only the embedded parser on an already prepared, disposable,
 // trusted checkout. It does not execute example or manuscript build commands.
 func Parse(ctx context.Context, rootName, entry, image string, attributes []string) (document.Document, error) {
@@ -120,15 +141,11 @@ func Parse(ctx context.Context, rootName, entry, image string, attributes []stri
 	if e != nil {
 		return document.Document{}, e
 	}
-	temp, e := os.MkdirTemp("", "booktool-audit-")
+	temp, e := parserScratch()
 	if e != nil {
 		return document.Document{}, e
 	}
 	defer os.RemoveAll(temp)
-	temp, e = filepath.EvalSymlinks(temp)
-	if e != nil {
-		return document.Document{}, e
-	}
 	assets := filepath.Join(temp, "assets")
 	if e = ExtractAssets(assets); e != nil {
 		return document.Document{}, e
@@ -159,7 +176,7 @@ func Parse(ctx context.Context, rootName, entry, image string, attributes []stri
 		if ctx.Err() != nil {
 			return document.Document{}, ctx.Err()
 		}
-		return document.Document{}, fmt.Errorf("parser failed: %w: %s", e, stderr.buffer.String())
+		return document.Document{}, fmt.Errorf("parser failed: %w: %s (ensure both the checkout and parser scratch are Docker-visible; set %s to a shared absolute directory)", e, stderr.buffer.String(), ParserScratchEnv)
 	}
 	d, e := document.Decode(stdout.buffer.Bytes())
 	if e != nil {

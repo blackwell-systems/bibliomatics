@@ -4,6 +4,10 @@ Asciidoctor is the sole manuscript parser for `check` and `dependencies`. Set `p
 
 Use a trusted, locally available Docker image containing Ruby and Asciidoctor (2.0.23 is tested in CI). The parser runs through the same read-only, network-disabled boundary as `bibliomatics parse` and `bibliomatics audit`. It does not pull images.
 
+On a Docker VM host, both the checkout and extractor scratch directory must be shared with the active daemon. Set `BIBLIOMATICS_PARSER_TMPDIR` to an existing absolute directory visible to Docker (for example an ignored build directory under a shared checkout). When unset, direct parsing honors the OS temporary directory, including `TMPDIR` on POSIX. Each invocation creates and removes its own private scratch subdirectory. This setting is for the direct CLI parser, not managed parser backends.
+
+If any required parser snapshot is unavailable, `check` stops before dependent registry, example, affected-entry and baseline checks. The diagnostic report retains the blocking cause and sets `check_scope.manuscript_unavailable` to true. Editorial/dependency reports and baseline candidates are not written; previous files, if any, are stale. A valid parsed document still receives all normal checks.
+
 ## Verify an edition
 
 ```bash

@@ -14,19 +14,21 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
-// Manuscript uses Asciidoctor as the only structural authority.
-func (c *Check) Manuscript(ctx context.Context, image string, attributes []string) {
+// Manuscript uses Asciidoctor as the only structural authority. It returns
+// false when a required document snapshot is unavailable. Callers must not
+// evaluate document-dependent registries or publish partial dependency data.
+func (c *Check) Manuscript(ctx context.Context, image string, attributes []string) bool {
 	var plan document.DestinationPlan
 	if c.Config.PlannedDestinations != "" {
 		p, err := c.Root.Resolve("", c.Config.PlannedDestinations)
 		if err != nil || !workspace.Regular(p) {
 			c.integrity(c.Config.PlannedDestinations, "missing or unsafe destination plan")
-			return
+			return false
 		}
 		plan, err = document.ReadDestinationPlan(p)
 		if err != nil {
 			c.integrity(c.Config.PlannedDestinations, err.Error())
-			return
+			return false
 		}
 	}
 	keys := make([]string, 0, len(c.Config.Attributes))
@@ -87,20 +89,23 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		p, err := c.Root.Resolve("", entry)
 		if err != nil {
 			c.integrity(entry, err.Error())
-			continue
+			return false
 		}
 		entry = c.relative(p)
 		d, err := load(entry)
 		if err != nil {
 			c.integrity(entry, "parser failed: "+err.Error())
-			continue
+			return false
 		}
 		if c.Config.PlannedDestinations != "" {
 			c.recordLocal(entry, c.Config.PlannedDestinations, entry)
 		}
 		c.consumeDocument(d)
-		c.resolveReferences(d, load)
+		if !c.resolveReferences(d, load) {
+			return false
+		}
 	}
+	return true
 }
 
 func (c *Check) nodeLocation(d document.Document, n document.Node) string {

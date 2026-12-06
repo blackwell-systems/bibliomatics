@@ -53,7 +53,8 @@ type documentLoader func(string) (document.Document, error)
 // resolveReferences visits the reachable graph once per primary entry.
 // Target documents have their own anchor namespaces and do not contribute
 // editorial declarations to the primary entry's registry/order.
-func (c *Check) resolveReferences(primary document.Document, load documentLoader) {
+func (c *Check) resolveReferences(primary document.Document, load documentLoader) bool {
+	available := true
 	visited := map[string]bool{}
 	anchorSets := map[string]map[string]bool{}
 	hasAnchor := func(d document.Document, anchor string) bool {
@@ -116,16 +117,21 @@ func (c *Check) resolveReferences(primary document.Document, load documentLoader
 			}
 			next, err := load(target)
 			if err != nil {
-				c.add(where, "interdocument parser failed: "+err.Error(), "cross-reference")
-				continue
+				c.integrity(where, "interdocument parser failed: "+err.Error())
+				available = false
+				return
 			}
 			if anchor != "" && !hasAnchor(next, anchor) {
 				c.add(where, "unresolved interdocument anchor "+target+"#"+anchor, "cross-reference")
 			}
 			walk(next)
+			if !available {
+				return
+			}
 		}
 	}
 	walk(primary)
+	return available
 }
 
 func (c *Check) referenceImage(owner string, d document.Document, target, imagesdir, where string) {

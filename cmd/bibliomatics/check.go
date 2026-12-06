@@ -59,7 +59,25 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "parser image required: set parser_image or --parser-image")
 		return 2
 	}
-	v.Manuscript(context.Background(), image, parserAttrs)
+	if !v.Manuscript(context.Background(), image, parserAttrs) {
+		// No complete document model exists. In particular, do not interpret
+		// absent IDs as missing anchors or existing baseline entries as stale.
+		result, e := policy.Evaluate(p, v.Diagnostics, nil)
+		if e != nil {
+			return fail(errOut, "check", e)
+		}
+		result.CheckScope = &policy.CheckScope{ExamplesRequested: *execute, ReleaseMode: *release, ManuscriptUnavailable: true}
+		for _, d := range result.Diagnostics {
+			fmt.Fprintf(errOut, "%s [%s] %s: %s (%s)\n", d.Severity, d.Rule, d.Where, d.Message, d.Disposition)
+		}
+		fmt.Fprintln(errOut, "check: manuscript unavailable; concept, editorial, example, affected-entry and baseline checks not evaluated; no editorial, dependency or baseline output written")
+		if *report != "" {
+			if e = writeJSON(*report, result); e != nil {
+				return fail(errOut, "check", e)
+			}
+		}
+		return 1
+	}
 	pending := v.CheckPlannedReferences(*release)
 	v.Concepts(*release)
 	editorial := v.Editorial(*release)

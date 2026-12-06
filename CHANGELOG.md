@@ -2,6 +2,9 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Stop document-dependent validation when a required parser snapshot is unavailable, retain the blocking root cause, and prevent partial baseline or dependency outputs (#5).
+- Support explicit Docker-visible direct-parser scratch storage via `BIBLIOMATICS_PARSER_TMPDIR`, preserving private per-invocation cleanup and read-only mounts (#6).
+
 - Accept shared flag metadata, hierarchical help, generated full reference and Bash/Zsh/Fish/PowerShell 7 completion without adding root dependencies.
 - Add the local Hugo documentation preview, runnable concept/API/multi-language tutorials and top-level documentation self-verification; no website deployment or automatic editorial approval.
 - Accept optional SQLite jobs-only executable with explicit provider selection, dedicated ext4 Docker headroom and exact replay; dependency/distribution review pending.

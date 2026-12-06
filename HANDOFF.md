@@ -4,6 +4,8 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 
 ## Current state
 
+Parser failure propagation and direct parser scratch portability fixes for #5 and #6 are integrated as a candidate with synthetic regression tests. Exact-revision CI and actual Docker VM acceptance are required before claiming verified compatibility.
+
 Consolidation PR #3 merged at [ef43646](https://github.com/blackwell-systems/bibliomatics/commit/ef43646c5ce6840cae9611c83f3cca3416691368). Accepted head 0c865c8 passed native, Docker, publishing, Hugo and nonpublishing binary packaging. The [dependency audit](docs/architecture/dependency-audit.md), A4 restoration, documentation reorganization and [product complexity budget](docs/architecture/product-scope.md) are integrated. No production release or deployment is authorized. Optional-module tests retain their prior exact acceptance scope.
 
 | Workstream | Accepted scope | Remaining gates |
