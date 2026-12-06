@@ -115,6 +115,10 @@ jobs:
           "$bin" parse --root "$root" --entry book.adoc --image booktool-parser:local --planned-destinations destinations.json --output "$root/document.json"
           "$bin" document --input "$root/document.json" --report "$root/document-check.json"
           jq -e '(.anchors | index("later") == null) and any(.pending_references[]; .target == "later")' "$root/document-check.json"
+          "$bin" references --input "$root/document.json" --report "$root/draft-references.json" > "$root/draft-references.out"
+          cmp <(jq -S . "$root/draft-references.json") <(jq -S . "$root/draft-references.out")
+          jq -e '.totals.pending.targets == 1 and .totals.unresolved.targets == 0 and any(.targets[]; .target == "later" and .class == "pending" and .declared and .owner_state == "undeclared" and .events >= 1)' "$root/draft-references.json"
+          test "$(jq '.totals.pending.events' "$root/draft-references.json")" = "$(jq '.pending_references | length' "$root/document-check.json")"
           "$bin" dependencies --root "$root" --entry book.adoc --parser-image booktool-parser:local | jq -e 'index("destinations.json") != null'
           if "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/release.json"; then exit 1; fi
           jq -e 'any(.diagnostics[]; .rule == "cross-reference" and .disposition == "blocking" and (.message | contains("later")))' "$root/release.json"
@@ -127,6 +131,10 @@ jobs:
           printf '= Synthetic publication\n\nSee <<later,Later topic>>.\n\n[#later]\n== Later topic\n\nContent.\n' > "$root/book.adoc"
           "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/resolved.json"
           jq -e '.blocking == 0 and ((.pending_references // []) | length == 0)' "$root/resolved.json"
+          "$bin" parse --root "$root" --entry book.adoc --image booktool-parser:local --planned-destinations destinations.json --output "$root/resolved-document.json"
+          "$bin" references --input "$root/resolved-document.json" --baseline "$root/draft-references.json" --fail-on-regression > "$root/references-comparison.json"
+          jq -e '.transitions.newly_resolved == 1 and ((.transitions.regressed // 0) == 0) and any(.changes[]; .target == "later" and .transition == "newly_resolved" and .after_class == "resolved")' "$root/references-comparison.json"
+          if "$bin" references --input "$root/document.json" --baseline <("$bin" references --input "$root/resolved-document.json") --fail-on-regression; then exit 1; fi
           BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/resolved.html" "$root/book.adoc"
           grep -F 'href="#later"' "$root/resolved.html"
           if grep -F 'class="tbk-planned-reference"' "$root/resolved.html"; then exit 1; fi

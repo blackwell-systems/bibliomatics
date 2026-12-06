@@ -124,7 +124,7 @@ func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
 	snapshot := f.String("snapshot", "", "receipt digest for pagination or reference resolution")
 	offset := f.Int("offset", 0, "section offset")
 	limit := f.Int("limit", 50, "page size; sections 1–100, other pages 1–50")
-	operation := f.String("operation", "sections", "sections, overview, section, section-reference, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality, knowledge-overview, knowledge-nodes, knowledge-neighborhood, knowledge-impact, knowledge-atlas, knowledge-coverage, knowledge-editorial")
+	operation := f.String("operation", "sections", "sections, overview, section, section-reference, references, search, diagnostics, concepts, concept-edges, concept-layers, concept-findings, coverage, coverage-search, dependencies, dependency-impact, dependency-edges, editorial, editorial-registry, pdf-index, pdf-destinations, pdf-comparison, pdf-preview, readiness, evidence, quality, knowledge-overview, knowledge-nodes, knowledge-neighborhood, knowledge-impact, knowledge-atlas, knowledge-coverage, knowledge-editorial")
 	envelope := f.Bool("envelope", false, "emit versioned shared service envelope")
 	cursor := f.String("cursor", "", "receipt-bound continuation cursor")
 	filter := f.String("filter", "", "exact report filter")

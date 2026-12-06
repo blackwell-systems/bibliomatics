@@ -33,6 +33,7 @@ type commandEntry struct {
 func commandRegistry() []commandEntry {
 	return []commandEntry{
 		{description: commandDescription{Name: "document", Summary: "validate parser output and registry anchors", Group: "analysis", Authority: "local-read-write"}, run: checkDocument, bind: func(f *flag.FlagSet, _ string) { bindDocumentFlags(f) }},
+		{description: commandDescription{Name: "references", Summary: "project and compare cross-reference obligations per target", Group: "analysis", Authority: "local-read-write"}, run: referencesCommand, bind: func(f *flag.FlagSet, _ string) { bindReferencesFlags(f) }},
 		{description: commandDescription{Name: "assets", Summary: "extract embedded Asciidoctor resources", Group: "setup", Authority: "local-write"}, run: assets, bind: func(f *flag.FlagSet, _ string) { bindAssetsFlags(f) }},
 		{description: commandDescription{Name: "doctor", Summary: "diagnose Docker and optionally probe parser scratch mounts", Group: "setup", Authority: "trusted-toolchain"}, run: doctorCommand, bind: func(f *flag.FlagSet, _ string) { bindDoctorFlags(f) }},
 		{description: commandDescription{Name: "index", Summary: "build curated reference indexes", Group: "analysis", Authority: "local-read-write"}, run: buildIndex, bind: func(f *flag.FlagSet, _ string) { bindIndexFlags(f) }},

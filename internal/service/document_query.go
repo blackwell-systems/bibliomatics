@@ -18,6 +18,14 @@ type DocumentResult[T any] struct {
 }
 
 func documentQuery[T any](ctx context.Context, s *Inspection, cap Capability, snapshot string, project func(context.Context, document.Document, string) (T, error)) (result DocumentResult[T], err error) {
+	return documentQueryEvidence(ctx, s, cap, snapshot, func(ctx context.Context, d document.Document, e evidence.Result) (T, error) {
+		return project(ctx, d, e.ReceiptSHA256)
+	})
+}
+
+// documentQueryEvidence is documentQuery for projections that also need the
+// verified receipt identity, such as its edition.
+func documentQueryEvidence[T any](ctx context.Context, s *Inspection, cap Capability, snapshot string, project func(context.Context, document.Document, evidence.Result) (T, error)) (result DocumentResult[T], err error) {
 	if err := s.require(cap); err != nil {
 		return result, err
 	}
@@ -53,7 +61,7 @@ func documentQuery[T any](ctx context.Context, s *Inspection, cap Capability, sn
 	if doc.Parser == nil {
 		return DocumentResult[T]{}, ErrUnavailable
 	}
-	data, err := project(ctx, doc, first.ReceiptSHA256)
+	data, err := project(ctx, doc, first)
 	if err != nil {
 		return DocumentResult[T]{}, err
 	}

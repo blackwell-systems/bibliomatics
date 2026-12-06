@@ -10,6 +10,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `doctor` | Docker host; optionally a trusted local parser image | Structured diagnostics and actionable fixes |
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
+| `references` | Parser-backed document JSON; optional destination plan or prior reference report | Per-target cross-reference report or baseline comparison JSON |
 | `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
 | `concepts` | Document snapshot, concept registry, report path | Graph JSON and optional DOT |
 | `inventory` | Inventory JSON or explicit Go standard package selection | Fingerprints or raw inventory JSON |
@@ -101,6 +102,28 @@ bibliomatics dependencies --root . --entry book/sample.adoc
 ```
 
 Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
+
+## Track cross-reference obligations
+
+`references` groups the parser's cross-reference events by destination and classifies each local target as `resolved` (an actual anchor exists), `pending` (declared in the [destination plan](configuration.md) but not yet written) or `unresolved`. Interdocument and empty-target references are listed separately and excluded from local totals.
+
+```bash
+bibliomatics parse --root . --entry book.adoc --image YOUR_LOCAL_PARSER_IMAGE \
+  --planned-destinations metadata/destinations.json --output build/document.json
+bibliomatics references --input build/document.json --report build/references.json
+bibliomatics references --input build/document.json --class pending
+bibliomatics references --input build/document.json --baseline baseline/references.json
+```
+
+Each target reports its event count, the number of distinct owner blocks, up to 20 sources (path, line, precision and enclosing section) with an explicit `truncated` flag, and where it is defined. Resolved targets name their enclosing section when one node defines them; pending targets report `owner_state: "undeclared"`. Declared targets with no references remain listed as pending with zero events and are counted in `unused_planned`; they are informational, not findings. `--target` and `--class` restrict the listed targets; totals always describe the whole snapshot. Use `--planned-destinations` only for a snapshot that records none.
+
+Events are deduplicated parser conversion events, not macro occurrences: two identical references in one block count once. Source locations have block precision at best. Totals reconcile with the native graph's reference edges and with `document`'s pending references.
+
+`--baseline` compares the current snapshot with an unfiltered earlier report by stable target key and emits a comparison instead of the report. Transitions are `newly_resolved`, `regressed`, `now_pending`, `now_unresolved`, `new`, `removed` (references deleted, which is not resolution) and `changed` (declaration only). Reports from different entries, from filtered selections, or with the same identity but different content are rejected rather than partially compared. Identity is a content fingerprint of the decoded snapshot, not a source-control revision. `--fail-on-regression` returns 1 when any target regressed. The command never changes `check` results; release mode still blocks every pending reference.
+
+The same projection is available from sealed evidence with `inspect --operation references` (optional exact `--filter TARGET`), where the identity is the receipt digest and edition.
+
+To adopt it in CI, record a reviewed report as the baseline (`references --report baseline/references.json`), list that file as an input in the trusted evidence plan so its bytes are sealed with the run, and compare each new snapshot with `--baseline baseline/references.json --fail-on-regression`. Refresh the baseline deliberately, in an ordinary reviewed change, when targets are intentionally removed. Scripts that read `pending_references` from `check` or `document` reports keep working unchanged. Migrate them to `references` only after confirming equivalent results, since `references` adds per-target grouping and the other classes rather than replacing the release gate.
 
 ## Analyze concepts and API coverage
 

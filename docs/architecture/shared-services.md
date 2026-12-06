@@ -50,6 +50,8 @@ This is the accepted shared service for trusted local inspection, not a complete
 
 The SDK-based MCP adapter (A1) and local workbench (G0) use this service independently; each has separate preview/acceptance gates. Multi-entry manuscript content selection remains a separate extension. Controlled execution remains A2; adapters must not expose arbitrary paths or infer readiness. See [agent roadmap](../agent-roadmap.md) and [Studio roadmap](../studio-roadmap.md).
 
+ED1 `references` projects the sealed snapshot's cross-reference events per destination (resolved, pending, unresolved, interdocument, unclassified) using the planned destinations the snapshot records. It requires read-sections authority, pages at most 50 targets with a cursor bound to the receipt and the optional exact target filter, and reports totals for the whole snapshot. The identity is the receipt digest and edition. It never changes check or release results. See [editorial engineering](editorial-engineering.md).
+
 G1 candidate `section-reference` accepts the displayed receipt digest (`snapshot`) and an exact indexed anchor (`filter`), checks read-sections authority and returns a unique enclosing section or an explicit missing/ambiguous/outside-section resolution. It does not open files or infer inline-only targets. CLI, MCP and Studio use the same projection.
 
 G1 candidate `pdf-index`, `pdf-destinations` (exact `light`/`dark` filter) and `pdf-comparison` use explicit `ReadRendered` capability, fixed report/artifact labels, original PDF report validators, receipt PDF digest matching, bounded pages and final freshness checks. These are metadata projections, not file-read endpoints. The MCP adapter explicitly allowlists each operation; the CLI and Studio use the same dispatcher.

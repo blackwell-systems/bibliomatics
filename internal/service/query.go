@@ -165,6 +165,12 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		}
 		r, e := s.ResolveSection(ctx, req.Snapshot, req.Filter)
 		result, status, err = r, r.Status, e
+	case "references":
+		if req.Offset != 0 || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.References(ctx, ReferenceRequest{Snapshot: req.Snapshot, Filter: req.Filter, Limit: req.Limit, Cursor: req.Cursor})
+		result, status, err = r, r.Status, e
 	case "search":
 		if req.Snapshot != "" || req.Offset != 0 || req.Filter != "" || node != -1 {
 			return QueryResult{}, ErrInvalidPage
@@ -256,7 +262,7 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 			r.Artifacts = append(r.Artifacts, "document.json", "concepts.json", "dependency-graph.json", "coverage.json")
 		case "knowledge-overview", "knowledge-nodes", "knowledge-neighborhood", "knowledge-impact", "knowledge-atlas":
 			r.Artifacts = append(r.Artifacts, "document.json", "concepts.json", "dependency-graph.json")
-		case "sections", "overview", "section", "search", "section-reference":
+		case "sections", "overview", "section", "search", "section-reference", "references":
 			r.Artifacts = append(r.Artifacts, "document.json")
 		case "pdf-preview":
 			editions := []string{req.Filter}

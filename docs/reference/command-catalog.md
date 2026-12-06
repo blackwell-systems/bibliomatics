@@ -7,6 +7,7 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | Command | Group | Authority category | Description |
 | --- | --- | --- | --- |
 | `document` | analysis | local-read-write | validate parser output and registry anchors |
+| `references` | analysis | local-read-write | project and compare cross-reference obligations per target |
 | `assets` | setup | local-write | extract embedded Asciidoctor resources |
 | `doctor` | setup | trusted-toolchain | diagnose Docker and optionally probe parser scratch mounts |
 | `index` | analysis | local-read-write | build curated reference indexes |
