@@ -23,6 +23,12 @@ The command is defined by the trusted plan, not supplied as arbitrary CLI argume
 
 Include every dependency relevant to the workflow: manuscript, registry, example source and golden, configuration and policy, styles, fonts or font identity, renderer script, binary and toolchain identity. Use the parser dependency manifest to inform this plan. There is no inference of undeclared dependencies, external toolchain bytes, environment variables or network inputs. In the public acceptance fixture a measured toolchain file is generated before the run and measured again before success; this file includes effective versions and selected executable/font digests. Re-measure it before verifying freshness on a different or changed environment.
 
+### Binary identity across checkouts
+
+For evidence-bound use, build from a clean Git checkout of the exact revision with the same Go toolchain, target, build flags and effective build environment. `-trimpath` removes checkout paths; `CGO_ENABLED=0` selects the native static core build; `-buildvcs=true` retains revision/time/dirty metadata (do not strip provenance to make hashes match). A different dirty state, revision, toolchain, target, build setting or measured dependency may legitimately change the binary or receipt. Rebuilding this way does not establish cross-platform reproducibility or guarantee that a receipt with other changed inputs remains current.
+
+Copy the complete sealed run and reproduce the declared input tree (including the measured toolchain file) at the same relative paths. Re-measure identity locally; use `evidence verify` before inspection. A receipt made with a path-dependent legacy build may need one fresh run after adopting these flags. Never replace a recorded digest, ignore a changed binary, or reseal implicitly on inspection.
+
 ## Execute and recheck
 
 ```bash

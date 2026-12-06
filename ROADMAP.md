@@ -19,6 +19,8 @@ K0–K7.5 visualization merged at 86127b7, supplemental coverage/editorial and h
 
 The KG0–KG5 study is closed with GCF deferred; the optional study and its reproduction workflow are archived at a pinned commit. Name migration N0–N3 and CLI modernization are accepted. No new production dependencies.
 
+Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/issues/7): standardize reproducible core builds, test clean checkout byte identity and receipt replay, and offer an explicit quickstart-to-Studio helper. No weakening of evidence or automatic resealing. Exact candidate acceptance remains required.
+
 ## Documentation workstream
 
 [Documentation roadmap D0–D11](docs/documentation-roadmap.md) runs alongside persistence and execution work. Prioritize first-time adoption, accurate status, reproducible examples and accessible navigation without changing runtime authority.

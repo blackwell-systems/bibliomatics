@@ -32,7 +32,7 @@ jobs:
       - name: Build toolkit and run actual publication
         run: |
           mkdir -p build
-          go build -o build/bibliomatics ./cmd/bibliomatics
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
           bash examples/acceptance/identify.sh build/bibliomatics examples/acceptance/node_modules/.bin/vivliostyle > build/acceptance-toolchain.txt
           build/bibliomatics evidence run --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
           build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/acceptance-evidence.json

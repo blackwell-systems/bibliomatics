@@ -6,8 +6,10 @@ This walkthrough uses the synthetic [example book](../../examples/quickstart/) c
 
 ```bash
 mkdir -p build
-go build -o build/bibliomatics ./cmd/bibliomatics
+CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
 ```
+
+For evidence-bound use, build from a clean Git checkout of the exact revision with the same Go toolchain, target, build flags and effective build environment. `-trimpath` removes checkout paths; `CGO_ENABLED=0` selects the native static core build; `-buildvcs=true` retains revision/time/dirty metadata (do not strip provenance to make hashes match). A different dirty state, revision, toolchain, target, build setting or measured dependency may legitimately change the binary or receipt. Rebuilding this way does not establish cross-platform reproducibility or guarantee that a receipt with other changed inputs remains current.
 
 Prepare the trusted local parser image configured by the fixture:
 

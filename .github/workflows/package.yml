@@ -35,7 +35,7 @@ jobs:
             arch=${target#*/}
             name="bibliomatics-$version-$os-$arch"
             if [ "$os" = windows ]; then name="$name.exe"; fi
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/$name" ./cmd/bibliomatics
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=true -o "dist/$name" ./cmd/bibliomatics
             test -s "dist/$name"
             go version -m "dist/$name" | grep -F "vcs.revision=$GITHUB_SHA"
             printf '\n[%s]\n' "$target" >> dist/GO-DEPENDENCIES.txt

@@ -40,7 +40,9 @@ jobs:
       - name: Measure large synthetic publication inspection
         run: |
           go test ./internal/service -run '^$' -bench '^BenchmarkLargeInspection$' -benchtime=3x -benchmem
-      - run: go build -o /tmp/bibliomatics ./cmd/bibliomatics
+      - run: CGO_ENABLED=0 go build -trimpath -buildvcs=true -o /tmp/bibliomatics ./cmd/bibliomatics
+      - name: Verify checkout-independent sealed CLI bytes
+        run: bash scripts/verify-reproducible-build.sh
       - run: /tmp/bibliomatics --help
       - name: Verify generated CLI discovery and shell completion
         run: bash scripts/verify-cli-discovery.sh /tmp/bibliomatics
@@ -243,7 +245,7 @@ jobs:
       - name: Verify documented quickstart
         run: |
           mkdir -p build
-          go build -o build/bibliomatics ./cmd/bibliomatics
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
           ./build/bibliomatics check --root examples/quickstart --run-examples --release --report build/quickstart/diagnostics.json
           ./build/bibliomatics dependencies --root examples/quickstart --entry book.adoc | jq -e '. == ["book.adoc","hello.go"]'
           ./build/bibliomatics assets --dir build/quickstart/assets

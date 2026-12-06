@@ -19,7 +19,7 @@ build/bibliomatics evidence run --root . \
   --run-dir build/inspection-demo
 ```
 
-The run directory must not exist. On a later run use a new directory name and update the inspection commands accordingly. The plan hashes the example directory, binary and measured identity file; its script checks that the Go version and image ID match before and after verification. This is a small declared-input example, not comprehensive external toolchain capture. Re-measure identity before later freshness checks.
+The run directory must not exist. On a later run use a new directory name and update the inspection commands accordingly. The plan hashes the example directory, binary and measured identity file; its script checks that the Go version and image ID match before and after verification. This is a small declared-input example, not comprehensive external toolchain capture. Re-measure identity before later freshness checks. Use the reproducible build flags in the first quickstart when rebuilding in a different clean checkout; consult [binary identity](../concepts/evidence.md#binary-identity-across-checkouts). Existing matching sealed runs can be inspected directly without rerunning the plan.
 
 ## 3. Query the recorded results
 

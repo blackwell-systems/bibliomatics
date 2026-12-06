@@ -33,7 +33,7 @@ git clone https://github.com/blackwell-systems/bibliomatics.git
 cd bibliomatics
 
 mkdir -p build
-go build -o build/bibliomatics ./cmd/bibliomatics
+CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
 ./build/bibliomatics --help
 ```
 

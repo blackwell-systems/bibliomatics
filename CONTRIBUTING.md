@@ -5,7 +5,8 @@ Use Go 1.27 in development and CI. The core module has no third-party dependenci
     gofmt -w cmd internal
     go vet ./...
     go test -race ./...
-    go build ./cmd/bibliomatics
+    CGO_ENABLED=0 go build -trimpath -buildvcs=true ./cmd/bibliomatics
+    bash scripts/verify-reproducible-build.sh
 
 Keep production runtime code under internal/ and command orchestration under cmd/bibliomatics. Asciidoctor's native Ruby integration and CSS are embedded under internal/asciidoc/assets/. Do not introduce duplicate script entry points or pre-release compatibility shims. Use Go tests and synthetic fixtures; external runtime and parser integration checks run in CI. Consumers own manuscript content, typography, toolchain pins, and release decisions.
 

@@ -11,7 +11,7 @@ Use Go 1.27.4, Ruby with Asciidoctor 2.0.23, Docker, Node 22.16.0, Poppler, qpdf
 From the repository root:
 
 ```sh
-go build -o build/bibliomatics ./cmd/bibliomatics
+CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
 mkdir -p build
 cd examples/acceptance && npm ci && cd ../..
 bash examples/acceptance/identify.sh build/bibliomatics examples/acceptance/node_modules/.bin/vivliostyle > build/acceptance-toolchain.txt
