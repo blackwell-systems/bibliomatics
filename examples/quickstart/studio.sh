@@ -7,13 +7,13 @@ test "$(go env GOVERSION)" = go1.27.4 || { echo 'Use Go 1.27.4.' >&2; exit 1; }
 mkdir -p build
 docker image inspect booktool-parser:local >/dev/null
 CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
-mkdir -p build/parser-scratch
+mkdir -p -m 700 build/parser-scratch
 export BIBLIOMATICS_PARSER_TMPDIR="$PWD/build/parser-scratch"
 {
   go version
   docker image inspect --format '{{.Id}}' booktool-parser:local
 } > build/quickstart-toolchain.txt
-parent=$(mktemp -d "$PWD/build/studio-XXXXXXXX")
+parent=$(mktemp -d "build/studio-XXXXXXXX")
 run="$parent/run"
 plan=examples/quickstart/verification.json
 build/bibliomatics evidence run --root . --plan "$plan" --run-dir "$run"
