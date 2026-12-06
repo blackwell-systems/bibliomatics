@@ -1,0 +1,198 @@
+# Editorial engineering audit and E1/E2 contracts
+
+Status: E0 audit for [#10](https://github.com/blackwell-systems/bibliomatics/issues/10) under the [editorial engineering roadmap](https://github.com/blackwell-systems/bibliomatics/issues/9). This is a proposal for maintainer review, not authorization to implement E1, E2 or later phases, and not release approval. Audited at main 71b7d2c. File references are to that revision.
+
+Naming: the repository already uses E0–E5 for [execution backends](execution-backends.md) and the top-level roadmap. To avoid confusion in documentation and commit messages, this document refers to the editorial phases as ED0–ED7 (issues #10–#17). Renaming the issues is recommended but not required.
+
+## Summary
+
+Most of what E1 and E2 need already exists as separate, tested mechanisms: classified parser reference events, planned destinations with a release gate, a native graph with incoming traversal, receipt-bound evidence states, section membership helpers, and editorial and coverage registries with per-row status. What is missing is aggregation: nothing groups reference events per target, nothing joins registry rows, diagnostics and evidence per section, and pending references never leave the CLI report.
+
+Both phases can therefore be pure, read-only projections over artifacts that are already sealed. ED1 needs no schema change for its core. Section ownership of planned targets is the only new data, and it is deferred to a separately reviewed step. ED2 needs no new storage and must not invent per-section evidence where attribution does not exist.
+
+## Evidence classes
+
+The roadmap requires these facts to stay distinct. Each maps to one existing mechanism; none implies another.
+
+| Class | Meaning | Existing mechanism | Does not establish |
+| --- | --- | --- | --- |
+| Structural validity | Parser snapshot decodes; anchors, includes and local references resolve or are declared pending | `document.Decode`, `validation` integrity diagnostics, `check` | Accuracy, completeness or rendered output |
+| Recorded source review | A registry row says a claim was checked against a named source or version | `EditorialEntry` claim `status: verified` with `verified_against` (`internal/validation/registries.go:51`) | Who reviewed it; the struct comment states it is not authenticated review |
+| Executed tests | A declared example ran with the expected output and exit status | `execution.Example` results surfaced as `example-execution` diagnostics | Which section the example supports (no section link exists) |
+| Rendered evidence | A rendered artifact passed a declared check | PDF preflight, visual baselines, edition comparison, reproducibility reports consumed by `quality` | Section-level correctness; reports are page- or destination-scoped |
+| Sealed evidence identity | Inputs, artifacts and command match a receipt | `evidence.Receipt` and `Result.Status` (`current`, `stale`, `failed`, `incomplete`) | That the plan contains every relevant check |
+| Independent review | A person other than the author reviewed a revision | Coverage `reviewed`/`complete` rows carry a `reviewer` and fingerprint; A4 `ReviewIdentity` for proposals only | Acceptance; no section review record exists |
+| Acceptance | An authorized person accepted a revision for a purpose | A4 `DraftDecision` for proposals only, Linux only, not exposed (`internal/service/authoring_decision.go`) | Nothing section-scoped exists; ED5 (#15) owns this |
+
+A projection may report each class side by side. It must never derive a later class from an earlier one, for example acceptance from a passing check or review from a verified claim.
+
+## Capability and reuse matrix
+
+| Mechanism | Location | Stable identity | Scope and freshness | Exposed through | Provides for ED1/ED2 | Gap |
+| --- | --- | --- | --- | --- | --- | --- |
+| Parser snapshot | `internal/document/document.go:55`; Ruby emitter `internal/asciidoc/assets/asciidoc_ast.rb` | Anchor IDs; node indexes are local to one snapshot | `schema_version` 1 and parser identity; no revision field. Identity comes from the receipt digest or `inventory.DocumentFingerprint` | `parse`, `document`, `check`; service sections, content and search; MCP and Studio through `Query` | Inline `xref` events with owner block, source path and line, precision; parent tree; include provenance | Events are deduplicated (`inline.uniq`), so they are not occurrence counts. No per-target grouping |
+| Local reference classification | `semantic.go:160-165`, `planned.go:97` | Target refid within an entry | As snapshot | `check` stderr and `--report`, `document` | Resolved, pending (planned) and unresolved (finding) split | No aggregate; interdocument and empty-refid events share one counter in the graph |
+| Interdocument references | `internal/validation/references.go:103-131` | Path plus fragment | As snapshot set | `check` diagnostics | Resolution against other entries | Not classified alongside local events in any report |
+| Planned destinations | `internal/document/planned.go:15`, `config.PlannedDestinations` | Entry plus target ID | Sealed as a tracked dependency; strict decoder | `check`, `document`, `parse`; draft HTML renderer environment | Declared future targets; actual anchors always win; release gate makes pending references blocking | No ownership, no unused-target list. Dropped by the service (`internal/service/reports.go:26`) and ignored by quality |
+| Native graph | `internal/knowledge` | Anchor `(anchor, entry, key)` stable; block `(block, entry, index)` local | `Scope{Publication, Edition, Snapshot}`; canonical digest | Service and 4 MCP tools; `Compare` only in tests | Incoming traversal to `planned_anchor` | `Compare` excludes block identities and therefore every reference edge (`compare.go:57`, `:118`). MCP `start_kind` omits `planned_anchor` |
+| Editorial registries | `internal/validation/registries.go:51` | Row ID | Report has no document fingerprint | `check --editorial-report`; service and MCP `get_editorial_registry` | Claim `pending`/`verified`; finding severity and `open`/`resolved`/`accepted`; `section` field | `section` is validated against any anchor, not only sections (`:100`); no reviewer field |
+| Coverage | `internal/inventory/inventory.go:37` | Disposition ID | `DocumentFingerprint` binds rows to a snapshot | `coverage`; service and MCP coverage tools | `planned`/`drafted`/`reviewed`/`complete`/`excluded` with section, reviewer and fingerprint | None for ED2 beyond the join |
+| Concept prerequisites | `internal/concepts/graph.go:15` | Concept ID | Recorded report | Service and MCP concept tools | `DefinedAt`, `Requires` | Concepts are not section-owned obligations; ED4 (#14) scope |
+| Examples | `internal/execution/adapters.go:22` | Example ID | Diagnostics in the sealed run | Diagnostics | Pass/fail per example via diagnostics | No section link; no per-example result artifact |
+| Evidence receipts | `internal/evidence/evidence.go:25-45` | Receipt SHA-256, plan SHA-256, edition | Whole-plan `current`/`stale`/`failed`/`incomplete`; reverified around every read | `evidence`; service and MCP status | Freshness semantics; `unavailable` for missing artifacts | No per-section or per-artifact freshness |
+| Quality and readiness | `internal/quality/quality.go:61`; `internal/service/readiness.go:12` | Stage name | Bound to a current receipt | `quality`; service and MCP readiness | `not-run` vs `fail`; blockers list; no composite score; `manual_review_required` always true | Book-wide only; `pending_references` not consumed |
+| Section inspection | `internal/service/sections.go:28`, `reference.go:18`, `content.go:151` | Receipt-local node index; cursor `receipt:index` | Current receipt only | CLI `inspect`, Studio `/api/query`, MCP | `ResolveSection` maps an anchor to its enclosing section (`missing`, `ambiguous`, `outside-section`, `resolved`); `sectionMembership` | No per-section aggregation |
+| Decision records | `internal/service/authoring_decision.go:57` | Proposal SHA | Exact candidate evidence | Not exposed (internal, Linux only) | Pattern for revision-bound records | Proposal-scoped, not section-scoped |
+
+Interfaces: the shared `service.Query` dispatcher already serves CLI `inspect`, Studio and MCP, so a new projection added there reaches all three with one implementation. The MCP adapter is read-only with an allowlist (`mcp/server/server.go:30-58`); Studio is loopback-only and read-only; the service has no write, execution, approval or release capabilities ([shared services](shared-services.md)).
+
+## ED1 contract: reference obligations
+
+### Projection
+
+A pure function over one decoded `document.Document` with its applied destination plan, placed beside `PendingReferences` in `internal/document`. It reads no files and parses nothing. A second function compares two projections.
+
+For each local target (key: entry plus refid), report:
+
+- `class`: `resolved` (actual anchor), `pending` (declared in the plan, not present), or `unresolved` (neither). Actual anchors take precedence over planned declarations, as today.
+- `events`: number of classified parser events naming the target. Documented as events, never as occurrences, because the emitter deduplicates identical events.
+- `sources`: distinct owner blocks, each with source path, line, precision and the enclosing section anchor when `sectionMembership` resolves one, `null` otherwise. Bounded to a fixed maximum per target with an explicit `truncated` flag and total count. No source text excerpt in ED1; callers that need text use the existing bounded `SectionContent`.
+- `declared`: whether the plan lists the target.
+
+Separately, report:
+
+- `unused_planned`: plan declarations with no events and no actual anchor. Informational, not a finding, matching current documented behavior.
+- `interdocument`: events with a non-empty `path`, counted and listed by path and fragment, excluded from local target totals. Their resolution remains owned by the existing interdocument check.
+- `unclassified`: xref events with an empty refid, counted with their sources. These are currently merged with interdocument in `Projection.UnprojectedCrossReferences`; ED1 separates them in its own output without changing the graph field.
+- Totals: events and distinct targets per class. The totals must reconcile with `PendingReferences()` and with graph `planned_reference`, `references_anchor` and `unresolved_reference` edge counts for the same snapshot; this reconciliation is a required test.
+
+Ordering is deterministic: by class, then target ID; sources by path, line and node index.
+
+### Ownership (deferred step ED1b)
+
+Section ownership of a planned target is publication-defined policy that does not exist in any artifact today. It cannot be derived, because the target has no location until it is written. ED1 core reports `owner: null` with `owner_state: "undeclared"` for every pending target, so unknown ownership stays visible.
+
+If ownership is accepted after ED1 core, the proposed shape is an optional `owners` map in the destination plan (`{"entry": {"target": "section-anchor"}}`), allowed only under `schema_version: 2` so that schema 1 files keep their exact meaning and older binaries reject rather than misread new files. An owner must resolve through `ResolveSection` to a section; otherwise the state is `invalid`, not silently dropped. Rejected alternative: a separate ownership file, which would add a second dependency to seal and keep consistent with the plan.
+
+### Baseline comparison
+
+Compare two ED1 projections by stable target key, not graph edges. `knowledge.Compare` is unsuitable by design: it excludes block-local identities, so every reference edge is invisible to it. Changing that would alter an existing contract.
+
+Transitions per target: `newly_resolved` (pending or unresolved before, resolved after), `regressed` (resolved before, pending or unresolved after), `removed` (events before, none after, and not declared), `new` (no events before, events after), `declaration_dropped` (declared before, not after), `unchanged`.
+
+Compatibility checks, failing with an explicit error rather than a partial comparison:
+
+- same projection `schema_version`;
+- same entry key;
+- both receipt-bound with the same edition, or both unbound;
+- different identities (identical identity with different content is an error, as in `knowledge.Compare`);
+- a missing baseline is an error, never an implicit empty baseline.
+
+Identity: receipt SHA-256 and edition when read through the service; otherwise `inventory.DocumentFingerprint` plus parser identity. No Git revision is invented; the snapshot has no revision field, and adding one is out of scope.
+
+### Interfaces and compatibility
+
+- Service operation `references` (receipt-bound, `DocumentResult` envelope, existing page and row limits) dispatched through `Query`, so CLI `inspect --operation references` and Studio get it at once.
+- Standalone CLI over a snapshot file, for use before sealing: `document --references` or a dedicated subcommand, to be settled in review.
+- A destination filter (exact target ID) and class filter.
+- MCP exposure is deferred to ED6 (#16) and requires allowlist review.
+- No change to `check`, release gating, parser diagnostics, `policy.Report` or graph output. Existing outputs are byte-compatible.
+
+## ED2 contract: section readiness
+
+### Section identity
+
+Key sections by section anchor ID. Asciidoctor generates an ID for every section without an explicit one unless the `sectids` attribute is unset, so most sections have one, but generated IDs change when titles change. Sections without an ID are reported with their receipt-local node index under `identity: "local"` and are excluded from cross-revision comparison. Duplicate anchors are reported as ambiguous, not merged.
+
+### Facts per section
+
+Each fact keeps its own state. There is no composite score and no `ready` boolean; a section with no recorded blockers is reported as exactly that.
+
+| Fact | Source | Attribution rule | Absent or unsupported |
+| --- | --- | --- | --- |
+| Drafting and coverage | Coverage dispositions with `section` | Exact section anchor | `not-configured` when no coverage intent |
+| Claims | Editorial claims | `section` resolved through `ResolveSection`; rows naming a non-section anchor attribute to its enclosing section; `outside-section`, `missing` or `ambiguous` rows are listed as unattributed, never dropped | Registry state `unavailable`, `policy-off` or `not-configured` passes through unchanged |
+| Findings | Editorial findings | As claims; severity and status preserved; a reopened finding is simply `open` | As claims |
+| Diagnostics | `diagnostics.json` | `Anchor` resolved to enclosing section; diagnostics without an anchor are book-level | `not-run` when absent |
+| Pending references | ED1 projection | Incoming pending events whose owner block lies in the section; planned targets owned by the section once ED1b exists | `undeclared` ownership is shown as such |
+| Examples | Example diagnostics | No supported attribution today | Reported book-level only with `attribution: "unsupported"` |
+| Rendered evidence | PDF, visual and edition reports | No supported attribution; page and destination scope only | Book-level states (`pass`, `fail`, `not-run`); never copied into sections |
+| Evidence identity | Receipt | Whole plan | `current`, `stale`, `failed`, `incomplete`; non-current evidence withholds all section facts, as quality does today |
+| Review and acceptance | None section-scoped | ED5 (#15) | Always `not-recorded` in ED2 |
+
+"Explicitly inapplicable gate" is represented with the existing registry states (`policy-off`, `not-configured`) until ED3 (#13) defines configurable gates.
+
+Blockers are listed per section with actionable IDs: claim ID, finding ID, ED1 target key, diagnostic fingerprint, coverage disposition ID.
+
+### Interfaces and compatibility
+
+- Service operation `section-readiness` with an optional exact section filter, totals and pagination, receipt-bound only. It consumes ED1 rather than reclassifying references.
+- Existing `quality`, `ReleaseReadiness` and inspection outputs are unchanged.
+- Documentation must show how an agent resumes work: read blockers for a section, open the row by ID through existing tools, fix the source, rerun the plan, compare.
+
+## Data ownership decisions
+
+| Data | Owner | Decision |
+| --- | --- | --- |
+| Which targets are planned | Publication (destination plan) | Unchanged |
+| Ownership of planned targets | Publication | Optional plan schema 2 field in ED1b, after review |
+| Claims, findings, coverage, examples | Publication registries | Unchanged; no new registry fields in ED1/ED2 |
+| Example to section link | Publication | Deferred until a consumer demonstrates need; would be an optional registry field |
+| Classification, aggregation, comparison | Bibliomatics | New pure projections |
+| Review and acceptance records | Publication workflow, ED5 | Not in ED1/ED2 |
+| Source history and revisions | Git | No revision storage added |
+
+## Limitations
+
+- Event counts are deduplicated parser events, not macro occurrences. Two identical cross-references in one block count once.
+- Source locations have block precision at best; some are `unknown`.
+- Generated section IDs make cross-revision section comparison fragile when titles change.
+- Rendered, example and visual evidence cannot be attributed to sections without new data. ED2 reports them book-level.
+- Claim and coverage review states are recorded, not authenticated.
+- Comparison without a receipt relies on a content fingerprint, which identifies bytes, not a source revision.
+
+## Test cases required before merging ED1 and ED2
+
+A new independently invented synthetic publication (proposed `examples/editorial-readiness`) with a destination plan, non-empty claims and findings, and coverage intent. No existing fixture has non-empty registries or a plan.
+
+ED1:
+
+- cross-section reference; inline reference; resolved, pending and unresolved targets;
+- duplicate identical events in one block (counted once) and the same target from two blocks;
+- empty refid (unclassified) and interdocument references (excluded and listed);
+- unused planned declaration;
+- an actual anchor that shadows a planned declaration;
+- source-list truncation;
+- reconciliation of totals with `PendingReferences()` and graph edge counts;
+- baseline: true resolution, deleted reference (removed, not resolved), regression, dropped declaration, incompatible edition, identical identity with different content, missing baseline;
+- release `check` behavior unchanged.
+
+ED2:
+
+- partial coverage; verified and pending claims; open, resolved and reopened findings;
+- a claim naming a non-section anchor; an unattributable row;
+- stale, failed and incomplete evidence (no section facts);
+- a missing diagnostics artifact (`not-run`);
+- an absent section filter (explicit error);
+- policy-off and not-configured registries;
+- examples and rendered evidence remain book-level;
+- existing quality and readiness output unchanged byte for byte on the existing fixtures.
+
+## Rejected alternatives
+
+- Extending `knowledge.Compare` to include reference edges: changes an existing contract and still keys on local block identity.
+- A source-text scanner for cross-references: duplicates the parser and loses include and conditional semantics.
+- A per-section evidence store, database or revision field in the snapshot: new storage during the feature freeze, and Git already owns revisions.
+- A composite readiness score or inferred approval: hides which fact is missing and conflicts with the evidence-class separation.
+- Copying book-wide passing checks into each section: fabricates attribution.
+
+## Deferred
+
+ED1b ownership, example-to-section links, MCP exposure (ED6), configurable gates (ED3), teaching obligations (ED4), section review and acceptance records (ED5), and Studio views. Each needs the consumer evidence and review the roadmap requires.
+
+## Questions for maintainer review
+
+1. Accept ED0–ED7 naming in documentation, or rename the issues?
+2. Standalone CLI shape for ED1: a `document --references` flag or a new subcommand?
+3. Is ED1b ownership wanted at all, or is "incoming from section X" (derivable today) sufficient?
+4. Should `unused_planned` remain informational, or become an opt-in finding?

@@ -18,6 +18,7 @@ Maintainer contracts and implementation details; advanced execution and persiste
 - [Persistence profiles](persistence-profiles.md)
 - [Provider design](persistence-providers.md)
 - [MCP interoperability](mcp-interoperability.md)
+- [Editorial engineering audit and E1/E2 contracts](editorial-engineering.md)
 - [Documentation maintenance](documentation.md)
 - [Documentation self-verification](self-verification.md)
 
