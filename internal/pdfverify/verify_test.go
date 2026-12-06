@@ -204,3 +204,53 @@ func TestLongNameDiagnosticMatching(t *testing.T) {
 		}
 	}
 }
+
+func TestTextBoundsExemptions(t *testing.T) {
+	for _, name := range []string{"pdfinfo", "pdftotext", "pdffonts"} {
+		if _, err := exec.LookPath(name); err != nil {
+			if os.Getenv("BOOKTOOL_REQUIRE_POPPLER") == "1" {
+				t.Fatal(err)
+			}
+			t.Skip("Poppler unavailable")
+		}
+	}
+	file := fixture(t)
+	// "Chapter" starts at x=30, inside a 40 pt margin on both pages.
+	m := Manifest{SchemaVersion: 1, Pages: 2, Margin: 40, TextBoundsExemptions: []TextBoundsExemption{{1, "Chapter"}, {2, "absent"}}}
+	r, err := Verify(context.Background(), file, m)
+	if err != nil || r.Passed || r.TextBoundsExempted != 1 || len(r.Findings) != 1 || r.Findings[0].Rule != "text-bounds" || r.Findings[0].Page != 2 {
+		t.Fatal(r, err)
+	}
+	m.TextBoundsExemptions = append(m.TextBoundsExemptions, TextBoundsExemption{2, "Chapter"})
+	r, err = Verify(context.Background(), file, m)
+	if err != nil || !r.Passed || r.TextBoundsExempted != 2 {
+		t.Fatal(r, err)
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err != nil {
+		t.Fatal(err)
+	}
+	r.Expectations.TextBoundsExemptions = nil
+	if b, err = json.Marshal(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err == nil {
+		t.Fatal("accepted exempted words without exemptions")
+	}
+}
+
+func TestInvalidTextBoundsExemptions(t *testing.T) {
+	for _, x := range [][]TextBoundsExemption{
+		{{0, "1"}}, {{3, "1"}}, {{1, ""}}, {{1, " 1"}}, {{1, "two words"}}, {{1, "1"}, {1, "1"}},
+	} {
+		if err := (Manifest{SchemaVersion: 1, Pages: 2, TextBoundsExemptions: x}).Validate(); err == nil {
+			t.Errorf("accepted invalid exemption %v", x)
+		}
+	}
+	if err := (Manifest{SchemaVersion: 1, Pages: 2, TextBoundsExemptions: []TextBoundsExemption{{1, "1"}, {2, "1"}}}).Validate(); err != nil {
+		t.Error(err)
+	}
+}

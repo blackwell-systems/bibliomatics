@@ -25,6 +25,14 @@ type TextExpectation struct {
 	Page int    `json:"page"`
 	Text string `json:"text"`
 }
+
+// TextBoundsExemption permits extracted words on one physical page whose
+// text equals Text to extend past the configured bounds, for example a
+// decorative display numeral that intentionally bleeds off the page.
+type TextBoundsExemption struct {
+	Page int    `json:"page"`
+	Text string `json:"text"`
+}
 type Manifest struct {
 	SchemaVersion    int               `json:"schema_version"`
 	Pages            int               `json:"pages"`
@@ -41,6 +49,8 @@ type Manifest struct {
 	// than the 127-byte PDF limit, which some renderers emit for long
 	// destination names. Every other diagnostic still fails verification.
 	TolerateLongNames bool `json:"tolerate_long_names,omitempty"`
+	// TextBoundsExemptions lists explicit intentional bleed exceptions.
+	TextBoundsExemptions []TextBoundsExemption `json:"text_bounds_exemptions,omitempty"`
 }
 type Finding struct {
 	Rule    string `json:"rule"`
@@ -61,6 +71,8 @@ type Report struct {
 	Index         []IndexResult  `json:"print_index,omitempty"`
 	// LongNameDiagnostics counts tolerated over-length name token warnings.
 	LongNameDiagnostics int `json:"long_name_diagnostics,omitempty"`
+	// TextBoundsExempted counts out-of-bounds word boxes excused by an exemption.
+	TextBoundsExempted int `json:"text_bounds_exempted,omitempty"`
 }
 
 func ReadManifest(name string) (Manifest, error) {
@@ -100,6 +112,13 @@ func (m Manifest) Validate() error {
 		if x.Page < 1 || strings.TrimSpace(x.Text) == "" || (m.Pages > 0 && x.Page > m.Pages) {
 			return fmt.Errorf("invalid text expectation")
 		}
+	}
+	seen := map[TextBoundsExemption]bool{}
+	for _, x := range m.TextBoundsExemptions {
+		if x.Page < 1 || x.Text == "" || len(strings.Fields(x.Text)) != 1 || strings.TrimSpace(x.Text) != x.Text || (m.Pages > 0 && x.Page > m.Pages) || seen[x] {
+			return fmt.Errorf("invalid text-bounds exemption")
+		}
+		seen[x] = true
 	}
 	return nil
 }
@@ -226,6 +245,12 @@ func (r *Report) inspectPage(p page, number int, m Manifest) error {
 		r.add("text-count", number, fmt.Sprintf("%d extracted words, expected at least %d", len(p.Words), m.MinWords))
 	}
 	text := make([]string, 0, len(p.Words))
+	exempt := map[string]bool{}
+	for _, x := range m.TextBoundsExemptions {
+		if x.Page == number {
+			exempt[x.Text] = true
+		}
+	}
 	outside, replacement := 0, 0
 	for _, w := range p.Words {
 		if w.XMin == nil || w.YMin == nil || w.XMax == nil || w.YMax == nil {
@@ -237,7 +262,11 @@ func (r *Report) inspectPage(p page, number int, m Manifest) error {
 		}
 		const tolerance = 0.5
 		if x0 < m.Margin-tolerance || y0 < m.Margin-tolerance || x1 > p.Width-m.Margin+tolerance || y1 > p.Height-m.Margin+tolerance {
-			outside++
+			if exempt[w.Text] {
+				r.TextBoundsExempted++
+			} else {
+				outside++
+			}
 		}
 		replacement += strings.Count(w.Text, "\uFFFD")
 		text = append(text, w.Text)
@@ -428,6 +457,9 @@ func DecodeReport(b []byte) (Report, error) {
 	hash, err := hex.DecodeString(r.PDFSHA256)
 	if r.LongNameDiagnostics < 0 || (r.LongNameDiagnostics > 0 && !r.Expectations.TolerateLongNames) {
 		return r, fmt.Errorf("inconsistent long-name diagnostic count")
+	}
+	if r.TextBoundsExempted < 0 || (r.TextBoundsExempted > 0 && len(r.Expectations.TextBoundsExemptions) == 0) {
+		return r, fmt.Errorf("inconsistent text-bounds exemption count")
 	}
 	if err != nil || len(hash) != 32 || r.SchemaVersion != 1 || r.Pages <= 0 || r.Fonts < 0 ||
 		r.Destinations == nil || len(r.WordsPerPage) != r.Pages || r.Findings == nil || r.Passed != (len(r.Findings) == 0) {

@@ -29,6 +29,18 @@ All fields except schema_version are optional. Page numbering is the 1-based phy
 
 Named destinations are read from pdfinfo -dests, including a renderer-emitted empty document-root name when present. Expected named targets must still be nonempty. Top-level destination expectations still use exact renderer-emitted names. Print-index entries can opt into source-anchor resolution as described below. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
 
+### Intentional bleed
+
+The text-bounds check flags every extracted word box that extends past `text_margin_pt` (with a 0.5 pt tolerance). Display type that intentionally bleeds, such as a large decorative chapter numeral, produces a finding even at a zero margin. Declare each intentional case explicitly:
+
+```json
+"text_bounds_exemptions": [
+  {"page": 1, "text": "1"}
+]
+```
+
+An exemption matches out-of-bounds words on one physical page whose extracted text equals `text` exactly (a single word, no surrounding whitespace). Other words on that page, and the same text on other pages, are still checked. Exemptions do not affect word counts, expected text or any other rule. An exemption that matches nothing is not an error. The report records the number of excused word boxes in `text_bounds_exempted`, and report decoding rejects a nonzero count when the manifest declares no exemptions. Because pages are physical indexes, review exemptions when pagination changes.
+
 ### Over-length destination names
 
 The PDF specification limits name tokens to 127 bytes. Some renderers exceed it: Vivliostyle names each destination after the served preview URL (`viv-id-http:003a:002f:002flocalhost:...:0023<anchor>`), which uses about 100 bytes before the anchor, so any anchor over about 27 characters produces an over-length name. Poppler still reads these destinations but writes `Syntax Error (offset): Warning: name token is longer than what the specification says it can be` to stderr. By default the verifier rejects any tool diagnostic, so such a PDF fails before any check runs.
@@ -101,7 +113,7 @@ See [print indexing](print-index.md) for exporting the exact generated destinati
 | Font embedding | pdffonts embedding flag, when required |
 | Unicode maps | pdffonts ToUnicode flag, when required |
 | Text availability | Optional minimum extractable words and page-specific expected text |
-| Text bounds | pdftotext crop-box word geometry; 0.5 pt tolerance |
+| Text bounds | pdftotext crop-box word geometry; 0.5 pt tolerance; optional explicit per-page exemptions |
 | Replacement characters | U+FFFD in extracted text |
 | Internal link targets | qpdf annotation object graph and named destination map, when enabled |
 | Printed index numbers | Destination-derived decimal labels compared with declared extracted rows, when enabled |
