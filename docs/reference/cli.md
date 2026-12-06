@@ -7,6 +7,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | Command | Required inputs | Output |
 | --- | --- | --- |
 | `check` | Book root containing configuration and declared sources | Diagnostics; optional JSON report |
+| `doctor` | Docker host; optionally a trusted local parser image | Structured diagnostics and actionable fixes |
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
 | `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
@@ -48,6 +49,17 @@ source ./bibliomatics.bash
 ```
 
 The script completes registered command, action and flag names only. It does not read workspace data, complete values, infer credentials or run verification. It stops at positional arguments and `--`. Zsh, Fish and PowerShell 7 wrappers can also be generated with `--shell zsh`, `--shell fish`, or `--shell powershell`. These wrappers invoke the metadata-only candidate matcher with already-tokenized arguments, not a publication command. CI checks syntax, matcher behavior and real interpreter adapters; wider interactive terminal/platform acceptance remains separate. Source reviewed scripts using the corresponding shell. Regenerate after changing binary versions.
+
+## Diagnose the direct parser environment
+
+```bash
+bibliomatics doctor
+bibliomatics doctor --parser-image booktool-parser:local --report build/doctor.json
+```
+
+Host-only mode diagnoses CLI availability, Docker context and engine reachability, and missing executables referenced by the active Docker config's `credsStore` and `credHelpers`. It uses DOCKER_CONFIG when set; otherwise it uses the home directory's .docker/config.json. It does not invoke credential helpers, read credentials from helpers, print authentication fields, pull images, or edit configuration. A stale Docker Desktop helper after moving to Colima is actionable: install the required helper or review and update the stale config setting yourself. The selected context is reported; DOCKER_HOST may override it and its value is not printed.
+
+With an explicit trusted local parser image, doctor additionally checks the image exists and runs the existing read-only, network-disabled, resource-bounded parser on a disposable synthetic document inside the effective parser scratch directory. It exercises both the synthetic root and extractor mounts, then cleans up. For a mount failure set BIBLIOMATICS_PARSER_TMPDIR to an existing absolute path visible to the active Docker VM. The probe does not access or certify a real manuscript checkout. A missing image is a failure only when explicitly requested; prepare the image separately. Requested failures return nonzero and include a one-line fix in stderr and the structured JSON report. Skipped checks are explicit; host-only success is not parser-mount acceptance. This command is separate from the optional controlled Podman job preflight.
 
 ## Check a manuscript
 

@@ -34,6 +34,7 @@ func commandRegistry() []commandEntry {
 	return []commandEntry{
 		{description: commandDescription{Name: "document", Summary: "validate parser output and registry anchors", Group: "analysis", Authority: "local-read-write"}, run: checkDocument, bind: func(f *flag.FlagSet, _ string) { bindDocumentFlags(f) }},
 		{description: commandDescription{Name: "assets", Summary: "extract embedded Asciidoctor resources", Group: "setup", Authority: "local-write"}, run: assets, bind: func(f *flag.FlagSet, _ string) { bindAssetsFlags(f) }},
+		{description: commandDescription{Name: "doctor", Summary: "diagnose Docker and optionally probe parser scratch mounts", Group: "setup", Authority: "trusted-toolchain"}, run: doctorCommand, bind: func(f *flag.FlagSet, _ string) { bindDoctorFlags(f) }},
 		{description: commandDescription{Name: "index", Summary: "build curated reference indexes", Group: "analysis", Authority: "local-read-write"}, run: buildIndex, bind: func(f *flag.FlagSet, _ string) { bindIndexFlags(f) }},
 		{description: commandDescription{Name: "concepts", Summary: "analyze explicit concept prerequisites", Group: "analysis", Authority: "local-read-write"}, run: conceptGraph, bind: func(f *flag.FlagSet, _ string) { bindConceptsFlags(f) }},
 		{description: commandDescription{Name: "inventory", Summary: "validate API inventory and emit declaration fingerprints", Group: "analysis", Authority: "trusted-toolchain"}, run: inventoryBook, bind: func(f *flag.FlagSet, _ string) { bindInventoryFlags(f) }},

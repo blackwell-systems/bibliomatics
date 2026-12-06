@@ -3,6 +3,7 @@
 ## Unreleased — 0.1.0 candidate
 
 - Extend PDF print-index verification with opt-in labelled/wrapped rows, source-anchor destination resolution and ascending page labels (#8).
+- Add explicit Docker host diagnosis and an opt-in synthetic direct-parser scratch mount probe (#8).
 
 - Stop document-dependent validation when a required parser snapshot is unavailable, retain the blocking root cause, and prevent partial baseline or dependency outputs (#5).
 - Support explicit Docker-visible direct-parser scratch storage via `BIBLIOMATICS_PARSER_TMPDIR`, preserving private per-invocation cleanup and read-only mounts (#6).

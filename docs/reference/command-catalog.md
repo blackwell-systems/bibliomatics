@@ -8,6 +8,7 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | --- | --- | --- | --- |
 | `document` | analysis | local-read-write | validate parser output and registry anchors |
 | `assets` | setup | local-write | extract embedded Asciidoctor resources |
+| `doctor` | setup | trusted-toolchain | diagnose Docker and optionally probe parser scratch mounts |
 | `index` | analysis | local-read-write | build curated reference indexes |
 | `concepts` | analysis | local-read-write | analyze explicit concept prerequisites |
 | `inventory` | analysis | trusted-toolchain | validate API inventory and emit declaration fingerprints |

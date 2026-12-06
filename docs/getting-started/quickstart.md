@@ -11,6 +11,8 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibl
 
 For evidence-bound use, build from a clean Git checkout of the exact revision with the same Go toolchain, target, build flags and effective build environment. `-trimpath` removes checkout paths; `CGO_ENABLED=0` selects the native static core build; `-buildvcs=true` retains revision/time/dirty metadata (do not strip provenance to make hashes match). A different dirty state, revision, toolchain, target, build setting or measured dependency may legitimately change the binary or receipt. Rebuilding this way does not establish cross-platform reproducibility or guarantee that a receipt with other changed inputs remains current.
 
+If Docker configuration is uncertain, run `bibliomatics doctor` before preparing the image. Use `bibliomatics doctor --parser-image booktool-parser:local` after the image is available to check the effective scratch mount. See the [CLI diagnosis guide](../reference/cli.md#diagnose-the-direct-parser-environment).
+
 Prepare the trusted local parser image configured by the fixture:
 
 ```bash
