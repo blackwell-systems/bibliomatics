@@ -2,6 +2,7 @@ package pdfverify
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -113,5 +114,93 @@ func TestUnnamedRootDestination(t *testing.T) {
 	}
 	if _, err := destinations([]byte("Page Destination Name\n1 [ Fit ] \"\"\n2 [ Fit ] \"\""), 2); err == nil {
 		t.Fatal("accepted duplicate unnamed destination")
+	}
+}
+
+// longNameFixture places a destination named by an over-length PDF name token
+// in a catalog /Dests dictionary, matching renderers that name destinations
+// after a served preview URL.
+func longNameFixture(t *testing.T, long string) string {
+	t.Helper()
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R /Dests 8 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+	}
+	for _, content := range []string{"BT /F1 12 Tf 30 350 Td (Chapter one) Tj ET", "BT /F1 12 Tf 30 350 Td (Chapter two) Tj ET"} {
+		objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
+	}
+	objects = append(objects, fmt.Sprintf("<< /%s [3 0 R /Fit] /short-anchor [4 0 R /Fit] >>", long))
+	return writePDF(t, objects)
+}
+
+func TestLongDestinationNames(t *testing.T) {
+	for _, name := range []string{"pdfinfo", "pdftotext", "pdffonts"} {
+		if _, err := exec.LookPath(name); err != nil {
+			if os.Getenv("BOOKTOOL_REQUIRE_POPPLER") == "1" {
+				t.Fatal(err)
+			}
+			t.Skip("Poppler unavailable")
+		}
+	}
+	long := "viv-id-http:003a:002f:002flocalhost:003a13000:002fvivliostyle:002f_preview-123456789:002ehtml:0023widgets-introduction-to-long-anchors"
+	if len(long) <= 127 {
+		t.Fatal("fixture name must exceed the PDF name limit")
+	}
+	file := longNameFixture(t, long)
+	m := Manifest{SchemaVersion: 1, Pages: 2, Margin: 20, Destinations: map[string]int{long: 1, "short-anchor": 2}}
+	if _, err := Verify(context.Background(), file, m); err == nil || !strings.Contains(err.Error(), "name token is longer") {
+		t.Fatal("default policy must fail closed on the long-name diagnostic:", err)
+	}
+	m.TolerateLongNames = true
+	r, err := Verify(context.Background(), file, m)
+	if err != nil || !r.Passed || r.LongNameDiagnostics < 1 || r.Destinations[long] != 1 || r.Destinations["short-anchor"] != 2 {
+		t.Fatal(r, err)
+	}
+	report := filepath.Join(t.TempDir(), "report.json")
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(report, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ReadReport(report); err != nil {
+		t.Fatal(err)
+	}
+	r.Expectations.TolerateLongNames = false
+	if b, err = json.Marshal(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err == nil {
+		t.Fatal("accepted tolerated diagnostics without the opt-in")
+	}
+	r.Expectations.TolerateLongNames = true
+	r.LongNameDiagnostics = -1
+	if b, err = json.Marshal(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err == nil {
+		t.Fatal("accepted negative diagnostic count")
+	}
+}
+
+func TestLongNameDiagnosticMatching(t *testing.T) {
+	const warning = "Warning: name token is longer than what the specification says it can be"
+	for stderr, want := range map[string]int{
+		"Syntax Error (780): " + warning + "\n":                                 1,
+		"Syntax Error: " + warning + "\nSyntax Warning (12): " + warning + "\n": 2,
+		"Syntax Error (780): " + warning + "\r\n\n":                             1,
+		"": 0,
+		"Syntax Error (780): " + warning + "\nSyntax Error (9): Invalid XRef\n": 0,
+		"Syntax Error (780): " + warning + " extra\n":                           0,
+		"prefix Syntax Error (780): " + warning + "\n":                          0,
+		"Syntax Error (78a): " + warning + "\n":                                 0,
+	} {
+		if got := countLongNameDiagnostics(stderr); got != want {
+			t.Errorf("%q: expected %d, got %d", stderr, want, got)
+		}
 	}
 }

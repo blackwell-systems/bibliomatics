@@ -37,6 +37,10 @@ type Manifest struct {
 	InternalLinks    bool              `json:"internal_links"`
 	MinInternalLinks int               `json:"min_internal_links"`
 	PrintIndex       *PrintIndex       `json:"print_index,omitempty"`
+	// TolerateLongNames accepts Poppler's warning about name tokens longer
+	// than the 127-byte PDF limit, which some renderers emit for long
+	// destination names. Every other diagnostic still fails verification.
+	TolerateLongNames bool `json:"tolerate_long_names,omitempty"`
 }
 type Finding struct {
 	Rule    string `json:"rule"`
@@ -55,6 +59,8 @@ type Report struct {
 	Passed        bool           `json:"passed"`
 	Links         *Links         `json:"links,omitempty"`
 	Index         []IndexResult  `json:"print_index,omitempty"`
+	// LongNameDiagnostics counts tolerated over-length name token warnings.
+	LongNameDiagnostics int `json:"long_name_diagnostics,omitempty"`
 }
 
 func ReadManifest(name string) (Manifest, error) {
@@ -114,15 +120,55 @@ func (b *bounded) Write(p []byte) (int, error) {
 	return n, nil
 }
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	out, _, err := runTolerating(ctx, false, name, args...)
+	return out, err
+}
+
+// longNameDiagnostic is the exact Poppler lexer warning for a name token over
+// the PDF specification's 127-byte limit, with or without a byte offset.
+var longNameDiagnostic = regexp.MustCompile(`^Syntax (?:Error|Warning)(?: \([0-9]+\))?: Warning: name token is longer than what the specification says it can be$`)
+
+// runTolerating runs a tool and fails on any diagnostic. When tolerateLongNames
+// is set, stderr consisting only of over-length name warnings is accepted and
+// the number of such lines is returned.
+func runTolerating(ctx context.Context, tolerateLongNames bool, name string, args ...string) ([]byte, int, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var out, errs bounded
 	cmd.Stdout, cmd.Stderr = &out, &errs
 	err := cmd.Run()
-	if err != nil || out.overflow || errs.overflow || errs.Len() != 0 {
-		return nil, fmt.Errorf("%s failed or reported diagnostics: %v; %s", name, err, strings.TrimSpace(errs.String()))
+	tolerated := 0
+	if err == nil && !out.overflow && !errs.overflow && errs.Len() != 0 && tolerateLongNames {
+		tolerated = countLongNameDiagnostics(errs.String())
 	}
-	return out.Bytes(), nil
+	if err != nil || out.overflow || errs.overflow || (errs.Len() != 0 && tolerated == 0) {
+		return nil, 0, fmt.Errorf("%s failed or reported diagnostics: %v; %s", name, err, strings.TrimSpace(errs.String()))
+	}
+	return out.Bytes(), tolerated, nil
+}
+
+// countLongNameDiagnostics returns the number of lines when every nonblank
+// line is an over-length name warning, and zero otherwise.
+func countLongNameDiagnostics(stderr string) int {
+	n := 0
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" {
+			continue
+		}
+		if !longNameDiagnostic.MatchString(line) {
+			return 0
+		}
+		n++
+	}
+	return n
+}
+
+// poppler runs a Poppler tool under the report's diagnostic policy.
+func (r *Report) poppler(ctx context.Context, name string, args ...string) ([]byte, error) {
+	out, tolerated, err := runTolerating(ctx, r.Expectations.TolerateLongNames, name, args...)
+	r.LongNameDiagnostics += tolerated
+	return out, err
 }
 
 var pagesPattern = regexp.MustCompile(`(?m)^Pages:\s+([0-9]+)\s*$`)
@@ -270,7 +316,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	data, err := run(ctx, "pdfinfo", file)
+	data, err := r.poppler(ctx, "pdfinfo", file)
 	if err != nil {
 		return r, err
 	}
@@ -285,7 +331,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	if m.Pages != 0 && m.Pages != r.Pages {
 		r.add("page-count", 0, fmt.Sprintf("expected %d pages, got %d", m.Pages, r.Pages))
 	}
-	data, err = run(ctx, "pdfinfo", "-dests", file)
+	data, err = r.poppler(ctx, "pdfinfo", "-dests", file)
 	if err != nil {
 		return r, err
 	}
@@ -304,7 +350,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 			r.add("named-destination", want, fmt.Sprintf("%s: expected page %d, got %d (0 means absent)", name, want, got))
 		}
 	}
-	data, err = run(ctx, "pdffonts", file)
+	data, err = r.poppler(ctx, "pdffonts", file)
 	if err != nil {
 		return r, err
 	}
@@ -315,7 +361,7 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	// Chunk extraction to bound memory on long manuscripts.
 	for first := 1; first <= r.Pages; first += 16 {
 		last := min(first+15, r.Pages)
-		data, err = run(ctx, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
+		data, err = r.poppler(ctx, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
 		if err != nil {
 			return r, err
 		}
@@ -380,6 +426,9 @@ func DecodeReport(b []byte) (Report, error) {
 		return r, fmt.Errorf("trailing PDF report JSON")
 	}
 	hash, err := hex.DecodeString(r.PDFSHA256)
+	if r.LongNameDiagnostics < 0 || (r.LongNameDiagnostics > 0 && !r.Expectations.TolerateLongNames) {
+		return r, fmt.Errorf("inconsistent long-name diagnostic count")
+	}
 	if err != nil || len(hash) != 32 || r.SchemaVersion != 1 || r.Pages <= 0 || r.Fonts < 0 ||
 		r.Destinations == nil || len(r.WordsPerPage) != r.Pages || r.Findings == nil || r.Passed != (len(r.Findings) == 0) {
 		return r, fmt.Errorf("invalid PDF verification report")

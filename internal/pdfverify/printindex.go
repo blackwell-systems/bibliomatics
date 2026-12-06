@@ -279,7 +279,7 @@ func (r *Report) inspectIndex(ctx context.Context, file string, p PrintIndex, ge
 					}
 					args = append(args, "-x", strconv.Itoa(column.X), "-W", strconv.Itoa(column.Width), "-H", strconv.Itoa(int(math.Ceil(size[1]))))
 				}
-				data, err := run(ctx, "pdftotext", append(args, file, "-")...)
+				data, err := r.poppler(ctx, "pdftotext", append(args, file, "-")...)
 				if err != nil {
 					return err
 				}

@@ -29,6 +29,12 @@ All fields except schema_version are optional. Page numbering is the 1-based phy
 
 Named destinations are read from pdfinfo -dests, including a renderer-emitted empty document-root name when present. Expected named targets must still be nonempty. Top-level destination expectations still use exact renderer-emitted names. Print-index entries can opt into source-anchor resolution as described below. Required text is matched case-sensitively in whitespace-normalized extracted word order on the specified page. For numeric index entries, prefer the dedicated reconciliation below.
 
+### Over-length destination names
+
+The PDF specification limits name tokens to 127 bytes. Some renderers exceed it: Vivliostyle names each destination after the served preview URL (`viv-id-http:003a:002f:002flocalhost:...:0023<anchor>`), which uses about 100 bytes before the anchor, so any anchor over about 27 characters produces an over-length name. Poppler still reads these destinations but writes `Syntax Error (offset): Warning: name token is longer than what the specification says it can be` to stderr. By default the verifier rejects any tool diagnostic, so such a PDF fails before any check runs.
+
+Set `"tolerate_long_names": true` to accept that exact warning from Poppler. With this option, stderr is accepted only if every line is that warning and the tool exited successfully. Any other diagnostic, mixed with it or not, still fails. qpdf diagnostics are never tolerated. The report records the number of tolerated warnings in `long_name_diagnostics`, and report decoding rejects a nonzero count when the manifest did not opt in. To avoid the warning instead, keep the served preview path short and anchors bounded.
+
 ## Internal links
 
 Set `"internal_links": true` to inspect PDF page annotation arrays using qpdf JSON version 2 (qpdf 11 or later). Optionally set `"min_internal_links": 1` or another known minimum to detect loss of internal links.
@@ -100,7 +106,7 @@ See [print indexing](print-index.md) for exporting the exact generated destinati
 | Internal link targets | qpdf annotation object graph and named destination map, when enabled |
 | Printed index numbers | Destination-derived decimal labels compared with declared extracted rows, when enabled |
 
-It extracts word boxes in batches and bounds subprocess output. It fails on tool diagnostics, malformed output, missing expected destinations/text, or failing declared policies. It fingerprints the PDF before and after verification and rejects a changed artifact. A successful report includes the manifest, PDF SHA-256, page/font counts, named destinations, per-page word counts and findings. It can contain sensitive destination names and expectation text: keep private book artifacts private.
+It extracts word boxes in batches and bounds subprocess output. It fails on tool diagnostics (except over-length name warnings when `tolerate_long_names` is set), malformed output, missing expected destinations/text, or failing declared policies. It fingerprints the PDF before and after verification and rejects a changed artifact. A successful report includes the manifest, PDF SHA-256, page/font counts, named destinations, per-page word counts and findings. It can contain sensitive destination names and expectation text: keep private book artifacts private.
 
 ## Limits
 
