@@ -83,6 +83,15 @@ func Events(d document.Document, offset int) []Event {
 					out = append(out, Event{kind, strings.TrimSpace(id), where, offset + i, n.ID})
 				}
 			}
+			// IDs an unquoted marker lost at a comma (recorded by the parser).
+			if value, exists := n.Attributes["booktool-"+kind+"-truncated"]; exists {
+				s, _ := value.(string)
+				for _, id := range strings.Split(s, ",") {
+					if id = strings.TrimSpace(id); id != "" {
+						out = append(out, Event{"truncated-" + kind, id, where, offset + i, n.ID})
+					}
+				}
+			}
 		}
 	}
 	return out
@@ -185,6 +194,10 @@ func Analyze(registry map[string]Concept, anchors map[string]string, events []Ev
 	defs := map[string]Event{}
 	uses := map[string]int{}
 	for _, e := range events {
+		if kind, truncated := strings.CutPrefix(e.Kind, "truncated-"); truncated {
+			add(e.Where, fmt.Sprintf("unquoted booktool-%s marker dropped %s at a comma; quote multi-ID values, for example [booktool-%s=\"a,b\"]", kind, e.ID, kind))
+			continue
+		}
 		c, ok := registry[e.ID]
 		if !ok {
 			add(e.Where, "unknown concept "+e.ID)

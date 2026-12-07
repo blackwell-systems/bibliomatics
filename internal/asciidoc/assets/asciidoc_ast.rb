@@ -171,6 +171,19 @@ all_nodes.each do |node|
     value = node.attr(name, nil, false)
     attrs[name] = value.to_s unless value.nil?
   end
+  # An unquoted multi-ID marker such as [booktool-defines=a,b] ends at the
+  # first comma; Asciidoctor keeps later IDs as positional attributes that
+  # follow the marker. Record them so the toolkit can report the truncation.
+  current = nil
+  truncated = Hash.new { |h, k| h[k] = [] }
+  node.attributes.each do |key, value|
+    if key.is_a?(Integer)
+      truncated[current] << value.to_s if current && !value.nil? && !value.to_s.strip.empty?
+    else
+      current = %w[booktool-defines booktool-requires].include?(key) ? key : nil
+    end
+  end
+  truncated.each { |name, ids| attrs["#{name}-truncated"] = ids.join(',') unless ids.empty? }
   attrs['style'] = node.style.to_s if node.respond_to?(:style) && node.style
   if node.respond_to?(:level) && node.context == :section
     attrs['level'] = node.level

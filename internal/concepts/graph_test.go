@@ -51,3 +51,46 @@ func TestGraphLimits(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+// Unquoted multi-ID markers lose later IDs at the first comma (#18). The
+// parser records them; analysis reports each, without treating them as
+// declared.
+func TestTruncatedMarkers(t *testing.T) {
+	d, err := document.Decode([]byte(`{"schema_version":1,"format":"asciidoc","entry":"book.adoc","nodes":[{"kind":"section","id":"a","path":"book.adoc","line":5,"attributes":{"booktool-defines":"a","booktool-defines-truncated":"b, c"}},{"kind":"paragraph","attributes":{"booktool-requires":"a","booktool-requires-truncated":"b"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := Events(d, 0)
+	kinds := []string{}
+	for _, x := range e {
+		kinds = append(kinds, x.Kind+":"+x.ID)
+	}
+	if strings.Join(kinds, " ") != "defines:a truncated-defines:b truncated-defines:c requires:a truncated-requires:b" {
+		t.Fatal(kinds)
+	}
+	registry := map[string]Concept{"a": {DefinedAt: "a", Requires: []string{}}, "b": {DefinedAt: "a", Requires: []string{}}, "c": {DefinedAt: "a", Requires: []string{}}}
+	r := Analyze(registry, map[string]string{"a": "book.adoc"}, e, false)
+	truncated := 0
+	for _, f := range r.Findings {
+		if strings.Contains(f.Message, "unquoted booktool-") {
+			truncated++
+			if f.Where != "book.adoc:5" && f.Where != "book.adoc" {
+				t.Errorf("finding location %q", f.Where)
+			}
+		}
+	}
+	if truncated != 3 {
+		t.Fatalf("expected 3 truncation findings, got %v", r.Findings)
+	}
+	// Dropped IDs are not counted as definitions.
+	release := Analyze(registry, map[string]string{"a": "book.adoc"}, e, true)
+	missing := 0
+	for _, f := range release.Findings {
+		if strings.Contains(f.Message, "missing definition marker") {
+			missing++
+		}
+	}
+	if missing != 2 {
+		t.Fatalf("expected b and c still undefined, got %v", release.Findings)
+	}
+}

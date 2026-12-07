@@ -26,6 +26,13 @@ A value represents data.
 A function operates on values.
 ```
 
+A marker may name several concepts separated by commas, but the value must be quoted: `[booktool-requires="value,function"]`. Asciidoctor ends an unquoted attribute value at the first comma, so `[booktool-requires=value,function]` records only `value`. The parser records IDs lost this way, and `concepts` and `check` report each one as a finding (in draft as well as release mode); the lost IDs are not treated as declared.
+
+```asciidoc
+[booktool-requires="value,function"]
+A closure captures values for later calls.
+```
+
 Edges point from a prerequisite to a dependent concept. A definition marker must be attached to the registered anchor. Each concept may be defined once; prerequisites must be defined in earlier blocks, not merely listed earlier on the same block. Explicit use markers require an earlier definition. Release mode requires every registered concept to have an explicit definition.
 
 ## Analyze and export

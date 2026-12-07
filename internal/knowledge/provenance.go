@@ -3,6 +3,7 @@ package knowledge
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/concepts"
 	"github.com/blackwell-systems/bibliomatics/internal/document"
@@ -64,7 +65,8 @@ func projectConceptEvents(ctx context.Context, b *builder, input ReportInput, d 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if !label(e.ID) {
+		// Truncated marker IDs were never declared; the analyzer reports them.
+		if !label(e.ID) || strings.HasPrefix(e.Kind, "truncated-") {
 			p.UnprojectedConceptEvents++
 			continue
 		}

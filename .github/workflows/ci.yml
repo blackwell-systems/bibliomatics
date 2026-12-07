@@ -90,6 +90,10 @@ jobs:
           /tmp/bibliomatics document --input /tmp/semantic-broken.json --report /tmp/semantic-broken-check.json || status=$?
           test "$status" = 1
           jq -e 'any(.findings[]; contains("missing-target"))' /tmp/semantic-broken-check.json
+          root=$(mktemp -d)
+          printf '= Markers\n\n[#first]\n[booktool-defines=alpha,beta, gamma]\n== A\n\nText.\n\n[source,go,booktool-requires=alpha]\n----\ncode\n----\n\n[#second]\n[booktool-requires="alpha,beta"]\n== B\n\nMore.\n' > "$root/book.adoc"
+          ruby /tmp/bibliomatics-assets/asciidoc_ast.rb "$root" book.adoc > /tmp/semantic-markers.json
+          jq -e '[.nodes[].attributes | select(has("booktool-defines") or has("booktool-requires"))] as $m | ($m | any(."booktool-defines" == "alpha" and ."booktool-defines-truncated" == "beta,gamma")) and ($m | any(."booktool-requires" == "alpha" and (has("booktool-requires-truncated") | not))) and ($m | any(."booktool-requires" == "alpha,beta" and (has("booktool-requires-truncated") | not)))' /tmp/semantic-markers.json
       - name: Build local parser image
         run: |
           docker build --tag booktool-parser:local - <<'DOCKERFILE'

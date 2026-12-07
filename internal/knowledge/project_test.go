@@ -184,3 +184,34 @@ func TestPlannedReferenceProjection(t *testing.T) {
 		t.Fatalf("unexpected incoming traversal: %+v", got)
 	}
 }
+
+// Truncated concept marker events are reported by the analyzer and never
+// projected as declared relationships (#18).
+func TestTruncatedConceptMarkersAreNotProjected(t *testing.T) {
+	d := document.Document{
+		SchemaVersion: 1, Format: "asciidoc", Entry: "book.adoc",
+		Parser: &document.Parser{Name: "fixture", Version: "1"},
+		Nodes: []document.Node{
+			{Kind: "section", ID: "base", Path: "book.adoc", Attributes: map[string]any{"booktool-defines": "base", "booktool-defines-truncated": "dependent"}},
+		},
+		Includes: []string{}, Catalog: []string{"base"}, Inline: []document.Inline{},
+	}
+	registry := map[string]concepts.Concept{
+		"base":      {DefinedAt: "base", Requires: []string{}},
+		"dependent": {DefinedAt: "base", Requires: []string{}},
+	}
+	c := concepts.Analyze(registry, map[string]string{"base": d.Entry, "dependent": d.Entry}, concepts.Events(d, 0), false)
+	g := validation.DependencyGraph{SchemaVersion: 1, Entries: []validation.EntryDependencies{{Entry: "book.adoc", Required: []string{"book.adoc"}, MissingOptional: []string{}}}, GlobalDependencies: []string{}, GlobalPrefixes: []string{}}
+	p, err := Project(context.Background(), ProjectionInput{
+		Scope:        Scope{"fixture", "light", strings.Repeat("a", 64)},
+		Document:     inputJSON(t, d),
+		Concepts:     inputJSON(t, c),
+		Dependencies: inputJSON(t, g),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.UnprojectedConceptEvents != 1 {
+		t.Fatalf("unprojected concept events %d", p.UnprojectedConceptEvents)
+	}
+}
