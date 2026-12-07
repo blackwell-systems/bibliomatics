@@ -69,11 +69,15 @@ Separately, report:
 
 Ordering is deterministic: by class, then path, then target ID; sources by path, line and node index.
 
-### Ownership (deferred step ED1b)
+### Ownership (ED1b)
 
-Section ownership of a planned target is publication-defined policy that does not exist in any artifact today. It cannot be derived, because the target has no location until it is written. ED1 core reports `owner: null` with `owner_state: "undeclared"` for every pending target, so unknown ownership stays visible.
+Section ownership of a planned target is publication-defined policy. It cannot be derived from the manuscript, because the target has no location until it is written, and its destination chapter is usually unwritten too. A consumer publication demonstrated the need: its own workflow groups forthcoming references by destination chapter.
 
-If ownership is accepted after ED1 core, the proposed shape is an optional `owners` map in the destination plan (`{"entry": {"target": "section-anchor"}}`), allowed only under `schema_version: 2` so that schema 1 files keep their exact meaning and older binaries reject rather than misread new files. An owner must resolve through `ResolveSection` to a section; otherwise the state is `invalid`, not silently dropped. Rejected alternative: a separate ownership file, which would add a second dependency to seal and keep consistent with the plan.
+- **Data:** destination plan `schema_version: 2` adds an optional `owners` map, `{"entry": {"target": {"id": "...", "title": "..."}}}`. Schema 1 files keep their exact meaning; schema 1 with `owners` is rejected. Each owner key must be a declared target of that entry. `id` is required, at most 256 bytes and free of control characters; `title` is optional, at most 1024 bytes. An owner is an opaque publication label, not a section anchor, and is never resolved against the manuscript.
+- **Snapshot:** `Apply` records the entry's owners in the snapshot as `planned_owners` (omitted when empty), so sealed `document.json` artifacts carry them to the service. Snapshots without owners are byte-identical to before. Decoding rejects owners for undeclared targets or without parser identity.
+- **Projection:** a declared target with an owner reports `declared_owner` and, when pending, `owner_state: "declared"`; pending targets without one stay `undeclared`. Resolved targets keep their located section in `owner` and may also carry `declared_owner`; mismatch detection is not attempted. When any owner is declared, the report adds `pending_by_owner`: referenced pending targets grouped by owner, with event counts and a count of unreferenced declarations, unassigned first, then by owner ID. Reports from plans without owners are byte-identical to ED1 output.
+- **Selection:** `--owner ID` lists targets whose declared owner has that ID; `--unassigned` lists declared targets without an owner. Totals and the owner summary still describe the whole snapshot.
+- **Comparison:** owner changes never hide a reference transition. Each change reports `before_owner` and `after_owner`; `changed` is used only when references are unchanged. A baseline from before owners were adopted shows every newly owned target as changed once.
 
 ### Baseline comparison
 
@@ -123,7 +127,7 @@ Each fact keeps its own state. There is no composite score and no `ready` boolea
 | Claims | Editorial claims | `section` resolved through `ResolveSection`; rows naming a non-section anchor attribute to its enclosing section; `outside-section`, `missing` or `ambiguous` rows are listed as unattributed, never dropped | Registry state `unavailable`, `policy-off` or `not-configured` passes through unchanged |
 | Findings | Editorial findings | As claims; severity and status preserved; a reopened finding is simply `open` | As claims |
 | Diagnostics | `diagnostics.json` | `Anchor` resolved to enclosing section; diagnostics without an anchor are book-level | `not-run` when absent |
-| Pending references | ED1 projection | Incoming pending events whose owner block lies in the section; planned targets owned by the section once ED1b exists | `undeclared` ownership is shown as such |
+| Pending references | ED1 projection | Incoming pending events whose owner block lies in the section; declared owner labels apply only where the publication maps a label to a section | `undeclared` ownership is shown as such |
 | Examples | Example diagnostics | No supported attribution today | Reported book-level only with `attribution: "unsupported"` |
 | Rendered evidence | PDF, visual and edition reports | No supported attribution; page and destination scope only | Book-level states (`pass`, `fail`, `not-run`); never copied into sections |
 | Evidence identity | Receipt | Whole plan | `current`, `stale`, `failed`, `incomplete`; non-current evidence withholds all section facts, as quality does today |
@@ -144,7 +148,7 @@ Blockers are listed per section with actionable IDs: claim ID, finding ID, ED1 t
 | Data | Owner | Decision |
 | --- | --- | --- |
 | Which targets are planned | Publication (destination plan) | Unchanged |
-| Ownership of planned targets | Publication | Optional plan schema 2 field in ED1b, after review |
+| Ownership of planned targets | Publication | Optional plan schema 2 owner labels (ED1b) |
 | Claims, findings, coverage, examples | Publication registries | Unchanged; no new registry fields in ED1/ED2 |
 | Example to section link | Publication | Deferred until a consumer demonstrates need; would be an optional registry field |
 | Classification, aggregation, comparison | Bibliomatics | New pure projections |
@@ -197,7 +201,7 @@ ED2:
 
 ## Deferred
 
-ED1b ownership, example-to-section links, MCP exposure (ED6), configurable gates (ED3), teaching obligations (ED4), section review and acceptance records (ED5), and Studio views. Each needs the consumer evidence and review the roadmap requires.
+Example-to-section links, MCP exposure (ED6), configurable gates (ED3), teaching obligations (ED4), section review and acceptance records (ED5), and Studio views. Each needs the consumer evidence and review the roadmap requires.
 
 ## Decisions
 
@@ -205,5 +209,7 @@ The maintainer accepted these recommendations on 2026-12-06:
 
 1. Use ED0–ED7 in documentation and retitle issues #10–#17 to match.
 2. ED1's standalone interface is a new `references` subcommand. A flag on `document` would change that command's output shape, and comparison needs its own inputs.
-3. Defer ED1b ownership. Pending targets report `undeclared`, and every source names its enclosing section, which answers "which section depends on this target" without new data. Revisit with a consumer that needs declared ownership.
+3. Defer ED1b ownership until a consumer needs it. Pending targets report `undeclared`, and every source names its enclosing section.
 4. Keep unused planned declarations informational.
+
+On 2026-12-06 ED1 was reconciled against a private consumer, matching its counts and baseline comparison exactly (#11). The consumer's chapter grouping demonstrated the ownership need, and the maintainer authorized ED1b with one correction: an owner is an opaque publication label rather than an existing section anchor, because destination chapters are usually unwritten.
