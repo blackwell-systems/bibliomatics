@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "repository": "blackwell-systems/bibliomatics",
+  "run_id": 47911127263,
+  "commit": "7b7a5c71c868462e8053aa5242b499fe49375a9b",
+  "run_url": "https://github.com/blackwell-systems/bibliomatics/actions/runs/47911127263",
+  "fixture": "examples/acceptance",
+  "captures": [
+    {
+      "file": "studio-overview.png",
+      "bytes": 90023,
+      "sha256": "9f07d5e7773ee9b84e2c44e2e526a5776964c2b8d08b763d1401f06be238b3ee",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "studio-readiness.png",
+      "bytes": 118585,
+      "sha256": "a7428587bd236e1d78c020b9da0731136171d0a2e81b99d9f4573765cd28adbc",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "studio-editions.png",
+      "bytes": 95362,
+      "sha256": "85208d9eb1b78ef17f3ebbe6d451bdad0aca7234cb9fa5475e56ddab3c67e527",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "studio-concepts.png",
+      "bytes": 88428,
+      "sha256": "72025f560d204b2bfc55d546b0655a3361bb34d131f387bccd531ca60700810f",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "studio-coverage.png",
+      "bytes": 124102,
+      "sha256": "abc177495e66cda88f1b28b6ecd3715f03e9ba15870412923828182f6f2a5a74",
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "file": "studio-impact.png",
+      "bytes": 87480,
+      "sha256": "f968351ccba34d5d06c5e10bd32a07960ce2103e85b682be62d011a876e23633",
+      "width": 1280,
+      "height": 900
+    }
+  ]
+}

@@ -12,7 +12,7 @@ The accepted [G1 workflow run](https://github.com/blackwell-systems/bibliomatics
 | build/studio-readiness.png | Manual review and recorded readiness |
 | build/studio-editions.png | Receipt-bound light/dark rendered page comparison |
 
-These are real captured images, not mockups. Workflow artifacts expire; use a newer successful public publishing run if the archived artifact is unavailable. The capture source is [studio-browser.mjs](../../examples/acceptance/studio-browser.mjs). The ongoing documentation work adds coverage, concept relationship and impact views to subsequent captures. Repository-pinned screenshots with provenance remain a separate task.
+These are real captured images, not mockups. Workflow artifacts expire; use a newer successful public publishing run if the archived artifact is unavailable. The capture source is [studio-browser.mjs](../../examples/acceptance/studio-browser.mjs). Current captures of all six views, in the redesigned Studio, are pinned in [assets/screenshots](../../assets/screenshots/README.md) with a provenance manifest and shown in the README.
 
 ## Reproduce a demonstration
 

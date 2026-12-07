@@ -1,6 +1,6 @@
 # Studio screenshot assets
 
-Only real public synthetic fixture captures belong here. This directory intentionally starts without PNGs; the accepted workflow must produce all six before import.
+Only real public synthetic fixture captures belong here. The current six were imported from a successful main-branch release run; [provenance.json](provenance.json) records the run, source commit, sizes and SHA-256 hashes. Re-import all six together when Studio or the fixture changes.
 
 Run `bash scripts/import-studio-captures.sh SUCCESSFUL_MAIN_RUN_ID` from a checkout of the current main branch with GitHub CLI authentication and Python 3. The import refuses non-successful/non-main runs, stale relevant source files, missing captures, wrong dimensions and unexpected PNG headers. It records the exact run, source commit, image sizes and SHA-256 hashes. It never commits or pushes.
 

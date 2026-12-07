@@ -47,6 +47,31 @@ Bibliomatics grew out of writing technical books and is used on a Go standard li
 
 Every command has `--help`. `bibliomatics commands` emits a machine-readable catalog. See the [CLI reference](docs/reference/cli.md).
 
+## See it
+
+Studio, the local read-only workbench, showing a verified run of the public synthetic [publishing example](examples/acceptance/README.md):
+
+<table>
+  <tr>
+    <td><a href="assets/screenshots/studio-readiness.png"><img src="assets/screenshots/studio-readiness.png" alt="Studio release readiness view: manual review required, API coverage incomplete, visual baselines not run" width="420"></a></td>
+    <td><a href="assets/screenshots/studio-coverage.png"><img src="assets/screenshots/studio-coverage.png" alt="Studio API coverage view listing errors package declarations with status and fingerprints" width="420"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Release readiness: what is still missing, never an approval</td>
+    <td align="center">API coverage, with each declaration's status</td>
+  </tr>
+  <tr>
+    <td><a href="assets/screenshots/studio-editions.png"><img src="assets/screenshots/studio-editions.png" alt="Studio raster page preview comparing light and dark editions of the same page" width="420"></a></td>
+    <td><a href="assets/screenshots/studio-concepts.png"><img src="assets/screenshots/studio-concepts.png" alt="Studio concept relationships view showing error-value as a prerequisite of wrapping" width="420"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Light and dark editions of the same rendered page</td>
+    <td align="center">Concept prerequisites</td>
+  </tr>
+</table>
+
+These are real Chrome captures from CI, not mockups; [provenance.json](assets/screenshots/provenance.json) records the run, commit and image hashes.
+
 ## Requirements
 
 | Capability | Needs |
