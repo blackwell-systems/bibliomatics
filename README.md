@@ -1,11 +1,13 @@
+<p align="center">
+  <a href="https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/blackwell-systems/bibliomatics/release.yml?branch=main&label=release%20rehearsal&style=for-the-badge" alt="Release rehearsal"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/core-Go_standard_library-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go standard library"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-333?style=for-the-badge" alt="License"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/status-pre--release-6b7280?style=for-the-badge" alt="Status: pre-release"></a>
+</p>
+
 <h1 align="center">
   <img src="assets/branding/bibliomatics.png" alt="Bibliomatics" width="780">
 </h1>
-
-[![Release rehearsal](https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/blackwell-systems/bibliomatics/actions/workflows/release.yml)
-![Go standard library](https://img.shields.io/badge/core-Go%20standard%20library-00ADD8?logo=go&logoColor=white)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-pre--release-lightgrey)
 
 **Build technical publications with the same engineering discipline as software.**
 
