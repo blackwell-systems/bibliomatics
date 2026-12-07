@@ -60,12 +60,13 @@ func validateOwners(owners map[string]PlannedOwner, declared []string) error {
 
 const MaxPlanBytes = 1 << 20
 const maxPlannedDestinations = 10000
+const maxPlanEntries = 256
 
 var plannedID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.:-]{0,255}$`)
 
 func validatePlanned(ids []string) error {
 	if len(ids) > maxPlannedDestinations {
-		return fmt.Errorf("planned destination limit exceeded")
+		return fmt.Errorf("%d planned destinations exceed the per-entry limit of %d", len(ids), maxPlannedDestinations)
 	}
 	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -80,7 +81,7 @@ func validatePlanned(ids []string) error {
 func DecodeDestinationPlan(data []byte) (DestinationPlan, error) {
 	var plan DestinationPlan
 	if len(data) > MaxPlanBytes {
-		return plan, fmt.Errorf("destination plan exceeds byte limit")
+		return plan, fmt.Errorf("destination plan is %d bytes, exceeding the %d-byte limit", len(data), MaxPlanBytes)
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -90,8 +91,11 @@ func DecodeDestinationPlan(data []byte) (DestinationPlan, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return plan, fmt.Errorf("unexpected trailing destination plan data")
 	}
-	if (plan.SchemaVersion != 1 && plan.SchemaVersion != 2) || plan.Entries == nil || len(plan.Entries) > 256 {
+	if (plan.SchemaVersion != 1 && plan.SchemaVersion != 2) || plan.Entries == nil {
 		return plan, fmt.Errorf("invalid destination plan")
+	}
+	if len(plan.Entries) > maxPlanEntries {
+		return plan, fmt.Errorf("destination plan has %d entries, exceeding the limit of %d", len(plan.Entries), maxPlanEntries)
 	}
 	if plan.SchemaVersion == 1 && plan.Owners != nil {
 		return plan, fmt.Errorf("destination plan owners require schema_version 2")
@@ -105,14 +109,14 @@ func DecodeDestinationPlan(data []byte) (DestinationPlan, error) {
 			return plan, err
 		}
 	}
-	total := 0
+	// Each snapshot applies only its own entry, so the destination count is
+	// limited per entry; the byte and entry caps bound the whole file.
 	for entry, ids := range plan.Entries {
-		total += len(ids)
-		if !localPath(entry) || len(entry) > 4096 || ids == nil || total > maxPlannedDestinations {
-			return plan, fmt.Errorf("invalid planned entry or destination limit exceeded")
+		if !localPath(entry) || len(entry) > 4096 || ids == nil {
+			return plan, fmt.Errorf("invalid planned entry %q", entry)
 		}
 		if err := validatePlanned(ids); err != nil {
-			return plan, err
+			return plan, fmt.Errorf("planned entry %q: %w", entry, err)
 		}
 	}
 	return plan, nil

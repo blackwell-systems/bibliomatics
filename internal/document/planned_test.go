@@ -2,6 +2,7 @@ package document
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -128,5 +129,42 @@ func TestPlanWithoutOwnersKeepsSnapshotBytes(t *testing.T) {
 		if string(got) != want {
 			t.Fatalf("snapshot bytes changed\n got %s\nwant %s", got, want)
 		}
+	}
+}
+
+// The destination limit applies per entry, matching Apply and the renderer;
+// the byte and entry caps bound the whole file (#22).
+func TestDestinationPlanLimits(t *testing.T) {
+	ids := func(prefix string, n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("%s%d", prefix, i)
+		}
+		return out
+	}
+	plan := func(entries map[string][]string) []byte {
+		b, err := json.Marshal(DestinationPlan{SchemaVersion: 1, Entries: entries})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if _, err := DecodeDestinationPlan(plan(map[string][]string{"guide.adoc": ids("a", 6000), "other.adoc": ids("b", 6000)})); err != nil {
+		t.Fatal("rejected two entries within the per-entry limit:", err)
+	}
+	_, err := DecodeDestinationPlan(plan(map[string][]string{"guide.adoc": ids("a", maxPlannedDestinations+1)}))
+	if err == nil || !strings.Contains(err.Error(), `"guide.adoc"`) || !strings.Contains(err.Error(), "10001") || !strings.Contains(err.Error(), "10000") {
+		t.Fatal("expected a per-entry limit error naming the entry and values:", err)
+	}
+	many := map[string][]string{}
+	for i := 0; i <= maxPlanEntries; i++ {
+		many[fmt.Sprintf("e%d.adoc", i)] = []string{"x"}
+	}
+	if _, err := DecodeDestinationPlan(plan(many)); err == nil || !strings.Contains(err.Error(), "257 entries") {
+		t.Fatal("expected an entry-count error:", err)
+	}
+	big := []byte(`{"schema_version":1,"entries":{"a.adoc":[` + strings.Repeat(`"x",`, MaxPlanBytes/4) + `"y"]}}`)
+	if _, err := DecodeDestinationPlan(big); err == nil || !strings.Contains(err.Error(), "byte limit") {
+		t.Fatal("expected a byte-limit error:", err)
 	}
 }

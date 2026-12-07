@@ -153,7 +153,7 @@ A staged publication can declare future local anchors without inventing manuscri
 {"schema_version":1,"entries":{"book.adoc":["later-topic"]}}
 ```
 
-Use ordinary AsciiDoc references such as `<<later-topic,Later topic>>`. A declared absent local destination is reported in `pending_references` during draft checking. An unknown destination remains a hard integrity error. Every pending reference blocks `check --release` under the existing non-overridable cross-reference rule. Unused declarations do not block release. A declaration never creates an anchor or satisfies claim, coverage, concept or registry checks. A real anchor resolves the reference automatically. The plan is a tracked dependency; include it in sealed evidence inputs. Entries are separate namespaces; missing interdocument paths and anchors retain strict behavior.
+Use ordinary AsciiDoc references such as `<<later-topic,Later topic>>`. A declared absent local destination is reported in `pending_references` during draft checking. An unknown destination remains a hard integrity error. Every pending reference blocks `check --release` under the existing non-overridable cross-reference rule. Unused declarations do not block release. A declaration never creates an anchor or satisfies claim, coverage, concept or registry checks. A real anchor resolves the reference automatically. The plan is a tracked dependency; include it in sealed evidence inputs. Entries are separate namespaces; missing interdocument paths and anchors retain strict behavior. Each entry may declare at most 10,000 destinations; the plan file may hold at most 256 entries and 1 MiB, so one shared file can serve many standalone or preview entries.
 
 ### Owner labels (schema 2)
 
