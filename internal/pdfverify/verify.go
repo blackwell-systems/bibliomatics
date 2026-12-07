@@ -73,6 +73,9 @@ type Report struct {
 	LongNameDiagnostics int `json:"long_name_diagnostics,omitempty"`
 	// TextBoundsExempted counts out-of-bounds word boxes excused by an exemption.
 	TextBoundsExempted int `json:"text_bounds_exempted,omitempty"`
+	// EmptyPageDiagnostics counts Poppler "no word list" lines from word-box
+	// extraction, each explained by a page with no extracted words.
+	EmptyPageDiagnostics int `json:"empty_page_diagnostics,omitempty"`
 }
 
 func ReadManifest(name string) (Manifest, error) {
@@ -139,7 +142,7 @@ func (b *bounded) Write(p []byte) (int, error) {
 	return n, nil
 }
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	out, _, err := runTolerating(ctx, false, name, args...)
+	out, _, err := runPolicy(ctx, diagnosticPolicy{}, name, args...)
 	return out, err
 }
 
@@ -147,46 +150,77 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 // the PDF specification's 127-byte limit, with or without a byte offset.
 var longNameDiagnostic = regexp.MustCompile(`^Syntax (?:Error|Warning)(?: \([0-9]+\))?: Warning: name token is longer than what the specification says it can be$`)
 
-// runTolerating runs a tool and fails on any diagnostic. When tolerateLongNames
-// is set, stderr consisting only of over-length name warnings is accepted and
-// the number of such lines is returned.
-func runTolerating(ctx context.Context, tolerateLongNames bool, name string, args ...string) ([]byte, int, error) {
+// emptyPageDiagnostic is the exact line pdftotext -bbox writes for each page
+// that yields no words, such as an intentionally blank verso.
+const emptyPageDiagnostic = "no word list"
+
+// diagnosticPolicy names the exact diagnostic lines a run may tolerate. Every
+// other diagnostic fails the run.
+type diagnosticPolicy struct{ longNames, emptyPages bool }
+type diagnosticCounts struct{ longNames, emptyPages int }
+
+// classifyDiagnostics counts tolerated lines. It reports false if any
+// nonblank line is not tolerated by the policy or if no line was counted.
+func classifyDiagnostics(stderr string, p diagnosticPolicy) (diagnosticCounts, bool) {
+	var c diagnosticCounts
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case line == "":
+		case p.longNames && longNameDiagnostic.MatchString(line):
+			c.longNames++
+		case p.emptyPages && line == emptyPageDiagnostic:
+			c.emptyPages++
+		default:
+			return diagnosticCounts{}, false
+		}
+	}
+	return c, c.longNames+c.emptyPages > 0
+}
+
+// runPolicy runs a tool and fails on any diagnostic the policy does not name.
+func runPolicy(ctx context.Context, p diagnosticPolicy, name string, args ...string) ([]byte, diagnosticCounts, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var out, errs bounded
 	cmd.Stdout, cmd.Stderr = &out, &errs
 	err := cmd.Run()
-	tolerated := 0
-	if err == nil && !out.overflow && !errs.overflow && errs.Len() != 0 && tolerateLongNames {
-		tolerated = countLongNameDiagnostics(errs.String())
+	var counts diagnosticCounts
+	tolerated := errs.Len() == 0
+	if err == nil && !out.overflow && !errs.overflow && errs.Len() != 0 {
+		counts, tolerated = classifyDiagnostics(errs.String(), p)
 	}
-	if err != nil || out.overflow || errs.overflow || (errs.Len() != 0 && tolerated == 0) {
-		return nil, 0, fmt.Errorf("%s failed or reported diagnostics: %v; %s", name, err, strings.TrimSpace(errs.String()))
+	if err != nil || out.overflow || errs.overflow || !tolerated {
+		return nil, diagnosticCounts{}, fmt.Errorf("%s failed or reported diagnostics: %v; %s", name, err, strings.TrimSpace(errs.String()))
 	}
-	return out.Bytes(), tolerated, nil
+	return out.Bytes(), counts, nil
 }
 
 // countLongNameDiagnostics returns the number of lines when every nonblank
 // line is an over-length name warning, and zero otherwise.
 func countLongNameDiagnostics(stderr string) int {
+	c, ok := classifyDiagnostics(stderr, diagnosticPolicy{longNames: true})
+	if !ok {
+		return 0
+	}
+	return c.longNames
+}
+
+// zeroWordPages counts extracted pages without words.
+func zeroWordPages(pages []page) int {
 	n := 0
-	for _, line := range strings.Split(stderr, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if line == "" {
-			continue
+	for _, p := range pages {
+		if len(p.Words) == 0 {
+			n++
 		}
-		if !longNameDiagnostic.MatchString(line) {
-			return 0
-		}
-		n++
 	}
 	return n
 }
 
 // poppler runs a Poppler tool under the report's diagnostic policy.
 func (r *Report) poppler(ctx context.Context, name string, args ...string) ([]byte, error) {
-	out, tolerated, err := runTolerating(ctx, r.Expectations.TolerateLongNames, name, args...)
-	r.LongNameDiagnostics += tolerated
+	out, counts, err := runPolicy(ctx, diagnosticPolicy{longNames: r.Expectations.TolerateLongNames}, name, args...)
+	r.LongNameDiagnostics += counts.longNames
 	return out, err
 }
 
@@ -390,7 +424,8 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 	// Chunk extraction to bound memory on long manuscripts.
 	for first := 1; first <= r.Pages; first += 16 {
 		last := min(first+15, r.Pages)
-		data, err = r.poppler(ctx, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
+		var counts diagnosticCounts
+		data, counts, err = runPolicy(ctx, diagnosticPolicy{longNames: m.TolerateLongNames, emptyPages: true}, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
 		if err != nil {
 			return r, err
 		}
@@ -398,6 +433,11 @@ func Verify(ctx context.Context, file string, m Manifest) (Report, error) {
 		if err = xml.Unmarshal(data, &doc); err != nil || len(doc.Pages) != last-first+1 {
 			return r, fmt.Errorf("invalid bounding-box output for pages %d-%d: %v", first, last, err)
 		}
+		if counts.emptyPages > zeroWordPages(doc.Pages) {
+			return r, fmt.Errorf("pdftotext reported %d empty pages but extracted words on pages %d-%d", counts.emptyPages, first, last)
+		}
+		r.LongNameDiagnostics += counts.longNames
+		r.EmptyPageDiagnostics += counts.emptyPages
 		for i, p := range doc.Pages {
 			if err = r.inspectPage(p, first+i, m); err != nil {
 				return r, err
@@ -460,6 +500,15 @@ func DecodeReport(b []byte) (Report, error) {
 	}
 	if r.TextBoundsExempted < 0 || (r.TextBoundsExempted > 0 && len(r.Expectations.TextBoundsExemptions) == 0) {
 		return r, fmt.Errorf("inconsistent text-bounds exemption count")
+	}
+	empty := 0
+	for _, n := range r.WordsPerPage {
+		if n == 0 {
+			empty++
+		}
+	}
+	if r.EmptyPageDiagnostics < 0 || r.EmptyPageDiagnostics > empty {
+		return r, fmt.Errorf("inconsistent empty-page diagnostic count")
 	}
 	if err != nil || len(hash) != 32 || r.SchemaVersion != 1 || r.Pages <= 0 || r.Fonts < 0 ||
 		r.Destinations == nil || len(r.WordsPerPage) != r.Pages || r.Findings == nil || r.Passed != (len(r.Findings) == 0) {

@@ -91,13 +91,17 @@ func snapshot(ctx context.Context, file string) (PDFEvidence, error) {
 	}
 	for first := 1; first <= count; first += 16 {
 		last := min(first+15, count)
-		data, err = run(ctx, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
+		var counts diagnosticCounts
+		data, counts, err = runPolicy(ctx, diagnosticPolicy{emptyPages: true}, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
 		if err != nil {
 			return e, err
 		}
 		var doc bbox
 		if err = xml.Unmarshal(data, &doc); err != nil || len(doc.Pages) != last-first+1 {
 			return e, fmt.Errorf("invalid PDF comparison extraction for pages %d-%d: %v", first, last, err)
+		}
+		if counts.emptyPages > zeroWordPages(doc.Pages) {
+			return e, fmt.Errorf("pdftotext reported %d empty pages but extracted words on pages %d-%d", counts.emptyPages, first, last)
 		}
 		for _, p := range doc.Pages {
 			words := make([]string, 0, len(p.Words))

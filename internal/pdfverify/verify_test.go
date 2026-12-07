@@ -254,3 +254,88 @@ func TestInvalidTextBoundsExemptions(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// blankPageFixture has one text page followed by n pages without content
+// streams, like intentionally blank versos before recto openers.
+func blankPageFixture(t *testing.T, blank int) string {
+	t.Helper()
+	kids := []string{"3 0 R"}
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+	}
+	content := "BT /F1 18 Tf 40 100 Td (Chapter one) Tj ET"
+	objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content), "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+	for i := 0; i < blank; i++ {
+		objects = append(objects, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << >> >>")
+		kids = append(kids, fmt.Sprintf("%d 0 R", len(objects)))
+	}
+	objects[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(kids))
+	return writePDF(t, objects)
+}
+
+func TestBlankPages(t *testing.T) {
+	for _, name := range []string{"pdfinfo", "pdftotext", "pdffonts"} {
+		if _, err := exec.LookPath(name); err != nil {
+			if os.Getenv("BOOKTOOL_REQUIRE_POPPLER") == "1" {
+				t.Fatal(err)
+			}
+			t.Skip("Poppler unavailable")
+		}
+	}
+	file := blankPageFixture(t, 2)
+	r, err := Verify(context.Background(), file, Manifest{SchemaVersion: 1, Pages: 3})
+	if err != nil || !r.Passed || r.EmptyPageDiagnostics != 2 || fmt.Sprint(r.WordsPerPage) != "[2 0 0]" {
+		t.Fatal(r, err)
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err != nil {
+		t.Fatal(err)
+	}
+	// A word-count expectation still flags the blank pages through the normal rule.
+	r, err = Verify(context.Background(), file, Manifest{SchemaVersion: 1, Pages: 3, MinWords: 1})
+	if err != nil || r.Passed || len(r.Findings) != 2 || r.Findings[0].Rule != "text-count" {
+		t.Fatal(r, err)
+	}
+	// Report decoding rejects more empty-page diagnostics than empty pages.
+	r.EmptyPageDiagnostics = 3
+	if b, err = json.Marshal(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err == nil {
+		t.Fatal("accepted unexplained empty-page diagnostics")
+	}
+	// Edition comparison reads the same extraction.
+	c, err := Compare(context.Background(), file, blankPageFixture(t, 2), "edition")
+	if err != nil || !c.Passed {
+		t.Fatal(c, err)
+	}
+}
+
+func TestEmptyPageDiagnosticMatching(t *testing.T) {
+	both := diagnosticPolicy{longNames: true, emptyPages: true}
+	for _, tc := range []struct {
+		stderr string
+		policy diagnosticPolicy
+		ok     bool
+		empty  int
+	}{
+		{"no word list\nno word list\n", diagnosticPolicy{emptyPages: true}, true, 2},
+		{"no word list\n", diagnosticPolicy{}, false, 0},
+		{"no word list\n", diagnosticPolicy{longNames: true}, false, 0},
+		{"no word list\nSyntax Error: Invalid XRef\n", both, false, 0},
+		{"no word list here\n", both, false, 0},
+		{" no word list\n", both, false, 0},
+		{"\n\n", both, false, 0},
+		{"no word list\r\nSyntax Error (9): Warning: name token is longer than what the specification says it can be\n", both, true, 1},
+	} {
+		c, ok := classifyDiagnostics(tc.stderr, tc.policy)
+		if ok != tc.ok || c.emptyPages != tc.empty {
+			t.Errorf("%q %+v: got %+v %v", tc.stderr, tc.policy, c, ok)
+		}
+	}
+}

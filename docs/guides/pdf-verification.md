@@ -41,6 +41,10 @@ The text-bounds check flags every extracted word box that extends past `text_mar
 
 An exemption matches out-of-bounds words on one physical page whose extracted text equals `text` exactly (a single word, no surrounding whitespace). Other words on that page, and the same text on other pages, are still checked. Exemptions do not affect word counts, expected text or any other rule. An exemption that matches nothing is not an error. The report records the number of excused word boxes in `text_bounds_exempted`, and report decoding rejects a nonzero count when the manifest declares no exemptions. Because pages are physical indexes, review exemptions when pagination changes.
 
+### Blank pages
+
+Books often leave a page fully blank, such as a verso before a recto chapter opener. For each page without extractable words, Poppler's word-box extraction writes `no word list` to stderr. The verifier accepts exactly that line from word-box extraction, and only when the same extraction contains at least as many pages without words; any other diagnostic still fails. The report records the count in `empty_page_diagnostics`, and report decoding rejects a count larger than the number of pages with zero words. Blank pages remain visible through `words_per_page`, and `min_words_per_page` still flags them through the ordinary word-count rule. Edition comparison applies the same rule to its extraction.
+
 ### Over-length destination names
 
 The PDF specification limits name tokens to 127 bytes. Some renderers exceed it: Vivliostyle names each destination after the served preview URL (`viv-id-http:003a:002f:002flocalhost:...:0023<anchor>`), which uses about 100 bytes before the anchor, so any anchor over about 27 characters produces an over-length name. Poppler still reads these destinations but writes `Syntax Error (offset): Warning: name token is longer than what the specification says it can be` to stderr. By default the verifier rejects any tool diagnostic, so such a PDF fails before any check runs.
@@ -118,7 +122,7 @@ See [print indexing](print-index.md) for exporting the exact generated destinati
 | Internal link targets | qpdf annotation object graph and named destination map, when enabled |
 | Printed index numbers | Destination-derived decimal labels compared with declared extracted rows, when enabled |
 
-It extracts word boxes in batches and bounds subprocess output. It fails on tool diagnostics (except over-length name warnings when `tolerate_long_names` is set), malformed output, missing expected destinations/text, or failing declared policies. It fingerprints the PDF before and after verification and rejects a changed artifact. A successful report includes the manifest, PDF SHA-256, page/font counts, named destinations, per-page word counts and findings. It can contain sensitive destination names and expectation text: keep private book artifacts private.
+It extracts word boxes in batches and bounds subprocess output. It fails on tool diagnostics (except blank-page `no word list` lines explained by empty pages, and over-length name warnings when `tolerate_long_names` is set), malformed output, missing expected destinations/text, or failing declared policies. It fingerprints the PDF before and after verification and rejects a changed artifact. A successful report includes the manifest, PDF SHA-256, page/font counts, named destinations, per-page word counts and findings. It can contain sensitive destination names and expectation text: keep private book artifacts private.
 
 ## Limits
 
