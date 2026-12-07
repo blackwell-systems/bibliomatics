@@ -29,8 +29,16 @@ func TestBuild(t *testing.T) {
 	}
 }
 func TestLiteral(t *testing.T) {
-	if _, e := literal("a+b"); e == nil {
-		t.Fatal("accepted delimiter")
+	for _, bad := range []string{"a\nb", "a\rb"} {
+		if _, e := literal(bad); e == nil {
+			t.Fatal("accepted line break", bad)
+		}
+	}
+	// Plus signs are ordinary in technical text (#19) and are encoded.
+	for text, want := range map[string]string{"Code point U+0041.": "pass:q[Code point U&#43;0041.]", "C++ interop": "pass:q[C&#43;&#43; interop]", "a+b [c]": "pass:q[a&#43;b &#91;c&#93;]"} {
+		if got, e := literal(text); e != nil || got != want {
+			t.Fatalf("%q: got %q, %v", text, got, e)
+		}
 	}
 	x, e := literal("<x>[y]")
 	if e != nil || strings.Contains(x, "<x>") || !strings.Contains(x, "&#91;") {

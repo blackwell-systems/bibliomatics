@@ -148,11 +148,14 @@ func Build(doc document.Document, concepts map[string]Concept, subjects []Subjec
 	return out
 }
 
+// literal renders index text inside an AsciiDoc passthrough. Characters with
+// AsciiDoc meaning inside the macro, brackets and the plus used by passthrough
+// syntax, are encoded as character references; line breaks are rejected.
 func literal(text string) (string, error) {
-	if strings.ContainsAny(text, "\r\n+") {
-		return "", fmt.Errorf("index text contains unsupported delimiter: %q", text)
+	if strings.ContainsAny(text, "\r\n") {
+		return "", fmt.Errorf("index text contains unsupported line break: %q", text)
 	}
-	return "pass:q[" + strings.NewReplacer("[", "&#91;", "]", "&#93;").Replace(html.EscapeString(text)) + "]", nil
+	return "pass:q[" + strings.NewReplacer("[", "&#91;", "]", "&#93;", "+", "&#43;").Replace(html.EscapeString(text)) + "]", nil
 }
 func (idx Index) AsciiDoc() (string, error) {
 	if len(idx.Errors) != 0 {
