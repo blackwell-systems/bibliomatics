@@ -82,3 +82,55 @@ func TestDocumentationScreenshotProvenance(t *testing.T) {
 		}
 	}
 }
+
+// The README gallery shows the author's own manuscript with explicit
+// permission. Verify the recorded exception and the exact PNG bytes.
+func TestBookScreenshotProvenance(t *testing.T) {
+	dir := filepath.Join("..", "..", "assets", "screenshots", "book")
+	manifest, err := os.ReadFile(filepath.Join(dir, "provenance.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		SchemaVersion int    `json:"schema_version"`
+		Source        string `json:"source"`
+		Authorized    string `json:"authorized"`
+		Receipt       string `json:"evidence_receipt_sha256"`
+		Captures      []struct {
+			File    string `json:"file"`
+			Bytes   int    `json:"bytes"`
+			SHA256  string `json:"sha256"`
+			Width   int    `json:"width"`
+			Height  int    `json:"height"`
+			Toolkit string `json:"studio_toolkit_commit"`
+		} `json:"captures"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.SchemaVersion != 1 || m.Source == "" || !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(m.Authorized) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(m.Receipt) {
+		t.Fatal("invalid book screenshot provenance")
+	}
+	want := map[string]bool{"overview.png": true, "atlas.png": true, "coverage.png": true, "quality.png": true}
+	images, err := filepath.Glob(filepath.Join(dir, "*.png"))
+	if err != nil || len(images) != len(want) || len(m.Captures) != len(want) {
+		t.Fatal("incomplete book screenshot set", err)
+	}
+	for _, record := range m.Captures {
+		if !want[record.File] || record.Bytes <= 0 || record.Bytes > 8<<20 || !regexp.MustCompile(`^[0-9a-f]{7,40}$`).MatchString(record.Toolkit) {
+			t.Fatalf("unexpected capture record: %+v", record)
+		}
+		delete(want, record.File)
+		raw, err := os.ReadFile(filepath.Join(dir, record.File))
+		if err != nil || len(raw) != record.Bytes {
+			t.Fatalf("unexpected capture file %s: %v", record.File, err)
+		}
+		if sum := sha256.Sum256(raw); hex.EncodeToString(sum[:]) != record.SHA256 {
+			t.Fatalf("capture digest mismatch: %s", record.File)
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || cfg.Width != record.Width || cfg.Height != record.Height {
+			t.Fatalf("invalid capture dimensions: %s: %v", record.File, err)
+		}
+	}
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "source": "The author's Go standard library reference, a private manuscript, published with the author's explicit permission",
+  "authorized": "2026-12-07",
+  "captured": "2026-12-07",
+  "capture": "Local sealed evidence run of the manuscript's verification plan, served read-only by Studio and captured in Chrome (light theme, 1280x900 viewport; the Atlas in presentation mode)",
+  "evidence_receipt_sha256": "53fa307cd9ec23540dc5436f2f833932848303cad1fb77235f690f279b1f4f04",
+  "views": "Overview, Knowledge Atlas, API coverage and Quality only; views showing prose, claim text or review notes were deliberately excluded",
+  "captures": [
+    {
+      "file": "overview.png",
+      "bytes": 119837,
+      "sha256": "bf6537427649d9e897ead4df30771169c4bdf00b0c4655c8b2c1009b2d87e6b6",
+      "width": 1280,
+      "height": 900,
+      "studio_toolkit_commit": "4ca8995"
+    },
+    {
+      "file": "atlas.png",
+      "bytes": 191595,
+      "sha256": "b0b4edcbacbe2d8719bd5b7da4c6e1977fa09f8a97fb4598534c3ef1dba829f0",
+      "width": 1233,
+      "height": 1664,
+      "studio_toolkit_commit": "6405b33"
+    },
+    {
+      "file": "coverage.png",
+      "bytes": 159561,
+      "sha256": "2b536b28dbdbbe346d07cda0cd6ad9cf253a3a893ffa447c4a975c2a97e4c894",
+      "width": 1280,
+      "height": 900,
+      "studio_toolkit_commit": "4ca8995"
+    },
+    {
+      "file": "quality.png",
+      "bytes": 150402,
+      "sha256": "b9022785169f9e2c2f00881a6df331990aaf6bce43b1c978d5951af356129752",
+      "width": 1280,
+      "height": 900,
+      "studio_toolkit_commit": "4ca8995"
+    }
+  ]
+}

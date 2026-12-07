@@ -49,28 +49,22 @@ Every command has `--help`. `bibliomatics commands` emits a machine-readable cat
 
 ## See it
 
-Studio, the local read-only workbench, showing a verified run of the public synthetic [publishing example](examples/acceptance/README.md):
+Studio, the local read-only workbench, on the author's Go standard library reference: a real manuscript in progress, shown with the author's permission.
 
 <table>
   <tr>
-    <td><a href="assets/screenshots/studio-readiness.png"><img src="assets/screenshots/studio-readiness.png" alt="Studio release readiness view: manual review required, API coverage incomplete, visual baselines not run" width="420"></a></td>
-    <td><a href="assets/screenshots/studio-coverage.png"><img src="assets/screenshots/studio-coverage.png" alt="Studio API coverage view listing errors package declarations with status and fingerprints" width="420"></a></td>
+    <td width="50%"><a href="assets/screenshots/book/overview.png"><img src="assets/screenshots/book/overview.png" alt="Studio overview of the Go standard library reference: 491 sections, 5,290 parser nodes and 356 includes, with current evidence"></a><br><sub>Overview of a sealed run: 491 sections from 356 included files</sub></td>
+    <td width="50%" rowspan="3" valign="top"><a href="assets/screenshots/book/atlas.png"><img src="assets/screenshots/book/atlas.png" alt="Knowledge Atlas of the book's concepts in four layers, showing all 18 recorded prerequisite relationships such as go-concurrency to go-goroutine to go-channel to go-happens-before"></a><br><sub>Knowledge Atlas: concepts arranged by recorded prerequisites, so teaching order can be checked</sub></td>
   </tr>
   <tr>
-    <td align="center">Release readiness: what is still missing, never an approval</td>
-    <td align="center">API coverage, with each declaration's status</td>
+    <td><a href="assets/screenshots/book/quality.png"><img src="assets/screenshots/book/quality.png" alt="Studio quality view: manuscript, examples, structure and indexes pass; API coverage incomplete; PDF stages not run"></a><br><sub>Quality: every stage reported, including what has not run</sub></td>
   </tr>
   <tr>
-    <td><a href="assets/screenshots/studio-editions.png"><img src="assets/screenshots/studio-editions.png" alt="Studio raster page preview comparing light and dark editions of the same page" width="420"></a></td>
-    <td><a href="assets/screenshots/studio-concepts.png"><img src="assets/screenshots/studio-concepts.png" alt="Studio concept relationships view showing error-value as a prerequisite of wrapping" width="420"></a></td>
-  </tr>
-  <tr>
-    <td align="center">Light and dark editions of the same rendered page</td>
-    <td align="center">Concept prerequisites</td>
+    <td><a href="assets/screenshots/book/coverage.png"><img src="assets/screenshots/book/coverage.png" alt="Studio API coverage view listing bufio declarations with drafted status, documenting section and fingerprint"></a><br><sub>API coverage: each declaration's status and where it is documented</sub></td>
   </tr>
 </table>
 
-These are real Chrome captures from CI, not mockups; [provenance.json](assets/screenshots/provenance.json) records the run, commit and image hashes.
+These are real captures, not mockups; [provenance.json](assets/screenshots/book/provenance.json) records the capture, toolkit commits and image hashes. CI also captures Studio on the public synthetic [publishing example](examples/acceptance/README.md); see [demonstrations](docs/guides/demonstrations.md).
 
 ## Requirements
 
