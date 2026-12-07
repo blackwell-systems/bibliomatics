@@ -86,7 +86,7 @@ bibliomatics parse --root . --entry book/book.adoc \
 bibliomatics document --input build/document.json --includes
 ```
 
-`--attribute` is repeatable for edition selection. Include provenance is not a complete renderer dependency graph. `parse` returns nonzero on recorded findings; full snapshots may contain private content. See [document model](../document-model.md).
+`--attribute` is repeatable for edition selection. Include provenance is not a complete renderer dependency graph. `parse` returns nonzero on recorded findings, prints each finding (such as an unresolved cross-reference) to stderr and still writes the snapshot for inspection; full snapshots may contain private content. See [document model](../document-model.md).
 
 The equivalent extraction can be performed explicitly in a controlled Ruby environment:
 

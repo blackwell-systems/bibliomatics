@@ -64,10 +64,22 @@ func parseBook(args []string, out, errOut io.Writer) int {
 			return fail(errOut, "parse", err)
 		}
 	}
-	if len(d.Findings()) != 0 {
-		return 1
+	return reportParseFindings(errOut, d)
+}
+
+// reportParseFindings prints structural findings that make parse fail, so a
+// nonzero exit always explains itself. Parser diagnostics recorded in the
+// snapshot remain Asciidoctor's own messages.
+func reportParseFindings(errOut io.Writer, d document.Document) int {
+	findings := d.Findings()
+	if len(findings) == 0 {
+		return 0
 	}
-	return 0
+	for _, finding := range findings {
+		fmt.Fprintln(errOut, finding)
+	}
+	fmt.Fprintf(errOut, "parse: %d findings; snapshot written for inspection\n", len(findings))
+	return 1
 }
 
 type cliParseOptions struct {

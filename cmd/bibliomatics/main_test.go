@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/blackwell-systems/bibliomatics/internal/document"
 )
 
 func TestDocumentCommand(t *testing.T) {
@@ -33,5 +36,22 @@ func TestPDFCompareUsage(t *testing.T) {
 	}
 	if code := run([]string{"pdf-compare", "--reference", "a.pdf", "--candidate", "b.pdf", "--mode", "unknown"}, &out, &errs); code != 2 {
 		t.Fatal(code)
+	}
+}
+
+// A failing parse explains itself on stderr (#21).
+func TestParseFindingsAreReported(t *testing.T) {
+	line := 6
+	d := document.Document{SchemaVersion: 1, Format: "asciidoc", Entry: "guide.adoc", Parser: &document.Parser{Name: "fixture", Version: "1"},
+		Nodes: []document.Node{{Kind: "paragraph", Path: "guide.adoc", Line: &line}}, Includes: []string{}, Catalog: []string{},
+		Inline: []document.Inline{{Kind: "xref", Owner: 0, Attributes: map[string]any{"refid": "later-section"}}}}
+	var errs bytes.Buffer
+	if code := reportParseFindings(&errs, d); code != 1 || !strings.Contains(errs.String(), "guide.adoc:6: unresolved inline cross-reference later-section") || !strings.Contains(errs.String(), "parse: 1 findings") {
+		t.Fatalf("%d %q", code, errs.String())
+	}
+	d.Catalog = []string{"later-section"}
+	errs.Reset()
+	if code := reportParseFindings(&errs, d); code != 0 || errs.Len() != 0 {
+		t.Fatalf("%d %q", code, errs.String())
 	}
 }
