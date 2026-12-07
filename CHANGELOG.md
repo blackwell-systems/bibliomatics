@@ -4,6 +4,7 @@
 
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
+- Add ED6 views of the editorial projections: Studio Cross-references and Section readiness views with blocker drill-downs, and read-only MCP tools `get_references` and `get_section_readiness` over the same service operations, covered by browser acceptance and CLI checks (#16).
 - Add ED2 section readiness: `inspect --operation section-readiness` joins coverage, claims, findings, diagnostics and pending references onto sections with separate facts, existing-release-rule blockers with actionable IDs, unattributed rows with reasons and book-level facts; no score or inferred approval (#12).
 - Add release distribution: GoReleaser archives, `.deb`/`.rpm` packages, a Homebrew cask and Scoop manifest, an install script, and `ghcr.io` parser and CLI images, all built only after the verification suites pass, with every distributed binary checked byte for byte against the verified build.
 - Select connected concepts first in the bounded Knowledge Atlas and allow focusing it on any recorded concept, so large concept registries show their relationships (#26).

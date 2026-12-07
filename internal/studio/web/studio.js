@@ -5,8 +5,8 @@
   history.replaceState(null, "", "/");
   let jobToken="", pendingJob=null, jobMessage="";
   const state = {operation:"overview", request:{operation:"overview"}, next:"", busy:false, pages:[], history:[]};
-  const titles = {jobs:"Job supervision",overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-atlas":"Knowledge Atlas","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact"};
-  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition"};
+  const titles = {jobs:"Job supervision",overview:"Overview",sections:"Manuscript",section:"Section preview","section-reference":"Section reference",search:"Search",diagnostics:"Diagnostics",concepts:"Concepts","concept-edges":"Concept relationships","concept-layers":"Concept layers","concept-findings":"Concept findings",coverage:"API coverage","coverage-search":"Find API declaration","dependency-edges":"Dependency relationships",editorial:"Editorial diagnostics",dependencies:"Dependencies","dependency-impact":"Dependency impact","editorial-registry":"Editorial registry",quality:"Quality",readiness:"Release readiness","pdf-index":"Print index","pdf-destinations":"PDF destinations","pdf-comparison":"Edition comparison","pdf-preview":"Raster page preview",evidence:"Evidence","knowledge-overview":"Knowledge graph","knowledge-atlas":"Knowledge Atlas","knowledge-nodes":"Graph nodes","knowledge-neighborhood":"Graph neighborhood","knowledge-impact":"Graph file impact",references:"Cross-references","section-readiness":"Section readiness"};
+  const filters = {search:"Literal search",diagnostics:"Disposition (blocking, warning, baseline)",concepts:"Concept ID",coverage:"Coverage status","coverage-search":"Declaration ID, name or signature","dependency-edges":"Exact entry or input label",editorial:"Rule (claims, findings)",dependencies:"State (required, missing_optional)","editorial-registry":"Registry (claims, findings)","dependency-impact":"Relative dependency label","concept-edges":"Concept ID","pdf-index":"Edition","pdf-destinations":"Edition",references:"Exact target ID","section-readiness":"Exact section anchor"};
   function element(tag,text,cls) {
     const e=document.createElement(tag);
     if(text!==undefined)e.textContent=String(text);
@@ -30,11 +30,11 @@
     }
     return String(value);
   }
-  const statusKeys=new Set(["status","state","resolution","disposition","severity","class","outcome","result"]);
+  const statusKeys=new Set(["status","state","resolution","disposition","severity","class","outcome","result","owner_state","acceptance"]);
   const tones={
     // "recorded" and "verified" are author-recorded registry states, not review or approval: keep them neutral.
     good:["pass","passed","current","resolved","complete","reported-complete","succeeded","present","located"],
-    bad:["fail","failed","stale","blocking","invalid","missing","missing_required","unresolved","ambiguous","must-fix","error","rejected"],
+    bad:["fail","failed","stale","blocking","invalid","missing","missing_required","unresolved","ambiguous","must-fix","error","rejected","inconsistent"],
     warn:["incomplete","not-run","pending","warning","unplanned","planned","drafted","baseline","should-fix","open","unavailable","not-configured","policy-off","outside-section","missing_optional","undeclared"]
   };
   function tone(key,value) {
@@ -71,7 +71,7 @@
     $("status").dataset.state=state;
   }
   const choices = {"pdf-index":["light","dark"],"pdf-destinations":["light","dark"],diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
-  const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","coverage-search","dependency-edges","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
+  const pageable = new Set(["references","section-readiness","sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","coverage-search","dependency-edges","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
   function show(req, remember=true) {
     if(state.busy)return;
     document.body.classList.remove("atlas-presentation");
@@ -719,6 +719,94 @@
     }
     root.append(nodes);
   }
+  // "drafted 3, complete 1"; recorded counts are text, never a score.
+  function countsText(counts) {
+    const entries=Object.entries(counts||{}).filter(([,n])=>n>0).sort(([a],[b])=>a.localeCompare(b));
+    return entries.length?entries.map(([k,n])=>k+" "+n).join(", "):"None recorded";
+  }
+  // A row of named states, each shown as a status chip.
+  function stateFields(parent,states) {
+    const list=element("dl",undefined,"fields");
+    for(const [key,value] of Object.entries(states)){
+      const field=element("div",undefined,"field"),dd=element("dd");
+      dd.append(chip(String(value),tone("state",String(value))||"neutral"));
+      field.append(element("dt",label(key)),dd);list.append(field);
+    }
+    parent.append(list);
+  }
+  function blockerList(parent,blockers,envelope) {
+    if(!blockers||!blockers.count){parent.append(element("p","No recorded blockers.","muted"));return;}
+    parent.append(element("p",blockers.count+" recorded blocker"+(blockers.count===1?"":"s")+(blockers.truncated?" (first "+blockers.items.length+" shown)":"")+".","muted"));
+    const list=element("ul",undefined,"blockers");
+    for(const b of blockers.items){
+      const item=element("li");
+      item.append(chip(b.kind,"bad"),element("span"," "+b.id+" "),element("span",b.detail,"muted"));
+      if(b.kind==="coverage")action(item,"Open declaration",{operation:"coverage-search",filter:b.id});
+      if(b.kind==="reference")action(item,"Open reference",{operation:"references",filter:b.id});
+      if(b.kind==="claim"||b.kind==="finding")action(item,"Open registry",{operation:"editorial-registry",filter:b.kind==="claim"?"claims":"findings"});
+      if(b.kind==="diagnostic")action(item,"Open diagnostics",{operation:"diagnostics",filter:"blocking"});
+      list.append(item);
+    }
+    parent.append(list);
+  }
+  function referencesView(root,envelope,d) {
+    const t=d.totals,cards=element("div",undefined,"cards");
+    for(const [k,v] of [["Resolved targets",t.resolved.targets],["Pending targets",t.pending.targets],["Unresolved targets",t.unresolved.targets],["Unused declarations",t.unused_planned]]){
+      const c=element("div",undefined,"card");c.append(element("div",k,"muted"),element("div",v,"metric"));cards.append(c);
+    }
+    root.append(cards,element("p","Events are recorded parser events, not macro occurrences. Pending means declared in the destination plan but not yet written.","muted"));
+    if(d.pending_by_owner&&d.pending_by_owner.length){
+      const owners=record("Pending by declared owner",{});
+      for(const g of d.pending_by_owner)info(owners,g.owner?(g.owner.title||g.owner.id):"Unassigned",g.targets+" referenced, "+g.events+" events, "+g.unused+" unreferenced");
+      root.append(owners);
+    }
+    for(const target of d.targets){
+      const name=target.scope==="interdocument"?target.path+"#"+target.target:(target.target||"(empty target)");
+      const item=record(name,{class:target.class,events:target.events,source_count:target.source_count,declared:target.declared,owner_state:target.owner_state,
+        declared_owner:target.declared_owner?(target.declared_owner.title||target.declared_owner.id):"",defined_in:target.owner&&target.owner.anchor?target.owner.anchor:""});
+      for(const src of target.sources){
+        const where=src.path+(src.line?":"+src.line:"")+(src.section&&src.section.anchor?" in "+src.section.anchor:"");
+        const line=element("p",where,"muted");item.append(line);
+        if(src.section)action(item,"Inspect "+(src.section.anchor||"source section"),{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:src.section.node_index});
+      }
+      if(target.truncated)item.append(element("p","First "+target.sources.length+" of "+target.source_count+" sources shown.","muted"));
+      root.append(item);
+    }
+    if(!d.targets.length)root.append(element("p","No matching recorded targets."));
+  }
+  function readinessView(root,envelope,d) {
+    root.append(element("p",d.notice,"muted"));
+    const sources=record("Sources",{});stateFields(sources,d.sources);root.append(sources);
+    const t=d.totals.blockers,cards=element("div",undefined,"cards");
+    for(const [k,v] of [["Sections",d.totals.sections],["Blockers",t.total],["In sections",t.sections],["Unattributed",t.unattributed],["Book-level",t.book]]){
+      const c=element("div",undefined,"card");c.append(element("div",k,"muted"),element("div",v,"metric"));cards.append(c);
+    }
+    root.append(cards);
+    for(const sec of d.sections){
+      const item=record(sec.title||sec.anchor||"(Untitled section)",{anchor:sec.anchor,identity:sec.identity,depth:sec.depth,
+        coverage:countsText(sec.coverage),claims:countsText(sec.claims),findings:countsText(sec.findings),diagnostics:countsText(sec.diagnostics),
+        pending_references:sec.pending_references.events?sec.pending_references.events+" events to "+sec.pending_references.targets+" targets":"None recorded",acceptance:sec.acceptance});
+      item.classList.add("section-depth-"+Math.min(4,sec.depth||0));
+      action(item,"Inspect section",{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:sec.node_index});
+      blockerList(item,sec.blockers,envelope);
+      root.append(item);
+    }
+    if(!d.sections.length)root.append(element("p","No matching sections."));
+    const u=d.unattributed;
+    if(u.count){
+      const item=record("Unattributed rows",{count:u.count});
+      for(const it of u.items)info(item,it.kind+" "+it.id,"names "+it.anchor+" ("+it.reason+")");
+      if(u.truncated)item.append(element("p","First "+u.items.length+" of "+u.count+" shown.","muted"));
+      blockerList(item,u.blockers,envelope);root.append(item);
+    }
+    const b=d.book;
+    const book=record("Book-level facts",{coverage:countsText(b.coverage),diagnostics:countsText(b.diagnostics),stale_baseline:b.stale_baseline,
+      examples:(b.examples.requested?"requested":"not requested")+", "+b.examples.failures+" failures; no section attribution",manuscript_unavailable:b.manuscript_unavailable||""});
+    blockerList(book,b.blockers,envelope);root.append(book);
+    const stages=record("Book-level quality stages",{stages_state:d.stages_state});
+    for(const st of d.stages||[])info(stages,st.stage,st.status);
+    root.append(stages);
+  }
   function render(envelope) {
     const p=envelope.payload||{};
     const root=$("results");
@@ -742,7 +830,11 @@
       root.append(cards,record(d.entry,{edition:envelope.evidence.edition,format:d.format,parser:d.parser,receipt:envelope.evidence.receipt_sha256}));
       return;
     }
-    if(envelope.operation==="pdf-preview"&&p.data){
+    if(envelope.operation==="references"&&p.data){
+      referencesView(root,envelope,p.data);
+    }else if(envelope.operation==="section-readiness"&&p.data){
+      readinessView(root,envelope,p.data);
+    }else if(envelope.operation==="pdf-preview"&&p.data){
       const pair=element("div",undefined,"edition-pair");
       for(const row of p.data.pages){
         const item=record(row.edition+" · physical page "+row.physical_page,{width:row.width,height:row.height});

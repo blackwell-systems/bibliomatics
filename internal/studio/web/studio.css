@@ -83,3 +83,6 @@ nav .nav-label,nav .note{display:none}.fields{grid-template-columns:1fr 1fr}h2{f
 
 /* Keep context labels legible even when a path is selected. */
 .atlas-node.atlas-muted{opacity:.48}.atlas-edge.atlas-muted{opacity:.22}
+
+/* Section readiness blocker lists. */
+.blockers{list-style:none;padding:0;margin:.5rem 0 0}.blockers li{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .5rem;padding:.35rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.blockers li button{margin-left:auto;padding:.3rem .65rem;font-size:.85rem}

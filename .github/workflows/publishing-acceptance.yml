@@ -74,6 +74,10 @@ jobs:
           jq -e '.status == "current" and all(.rows[]; .rule=="claims" or .rule=="findings")' build/inspection-editorial.json
           inspect --operation editorial-registry > build/inspection-editorial-registry.json
           jq -e '.status == "current" and (.rows|length)==4 and all(.rows[]; .state=="recorded") and ([.rows[] | select(.entry==null)] | length)==2 and any(.rows[]; .entry.id=="errors-is-chain" and .entry.status=="verified") and any(.rows[]; .entry.id=="wrapping-as-example" and .entry.severity=="note")' build/inspection-editorial-registry.json
+          inspect --operation references > build/inspection-references.json
+          jq -e '.status == "current" and .data.totals.resolved.targets == 2 and .data.totals.unresolved.targets == 0 and any(.data.targets[]; .target=="wrapping" and .class=="resolved")' build/inspection-references.json
+          inspect --operation section-readiness --envelope > build/inspection-section-readiness.json
+          jq -e '.status == "current" and .artifacts==["document.json","coverage.json","editorial.json","diagnostics.json"] and (.payload.data | .sources.coverage=="recorded" and .sources.claims=="recorded" and .totals.blockers.total == (.totals.blockers.sections + .totals.blockers.unattributed + .totals.blockers.book) and .unattributed.count == 0 and any(.sections[]; .anchor=="wrapping" and .findings.open==1 and any(.blockers.items[]; .kind=="coverage" and .id=="errors.Is") and all(.blockers.items[]; .kind != "finding")))' build/inspection-section-readiness.json
           inspect --operation concept-layers --filter wrapping > build/inspection-layers.json
           jq -e '.status == "current" and .rows[0].layer == 1' build/inspection-layers.json
           inspect --operation concept-findings > build/inspection-concept-findings.json

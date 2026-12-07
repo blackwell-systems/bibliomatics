@@ -113,7 +113,7 @@ Identity: receipt SHA-256 and edition when read through the service; otherwise `
 
 ## ED2 contract: section readiness
 
-Implemented as `inspect --operation section-readiness` (#12). Two decisions refined the contract during implementation: coverage, like claims and findings, attributes to the nearest enclosing section of any anchor it names (coverage validates against all anchors, not only sections), and every pending reference event is attributed from the snapshot rather than ED1's capped source list. On a real 497-section manuscript the blocker total matched an independent count of the release rules exactly.
+Implemented as `inspect --operation section-readiness` (#12). ED6 (#16) adds Studio views and the read-only MCP tools `get_references` and `get_section_readiness` over the same operations; reference baseline comparison stays CLI-only because it takes a local path. Two decisions refined the contract during implementation: coverage, like claims and findings, attributes to the nearest enclosing section of any anchor it names (coverage validates against all anchors, not only sections), and every pending reference event is attributed from the snapshot rather than ED1's capped source list. On a real 497-section manuscript the blocker total matched an independent count of the release rules exactly.
 
 ### Section identity
 

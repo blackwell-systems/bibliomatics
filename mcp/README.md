@@ -45,6 +45,15 @@ G1 dependency-edge and scoped API declaration-search tools are part of the verif
 The controlled parser manager is internally verified but not exposed by this adapter. No MCP execution, job mutation or recovery tools exist. Manuscript edits, A4 proposals, review decisions and revision application are not registered tools. Read permissions cannot grant execution authority. See [controlled verification](../docs/controlled-verification.md).
 
 
+### Editorial engineering (ED6 read-only preview)
+
+Two additional read-only tools expose the same service operations as `inspect` and Studio:
+
+- `get_references` (`references`) classifies recorded cross-reference events per destination: resolved, pending (declared but not yet written, with any declared owner label), unresolved, interdocument and unclassified. Optional exact `filter` target, `limit` and `cursor`.
+- `get_section_readiness` (`section-readiness`) reports per-section recorded facts and existing-release-rule blockers with actionable IDs, plus unattributed rows and book-level facts. Optional exact section-anchor `filter`, `limit` and `cursor`. It requires the sections, coverage, diagnostics and editorial grants; it never returns a score, review or approval.
+
+Baseline comparison of references stays a CLI operation, because it takes a local report path and the adapter accepts no paths.
+
 ### Native knowledge graph (K6 accepted read-only preview)
 
 Four additional read-only tools: `get_knowledge_overview`, `list_knowledge_nodes`, `get_knowledge_neighborhood`, `get_knowledge_impact`. Obtain the current receipt digest and graph digest from overview. Use both with subsequent calls; node labels come from canonical paging. Neighborhood takes `start_kind`, `start_key`, optional `start_namespace`, `direction`, optional `predicate`, and explicit optional limits. Impact accepts one relative dependency label as `filter`. These are bounded projections, not verification or release approval. Explicit graph-tool allowlisting grants combined component reads internally but no additional tool registration. No graph execution or arbitrary file access. See [roadmap](../docs/knowledge-graph-roadmap.md). Native/packaging acceptance passed at the graph checkpoint; named-client runtime and redistribution review remain outstanding.

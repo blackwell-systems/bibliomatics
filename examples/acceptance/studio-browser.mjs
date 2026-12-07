@@ -253,6 +253,21 @@ try {
   await waitText("#results","wrapping-as-example");
   assert(!await page.$eval("#results",e=>e.textContent.includes('{"id"')));
   await waitText("#results","Locate section");
+  // ED6: cross-references and section readiness from the shared services.
+  await select("references","Resolved targets");
+  await waitText("#results","wrapping");
+  await waitText("#results","error-values");
+  assert(!await page.$eval("#results",e=>e.textContent.includes('{"')));
+  await select("section-readiness","Recorded facts per section");
+  await waitText("#results","errors.Is");
+  await waitText("#results","Book-level facts");
+  assert(!await page.$eval("#results",e=>e.textContent.includes('{"')));
+  // The open note finding is recorded but never a release blocker.
+  assert(!await page.$eval("#results",e=>e.textContent.includes("finding wrapping-as-example")));
+  await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Open declaration").click());
+  await waitText("#view-title","Find API declaration");
+  await page.click("#back");
+  await waitText("#view-title","Section readiness");
   await select("pdf-index","Wrapping");
   await waitText("#results","Expected printed labels");
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent.startsWith("Preview target page")).click());

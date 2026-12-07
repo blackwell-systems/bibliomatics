@@ -30,6 +30,15 @@ Additional browser security tests use disposable synthetic sealed runs containin
 
 See the [real browser captures](demonstrations.md) and [G0/G1 acceptance record](../studio-acceptance.md) for verified revisions and outstanding scope.
 
+## Cross-references and section readiness (ED6)
+
+Two views expose the editorial engineering projections through the same shared services as `inspect` and the MCP adapter:
+
+- **Cross-references** shows target counts by class (resolved, pending, unresolved) and unused declarations, any declared owner groups, and one record per target with its class, event and source counts, declared owner and where it is defined. Each recorded source links to its section. Filter by an exact target ID.
+- **Section readiness** shows each source's state (recorded, not-run, inconsistent, or a registry state such as policy-off), blocker totals, and one record per section with coverage, claims, findings, diagnostics and pending references counted separately. Acceptance is always `not-recorded`, and there is no score. Each blocker links to the view that explains it (API declaration, editorial registry, diagnostics or the reference). Unattributed rows, book-level facts and the receipt's quality stages follow the sections. Filter by an exact section anchor.
+
+Stale, missing and unavailable evidence suppress both views, with the evidence badge in red, as for every other view. Baseline comparison of references remains a CLI command, because it needs a local report path and Studio accepts none.
+
 ## Interactive inspection (G1 verified preview)
 
 Concept relationship rows show a directed prerequisite-to-dependent connection and allow either endpoint to be inspected. Definition, diagnostic and coverage references can resolve an exact recorded anchor to an enclosing section under the displayed receipt. Missing, duplicate or non-section references do not guess a target; inline-only anchors are not resolved by this initial operation. Search results with a recorded block anchor can use the same drill-down. This view shows one bounded page of edges, not a complete graph or inferred transitive closure.

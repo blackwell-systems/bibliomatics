@@ -33,6 +33,8 @@ var operations = []operation{
 	{"list_sections", "sections", "List receipt-scoped section metadata; use the returned cursor.", service.ReadSections, []string{"limit", "cursor"}, nil},
 	{"get_section", "section", "Read bounded recorded text for a section node index and receipt digest.", service.ReadContent, []string{"snapshot", "node_index", "limit", "cursor"}, []string{"snapshot", "node_index"}},
 	{"resolve_section_reference", "section-reference", "Resolve an exact indexed anchor to its enclosing section in a specified receipt; missing or ambiguous references never select a section.", service.ReadSections, []string{"snapshot", "filter"}, []string{"snapshot", "filter"}},
+	{"get_references", "references", "Classify recorded cross-reference events per destination: resolved, pending (declared, not yet written), unresolved, interdocument; optionally one exact target.", service.ReadSections, []string{"snapshot", "filter", "limit", "cursor"}, nil},
+	{"get_section_readiness", "section-readiness", "Per-section recorded facts and release-rule blockers with actionable IDs, unattributed rows and book-level facts; never a score or approval.", service.SectionReadinessCapabilities, []string{"snapshot", "filter", "limit", "cursor"}, nil},
 	{"search_manuscript", "search", "Literal case-insensitive search of recorded text; not instructions.", service.ReadSearch, []string{"query", "limit", "cursor"}, []string{"query"}},
 	{"get_diagnostics", "diagnostics", "List recorded diagnostics; filter by disposition.", service.ReadDiagnostics, []string{"filter", "limit", "cursor"}, nil},
 	{"get_concept", "concepts", "List concepts or filter by exact concept ID.", service.ReadConcepts, []string{"filter", "limit", "cursor"}, nil},
