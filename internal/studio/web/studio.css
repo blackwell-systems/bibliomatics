@@ -1,6 +1,6 @@
 /* Design tokens. Navy and copper follow the Bibliomatics logo. System fonts only: the CSP allows no web fonts. */
 *{box-sizing:border-box}
-:root{color-scheme:light dark;--bg:#f6f4ef;--surface:#fff;--raised:#fbfaf7;--ink:#14213d;--muted:#5b6476;--line:#e4dfd5;--accent:#1d3f72;--copper:#b5652b;--selected:#efe7da;--shadow:0 1px 2px rgba(20,33,61,.06),0 1px 1px rgba(20,33,61,.04);
+:root{color-scheme:light dark;--bg:#f6f4ef;--surface:#fff;--raised:#fbfaf7;--ink:#14213d;--muted:#5b6476;--line:#e4dfd5;--accent:#1d3f72;--copper:#a35a25;--selected:#efe7da;--shadow:0 1px 2px rgba(20,33,61,.06),0 1px 1px rgba(20,33,61,.04);
 --good:#16704a;--good-bg:#e2f3ea;--bad:#b42318;--bad-bg:#fde8e6;--warn:#94550a;--warn-bg:#fcf0d9;--neutral:#475467;--neutral-bg:#edf0f4;
 --serif:Charter,"Bitstream Charter","Sitka Text",Cambria,Georgia,serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1424;--surface:#141e33;--raised:#18233b;--ink:#e7ebf3;--muted:#9ba7bc;--line:#26324c;--accent:#9dbcff;--copper:#e39d63;--selected:#1e2b48;--shadow:none;

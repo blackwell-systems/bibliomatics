@@ -32,7 +32,8 @@
   }
   const statusKeys=new Set(["status","state","resolution","disposition","severity","class","outcome","result"]);
   const tones={
-    good:["pass","passed","current","resolved","complete","reported-complete","verified","recorded","succeeded","present","located"],
+    // "recorded" and "verified" are author-recorded registry states, not review or approval: keep them neutral.
+    good:["pass","passed","current","resolved","complete","reported-complete","succeeded","present","located"],
     bad:["fail","failed","stale","blocking","invalid","missing","missing_required","unresolved","ambiguous","must-fix","error","rejected"],
     warn:["incomplete","not-run","pending","warning","unplanned","planned","drafted","baseline","should-fix","open","unavailable","not-configured","policy-off","outside-section","missing_optional","undeclared"]
   };
