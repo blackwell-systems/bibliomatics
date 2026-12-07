@@ -1,12 +1,12 @@
+<h1 align="center">
+  <img src="assets/branding/bibliomatics.png" alt="Bibliomatics" width="780">
+</h1>
+
 <p align="center">
   <a href="https://github.com/blackwell-systems"><img src="https://raw.githubusercontent.com/blackwell-systems/blackwell-docs-theme/main/badge-trademark.svg" alt="Blackwell Systems"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/core-Go_standard_library-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go standard library"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-333?style=for-the-badge" alt="License"></a>
 </p>
-
-<h1 align="center">
-  <img src="assets/branding/bibliomatics.png" alt="Bibliomatics" width="780">
-</h1>
 
 **Build technical publications with the same engineering discipline as software.**
 
