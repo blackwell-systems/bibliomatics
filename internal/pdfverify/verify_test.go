@@ -339,3 +339,63 @@ func TestEmptyPageDiagnosticMatching(t *testing.T) {
 		}
 	}
 }
+
+// replacementFixture shows one intentional U+FFFD: code 128 maps to the glyph
+// name uniFFFD, which Poppler extracts as the replacement character.
+func replacementFixture(t *testing.T) string {
+	t.Helper()
+	content := `BT /F1 12 Tf 30 150 Td (Shown as \200, for invalid input.) Tj ET`
+	return writePDF(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /Differences [128 /uniFFFD] >> >>",
+	})
+}
+
+func TestReplacementCharacterExemptions(t *testing.T) {
+	for _, name := range []string{"pdfinfo", "pdftotext", "pdffonts"} {
+		if _, err := exec.LookPath(name); err != nil {
+			if os.Getenv("BOOKTOOL_REQUIRE_POPPLER") == "1" {
+				t.Fatal(err)
+			}
+			t.Skip("Poppler unavailable")
+		}
+	}
+	file := replacementFixture(t)
+	m := Manifest{SchemaVersion: 1, Pages: 1}
+	r, err := Verify(context.Background(), file, m)
+	if err != nil || r.Passed || len(r.Findings) != 1 || r.Findings[0].Rule != "replacement-character" {
+		t.Fatal("unexempted replacement character must fail:", r, err)
+	}
+	m.ReplacementCharacterExemptions = []TextBoundsExemption{{1, "�,"}}
+	r, err = Verify(context.Background(), file, m)
+	if err != nil || !r.Passed || r.ReplacementCharactersExempted != 1 {
+		t.Fatal(r, err)
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err != nil {
+		t.Fatal(err)
+	}
+	r.Expectations.ReplacementCharacterExemptions = nil
+	if b, err = json.Marshal(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodeReport(b); err == nil {
+		t.Fatal("accepted exempted replacement characters without exemptions")
+	}
+	// An exemption for different text, or another page, does not apply.
+	m.ReplacementCharacterExemptions = []TextBoundsExemption{{1, "�"}}
+	if r, err = Verify(context.Background(), file, m); err != nil || r.Passed {
+		t.Fatal("non-matching exemption excused the character:", r, err)
+	}
+	for _, bad := range [][]TextBoundsExemption{{{1, "plain"}}, {{0, "�"}}, {{2, "�"}}, {{1, "a �"}}, {{1, "�"}, {1, "�"}}} {
+		if err := (Manifest{SchemaVersion: 1, Pages: 1, ReplacementCharacterExemptions: bad}).Validate(); err == nil {
+			t.Errorf("accepted invalid exemption %q", bad)
+		}
+	}
+}

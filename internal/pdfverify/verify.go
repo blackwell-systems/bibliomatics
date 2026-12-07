@@ -51,6 +51,9 @@ type Manifest struct {
 	TolerateLongNames bool `json:"tolerate_long_names,omitempty"`
 	// TextBoundsExemptions lists explicit intentional bleed exceptions.
 	TextBoundsExemptions []TextBoundsExemption `json:"text_bounds_exemptions,omitempty"`
+	// ReplacementCharacterExemptions lists extracted words on a page that
+	// intentionally show U+FFFD, such as text about decoder error handling.
+	ReplacementCharacterExemptions []TextBoundsExemption `json:"replacement_character_exemptions,omitempty"`
 }
 type Finding struct {
 	Rule    string `json:"rule"`
@@ -76,6 +79,8 @@ type Report struct {
 	// EmptyPageDiagnostics counts Poppler "no word list" lines from word-box
 	// extraction, each explained by a page with no extracted words.
 	EmptyPageDiagnostics int `json:"empty_page_diagnostics,omitempty"`
+	// ReplacementCharactersExempted counts U+FFFD characters in exempted words.
+	ReplacementCharactersExempted int `json:"replacement_characters_exempted,omitempty"`
 }
 
 func ReadManifest(name string) (Manifest, error) {
@@ -120,6 +125,13 @@ func (m Manifest) Validate() error {
 	for _, x := range m.TextBoundsExemptions {
 		if x.Page < 1 || x.Text == "" || len(strings.Fields(x.Text)) != 1 || strings.TrimSpace(x.Text) != x.Text || (m.Pages > 0 && x.Page > m.Pages) || seen[x] {
 			return fmt.Errorf("invalid text-bounds exemption")
+		}
+		seen[x] = true
+	}
+	clear(seen)
+	for _, x := range m.ReplacementCharacterExemptions {
+		if x.Page < 1 || len(strings.Fields(x.Text)) != 1 || strings.TrimSpace(x.Text) != x.Text || !strings.Contains(x.Text, "\uFFFD") || (m.Pages > 0 && x.Page > m.Pages) || seen[x] {
+			return fmt.Errorf("invalid replacement-character exemption")
 		}
 		seen[x] = true
 	}
@@ -285,6 +297,12 @@ func (r *Report) inspectPage(p page, number int, m Manifest) error {
 			exempt[x.Text] = true
 		}
 	}
+	intended := map[string]bool{}
+	for _, x := range m.ReplacementCharacterExemptions {
+		if x.Page == number {
+			intended[x.Text] = true
+		}
+	}
 	outside, replacement := 0, 0
 	for _, w := range p.Words {
 		if w.XMin == nil || w.YMin == nil || w.XMax == nil || w.YMax == nil {
@@ -302,7 +320,11 @@ func (r *Report) inspectPage(p page, number int, m Manifest) error {
 				outside++
 			}
 		}
-		replacement += strings.Count(w.Text, "\uFFFD")
+		if n := strings.Count(w.Text, "\uFFFD"); intended[w.Text] {
+			r.ReplacementCharactersExempted += n
+		} else {
+			replacement += n
+		}
 		text = append(text, w.Text)
 	}
 	if outside != 0 {
@@ -500,6 +522,9 @@ func DecodeReport(b []byte) (Report, error) {
 	}
 	if r.TextBoundsExempted < 0 || (r.TextBoundsExempted > 0 && len(r.Expectations.TextBoundsExemptions) == 0) {
 		return r, fmt.Errorf("inconsistent text-bounds exemption count")
+	}
+	if r.ReplacementCharactersExempted < 0 || (r.ReplacementCharactersExempted > 0 && len(r.Expectations.ReplacementCharacterExemptions) == 0) {
+		return r, fmt.Errorf("inconsistent replacement-character exemption count")
 	}
 	empty := 0
 	for _, n := range r.WordsPerPage {

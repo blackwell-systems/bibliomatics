@@ -41,6 +41,18 @@ The text-bounds check flags every extracted word box that extends past `text_mar
 
 An exemption matches out-of-bounds words on one physical page whose extracted text equals `text` exactly (a single word, no surrounding whitespace). Other words on that page, and the same text on other pages, are still checked. Exemptions do not affect word counts, expected text or any other rule. An exemption that matches nothing is not an error. The report records the number of excused word boxes in `text_bounds_exempted`, and report decoding rejects a nonzero count when the manifest declares no exemptions. Because pages are physical indexes, review exemptions when pagination changes.
 
+### Intentional replacement characters
+
+Every U+FFFD in extracted text is a `replacement-character` finding, because it usually means a missing glyph mapping. A document about Unicode or decoder error handling may show the character on purpose. Declare each intended occurrence:
+
+```json
+"replacement_character_exemptions": [
+  {"page": 12, "text": "\ufffd,"}
+]
+```
+
+An exemption matches extracted words on one physical page whose text equals `text` exactly; the text must be a single word containing U+FFFD. Other words on that page, and the same text on other pages, are still checked. The report records the number of excused characters in `replacement_characters_exempted`, and report decoding rejects a nonzero count when the manifest declares no exemptions. Review exemptions when pagination changes.
+
 ### Blank pages
 
 Books often leave a page fully blank, such as a verso before a recto chapter opener. For each page without extractable words, Poppler's word-box extraction writes `no word list` to stderr. The verifier accepts exactly that line from word-box extraction, and only when the same extraction contains at least as many pages without words; any other diagnostic still fails. The report records the count in `empty_page_diagnostics`, and report decoding rejects a count larger than the number of pages with zero words. Blank pages remain visible through `words_per_page`, and `min_words_per_page` still flags them through the ordinary word-count rule. Edition comparison applies the same rule to its extraction.
@@ -118,7 +130,7 @@ See [print indexing](print-index.md) for exporting the exact generated destinati
 | Unicode maps | pdffonts ToUnicode flag, when required |
 | Text availability | Optional minimum extractable words and page-specific expected text |
 | Text bounds | pdftotext crop-box word geometry; 0.5 pt tolerance; optional explicit per-page exemptions |
-| Replacement characters | U+FFFD in extracted text |
+| Replacement characters | U+FFFD in extracted text; optional explicit per-page exemptions |
 | Internal link targets | qpdf annotation object graph and named destination map, when enabled |
 | Printed index numbers | Destination-derived decimal labels compared with declared extracted rows, when enabled |
 
