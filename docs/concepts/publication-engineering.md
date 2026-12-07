@@ -4,6 +4,23 @@ A successful render establishes that a document can be formatted. It does not es
 
 Bibliomatics makes these obligations explicit and repeatable. A manuscript change can be evaluated against its dependencies, declared coverage, executable examples, and recorded verification evidence. The same model supports human review and AI-assisted development without treating generated prose or a passing check as publication approval.
 
+## Where it came from
+
+Bibliomatics was built while writing technical books, most recently a Go standard library reference of roughly 1,500 to 2,000 pages that readers both study in order and consult out of order. Each pressure from that work became an explicit mechanism:
+
+| Authoring pressure | Mechanism |
+| --- | --- |
+| Chapters assume knowledge introduced elsewhere | Concept definitions with declared prerequisites, checked against manuscript order |
+| Chapters are written out of order | Planned destinations, so references to unwritten sections are distinguished from mistakes |
+| A topic is referenced from many chapters | Stable section anchors that references resolve against |
+| Examples drift from the code they show | Registered executable examples with tagged includes and expected output |
+| APIs change between versions | Versioned inventories with declaration fingerprints |
+| Review findings get lost | Claim and finding records with explicit status |
+| Layout changes move pages | Stable destinations; print index entries generated from source markers, with renderer-computed page numbers checked against the PDF |
+| Old verification looks current | Declared inputs, content digests and receipts that go stale when inputs change |
+
+See [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) for the full account.
+
 ## Principles
 
 - **Determinism:** use explicit inputs, bounded operations, stable identifiers, and reproducible analysis where supported.

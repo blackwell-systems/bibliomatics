@@ -15,6 +15,8 @@ Bibliomatics is an open-source publication engineering toolkit for authors, engi
 
 It runs on your machine with no database, cloud account or custom manuscript repository, and it keeps your editor, Git workflow and renderer. The core is a single Go binary with no third-party module dependencies. AsciiDoc is the implemented manuscript format.
 
+It grew out of writing technical books and is used on a Go standard library reference of roughly 1,500 to 2,000 pages. As of December 2026 that manuscript tracks 122 executable examples, 739 technical claims and 303 drafted API coverage rows. [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) tells the story and explains the design decisions.
+
 [Quickstart](#quickstart) · [Adopt an existing book](#adopt-an-existing-book) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
 ## What it answers
@@ -23,6 +25,8 @@ It runs on your machine with no database, cloud account or custom manuscript rep
 | --- | --- |
 | Is my Docker and parser setup usable? | `doctor` |
 | Do includes, anchors and cross-references resolve? | `check` |
+| Which cross-references point at sections I have not written yet? | `references` |
+| Which technical claims still need verification? | `check --release` with a claims registry |
 | Do my code examples still run and match their recorded output? | `check --run-examples` |
 | What does the parsed manuscript actually contain? | `parse`, `document` |
 | Are concepts introduced before they are needed? | `concepts` |
@@ -128,6 +132,7 @@ See the [adoption guide](docs/getting-started/adoption.md), [configuration refer
 - A passing check is evidence about the inputs supplied and the rules implemented. It is not proof of factual accuracy, complete API coverage, accessibility or approved layout.
 - Checks that did not run are reported as `not-run`. Missing evidence never becomes a pass.
 - A receipt records exact inputs and toolchain identity. If any of them changes, the receipt is stale until you verify again.
+- Bibliomatics cannot judge whether an explanation is clear, whether a definition helps a beginner, or whether an example covers the failures readers actually hit. Those still need human review.
 - Publication approval stays with the author and editor. Bibliomatics has no approval API.
 - Example and renderer commands execute trusted code. Do not use Bibliomatics as a sandbox for untrusted projects.
 
@@ -143,7 +148,8 @@ All three use the same shared inspection services and report the same evidence.
 
 - **Format:** AsciiDoc is the only implemented manuscript format.
 - **Docker scratch mounts:** parsing needs Docker. If Docker cannot see the default temporary directory, which is common on macOS, set `BIBLIOMATICS_PARSER_TMPDIR`; `doctor --parser-image` detects this.
-- **Strict PDF preflight:** `pdf-verify` refuses a PDF when Poppler reports diagnostics. Some renderers emit named destinations longer than the PDF limit of 127 bytes, for example names derived from a long preview URL plus the anchor. Keep source anchors and served preview paths short if you rely on PDF checks.
+- **Strict PDF preflight:** `pdf-verify` refuses a PDF when Poppler reports diagnostics. Renderers that name destinations after a long preview URL can exceed the PDF name limit of 127 bytes; set `tolerate_long_names` in the manifest to accept exactly that warning, or keep anchors and preview paths short.
+- **Fit:** the payoff grows with length and revision churn. For a short piece, the cost of stable identifiers, registries and executable examples may outweigh the benefit.
 - **Optional tools:** individual PDF checks need their tools installed, for example qpdf for internal links.
 - **Linux-only operator features:** controlled parser jobs, and the optional persistence providers they use, are experimental and Linux-only. Normal verification does not need them.
 
@@ -169,6 +175,7 @@ See the [roadmap](ROADMAP.md) for exact scope and outstanding gates, the [releas
 | [Evidence](docs/concepts/evidence.md) and [quality reports](docs/guides/quality.md) | Receipts, freshness and summaries |
 | [PDF verification](docs/guides/pdf-verification.md) and [print indexes](docs/guides/print-index.md) | Rendered-output checks |
 | [Publication engineering](docs/concepts/publication-engineering.md) | Why the toolkit exists, its principles and architecture |
+| [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) | The story behind the toolkit, from the books that shaped it |
 
 Contributors: [CONTRIBUTING](CONTRIBUTING.md), [architecture](docs/architecture/README.md), [handoff](HANDOFF.md), [changelog](CHANGELOG.md).
 
