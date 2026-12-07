@@ -1,0 +1,167 @@
+# Distribution layer for the core CLI. The release workflow runs this only
+# after the native, parser and publishing suites pass and the packaged
+# binaries are verified; every build is checked byte for byte against that
+# verified package (scripts/release-verify-binary.sh). The optional MCP adapter
+# and persistence modules are not part of core tag publication.
+version: 2
+project_name: bibliomatics
+dist: build/goreleaser
+
+builds:
+  - id: bibliomatics
+    main: ./cmd/bibliomatics
+    binary: bibliomatics
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    # Match the verified package build exactly: -trimpath with VCS stamping,
+    # no stripping or injected version variables.
+    flags:
+      - -trimpath
+      - -buildvcs=true
+    ldflags:
+      - ""
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    hooks:
+      post:
+        - cmd: bash scripts/release-verify-binary.sh "{{ .Path }}" "{{ .Os }}" "{{ .Arch }}"
+          output: true
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}
+    files:
+      - README.md
+      - CHANGELOG.md
+      - src: build/release-notices/*
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+homebrew_casks:
+  - name: bibliomatics
+    repository:
+      owner: blackwell-systems
+      name: homebrew-tap
+      token: '{{ index .Env "HOMEBREW_TAP_TOKEN" }}'
+    directory: Casks
+    homepage: https://github.com/blackwell-systems/bibliomatics
+    description: "Verify technical books like software: examples, references, coverage and rendered PDFs"
+    license: Apache-2.0
+    skip_upload: '{{ if index .Env "HOMEBREW_TAP_TOKEN" }}false{{ else }}true{{ end }}'
+    caveats: |
+      Manuscript checks run the parser in Docker (Docker Desktop, Colima or
+      another engine) with a local Asciidoctor image; see `bibliomatics doctor`.
+      PDF checks need Poppler (brew install poppler) and qpdf for link checks.
+    # Unsigned binaries: clear the download quarantine so macOS runs them.
+    hooks:
+      post:
+        install_steps: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/bibliomatics"], must_succeed: false
+          end
+
+scoops:
+  - name: bibliomatics
+    repository:
+      owner: blackwell-systems
+      name: scoop-bucket
+      token: '{{ index .Env "SCOOP_BUCKET_TOKEN" }}'
+    directory: bucket
+    homepage: https://github.com/blackwell-systems/bibliomatics
+    description: "Verify technical books like software: examples, references, coverage and rendered PDFs"
+    license: Apache-2.0
+    skip_upload: '{{ if index .Env "SCOOP_BUCKET_TOKEN" }}false{{ else }}true{{ end }}'
+
+nfpms:
+  - id: bibliomatics
+    package_name: bibliomatics
+    vendor: Blackwell Systems
+    homepage: https://github.com/blackwell-systems/bibliomatics
+    maintainer: Dayna Blackwell <dayna@blackwellsystems.com>
+    description: "Verify technical books like software: examples, references, coverage and rendered PDFs"
+    license: Apache-2.0
+    formats: [deb, rpm]
+    recommends:
+      - poppler-utils
+      - qpdf
+    contents:
+      - src: README.md
+        dst: /usr/share/doc/bibliomatics/README.md
+      - src: CHANGELOG.md
+        dst: /usr/share/doc/bibliomatics/CHANGELOG.md
+      - src: build/release-notices/LICENSE.txt
+        dst: /usr/share/doc/bibliomatics/LICENSE.txt
+      - src: build/release-notices/GO-LICENSE.txt
+        dst: /usr/share/doc/bibliomatics/GO-LICENSE.txt
+      - src: build/release-notices/GO-PATENTS.txt
+        dst: /usr/share/doc/bibliomatics/GO-PATENTS.txt
+      - src: build/release-notices/GO-SOURCE-NOTICES.txt
+        dst: /usr/share/doc/bibliomatics/GO-SOURCE-NOTICES.txt
+      - src: build/release-notices/GO-DEPENDENCIES.txt
+        dst: /usr/share/doc/bibliomatics/GO-DEPENDENCIES.txt
+      - src: build/release-notices/BUILD-INFO.txt
+        dst: /usr/share/doc/bibliomatics/BUILD-INFO.txt
+
+changelog:
+  sort: asc
+
+release:
+  github:
+    owner: blackwell-systems
+    name: bibliomatics
+  draft: false
+  prerelease: auto
+  # The verified raw binaries, notices, build identity and SHA256SUMS from
+  # the package job are attached alongside the archives and packages.
+  extra_files:
+    - glob: ./dist/*
+  header: |
+    ## Bibliomatics {{ .Tag }}
+
+    Build technical books the way you build software: with tests, dependency checks and evidence you can trust.
+
+    ### Installation
+
+    **Homebrew (macOS/Linux)**:
+    ```bash
+    brew install blackwell-systems/tap/bibliomatics
+    ```
+
+    **Install script (Linux/macOS)**:
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/blackwell-systems/bibliomatics/main/install.sh | sh
+    ```
+
+    **Scoop (Windows)**:
+    ```powershell
+    scoop bucket add blackwell-systems https://github.com/blackwell-systems/scoop-bucket
+    scoop install bibliomatics
+    ```
+
+    **APT / RPM (Debian, Ubuntu, Fedora, RHEL)**: download the `.deb` or `.rpm` below and install with `dpkg -i` or `rpm -i`.
+
+    **Containers (GitHub Container Registry)**:
+    ```bash
+    docker pull ghcr.io/blackwell-systems/bibliomatics-parser:{{ .Version }}   # Asciidoctor parser image for --parser-image
+    docker pull ghcr.io/blackwell-systems/bibliomatics:{{ .Version }}          # CLI with Poppler and qpdf
+    ```
+
+    **Go install**:
+    ```bash
+    go install github.com/blackwell-systems/bibliomatics/cmd/bibliomatics@{{ .Tag }}
+    ```
+
+    **Download a binary**: the raw `bibliomatics-{{ .Tag }}-<os>-<arch>` binaries and archives below; verify with `SHA256SUMS` or `checksums.txt`.
+  footer: |
+    ---
+
+    **Full changelog**: see [CHANGELOG.md](https://github.com/blackwell-systems/bibliomatics/blob/{{ .Tag }}/CHANGELOG.md).

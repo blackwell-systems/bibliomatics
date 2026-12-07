@@ -17,6 +17,17 @@ To publish an approved version from a checked-out, verified commit:
 
 Never move a published tag. Use a new version for fixes. Release assets do not include private manuscripts or consumer build artifacts.
 
+## Distribution channels
+
+After the verification suites pass and the packaged binaries are verified, the release workflow runs two more jobs on the same commit:
+
+- **distribute** runs [GoReleaser](../../.goreleaser.yml) to build archives (`tar.gz`, Windows `zip`), `.deb` and `.rpm` packages, a Homebrew cask in `blackwell-systems/homebrew-tap` and a Scoop manifest in `blackwell-systems/scoop-bucket`. GoReleaser rebuilds the binaries with the same reproducible flags, and a post-build hook ([release-verify-binary.sh](../../scripts/release-verify-binary.sh)) fails the release unless each one is byte-identical to the verified package. Archives and packages carry the same license, notice, dependency and build-identity files as the raw binaries, produced by [release-notices.sh](../../scripts/release-notices.sh). The raw verified binaries and `SHA256SUMS` are attached to the same GitHub release alongside GoReleaser's `checksums.txt`.
+- **containers** builds two multi-architecture images (amd64 and arm64): `ghcr.io/blackwell-systems/bibliomatics-parser` (Ruby and Asciidoctor 2.0.23, for `--parser-image`) and `ghcr.io/blackwell-systems/bibliomatics` (the verified Linux binary with Poppler and qpdf). The CLI image runs as any `--user`; manuscript checks from inside it need the host Docker socket mounted to start the parser image.
+
+On branch pushes and manual dispatch, both jobs run as a full rehearsal without publishing: GoReleaser in snapshot mode and image builds without push. Only a matching version-tag push publishes. Homebrew and Scoop publication need the `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN` repository secrets (fine-grained tokens with contents write access to those repositories); without them GoReleaser skips those uploads and still publishes the GitHub release. Container publication uses the workflow's own token.
+
+The [install script](../../install.sh) downloads a release archive for Linux or macOS and refuses to install unless its SHA-256 matches `checksums.txt`.
+
 ## Optional MCP adapter candidate
 
 The nested MCP module has a separate nonpublishing workflow. After native host checks pass, it builds six target binaries, emits checksums and commit identity, lists Go modules and target dependencies, and collects third-party notices. A separate job verifies the downloaded candidate. The candidate artifact is `bibliomatics-mcp-candidate`; it is not part of the current core tag publication workflow. Review the dependency notices and obtain explicit release authorization before publishing the adapter. See the [adapter guide](../../mcp/README.md).

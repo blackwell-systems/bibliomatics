@@ -25,11 +25,6 @@ jobs:
           test -z "$(gofmt -l cmd internal examples)"
           test "$(go list -m)" = github.com/blackwell-systems/bibliomatics
           mkdir -p dist
-          goroot=$(go env GOROOT)
-          dirs=$(mktemp)
-          notices=$(mktemp)
-          trap 'rm -f "$dirs" "$notices"' EXIT
-          : > dist/GO-DEPENDENCIES.txt
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os=${target%/*}
             arch=${target#*/}
@@ -38,35 +33,10 @@ jobs:
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=true -o "dist/$name" ./cmd/bibliomatics
             test -s "dist/$name"
             go version -m "dist/$name" | grep -F "vcs.revision=$GITHUB_SHA"
-            printf '\n[%s]\n' "$target" >> dist/GO-DEPENDENCIES.txt
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -deps ./cmd/bibliomatics >> dist/GO-DEPENDENCIES.txt
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -deps -f '{{.Dir}}' ./cmd/bibliomatics >> "$dirs"
           done
           "dist/bibliomatics-$version-linux-amd64" --help
-          cp LICENSE dist/LICENSE.txt
-          cp "$(go env GOROOT)/LICENSE" dist/GO-LICENSE.txt
-          if [ -f "$(go env GOROOT)/PATENTS" ]; then
-            cp "$(go env GOROOT)/PATENTS" dist/GO-PATENTS.txt
-          fi
-          # Include notices from the Go source directories used across all targets,
-          # including ancestors of vendored standard-library packages.
-          while IFS= read -r dir; do
-            while [[ "$dir" == "$goroot/src/"* ]]; do
-              find "$dir" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'NOTICE*' -o -iname 'COPYING*' -o -iname 'PATENTS*' \) -print >> "$notices"
-              dir=$(dirname "$dir")
-            done
-          done < <(sort -u "$dirs")
-          {
-            printf 'Additional Go source notices for the dependency directories and their ancestors.\n'
-            printf 'This conservative collection is not an exhaustive license audit.\n'
-            while IFS= read -r notice; do
-              printf '\n--- %s ---\n' "${notice#"$goroot/"}"
-              cat "$notice"
-              printf '\n'
-            done < <(sort -u "$notices")
-          } > dist/GO-SOURCE-NOTICES.txt
-          printf 'version=%s\ncommit=%s\n' "$version" "$(git rev-parse HEAD)" > dist/BUILD-INFO.txt
-          go version >> dist/BUILD-INFO.txt
+          # License, notice, dependency and identity files shared with every channel.
+          bash scripts/release-notices.sh dist "$version"
           (cd dist && sha256sum bibliomatics-* LICENSE.txt GO-*.txt BUILD-INFO.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
           test "$(find dist -maxdepth 1 -type f -name 'bibliomatics-*' | wc -l)" -eq 6
       - uses: actions/upload-artifact@v4

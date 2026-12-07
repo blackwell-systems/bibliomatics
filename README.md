@@ -79,9 +79,24 @@ These are real captures, not mockups; [provenance.json](assets/screenshots/book/
 
 Linux is the reference host. macOS works with a local Docker engine, but Docker must be able to see the parser's scratch directory (see [known limits](#known-limits)). See [installation](docs/getting-started/installation.md) for platform details.
 
+## Install
+
+Once a version is released, install it with any of:
+
+| Platform | Command |
+| --- | --- |
+| macOS or Linux (Homebrew) | `brew install blackwell-systems/tap/bibliomatics` |
+| macOS or Linux (script) | `curl -fsSL https://raw.githubusercontent.com/blackwell-systems/bibliomatics/main/install.sh \| sh` |
+| Windows (Scoop) | `scoop bucket add blackwell-systems https://github.com/blackwell-systems/scoop-bucket` then `scoop install bibliomatics` |
+| Debian, Ubuntu, Fedora, RHEL | the `.deb` or `.rpm` from the [releases page](https://github.com/blackwell-systems/bibliomatics/releases) |
+| Container | `docker pull ghcr.io/blackwell-systems/bibliomatics` (CLI with Poppler and qpdf) |
+| Go | `go install github.com/blackwell-systems/bibliomatics/cmd/bibliomatics@latest` |
+
+Manuscript checks also need the parser image: `docker pull ghcr.io/blackwell-systems/bibliomatics-parser` and pass it as `--parser-image`, or build it locally as in step 2 below. Every released binary is byte-identical to the one that passed the full verification suite. See [releases](docs/reference/releases.md).
+
 ## Quickstart
 
-Build from a clean checkout. The project is pre-release, so pin an exact commit when you adopt it.
+Until the first release, build from a clean checkout. The project is pre-release, so pin an exact commit when you adopt it.
 
 ```bash
 git clone https://github.com/blackwell-systems/bibliomatics.git

@@ -34,23 +34,111 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             grep -Fx "version=$GITHUB_REF_NAME" dist/BUILD-INFO.txt
           fi
-  publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  # Every push rehearses the full distribution build from the verified
+  # package without publishing; a version tag publishes.
+  distribute:
     needs: verify-package
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
       - uses: actions/download-artifact@v4
         with:
           name: toolkit-release
           path: dist
-      - name: Confirm artifact identity
+      - name: Confirm verified package identity
         run: |
           (cd dist && sha256sum -c SHA256SUMS)
           grep -Fx "commit=$GITHUB_SHA" dist/BUILD-INFO.txt
-          grep -Fx "version=$GITHUB_REF_NAME" dist/BUILD-INFO.txt
-      - name: Publish tested tag
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            grep -Fx "version=$GITHUB_REF_NAME" dist/BUILD-INFO.txt
+          fi
+          mkdir -p build/release-notices
+          cp dist/LICENSE.txt dist/GO-*.txt dist/BUILD-INFO.txt build/release-notices/
+          test -z "$(git status --porcelain)"
+      - name: Build distribution (rehearsal)
+        if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
+        uses: goreleaser/goreleaser-action@v6
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          RELEASE_REQUIRE_VERIFIED: '1'
+        with:
+          distribution: goreleaser
+          version: v2.20.5
+          args: release --snapshot --clean --skip=publish
+      - name: Publish release, packages, Homebrew and Scoop
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: goreleaser/goreleaser-action@v6
+        env:
+          RELEASE_REQUIRE_VERIFIED: '1'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        with:
+          distribution: goreleaser
+          version: v2.20.5
+          args: release --clean
+
+  containers:
+    needs: verify-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: toolkit-release
+          path: dist
+      - name: Confirm verified package identity
+        id: meta
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          grep -Fx "commit=$GITHUB_SHA" dist/BUILD-INFO.txt
+          version="v$(cat VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "number=${version#v}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "$GITHUB_REF_NAME" = "$version"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - if: steps.meta.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Parser image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/parser.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ steps.meta.outputs.publish == 'true' }}
+          tags: |
+            ghcr.io/blackwell-systems/bibliomatics-parser:${{ steps.meta.outputs.number }}
+            ghcr.io/blackwell-systems/bibliomatics-parser:latest
+      - name: CLI image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/cli.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          push: ${{ steps.meta.outputs.publish == 'true' }}
+          tags: |
+            ghcr.io/blackwell-systems/bibliomatics:${{ steps.meta.outputs.number }}
+            ghcr.io/blackwell-systems/bibliomatics:latest
