@@ -4,6 +4,7 @@
 
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
+- Refresh the Studio design without adding dependencies: navy and copper tokens from the logo, a coloured evidence badge (stale and failed evidence are now visually distinct from current), status chips, readable field labels, denser field grids, a scrolling view strip on narrow screens and a wider content area.
 - Add ED1 cross-reference obligations: a `references` command and receipt-bound `inspect --operation references` projection that classify parser reference events per target (resolved, pending, unresolved, interdocument, unclassified), name enclosing sections, list unused planned declarations and compare against an earlier report by stable target key (#11). Record the editorial engineering audit and contracts (#10).
 - Tolerate Poppler's over-length name token warning behind `tolerate_long_names`, and allow explicit per-page `text_bounds_exemptions` for intentional bleed (#8).
 - Extend PDF print-index verification with opt-in labelled/wrapped rows, source-anchor destination resolution and ascending page labels (#8).

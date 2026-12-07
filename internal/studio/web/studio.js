@@ -13,16 +13,59 @@
     if(cls)e.className=cls;
     return e;
   }
-  function info(parent,label,value) {
-    const row=element("dl");
-    row.append(element("dt",label),element("dd",typeof value==="object"?JSON.stringify(value):value));
-    parent.append(row);
+  // Presentation only: recorded keys and values stay unchanged in the data.
+  const acronyms={api:"API",id:"ID",pdf:"PDF",png:"PNG",sha256:"SHA-256",svg:"SVG",url:"URL"};
+  function label(key) {
+    if(!/^[a-z0-9_]+$/.test(key))return key;
+    const text=key.split("_").filter(Boolean).map(w=>acronyms[w]||w).join(" ");
+    return text.charAt(0).toUpperCase()+text.slice(1);
+  }
+  function display(value) {
+    if(typeof value==="boolean")return value?"Yes":"No";
+    if(Array.isArray(value))return value.every(v=>v===null||["string","number","boolean"].includes(typeof v))?(value.length?value.join(", "):"None"):JSON.stringify(value);
+    if(value&&typeof value==="object"){
+      const keys=Object.keys(value);
+      if(keys.length===2&&typeof value.name==="string"&&typeof value.version==="string")return value.name+" "+value.version;
+      return JSON.stringify(value);
+    }
+    return String(value);
+  }
+  const statusKeys=new Set(["status","state","resolution","disposition","severity","class","outcome","result"]);
+  const tones={
+    good:["pass","passed","current","resolved","complete","reported-complete","verified","recorded","succeeded","present","located"],
+    bad:["fail","failed","stale","blocking","invalid","missing","missing_required","unresolved","ambiguous","must-fix","error","rejected"],
+    warn:["incomplete","not-run","pending","warning","unplanned","planned","drafted","baseline","should-fix","open","unavailable","not-configured","policy-off","outside-section","missing_optional","undeclared"]
+  };
+  function tone(key,value) {
+    if(typeof value==="boolean")return /passed$/.test(key)?(value?"good":"bad"):"neutral";
+    if(!statusKeys.has(key)||typeof value!=="string")return "";
+    for(const [name,values] of Object.entries(tones))if(values.includes(value))return name;
+    return "neutral";
+  }
+  function chip(text,kind) {
+    const c=element("span",text,"chip");c.dataset.tone=kind;return c;
+  }
+  const wideKeys=new Set(["detail","notice","message","signature","description","definition","claim","evidence","text"]);
+  function info(parent,key,value) {
+    let list=parent.querySelector(":scope > dl.fields");
+    if(!list){list=element("dl",undefined,"fields");parent.append(list);}
+    const field=element("div",undefined,"field"),text=display(value),kind=tone(key,value),dd=element("dd");
+    field.dataset.field=key;
+    if(text.length>30||wideKeys.has(key)||(value&&typeof value==="object"&&!Array.isArray(value)))field.classList.add("wide");
+    if(/^[0-9a-f]{16,}$/.test(text))dd.classList.add("mono");
+    if(kind)dd.append(chip(text,kind));else dd.textContent=text;
+    field.append(element("dt",label(key)),dd);
+    list.append(field);
   }
   function record(title,fields) {
     const item=element("article",undefined,"record");
     item.append(element("h3",title));
     for(const [k,v] of Object.entries(fields))if(v!==null&&v!==undefined&&v!=="")info(item,k,v);
     return item;
+  }
+  function setStatus(text,state) {
+    $("status").textContent=text;
+    $("status").dataset.state=state;
   }
   const choices = {"pdf-index":["light","dark"],"pdf-destinations":["light","dark"],diagnostics:["blocking","warning","baseline"],coverage:["unplanned","planned","drafted","reviewed","complete","excluded","invalid"],dependencies:["required","missing_optional"],editorial:["claims","findings"],"editorial-registry":["claims","findings"]};
   const pageable = new Set(["sections","section","search","diagnostics","concepts","concept-edges","concept-layers","concept-findings","coverage","coverage-search","dependency-edges","dependencies","dependency-impact","editorial","editorial-registry","pdf-index","pdf-destinations","pdf-comparison"]);
@@ -50,6 +93,9 @@
       if(b.dataset.view===req.operation||(b.dataset.view==="knowledge-overview"&&req.operation.startsWith("knowledge-")))b.setAttribute("aria-current","page");
       else b.removeAttribute("aria-current");
     });
+    // The narrow layout scrolls the view list horizontally; keep the current view visible.
+    const nav=document.querySelector("nav"),current=nav.querySelector("button[aria-current]");
+    if(current&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;
     $("filter-form").hidden=!(req.operation in filters);
     $("filter-label").textContent=filters[req.operation]||"Filter";
     const options=choices[req.operation];
@@ -69,7 +115,7 @@
     $("previous").hidden=true;
     $("page-number").textContent="";
     if((req.operation==="search"&&!req.query)||(["dependency-impact","coverage-search"].includes(req.operation)&&!req.filter)){
-      $("status").textContent="Not queried";
+      setStatus("Not queried","neutral");
       $("notice").textContent="Enter a value to inspect the recorded snapshot.";
       return;
     }
@@ -272,7 +318,7 @@
       }catch(e){
         if(!current){
           document.body.classList.remove("atlas-presentation");
-          $("status").textContent="Inspection unavailable";
+          setStatus("Inspection unavailable","bad");
           $("notice").textContent=e.message+" Export refused; refresh the recorded evidence.";
           root.replaceChildren();
         }else exportNotice.textContent=e.message;
@@ -417,7 +463,7 @@
       }
       const late=d.teaching.filter(e=>e.state==="not_earlier").length,unknown=d.teaching.filter(e=>e.state==="unknown").length;
       add("line",{x1:32,y1:actualH-66,x2:W-32,y2:actualH-66,class:"atlas-rule"});
-      add("text",{x:32,y:actualH-42,class:"atlas-warning"},late+" not earlier · "+unknown+" unknown relations · "+missing.length+" positions unavailable");
+      add("text",{x:32,y:actualH-42,class:late||unknown||missing.length?"atlas-warning":"atlas-subtitle"},late+" not earlier · "+unknown+" unknown relations · "+missing.length+" positions unavailable");
       add("text",{x:W-32,y:actualH-42,"text-anchor":"end",class:"atlas-kicker"},d.truncated?"PARTIAL PROJECTION":"RECORDED MARKERS");
       add("text",{x:32,y:actualH-19,class:"atlas-subtitle"},"Amber dashed: prerequisite not earlier. Unknown relations are counted, not drawn. Not a complete validation result.");
       frame.append(teachingSVG);
@@ -657,10 +703,10 @@
     const p=envelope.payload||{};
     const root=$("results");
     root.replaceChildren();
-    $("status").textContent="Evidence: "+envelope.evidence.status;
+    setStatus("Evidence: "+envelope.evidence.status,envelope.evidence.status==="current"?"good":"bad");
     $("notice").textContent=envelope.status==="current"?"Recorded snapshot "+(envelope.evidence.receipt_sha256||"").slice(0,12):"Result: "+envelope.status+". No current projection. Use a fresh CLI verification run.";
     if(envelope.status!=="current"){
-      for(const finding of envelope.evidence.findings||[])root.append(element("p",finding,"record"));
+      for(const finding of envelope.evidence.findings||[])root.append(element("p",finding,"record alert"));
       if(envelope.evidence.findings_omitted)root.append(element("p",envelope.evidence.findings_omitted+" additional findings omitted."));
       return;
     }
@@ -783,7 +829,7 @@
   }
   function showJobs(){
     const root=$("results");root.replaceChildren();
-    $("status").textContent="Job supervision · separate authority";
+    setStatus("Job supervision · separate authority","neutral");
     $("notice").textContent=jobMessage||"Parser jobs do not update publication evidence or authorize release.";
     if(!jobToken){
       const item=record("Connect an authorized job owner",{scope:"Local parser-only preview"});
@@ -863,7 +909,7 @@
     $("page-number").textContent="";
     $("results").replaceChildren();
     $("results").setAttribute("aria-busy","true");
-    $("status").textContent="Checking evidence…";
+    setStatus("Checking evidence…","busy");
     $("notice").textContent="Reading the bound receipt.";
     document.querySelectorAll("button, select, input").forEach(b=>b.disabled=true);
     try{
@@ -875,7 +921,7 @@
       }
       render(await response.json());
     }catch(e){
-      $("status").textContent="Inspection unavailable";
+      setStatus("Inspection unavailable","bad");
       $("notice").textContent=e.message;
       $("results").replaceChildren();
     }finally{
@@ -885,7 +931,7 @@
     }
   }
   if(!/^[0-9a-f]{64}$/.test(token)){
-    $("status").textContent="Session credential missing";
+    setStatus("Session credential missing","bad");
     $("notice").textContent="Open the private launch URL printed by bibliomatics serve. Refreshing the browser loses the in-memory credential.";
     document.querySelectorAll("button").forEach(b=>b.disabled=true);
     return;

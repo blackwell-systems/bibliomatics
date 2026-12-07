@@ -249,7 +249,7 @@ try {
   const diagnostics=JSON.parse(await readFile("build/acceptance/artifacts/diagnostics.json","utf8"));
   await select("diagnostics",diagnostics.diagnostics.length?diagnostics.diagnostics[0].rule:"No matching recorded rows.");
   await select("pdf-index","Wrapping");
-  await waitText("#results","expected_printed_labels");
+  await waitText("#results","Expected printed labels");
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent.startsWith("Preview target page")).click());
   await waitText("#view-title","Raster page preview");
   await page.waitForFunction(()=>{const images=Array.from(document.querySelectorAll("#results img"));return images.length===1&&images[0].complete&&images[0].naturalWidth>0});

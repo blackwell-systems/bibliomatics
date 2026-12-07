@@ -82,7 +82,7 @@ try{
   await writeFile(join(root,"book.adoc"),"= Changed after parser run\n");
   await click("Inspect parser receipt");
   await waitText(".job-receipt","stale");
-  assert(!await page.evaluate(()=>document.querySelector(".job-receipt").textContent.includes("document_sha256")));
+  assert(!await page.evaluate(()=>document.querySelector(".job-receipt").textContent.includes("Document SHA-256")));
   assert.deepEqual(errors,[]);
   assert.deepEqual(external,[]);
   await browser.close();browser=undefined;
