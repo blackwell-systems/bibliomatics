@@ -4,6 +4,10 @@
 
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
+- Print the findings that make `parse` fail, such as an unresolved cross-reference, instead of exiting silently (#21).
+- Limit planned destinations per entry rather than across a whole plan, with errors that name the limit, entry and value (#22).
+- Allow explicit per-page `replacement_character_exemptions` for intentional U+FFFD in `pdf-verify` (#23).
+- Add opt-in `"listing": {"scope": "tagged"}` to measure tagged example regions before prose includes them (#24).
 - Accept intentionally blank pages in `pdf-verify` and edition comparison: Poppler's exact `no word list` line is tolerated only when explained by pages without words, and counted in `empty_page_diagnostics` (#20).
 - Allow `+` in generated glossary, subject and API index text, such as `U+0041` or `C++`, by encoding it inside the AsciiDoc passthrough (#19).
 - Report concept IDs dropped by unquoted multi-ID markers such as `[booktool-defines=alpha,beta]`, in draft and release mode, and document quoted multi-ID values (#18).
