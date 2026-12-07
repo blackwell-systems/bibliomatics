@@ -8,13 +8,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-333?style=for-the-badge" alt="License"></a>
 </p>
 
-**Build technical publications with the same engineering discipline as software.**
+**Build technical books the way you build software: with tests, dependency checks and evidence you can trust.**
 
-Bibliomatics is an open-source publication engineering toolkit for authors, engineering teams, CI pipelines, and AI agents. It treats a technical publication as a structured, versioned artifact and verifies it the way CI verifies code: it parses the manuscript, checks structure and cross-references, runs the code examples against their expected output, reconciles API coverage, checks rendered PDFs and printed indexes, and seals the results in a receipt tied to exact inputs. Authors, CI and AI agents read the same evidence through the CLI, a local browser workbench (Studio) or an optional read-only MCP adapter.
+A book that renders cleanly is not necessarily correct. Its code examples may no longer run, a cross-reference may point at a section that moved, a concept may be used before it is explained, or an API may have changed since the chapter was written. Bibliomatics checks these things the way CI checks code, and records exactly what it verified.
 
-It runs on your machine with no database, cloud account or custom manuscript repository, and it keeps your editor, Git workflow and renderer. The core is a single Go binary with no third-party module dependencies. AsciiDoc is the implemented manuscript format.
+It can:
 
-It grew out of writing technical books and is used on a Go standard library reference of roughly 1,500 to 2,000 pages. As of December 2026 that manuscript tracks 122 executable examples, 739 technical claims and 303 drafted API coverage rows. [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) tells the story and explains the design decisions.
+- parse the manuscript and check its structure, includes and cross-references;
+- run the code examples and compare their output with what the book prints;
+- track which APIs and concepts the book covers, and whether concepts appear in teaching order;
+- check rendered PDFs: pages, fonts, links and printed index page numbers;
+- seal the results in a receipt tied to the exact inputs, so you can see when they go stale.
+
+Authors, CI pipelines and AI agents read the same results through the command line, a local browser workbench (Studio) or an optional read-only MCP adapter. Bibliomatics is a single Go binary with no third-party dependencies, and it runs on your own machine. It works with the editor, Git repository and renderer you already use; nothing moves into a special service. AsciiDoc is the supported manuscript format.
+
+Bibliomatics grew out of writing technical books and is used on a Go standard library reference of roughly 1,500 to 2,000 pages. [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) tells the story behind it.
 
 [Quickstart](#quickstart) · [Adopt an existing book](#adopt-an-existing-book) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
@@ -115,7 +123,7 @@ Next: [the full quickstart](docs/getting-started/quickstart.md) adds real parsin
 
 ## Adopt an existing book
 
-Bibliomatics works beside your current tools, so you can adopt it one stage at a time.
+Bibliomatics works with the tools you already have, so you can adopt it one stage at a time.
 
 1. **Pin it.** Record the toolkit commit, for example in a lock file, and build the binary from that commit with the flags above. Pin the parser image and example toolchains too.
 2. **Wrap it.** Call the binary from your own Makefile or scripts, so the routine path is one command for authors and CI. On macOS, set `BIBLIOMATICS_PARSER_TMPDIR` to a directory under your home or project.
