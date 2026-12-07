@@ -264,7 +264,8 @@ try {
   assert(!await page.$eval("#results",e=>e.textContent.includes('{"')));
   // The open note finding is recorded but never a release blocker.
   assert(!await page.$eval("#results",e=>e.textContent.includes("finding wrapping-as-example")));
-  await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Open declaration").click());
+  // Open the declaration behind the wrapping section's errors.Is blocker.
+  await page.evaluate(()=>Array.from(document.querySelectorAll("#results .blockers li")).find(li=>li.textContent.includes("errors.Is")).querySelector("button").click());
   await waitText("#view-title","Find API declaration");
   // Back is ignored while a query is loading; wait for the declaration result.
   await waitText("#status","Evidence: current");
