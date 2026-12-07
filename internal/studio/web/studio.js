@@ -489,7 +489,8 @@
       add("line",{x1:32,y1:112,x2:width-32,y2:112,class:"atlas-rule"});
       add("text",{x:220,y:145,"text-anchor":"middle",class:"atlas-layer"},"PREREQUISITES");
       add("text",{x:900,y:145,"text-anchor":"middle",class:"atlas-layer"},"DEPENDENTS");
-      for(const radius of [120,220,320])add("circle",{cx,cy,r:radius,class:"atlas-orbit"});
+      // Orbits stay inside the plot band between the title rule (y=112) and the footer rule (y=690).
+      for(const radius of [95,170,245])add("circle",{cx,cy,r:radius,class:"atlas-orbit"});
       const positions=new Map();
       if(selected)positions.set(selected,{x:cx,y:cy});
       for(let side=0;side<2;side++){
