@@ -38,8 +38,11 @@ func TestReferences(t *testing.T) {
 	if p.Totals.Resolved.Targets != 1 || p.Totals.Pending.Targets != 2 || p.Totals.Pending.Events != 2 || p.Totals.Pending.Sources != 2 || p.Totals.UnusedPlanned != 1 || p.Matching != 3 || len(p.Targets) != 3 {
 		t.Fatalf("%+v", p)
 	}
+	if len(p.PendingByOwner) != 2 || p.PendingByOwner[0].Owner != nil || p.PendingByOwner[0].Unused != 1 || p.PendingByOwner[1].Owner == nil || p.PendingByOwner[1].Owner.ID != "ch-later" || p.PendingByOwner[1].Events != 2 {
+		t.Fatalf("pending_by_owner: %+v", p.PendingByOwner)
+	}
 	later := p.Targets[1]
-	if later.Target != "later" || later.Class != document.ReferencePending || later.OwnerState != "undeclared" || len(later.Sources) != 2 ||
+	if later.Target != "later" || later.Class != document.ReferencePending || later.OwnerState != "declared" || later.DeclaredOwner == nil || len(later.Sources) != 2 ||
 		later.Sources[0].Section == nil || later.Sources[0].Section.Anchor != "first" || later.Sources[1].Section == nil || later.Sources[1].Section.Anchor != "last" {
 		t.Fatalf("%+v", later)
 	}

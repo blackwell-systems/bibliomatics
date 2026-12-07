@@ -8,6 +8,8 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strings"
+	"unicode"
 )
 
 // DestinationPlan declares local anchors that may be absent during drafting.
@@ -15,6 +17,45 @@ import (
 type DestinationPlan struct {
 	SchemaVersion int                 `json:"schema_version"`
 	Entries       map[string][]string `json:"entries"`
+	// Owners (schema 2 only) labels declared targets with a publication-defined
+	// owner, such as a destination chapter. Labels are opaque: they are never
+	// resolved against the manuscript.
+	Owners map[string]map[string]PlannedOwner `json:"owners,omitempty"`
+}
+
+// PlannedOwner is an opaque publication label for the intended home of a
+// planned target. It is not a section anchor and implies no review.
+type PlannedOwner struct {
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
+}
+
+func validLabel(s string, limit int) bool {
+	return len(s) <= limit && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+func (o PlannedOwner) validate() error {
+	if strings.TrimSpace(o.ID) == "" || !validLabel(o.ID, 256) || !validLabel(o.Title, 1024) {
+		return fmt.Errorf("invalid planned owner %q", o.ID)
+	}
+	return nil
+}
+
+// validateOwners checks that every owner labels a declared target.
+func validateOwners(owners map[string]PlannedOwner, declared []string) error {
+	set := make(map[string]bool, len(declared))
+	for _, id := range declared {
+		set[id] = true
+	}
+	for target, owner := range owners {
+		if !set[target] {
+			return fmt.Errorf("owner for undeclared planned destination %q", target)
+		}
+		if err := owner.validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 const MaxPlanBytes = 1 << 20
@@ -49,8 +90,20 @@ func DecodeDestinationPlan(data []byte) (DestinationPlan, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return plan, fmt.Errorf("unexpected trailing destination plan data")
 	}
-	if plan.SchemaVersion != 1 || plan.Entries == nil || len(plan.Entries) > 256 {
+	if (plan.SchemaVersion != 1 && plan.SchemaVersion != 2) || plan.Entries == nil || len(plan.Entries) > 256 {
 		return plan, fmt.Errorf("invalid destination plan")
+	}
+	if plan.SchemaVersion == 1 && plan.Owners != nil {
+		return plan, fmt.Errorf("destination plan owners require schema_version 2")
+	}
+	for entry, owners := range plan.Owners {
+		ids, ok := plan.Entries[entry]
+		if !ok || owners == nil {
+			return plan, fmt.Errorf("owners for undeclared planned entry %q", entry)
+		}
+		if err := validateOwners(owners, ids); err != nil {
+			return plan, err
+		}
 	}
 	total := 0
 	for entry, ids := range plan.Entries {
@@ -83,6 +136,13 @@ func ReadDestinationPlan(path string) (DestinationPlan, error) {
 func (p DestinationPlan) Apply(d *Document) {
 	d.PlannedDestinations = append([]string(nil), p.Entries[d.Entry]...)
 	sort.Strings(d.PlannedDestinations)
+	d.PlannedOwners = nil
+	if owners := p.Owners[d.Entry]; len(owners) > 0 {
+		d.PlannedOwners = make(map[string]PlannedOwner, len(owners))
+		for target, owner := range owners {
+			d.PlannedOwners[target] = owner
+		}
+	}
 }
 
 type PlannedReference struct {

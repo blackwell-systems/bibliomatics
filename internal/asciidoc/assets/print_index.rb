@@ -31,7 +31,7 @@ module TechnicalBookPrintIndex
       raw = File.read(path, 1_048_577)
       raise "destination plan exceeds byte limit" if raw.bytesize > 1_048_576
       plan = JSON.parse(raw)
-      raise "invalid destination plan" unless plan["schema_version"] == 1 && plan["entries"].is_a?(Hash)
+      raise "invalid destination plan" unless [1, 2].include?(plan["schema_version"]) && plan["entries"].is_a?(Hash)
       ids = plan["entries"].fetch(entry, [])
       raise "invalid destination IDs" unless ids.is_a?(Array) && ids.length <= 10_000 && ids.uniq == ids && ids.all? { |id| id.is_a?(String) && id.match?(/\A[A-Za-z_][A-Za-z0-9_.:-]{0,255}\z/) }
       ids.to_h { |id| [id, true] }

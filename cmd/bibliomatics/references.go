@@ -16,6 +16,8 @@ type cliReferencesOptions struct {
 	planned          *string
 	target           *string
 	class            *string
+	owner            *string
+	unassigned       *bool
 	report           *string
 	baseline         *string
 	failOnRegression *bool
@@ -27,6 +29,8 @@ func bindReferencesFlags(f *flag.FlagSet) cliReferencesOptions {
 		planned:          f.String("planned-destinations", "", "optional destination plan to apply to a snapshot that records none"),
 		target:           f.String("target", "", "list only this exact target ID (totals remain complete)"),
 		class:            f.String("class", "", "list only this class: resolved, pending, unresolved, interdocument or unclassified"),
+		owner:            f.String("owner", "", "list only targets whose declared owner has this ID (destination plan schema 2)"),
+		unassigned:       f.Bool("unassigned", false, "list only declared targets without an owner"),
 		report:           f.String("report", "", "also write the reference report JSON to this file"),
 		baseline:         f.String("baseline", "", "unfiltered prior reference report; emit a comparison instead of the report"),
 		failOnRegression: f.Bool("fail-on-regression", false, "exit 1 when the comparison contains regressed targets (requires --baseline)"),
@@ -76,7 +80,7 @@ func referencesCommand(args []string, out, errOut io.Writer) int {
 	if err != nil {
 		return fail(errOut, "references", err)
 	}
-	report, err := full.Select(document.ReferenceFilter{Target: *opts.target, Class: *opts.class})
+	report, err := full.Select(document.ReferenceFilter{Target: *opts.target, Class: *opts.class, Owner: *opts.owner, Unassigned: *opts.unassigned})
 	if err != nil {
 		return fail(errOut, "references", err)
 	}

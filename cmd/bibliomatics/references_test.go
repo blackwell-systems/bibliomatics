@@ -120,3 +120,26 @@ func TestReferencesRejectsDoublePlanApplication(t *testing.T) {
 		t.Fatal(code, errs)
 	}
 }
+
+func TestReferencesOwners(t *testing.T) {
+	dir := t.TempDir()
+	plan := `{"schema_version":2,"entries":{"book.adoc":["later","spare"]},"owners":{"book.adoc":{"later":{"id":"ch-later","title":"Later chapter"}}}}`
+	for name, data := range map[string]string{"draft.json": referencesDraft, "plan.json": plan} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := func(name string) string { return filepath.Join(dir, name) }
+	code, out, errs := runReferences(t, "--input", p("draft.json"), "--planned-destinations", p("plan.json"), "--owner", "ch-later")
+	var r document.ReferenceReport
+	if code != 0 || json.Unmarshal([]byte(out), &r) != nil || len(r.Targets) != 1 || r.Targets[0].DeclaredOwner == nil || r.Targets[0].OwnerState != "declared" || len(r.PendingByOwner) != 2 {
+		t.Fatal(code, out, errs)
+	}
+	code, out, errs = runReferences(t, "--input", p("draft.json"), "--planned-destinations", p("plan.json"), "--unassigned")
+	if code != 0 || json.Unmarshal([]byte(out), &r) != nil || len(r.Targets) != 1 || r.Targets[0].Target != "spare" {
+		t.Fatal(code, out, errs)
+	}
+	if code, _, _ := runReferences(t, "--input", p("draft.json"), "--planned-destinations", p("plan.json"), "--owner", "x", "--unassigned"); code != 1 {
+		t.Fatalf("contradictory selection exit %d, want 1", code)
+	}
+}

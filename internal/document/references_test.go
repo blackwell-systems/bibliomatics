@@ -369,3 +369,158 @@ func remove[T any](xs []T, drop ...T) []T {
 	}
 	return out
 }
+
+// ownedFixture adds owner labels (ED1b): "later" and "unused" belong to one
+// chapter, "shadowed" (now an actual anchor) to another, and the new
+// declaration "orphan" has no owner.
+func ownedFixture(t *testing.T) Document {
+	t.Helper()
+	d := referenceFixture(t)
+	d.PlannedDestinations = []string{"later", "orphan", "shadowed", "unused"}
+	d.PlannedOwners = map[string]PlannedOwner{
+		"later":    {ID: "ch-later", Title: "Later chapter"},
+		"unused":   {ID: "ch-later", Title: "Later chapter"},
+		"shadowed": {ID: "ch-done"},
+	}
+	return d
+}
+
+func TestReferenceOwners(t *testing.T) {
+	r := project(t, ownedFixture(t), fixtureDigest)
+	later := target(t, r, ReferenceLocal, "later")
+	if later.OwnerState != "declared" || later.DeclaredOwner == nil || later.DeclaredOwner.ID != "ch-later" || later.Owner != nil {
+		t.Fatalf("pending with owner: %+v", later)
+	}
+	if x := target(t, r, ReferenceLocal, "orphan"); x.OwnerState != "undeclared" || x.DeclaredOwner != nil || x.Events != 0 {
+		t.Fatalf("pending without owner: %+v", x)
+	}
+	if x := target(t, r, ReferenceLocal, "shadowed"); x.Class != ReferenceResolved || x.OwnerState != "unlocated" && x.OwnerState != "located" || x.DeclaredOwner == nil || x.DeclaredOwner.ID != "ch-done" {
+		t.Fatalf("resolved target keeps its location state and declared owner: %+v", x)
+	}
+	if x := target(t, r, ReferenceLocal, "typo"); x.DeclaredOwner != nil {
+		t.Fatalf("undeclared target has an owner: %+v", x)
+	}
+	want := []OwnerGroup{
+		{Owner: nil, Targets: 0, Events: 0, Unused: 1},
+		{Owner: &PlannedOwner{"ch-later", "Later chapter"}, Targets: 1, Events: 1, Unused: 1},
+	}
+	if fmt.Sprintf("%+v", deref(r.PendingByOwner)) != fmt.Sprintf("%+v", deref(want)) {
+		t.Fatalf("pending_by_owner\n got %+v\nwant %+v", deref(r.PendingByOwner), deref(want))
+	}
+	raw := must(json.Marshal(r))
+	if _, err := DecodeReferenceReport(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	owned, err := r.Select(ReferenceFilter{Owner: "ch-later"})
+	if err != nil || len(owned.Targets) != 2 || owned.PendingByOwner == nil {
+		t.Fatal(owned, err)
+	}
+	if _, err := DecodeReferenceReport(must(json.Marshal(owned))); err != nil {
+		t.Fatal(err)
+	}
+	orphans, err := r.Select(ReferenceFilter{Unassigned: true})
+	if err != nil || len(orphans.Targets) != 1 || orphans.Targets[0].Target != "orphan" {
+		t.Fatal(orphans, err)
+	}
+	if _, err := r.Select(ReferenceFilter{Owner: "ch-later", Unassigned: true}); err == nil {
+		t.Fatal("accepted contradictory selection")
+	}
+
+	mutate := func(f func(*ReferenceReport)) []byte {
+		c, err := DecodeReferenceReport(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f(&c)
+		return must(json.Marshal(c))
+	}
+	for name, bad := range map[string][]byte{
+		"summary":         mutate(func(c *ReferenceReport) { c.PendingByOwner[1].Events++ }),
+		"missing summary": mutate(func(c *ReferenceReport) { c.PendingByOwner = nil }),
+		"owner state": mutate(func(c *ReferenceReport) {
+			setTarget(c, "later", func(x *ReferenceTarget) { x.OwnerState = "undeclared" })
+		}),
+		"undeclared": mutate(func(c *ReferenceReport) {
+			setTarget(c, "typo", func(x *ReferenceTarget) { x.DeclaredOwner = &PlannedOwner{ID: "x"} })
+		}),
+		"bad owner":  mutate(func(c *ReferenceReport) { setTarget(c, "later", func(x *ReferenceTarget) { x.DeclaredOwner.ID = " " }) }),
+		"bad filter": mutate(func(c *ReferenceReport) { c.Filter = &ReferenceFilter{Owner: "a", Unassigned: true} }),
+	} {
+		if _, err := DecodeReferenceReport(bad); err == nil {
+			t.Errorf("%s: accepted inconsistent report", name)
+		}
+	}
+}
+
+// Reports from snapshots without owners keep the exact ED1 shape.
+func TestReferenceReportWithoutOwnersUnchanged(t *testing.T) {
+	r := project(t, referenceFixture(t), fixtureDigest)
+	raw := string(must(json.Marshal(r)))
+	for _, key := range []string{"declared_owner", "pending_by_owner", "before_owner", "after_owner"} {
+		if strings.Contains(raw, key) {
+			t.Fatalf("report without owners contains %q", key)
+		}
+	}
+	c, err := CompareReferences(r, project(t, referenceFixture(t), strings.Repeat("2", 64)))
+	if err != nil || strings.Contains(string(must(json.Marshal(c))), "_owner") {
+		t.Fatal(c, err)
+	}
+}
+
+func TestCompareReferenceOwners(t *testing.T) {
+	plain := project(t, referenceFixture(t), strings.Repeat("1", 64))
+	owned := project(t, ownedFixture(t), strings.Repeat("2", 64))
+	c, err := CompareReferences(plain, owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]ReferenceChange{}
+	for _, ch := range c.Changes {
+		got[ch.Target] = ch
+	}
+	// Adopting owners reports owner-only changes, plus the new declaration.
+	if ch := got["later"]; ch.Transition != TransitionChanged || ch.BeforeOwner != "" || ch.AfterOwner != "ch-later" {
+		t.Fatalf("%+v", ch)
+	}
+	if ch := got["orphan"]; ch.Transition != TransitionChanged || ch.AfterOwner != "" || !ch.AfterDeclared {
+		t.Fatalf("%+v", ch)
+	}
+
+	// An owner change never hides a reference transition.
+	moved := ownedFixture(t)
+	moved.Catalog = append(moved.Catalog, "later")
+	moved.PlannedOwners["later"] = PlannedOwner{ID: "ch-elsewhere"}
+	c, err = CompareReferences(owned, project(t, moved, strings.Repeat("3", 64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ch := range c.Changes {
+		if ch.Target == "later" && (ch.Transition != TransitionNewlyResolved || ch.BeforeOwner != "ch-later" || ch.AfterOwner != "ch-elsewhere") {
+			t.Fatalf("%+v", ch)
+		}
+	}
+	if c.Transitions[TransitionNewlyResolved] != 1 {
+		t.Fatal(c.Transitions)
+	}
+}
+
+func deref(gs []OwnerGroup) []string {
+	out := []string{}
+	for _, g := range gs {
+		owner := "<unassigned>"
+		if g.Owner != nil {
+			owner = g.Owner.ID + "/" + g.Owner.Title
+		}
+		out = append(out, fmt.Sprintf("%s:%d:%d:%d", owner, g.Targets, g.Events, g.Unused))
+	}
+	return out
+}
+
+func setTarget(r *ReferenceReport, name string, f func(*ReferenceTarget)) {
+	for i := range r.Targets {
+		if r.Targets[i].Target == name {
+			f(&r.Targets[i])
+		}
+	}
+}

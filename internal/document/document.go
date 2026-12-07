@@ -66,7 +66,9 @@ type Document struct {
 	IncludeEvents       []IncludeEvent `json:"include_events,omitempty"`
 	UnownedInline       map[string]int `json:"unowned_inline,omitempty"`
 	PlannedDestinations []string       `json:"planned_destinations,omitempty"`
-	decodedBytes        int
+	// PlannedOwners records the applied plan's owner labels for this entry.
+	PlannedOwners map[string]PlannedOwner `json:"planned_owners,omitempty"`
+	decodedBytes  int
 }
 type RegistryRow struct {
 	ID      string  `json:"id"`
@@ -118,6 +120,9 @@ func Decode(data []byte) (Document, error) {
 	}
 	if len(d.PlannedDestinations) > 0 && d.Parser == nil {
 		return d, fmt.Errorf("planned destinations require parser identity")
+	}
+	if err := validateOwners(d.PlannedOwners, d.PlannedDestinations); err != nil {
+		return d, err
 	}
 	if err := d.validateSemantic(); err != nil {
 		return d, err

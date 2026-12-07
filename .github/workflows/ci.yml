@@ -120,6 +120,20 @@ jobs:
           jq -e '.totals.pending.targets == 1 and .totals.unresolved.targets == 0 and any(.targets[]; .target == "later" and .class == "pending" and .declared and .owner_state == "undeclared" and .events >= 1)' "$root/draft-references.json"
           test "$(jq '.totals.pending.events' "$root/draft-references.json")" = "$(jq '.pending_references | length' "$root/document-check.json")"
           "$bin" dependencies --root "$root" --entry book.adoc --parser-image booktool-parser:local | jq -e 'index("destinations.json") != null'
+          printf '%s\n' '{"schema_version":2,"entries":{"book.adoc":["later","spare"]},"owners":{"book.adoc":{"later":{"id":"ch-later","title":"Later topic"}}}}' > "$root/owned-destinations.json"
+          "$bin" parse --root "$root" --entry book.adoc --image booktool-parser:local --planned-destinations owned-destinations.json --output "$root/owned-document.json"
+          jq -e '.planned_owners.later.id == "ch-later" and (.planned_owners | has("spare") | not)' "$root/owned-document.json"
+          "$bin" references --input "$root/owned-document.json" --owner ch-later > "$root/owned-references.json"
+          jq -e '(.targets | length == 1) and .targets[0].owner_state == "declared" and .pending_by_owner[0].owner == null and .pending_by_owner[0].unused == 1 and .pending_by_owner[1].owner.id == "ch-later" and .pending_by_owner[1].events >= 1' "$root/owned-references.json"
+          BOOKTOOL_PLANNED_DESTINATIONS="$root/owned-destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/owned-draft.html" "$root/book.adoc"
+          grep -F 'class="tbk-planned-reference"' "$root/owned-draft.html"
+          cp "$root/destinations.json" "$root/destinations-v1.json"
+          cp "$root/owned-destinations.json" "$root/destinations.json"
+          "$bin" check --root "$root" --parser-image booktool-parser:local --report "$root/owned-check.json"
+          jq -e '.blocking == 0 and any(.pending_references[]; .target == "later")' "$root/owned-check.json"
+          if "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/owned-release.json"; then exit 1; fi
+          jq -e 'any(.diagnostics[]; .rule == "cross-reference" and .disposition == "blocking" and (.message | contains("later")))' "$root/owned-release.json"
+          cp "$root/destinations-v1.json" "$root/destinations.json"
           if "$bin" check --root "$root" --parser-image booktool-parser:local --release --run-examples --report "$root/release.json"; then exit 1; fi
           jq -e 'any(.diagnostics[]; .rule == "cross-reference" and .disposition == "blocking" and (.message | contains("later")))' "$root/release.json"
           BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/draft.html" "$root/book.adoc"

@@ -155,4 +155,16 @@ A staged publication can declare future local anchors without inventing manuscri
 
 Use ordinary AsciiDoc references such as `<<later-topic,Later topic>>`. A declared absent local destination is reported in `pending_references` during draft checking. An unknown destination remains a hard integrity error. Every pending reference blocks `check --release` under the existing non-overridable cross-reference rule. Unused declarations do not block release. A declaration never creates an anchor or satisfies claim, coverage, concept or registry checks. A real anchor resolves the reference automatically. The plan is a tracked dependency; include it in sealed evidence inputs. Entries are separate namespaces; missing interdocument paths and anchors retain strict behavior.
 
+### Owner labels (schema 2)
+
+To record where each planned target will live, for example its destination chapter, use `schema_version: 2` and an optional `owners` map:
+
+```json
+{"schema_version":2,
+ "entries":{"book.adoc":["later-topic","appendix-notes"]},
+ "owners":{"book.adoc":{"later-topic":{"id":"ch-streams","title":"Streams"}}}}
+```
+
+Each owner labels a declared target of the same entry. `id` is required (at most 256 bytes, no control characters) and `title` is optional (at most 1024 bytes). Owners are opaque publication labels: they are never resolved against the manuscript, because the destination is usually not written yet, and they do not affect checking or release. Schema 1 plans keep their exact meaning, and a schema 1 plan with `owners` is rejected. Schema 2 without `owners` behaves exactly like schema 1. Owner labels are recorded in snapshots as `planned_owners`; snapshots from plans without owners are unchanged byte for byte. The draft HTML converter accepts both schemas and ignores owners.
+
 For explicit snapshot extraction, pass `parse --planned-destinations PATH`; the snapshot records the entry's declarations and `document` reports pending reference events. `references` groups those events per target, lists unused declarations and compares a later snapshot with an earlier report (see [CLI reference](cli.md#track-cross-reference-obligations)). The native graph distinguishes `planned_anchor` and `planned_reference` from observed anchors and unknown references. Event counts are not exact macro occurrence counts. For draft HTML with the bundled print-index converter, set the trusted process environment `BOOKTOOL_PLANNED_DESTINATIONS` to the plan file and `BOOKTOOL_PLANNED_ENTRY` to the corresponding entry key. Declared missing local links render as non-clickable text with a forthcoming marker; real links retain their ordinary HTML. Do not set these environment variables for release rendering; run the strict release check and verify actual rendered destinations separately.

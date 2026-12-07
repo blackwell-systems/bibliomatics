@@ -55,6 +55,19 @@ type ReferenceTarget struct {
 	Truncated   bool              `json:"truncated"`
 	OwnerState  string            `json:"owner_state"`
 	Owner       *SectionRef       `json:"owner,omitempty"`
+	// DeclaredOwner is the plan's opaque owner label (ED1b), if any.
+	DeclaredOwner *PlannedOwner `json:"declared_owner,omitempty"`
+}
+
+// OwnerGroup summarizes pending targets declared for one owner label. Owner
+// is nil for declared targets without a label. Targets and Events count
+// referenced pending targets; Unused counts declared pending targets that
+// nothing references yet.
+type OwnerGroup struct {
+	Owner   *PlannedOwner `json:"owner"`
+	Targets int           `json:"targets"`
+	Events  int           `json:"events"`
+	Unused  int           `json:"unused"`
 }
 
 // ReferenceClassTotals counts targets, events and distinct target/owner pairs.
@@ -87,8 +100,14 @@ type ReferenceIdentity struct {
 // ReferenceFilter records a selection applied to Targets. Totals are always
 // computed over the whole snapshot.
 type ReferenceFilter struct {
-	Target string `json:"target,omitempty"`
-	Class  string `json:"class,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Class      string `json:"class,omitempty"`
+	Owner      string `json:"owner,omitempty"`
+	Unassigned bool   `json:"unassigned,omitempty"`
+}
+
+func (f ReferenceFilter) empty() bool {
+	return f.Target == "" && f.Class == "" && f.Owner == "" && !f.Unassigned
 }
 
 type ReferenceReport struct {
@@ -98,7 +117,9 @@ type ReferenceReport struct {
 	Identity      ReferenceIdentity `json:"identity"`
 	Filter        *ReferenceFilter  `json:"filter,omitempty"`
 	Totals        ReferenceTotals   `json:"totals"`
-	Targets       []ReferenceTarget `json:"targets"`
+	// PendingByOwner is present only when the snapshot declares owners.
+	PendingByOwner []OwnerGroup      `json:"pending_by_owner,omitempty"`
+	Targets        []ReferenceTarget `json:"targets"`
 }
 
 // References projects classified reference events per destination. It reads
@@ -166,6 +187,10 @@ func (d Document) References(id ReferenceIdentity) (ReferenceReport, error) {
 	for _, a := range targets {
 		t := a.target
 		t.Declared = t.Scope == ReferenceLocal && planned[t.Target]
+		if owner, ok := d.PlannedOwners[t.Target]; ok && t.Declared {
+			o := owner
+			t.DeclaredOwner = &o
+		}
 		switch t.Scope {
 		case ReferenceLocal:
 			switch {
@@ -180,6 +205,9 @@ func (d Document) References(id ReferenceIdentity) (ReferenceReport, error) {
 				}
 			case t.Declared:
 				t.Class, t.OwnerState = ReferencePending, "undeclared"
+				if t.DeclaredOwner != nil {
+					t.OwnerState = "declared"
+				}
 			default:
 				t.Class, t.OwnerState = ReferenceUnresolved, "unknown"
 			}
@@ -200,7 +228,58 @@ func (d Document) References(id ReferenceIdentity) (ReferenceReport, error) {
 		r.Targets = append(r.Targets, t)
 	}
 	sortTargets(r.Targets)
+	if len(d.PlannedOwners) > 0 {
+		r.PendingByOwner = ownerGroups(r.Targets)
+	}
 	return r, nil
+}
+
+func ownerLess(a, b *PlannedOwner) bool {
+	if a == nil || b == nil {
+		return a == nil && b != nil
+	}
+	if a.ID != b.ID {
+		return a.ID < b.ID
+	}
+	return a.Title < b.Title
+}
+
+// ownerGroups groups declared pending targets by owner label, unassigned
+// first, then by owner ID and title.
+func ownerGroups(targets []ReferenceTarget) []OwnerGroup {
+	index := map[PlannedOwner]int{}
+	groups := []OwnerGroup{}
+	unassigned := -1
+	for _, t := range targets {
+		if t.Class != ReferencePending {
+			continue
+		}
+		var g *OwnerGroup
+		if t.DeclaredOwner == nil {
+			if unassigned < 0 {
+				unassigned = len(groups)
+				groups = append(groups, OwnerGroup{})
+			}
+			g = &groups[unassigned]
+		} else {
+			i, ok := index[*t.DeclaredOwner]
+			if !ok {
+				o := *t.DeclaredOwner
+				i = len(groups)
+				index[o] = i
+				groups = append(groups, OwnerGroup{Owner: &o})
+			}
+			g = &groups[i]
+		}
+		if t.Events == 0 {
+			g.Unused++
+		} else {
+			g.Targets++
+			g.Events += t.Events
+		}
+	}
+	sort.Slice(groups, func(i, j int) bool { return ownerLess(groups[i].Owner, groups[j].Owner) })
+	return groups
 }
 
 func (t *ReferenceTotals) class(name string) *ReferenceClassTotals {
@@ -238,14 +317,19 @@ func (r ReferenceReport) Select(f ReferenceFilter) (ReferenceReport, error) {
 	if f.Class != "" && (&ReferenceTotals{}).class(f.Class) == nil {
 		return r, fmt.Errorf("unknown reference class %q", f.Class)
 	}
-	if f.Target == "" && f.Class == "" {
+	if f.Owner != "" && f.Unassigned {
+		return r, fmt.Errorf("owner and unassigned selections are mutually exclusive")
+	}
+	if f.empty() {
 		return r, nil
 	}
 	out := r
 	out.Filter = &f
 	out.Targets = []ReferenceTarget{}
 	for _, t := range r.Targets {
-		if (f.Target == "" || t.Target == f.Target) && (f.Class == "" || t.Class == f.Class) {
+		if (f.Target == "" || t.Target == f.Target) && (f.Class == "" || t.Class == f.Class) &&
+			(f.Owner == "" || (t.DeclaredOwner != nil && t.DeclaredOwner.ID == f.Owner)) &&
+			(!f.Unassigned || (t.Declared && t.DeclaredOwner == nil)) {
 			out.Targets = append(out.Targets, t)
 		}
 	}
@@ -430,6 +514,12 @@ func DecodeReferenceReport(data []byte) (ReferenceReport, error) {
 			(t.Events == 0 && !t.Declared) {
 			return r, fmt.Errorf("inconsistent reference target %q", t.Target)
 		}
+		if t.DeclaredOwner != nil && (!t.Declared || t.DeclaredOwner.validate() != nil) {
+			return r, fmt.Errorf("invalid declared owner for %q", t.Target)
+		}
+		if t.Class == ReferencePending && (t.OwnerState == "declared") != (t.DeclaredOwner != nil) {
+			return r, fmt.Errorf("inconsistent owner state for %q", t.Target)
+		}
 		k := [3]string{t.Scope, t.Path, t.Target}
 		if seen[k] {
 			return r, fmt.Errorf("duplicate reference target %q", t.Target)
@@ -444,8 +534,19 @@ func DecodeReferenceReport(data []byte) (ReferenceReport, error) {
 		if totals != r.Totals {
 			return r, fmt.Errorf("inconsistent reference totals")
 		}
-	} else if r.Filter.Target == "" && r.Filter.Class == "" {
-		return r, fmt.Errorf("empty reference filter")
+		owned := false
+		for _, t := range r.Targets {
+			owned = owned || t.DeclaredOwner != nil
+		}
+		var want []OwnerGroup
+		if owned {
+			want = ownerGroups(r.Targets)
+		}
+		if !reflect.DeepEqual(want, r.PendingByOwner) && (len(want) != 0 || len(r.PendingByOwner) != 0) {
+			return r, fmt.Errorf("inconsistent pending owner summary")
+		}
+	} else if r.Filter.empty() || (r.Filter.Owner != "" && r.Filter.Unassigned) {
+		return r, fmt.Errorf("empty or contradictory reference filter")
 	}
 	return r, nil
 }
@@ -473,6 +574,8 @@ type ReferenceChange struct {
 	AfterEvents    int    `json:"after_events"`
 	BeforeDeclared bool   `json:"before_declared"`
 	AfterDeclared  bool   `json:"after_declared"`
+	BeforeOwner    string `json:"before_owner,omitempty"`
+	AfterOwner     string `json:"after_owner,omitempty"`
 }
 
 type ReferenceComparison struct {
@@ -535,6 +638,12 @@ func CompareReferences(before, after ReferenceReport) (ReferenceComparison, erro
 		bt, inBefore := b[k]
 		at, inAfter := a[k]
 		ch := ReferenceChange{Scope: k.scope, Target: k.target, Path: k.path, BeforeEvents: bt.Events, AfterEvents: at.Events, BeforeDeclared: bt.Declared, AfterDeclared: at.Declared}
+		if bt.DeclaredOwner != nil {
+			ch.BeforeOwner = bt.DeclaredOwner.ID
+		}
+		if at.DeclaredOwner != nil {
+			ch.AfterOwner = at.DeclaredOwner.ID
+		}
 		if inBefore {
 			ch.BeforeClass = bt.Class
 		}
@@ -550,6 +659,17 @@ func CompareReferences(before, after ReferenceReport) (ReferenceComparison, erro
 	return c, nil
 }
 
+// declarationChanged reports a change in declaration or owner label alone.
+func declarationChanged(before, after ReferenceTarget) bool {
+	if before.Declared != after.Declared {
+		return true
+	}
+	if (before.DeclaredOwner == nil) != (after.DeclaredOwner == nil) {
+		return true
+	}
+	return before.DeclaredOwner != nil && *before.DeclaredOwner != *after.DeclaredOwner
+}
+
 func transition(before, after ReferenceTarget) string {
 	switch {
 	case before.Events == 0 && after.Events > 0:
@@ -560,14 +680,14 @@ func transition(before, after ReferenceTarget) string {
 	case before.Events > 0 && after.Events == 0:
 		return TransitionRemoved
 	case before.Events == 0 && after.Events == 0:
-		if before.Declared != after.Declared {
+		if declarationChanged(before, after) {
 			return TransitionChanged
 		}
 		return TransitionUnchanged
 	}
 	switch {
 	case before.Class == after.Class:
-		if before.Declared != after.Declared {
+		if declarationChanged(before, after) {
 			return TransitionChanged
 		}
 		return TransitionUnchanged

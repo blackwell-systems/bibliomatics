@@ -22,13 +22,15 @@ type ReferenceRequest struct {
 // ReferencePage is a receipt-bound page of reference targets. It reports
 // recorded parser events and declarations, not editorial completeness.
 type ReferencePage struct {
-	Entry      string                     `json:"entry"`
-	Parser     document.Parser            `json:"parser"`
-	Identity   document.ReferenceIdentity `json:"identity"`
-	Totals     document.ReferenceTotals   `json:"totals"`
-	Matching   int                        `json:"matching"`
-	Targets    []document.ReferenceTarget `json:"targets"`
-	NextCursor string                     `json:"next_cursor,omitempty"`
+	Entry    string                     `json:"entry"`
+	Parser   document.Parser            `json:"parser"`
+	Identity document.ReferenceIdentity `json:"identity"`
+	Totals   document.ReferenceTotals   `json:"totals"`
+	// PendingByOwner is present when the snapshot records owner labels.
+	PendingByOwner []document.OwnerGroup      `json:"pending_by_owner,omitempty"`
+	Matching       int                        `json:"matching"`
+	Targets        []document.ReferenceTarget `json:"targets"`
+	NextCursor     string                     `json:"next_cursor,omitempty"`
 }
 
 // References projects classified cross-reference events per destination from
@@ -61,7 +63,7 @@ func (s *Inspection) References(ctx context.Context, req ReferenceRequest) (Docu
 		if report, err = report.Select(document.ReferenceFilter{Target: req.Filter}); err != nil {
 			return ReferencePage{}, err
 		}
-		page := ReferencePage{Entry: report.Entry, Parser: report.Parser, Identity: report.Identity, Totals: report.Totals, Matching: len(report.Targets), Targets: []document.ReferenceTarget{}}
+		page := ReferencePage{Entry: report.Entry, Parser: report.Parser, Identity: report.Identity, Totals: report.Totals, PendingByOwner: report.PendingByOwner, Matching: len(report.Targets), Targets: []document.ReferenceTarget{}}
 		if start > 0 && start >= len(report.Targets) {
 			return ReferencePage{}, ErrInvalidPage
 		}
