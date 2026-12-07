@@ -127,6 +127,34 @@ The same projection is available from sealed evidence with `inspect --operation 
 
 To adopt it in CI, record a reviewed report as the baseline (`references --report baseline/references.json`), list that file as an input in the trusted evidence plan so its bytes are sealed with the run, and compare each new snapshot with `--baseline baseline/references.json --fail-on-regression`. Refresh the baseline deliberately, in an ordinary reviewed change, when targets are intentionally removed. Scripts that read `pending_references` from `check` or `document` reports keep working unchanged. Migrate them to `references` only after confirming equivalent results, since `references` adds per-target grouping and the other classes rather than replacing the release gate.
 
+## Section readiness
+
+`inspect --operation section-readiness` joins the current sealed run's coverage, claims, findings, diagnostics and pending references onto the manuscript's sections. It reads `document.json` plus whichever of `coverage.json`, `editorial.json` and `diagnostics.json` the receipt recorded, and needs the sections, coverage, diagnostics and editorial read grants.
+
+```bash
+bibliomatics inspect --plan verification.json --run-dir build/run-001 --operation section-readiness
+bibliomatics inspect --plan verification.json --run-dir build/run-001 --operation section-readiness --filter pkg-bufio-split
+```
+
+Each section reports separate facts: coverage counts by status (drafted, reviewed, complete and so on), claims by status (`verified` is the author's recorded status, not review), findings by status, diagnostics by disposition, and pending reference events. `acceptance` is always `not-recorded`; there is no section approval before ED5. There is no score and no ready flag.
+
+Blockers use the existing release rules: coverage rows not `complete` or `excluded`, claims not `verified`, open findings other than notes, blocking diagnostics, stale baseline entries, and each pending reference target. Each blocker carries an ID you can act on: an API declaration ID, a claim or finding ID, a diagnostic fingerprint or a reference target. A section lists at most 20 blockers with the full `count` and a `truncated` flag. Across sections, unattributed rows and book-level facts, the blocker total equals what release mode reports.
+
+Attribution and its limits:
+
+- A row attaches to the **nearest enclosing section** of the anchor it names. Parents do not include their subsections; use `parent_section` to roll up. Section identity is the anchor; sections without an ID are `local`, and duplicate section anchors are `ambiguous`.
+- Rows naming a missing, duplicate, catalog-only or out-of-section anchor are listed under `unattributed` with the reason, never dropped.
+- Unplanned and excluded coverage, diagnostics without an anchor, stale baseline entries and examples are book-level. Examples have no section attribution (`attribution: "unsupported"`), and rendered PDF evidence is reported only as the receipt's book-level quality `stages`, never copied into sections.
+- Coverage joins only when its recorded document fingerprint matches the snapshot; otherwise the source is `inconsistent` and nothing is joined. Claims, findings and diagnostics are bound to the snapshot by the receipt.
+- A report that was not recorded is `not-run`; editorial registries keep their own states (`unavailable`, `policy-off`, `not-configured`). Stale or incomplete evidence withholds every section fact.
+
+### Resuming work from the report (for agents)
+
+1. Run `section-readiness` with `--filter SECTION_ANCHOR` for the section you are working on and read `blockers`.
+2. Open each blocker through the existing operation for its kind: `coverage-search --filter ID`, `editorial-registry`, `diagnostics`, or `references --filter TARGET`.
+3. Fix the source or registry in your editor, then rerun the trusted evidence plan to seal a new run.
+4. Run `section-readiness` again on the new receipt and confirm the blocker is gone. Blockers never disappear because a status was changed without evidence; claim and coverage states are what the author recorded.
+
 ## Analyze concepts and API coverage
 
 ```bash

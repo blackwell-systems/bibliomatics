@@ -113,6 +113,8 @@ Identity: receipt SHA-256 and edition when read through the service; otherwise `
 
 ## ED2 contract: section readiness
 
+Implemented as `inspect --operation section-readiness` (#12). Two decisions refined the contract during implementation: coverage, like claims and findings, attributes to the nearest enclosing section of any anchor it names (coverage validates against all anchors, not only sections), and every pending reference event is attributed from the snapshot rather than ED1's capped source list. On a real 497-section manuscript the blocker total matched an independent count of the release rules exactly.
+
 ### Section identity
 
 Key sections by section anchor ID. Asciidoctor generates an ID for every section without an explicit one unless the `sectids` attribute is unset, so most sections have one, but generated IDs change when titles change. Sections without an ID are reported with their receipt-local node index under `identity: "local"` and are excluded from cross-revision comparison. Duplicate anchors are reported as ambiguous, not merged.

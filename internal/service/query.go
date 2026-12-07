@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/readiness"
 )
 
 // QueryRequest is the shared read-only dispatch contract. It contains no
@@ -165,6 +166,12 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 		}
 		r, e := s.ResolveSection(ctx, req.Snapshot, req.Filter)
 		result, status, err = r, r.Status, e
+	case "section-readiness":
+		if req.Offset != 0 || req.Query != "" || node != -1 {
+			return QueryResult{}, ErrInvalidPage
+		}
+		r, e := s.SectionReadiness(ctx, SectionReadinessRequest{Snapshot: req.Snapshot, Filter: req.Filter, Limit: req.Limit, Cursor: req.Cursor})
+		result, status, err = r, r.Status, e
 	case "references":
 		if req.Offset != 0 || req.Query != "" || node != -1 {
 			return QueryResult{}, ErrInvalidPage
@@ -264,6 +271,20 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 			r.Artifacts = append(r.Artifacts, "document.json", "concepts.json", "dependency-graph.json")
 		case "sections", "overview", "section", "search", "section-reference", "references":
 			r.Artifacts = append(r.Artifacts, "document.json")
+		case "section-readiness":
+			// Optional reports are listed only when the receipt recorded them.
+			r.Artifacts = append(r.Artifacts, "document.json")
+			if p, ok := result.(DocumentResult[SectionReadinessPage]); ok && p.Data != nil {
+				if p.Data.Sources.Coverage != readiness.NotRun {
+					r.Artifacts = append(r.Artifacts, "coverage.json")
+				}
+				if p.Data.Sources.Claims != readiness.NotRun {
+					r.Artifacts = append(r.Artifacts, "editorial.json")
+				}
+				if p.Data.Sources.Diagnostics != readiness.NotRun {
+					r.Artifacts = append(r.Artifacts, "diagnostics.json")
+				}
+			}
 		case "pdf-preview":
 			editions := []string{req.Filter}
 			if req.Filter == "both" {
