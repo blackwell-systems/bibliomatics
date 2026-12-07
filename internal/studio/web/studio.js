@@ -40,13 +40,15 @@
   function tone(key,value) {
     if(typeof value==="boolean")return /passed$/.test(key)?(value?"good":"bad"):"neutral";
     if(!statusKeys.has(key)||typeof value!=="string")return "";
+    // Finding statuses resolved/accepted are author-recorded, not review.
+    if(key==="status"&&(value==="resolved"||value==="accepted"))return "neutral";
     for(const [name,values] of Object.entries(tones))if(values.includes(value))return name;
     return "neutral";
   }
   function chip(text,kind) {
     const c=element("span",text,"chip");c.dataset.tone=kind;return c;
   }
-  const wideKeys=new Set(["detail","notice","message","signature","description","definition","claim","evidence","text"]);
+  const wideKeys=new Set(["detail","notice","message","signature","description","definition","claim","evidence","text","resolution","verified_against"]);
   function info(parent,key,value) {
     let list=parent.querySelector(":scope > dl.fields");
     if(!list){list=element("dl",undefined,"fields");parent.append(list);}
@@ -346,6 +348,21 @@
     const summary=element("p",undefined,"atlas-selection-summary");summary.setAttribute("aria-live","polite");
     selection.append(searchLabel,search,selectLabel,select,modeLabel,mode,inspectButton,summary);
     root.append(selection);
+    // Focus the projection on any recorded concept, including ones outside
+    // the default bounded selection.
+    const focusRow=element("div",undefined,"atlas-selection atlas-focus");
+    const focusLabel=element("label","Focus any concept");focusLabel.htmlFor="atlas-focus";
+    const focusInput=element("input");focusInput.id="atlas-focus";focusInput.maxLength=256;focusInput.placeholder="Concept ID";focusInput.value=d.focus||"";
+    const focusButton=element("button","Focus Atlas");
+    const focusOn=()=>{const key=focusInput.value.trim();if(key&&!state.busy)show({operation:"knowledge-atlas",...identity,start_kind:"concept",start_key:key});};
+    focusButton.addEventListener("click",focusOn);
+    focusInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();focusOn();}});
+    focusRow.append(focusLabel,focusInput,focusButton);
+    if(d.focus){
+      focusRow.append(element("p","Focused on "+d.focus+" and its nearest prerequisite relationships, showing "+d.nodes.length+" of "+d.total_nodes+" concepts.","atlas-selection-summary"));
+      action(focusRow,"Show default projection",{operation:"knowledge-atlas",...identity});
+    }
+    root.append(focusRow);
     let selected="", focusCaption, radial=false, radialSVG, teaching=false, teachingSVG;
     const nodeElements=new Map(),edgeElements=[];
     function reachable(start,reverse){
@@ -630,8 +647,9 @@
       if(!teaching){teachingSVG?.remove();teachingSVG=undefined;}
       refreshSelection();
     });
-    refreshSelection();
-    if(d.truncated)root.append(element("p","Partial projection: omitted concepts or edges can change apparent layers. Browse graph nodes for further inspection.","muted"));
+    if(d.focus&&d.nodes.some(n=>n.key===d.focus))choose(d.focus);
+    else refreshSelection();
+    if(d.truncated)root.append(element("p",d.focus?"Focused projection: concepts beyond the nearest relationships are omitted. Show the default projection or browse graph nodes for more.":"Partial projection: connected concepts are shown first; omitted concepts or edges can change apparent layers. Focus any concept or browse graph nodes for further inspection.","muted"));
     root.append(element("p","Layer order is derived from displayed prerequisite edges, not manuscript chapter order. Recorded evidence is not release approval.","muted"));
   }
   function graphView(root,envelope,d) {
@@ -771,6 +789,14 @@
           pair.append(record("Light",row.light||{state:"Absent"}),record("Dark",row.dark||{state:"Absent"}));
           if(row.light&&row.dark)action(item,"Preview both editions",{operation:"pdf-preview",snapshot:envelope.evidence.receipt_sha256,filter:"both",node_index:row.physical_page});
           item.append(pair);root.append(item);continue;
+        }
+        if(envelope.operation==="editorial-registry"&&row.entry&&typeof row.entry==="object"){
+          // Show each recorded claim or finding field individually (#27).
+          const {id,section,...fields}=row.entry;
+          const item=record(id||"Recorded "+row.registry+" entry",{registry:row.registry,state:row.state,section,...fields});
+          reference(item,"Locate section",section,envelope);
+          root.append(item);
+          continue;
         }
         const item=record(row.title||row.term||row.name||row.label||row.id||row.rule||row.path||row.entry?.id||row.registry||"Recorded row",row);
         if(envelope.operation==="concepts"&&row.id){

@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "id": "wrapping-as-example",
+    "section": "wrapping",
+    "description": "Consider pairing the errors.Is example with errors.As for typed errors.",
+    "severity": "note",
+    "status": "open"
+  }
+]

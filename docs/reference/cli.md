@@ -252,7 +252,7 @@ The supplemental `knowledge-editorial` operation uses the same receipt/base dige
 
 G2 candidate: `serve --job-binding /absolute/private/binding.json --allow-jobs supervise` opts into a single existing Linux Docker parser job owner in addition to the usual inspection binding. See [Studio job supervision](../studio.md). Without both flags no execution owner is opened. The job credential is separate and must be kept private. Browser and lifecycle acceptance pending.
 
-Native `inspect --operation knowledge-atlas --snapshot RECEIPT_SHA256 --graph-digest GRAPH_SHA256` uses fixed projection limits (32 nodes, 128 edges; no explicit --limit). The A3 rehearsal adds actual CLI checks for Atlas and coverage overlay parity on the public sealed fixture. Acceptance pending for the CLI correction.
+Native `inspect --operation knowledge-atlas --snapshot RECEIPT_SHA256 --graph-digest GRAPH_SHA256` uses fixed projection limits (32 nodes, 128 edges; no explicit --limit) and selects connected concepts before isolated ones. Add `--start-kind concept --start-key ID` to project the nearest prerequisite neighborhood of one recorded concept; the result names it in `focus`, and an unknown concept is rejected. The A3 rehearsal adds actual CLI checks for Atlas and coverage overlay parity on the public sealed fixture. Acceptance pending for the CLI correction.
 
 
 For staged manuscripts, `check` reads the optional `planned_destinations` configuration; `parse --planned-destinations PATH` attaches the same declared entry-local plan to the semantic snapshot. See [configuration](configuration.md#planned-destinations). Unknown targets remain hard failures and `check --release` rejects pending references.

@@ -142,7 +142,7 @@ func graphRequestError(err error) error {
 	switch {
 	case errors.Is(err, knowledge.ErrLimit):
 		return ErrResponseLimit
-	case errors.Is(err, knowledge.ErrInvalid):
+	case errors.Is(err, knowledge.ErrInvalid), errors.Is(err, knowledge.ErrNotFound):
 		return ErrInvalidPage
 	default:
 		return err

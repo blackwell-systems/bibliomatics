@@ -248,6 +248,11 @@ try {
   await page.setViewport({width:1280,height:900});
   const diagnostics=JSON.parse(await readFile("build/acceptance/artifacts/diagnostics.json","utf8"));
   await select("diagnostics",diagnostics.diagnostics.length?diagnostics.diagnostics[0].rule:"No matching recorded rows.");
+  // Registry entries render as individual fields, not raw JSON (#27).
+  await select("editorial-registry","errors-is-chain");
+  await waitText("#results","wrapping-as-example");
+  assert(!await page.$eval("#results",e=>e.textContent.includes('{"id"')));
+  await waitText("#results","Locate section");
   await select("pdf-index","Wrapping");
   await waitText("#results","Expected printed labels");
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent.startsWith("Preview target page")).click());

@@ -164,12 +164,26 @@ func TestKnowledgeDispatch(t *testing.T) {
 		{Operation: "knowledge-overview"},
 		{Operation: "knowledge-nodes", Snapshot: sha, GraphDigest: graph},
 		{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph},
+		{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "first"},
 		{Operation: "knowledge-neighborhood", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "first", Direction: "outgoing"},
 		{Operation: "knowledge-impact", Snapshot: sha, GraphDigest: graph, Filter: "shared.adoc"},
 	} {
 		r, err := s.Query(ctx, req)
 		if err != nil || r.Status != "current" || !reflect.DeepEqual(r.Artifacts, []string{"document.json", "concepts.json", "dependency-graph.json"}) {
 			t.Fatal(req, r, err)
+		}
+	}
+	focused, err := s.Query(ctx, QueryRequest{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "first"})
+	if err != nil || !strings.Contains(string(focused.Payload), `"focus":"first"`) {
+		t.Fatal("focused atlas", err)
+	}
+	for _, bad := range []QueryRequest{
+		{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "absent"},
+		{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph, StartKind: "concept", StartKey: "first", Direction: "outgoing"},
+		{Operation: "knowledge-atlas", Snapshot: sha, GraphDigest: graph, StartKind: "anchor", StartKey: "first"},
+	} {
+		if _, err := s.Query(ctx, bad); !errors.Is(err, ErrInvalidPage) {
+			t.Fatal("accepted invalid atlas focus", bad, err)
 		}
 	}
 	if _, err := s.Query(ctx, QueryRequest{Operation: "overview", GraphDigest: graph}); !errors.Is(err, ErrInvalidPage) {

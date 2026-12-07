@@ -73,7 +73,7 @@ jobs:
           inspect --operation editorial > build/inspection-editorial.json
           jq -e '.status == "current" and all(.rows[]; .rule=="claims" or .rule=="findings")' build/inspection-editorial.json
           inspect --operation editorial-registry > build/inspection-editorial-registry.json
-          jq -e '.status == "current" and (.rows|length)==2 and all(.rows[]; .state=="recorded" and .entry==null)' build/inspection-editorial-registry.json
+          jq -e '.status == "current" and (.rows|length)==4 and all(.rows[]; .state=="recorded") and ([.rows[] | select(.entry==null)] | length)==2 and any(.rows[]; .entry.id=="errors-is-chain" and .entry.status=="verified") and any(.rows[]; .entry.id=="wrapping-as-example" and .entry.severity=="note")' build/inspection-editorial-registry.json
           inspect --operation concept-layers --filter wrapping > build/inspection-layers.json
           jq -e '.status == "current" and .rows[0].layer == 1' build/inspection-layers.json
           inspect --operation concept-findings > build/inspection-concept-findings.json

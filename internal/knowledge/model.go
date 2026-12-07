@@ -30,7 +30,9 @@ const (
 
 var (
 	ErrInvalid = errors.New("invalid knowledge graph")
-	ErrLimit   = errors.New("knowledge graph limit exceeded")
+	// ErrNotFound reports a requested node absent from the recorded graph.
+	ErrNotFound = errors.New("knowledge graph node not found")
+	ErrLimit    = errors.New("knowledge graph limit exceeded")
 )
 
 // Scope must come from a trusted caller. Snapshot is the lowercase hex

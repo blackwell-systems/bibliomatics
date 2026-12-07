@@ -4,6 +4,8 @@
 
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
+- Select connected concepts first in the bounded Knowledge Atlas and allow focusing it on any recorded concept, so large concept registries show their relationships (#26).
+- Render Studio editorial registry claims and findings as individual fields with neutral status chips and a locate-section action instead of raw JSON, and exercise them in the public fixture (#27).
 - Print the findings that make `parse` fail, such as an unresolved cross-reference, instead of exiting silently (#21).
 - Limit planned destinations per entry rather than across a whole plan, with errors that name the limit, entry and value (#22).
 - Allow explicit per-page `replacement_character_exemptions` for intentional U+FFFD in `pdf-verify` (#23).
