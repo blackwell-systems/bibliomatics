@@ -14,6 +14,9 @@ import (
 type Listing struct {
 	Lines   int `json:"lines"`
 	Columns int `json:"columns"`
+	// Scope "tagged" also measures every tagged region in example registry
+	// sources, not only listings an entry includes. Default "included".
+	Scope string `json:"scope,omitempty"`
 }
 type Prose struct {
 	NoEmDash  bool     `json:"no_em_dash"`
@@ -62,6 +65,9 @@ func Decode(data []byte) (Config, policy.Policy, error) {
 		if entry == "" {
 			return c, p, fmt.Errorf("empty manuscript entry")
 		}
+	}
+	if c.Listing.Scope != "" && c.Listing.Scope != "included" && c.Listing.Scope != "tagged" {
+		return c, p, fmt.Errorf("listing scope must be included or tagged")
 	}
 	if c.Listing.Lines <= 0 || c.Listing.Columns <= 0 {
 		return c, p, fmt.Errorf("listing limits must be positive")

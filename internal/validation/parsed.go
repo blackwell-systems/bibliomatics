@@ -197,6 +197,7 @@ func (c *Check) consumeDocument(d document.Document) {
 			}
 		}
 	}
+	c.recordIncludedRegions(d)
 	c.recordOptional(d.Entry, d)
 	c.recordPlannedReferences(d)
 	for _, finding := range d.Findings() {
@@ -257,6 +258,33 @@ func (c *Check) consumeDocument(d document.Document) {
 			c.refs = append(c.refs, reference{stringAttr(event.Attributes, "refid"), where})
 		case "image":
 			c.imageDependency(d, event.Target, stringAttr(event.Attributes, "imagesdir"), where)
+		}
+	}
+}
+
+// recordIncludedRegions notes which tagged regions parsed includes select, so
+// the tagged listing scope measures each region once. Selections using
+// wildcards, negation or no tags count as including the whole source.
+func (c *Check) recordIncludedRegions(d document.Document) {
+	for _, e := range d.IncludeEvents {
+		if e.State != "present" {
+			continue
+		}
+		tags := ""
+		for _, key := range []string{"tag", "tags"} {
+			if v, ok := e.Selection[key].(string); ok && v != "" {
+				tags = v
+			}
+		}
+		if tags == "" || strings.ContainsAny(tags, "*!") {
+			c.includedWhole[e.Path] = true
+			continue
+		}
+		if c.includedTags[e.Path] == nil {
+			c.includedTags[e.Path] = map[string]bool{}
+		}
+		for _, tag := range strings.FieldsFunc(tags, func(r rune) bool { return r == ';' || r == ',' }) {
+			c.includedTags[e.Path][strings.TrimSpace(tag)] = true
 		}
 	}
 }

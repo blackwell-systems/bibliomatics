@@ -18,7 +18,7 @@ See the [runnable quickstart](../quickstart.md) for an entire example repository
 | `entries` | string array | Required nonempty list of root-relative manuscript entries. |
 | `parser_image` | string | Trusted local Docker image containing Asciidoctor; required for manuscript checks unless overridden by `--parser-image`. |
 | `attributes` | object | Asciidoctor document attributes. |
-| `listing` | object | Positive line and column limits; defaults to 30 and 72. |
+| `listing` | object | Positive line and column limits; defaults to 30 and 72. Optional `scope`: `included` (default) or `tagged`. |
 | `prose` | object | Optional `no_em_dash` and `forbidden` terms. |
 | `concepts` | string | Root-relative concept registry path. |
 | `claims` | string | Root-relative claim/evidence registry path. |
@@ -143,7 +143,7 @@ Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--at
 
 The [Asciidoctor integration](../document-model.md) handles conditional editions, tagged and line-range includes, anchors and effective listing source. The validator tracks absent optional includes and resolves conventional local interdocument references; unsupported output mappings remain blocking. See [parser validation](../parser-validation.md) for remaining coverage limits.
 
-Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. Figure alt-text presence does not certify its quality. Use [rendering verification](../rendering.md) to compare actual output, and maintain independent technical and editorial review.
+Prose checks are heuristics; listing dimensions are measured in source text, not physical print width. By default only listings that an entry includes are measured. Set `"listing": {"scope": "tagged"}` to also measure every `tag::name[]`/`end::name[]` region in the example registry's sources before any prose includes it, for example while examples are prepared ahead of drafting. Such findings name the region (`hello.go:13 (tag wide, not yet included)`) and use the same `listing-size` rule and severity; regions an entry already includes are measured once, at the include site. Includes that select a whole file, wildcards or negated tags count as including every region of that file. Figure alt-text presence does not certify its quality. Use [rendering verification](../rendering.md) to compare actual output, and maintain independent technical and editorial review.
 
 ## Planned destinations
 

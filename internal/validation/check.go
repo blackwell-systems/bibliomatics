@@ -36,10 +36,14 @@ type Check struct {
 	uses           []concepts.Event
 	nextPosition   int
 	exampleSources map[string]bool
+	// includedTags records tagged regions selected by parsed includes;
+	// includedWhole records sources included without a tag-only selection.
+	includedTags  map[string]map[string]bool
+	includedWhole map[string]bool
 }
 
 func New(root workspace.Root, c config.Config, p policy.Policy) *Check {
-	return &Check{Root: root, Config: c, Policy: p, IDs: map[string]string{}, Dependencies: map[string]map[string]bool{}, Optional: map[string]map[string]bool{}, locations: map[string]location{}, exampleSources: map[string]bool{}}
+	return &Check{Root: root, Config: c, Policy: p, IDs: map[string]string{}, Dependencies: map[string]map[string]bool{}, Optional: map[string]map[string]bool{}, locations: map[string]location{}, exampleSources: map[string]bool{}, includedTags: map[string]map[string]bool{}, includedWhole: map[string]bool{}}
 }
 func (c *Check) add(where, message, rule string) {
 	sev := c.Policy.Rules[rule]

@@ -10,6 +10,7 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"time"
 )
@@ -237,6 +238,9 @@ func (c *Check) Examples(ctx context.Context, run, release bool) {
 			c.add(row.ID, "stdout differs from golden", "example-execution")
 		}
 	}
+	if c.Config.Listing.Scope == "tagged" {
+		c.taggedListings(sources)
+	}
 	names := []string{}
 	for name := range c.exampleSources {
 		names = append(names, name)
@@ -255,5 +259,62 @@ func (c *Check) Examples(ctx context.Context, run, release bool) {
 	}
 	if release && !run {
 		c.add("examples", "release checks require example execution", "example-execution")
+	}
+}
+
+var tagDirective = regexp.MustCompile(`\b(tag|end)::([A-Za-z0-9_.-]+)\[\]`)
+
+// taggedListings applies the listing-size rule to every tagged region in the
+// example registry sources that no parsed entry already includes. Directive
+// lines are excluded, as Asciidoctor excludes them from included regions.
+func (c *Check) taggedListings(sources map[string]bool) {
+	names := make([]string, 0, len(sources))
+	for name := range sources {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if c.includedWhole[name] {
+			continue
+		}
+		p, err := c.Root.Resolve("", name)
+		if err != nil {
+			continue
+		}
+		src, err := lines(p)
+		if err != nil {
+			c.integrity(name, err.Error())
+			continue
+		}
+		type region struct {
+			start int
+			body  []string
+		}
+		open := map[string]*region{}
+		order := []string{}
+		for i, line := range src {
+			if m := tagDirective.FindStringSubmatch(line); m != nil {
+				switch m[1] {
+				case "tag":
+					if open[m[2]] == nil {
+						open[m[2]] = &region{start: i + 1}
+						order = append(order, m[2])
+					}
+				case "end":
+					if r := open[m[2]]; r != nil {
+						delete(open, m[2])
+						if !c.includedTags[name][m[2]] {
+							c.finishListing(r.body, fmt.Sprintf("%s:%d (tag %s, not yet included)", name, r.start+1, m[2]), "")
+						}
+					}
+				}
+				continue
+			}
+			for _, tag := range order {
+				if r := open[tag]; r != nil {
+					r.body = append(r.body, line)
+				}
+			}
+		}
 	}
 }

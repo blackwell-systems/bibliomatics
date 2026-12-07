@@ -12,6 +12,7 @@ func TestConfig(t *testing.T) {
 		`{"entries":["book.adoc"]}`,
 		`{"profile":"compatibility-v1","entries":[]}`,
 		`{"profile":"compatibility-v1","entries":["book.adoc"],"listing":{"lines":-1}}`,
+		`{"profile":"compatibility-v1","entries":["book.adoc"],"listing":{"lines":30,"columns":72,"scope":"everything"}}`,
 		`{"profile":"compatibility-v1","entries":["book.adoc"],"unknown":true}`,
 		good + " {}",
 	} {
