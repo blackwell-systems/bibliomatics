@@ -266,8 +266,12 @@ try {
   assert(!await page.$eval("#results",e=>e.textContent.includes("finding wrapping-as-example")));
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent==="Open declaration").click());
   await waitText("#view-title","Find API declaration");
+  // Back is ignored while a query is loading; wait for the declaration result.
+  await waitText("#status","Evidence: current");
+  await waitText("#results","errors.Is");
   await page.click("#back");
   await waitText("#view-title","Section readiness");
+  await waitText("#results","Book-level facts");
   await select("pdf-index","Wrapping");
   await waitText("#results","Expected printed labels");
   await page.evaluate(()=>Array.from(document.querySelectorAll("#results button")).find(e=>e.textContent.startsWith("Preview target page")).click());
