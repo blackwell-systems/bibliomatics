@@ -39,14 +39,26 @@ type ReviewStatus struct {
 	Findings []ReviewFindingStatus `json:"findings"`
 }
 
-// SectionReviewState is the latest recorded review of a section, in
-// registry order, and how many reviews cover it.
-type SectionReviewState struct {
-	Anchor  string   `json:"anchor"`
-	State   string   `json:"state"`
-	Latest  string   `json:"latest_review,omitempty"`
-	Reviews []string `json:"reviews"`
+// RoleReviewState is the latest review of a section in one role, in
+// registry order.
+type RoleReviewState struct {
+	Role   string `json:"role"`
+	State  string `json:"state"`
+	Latest string `json:"latest_review"`
 }
+
+// SectionReviewState summarizes a section's reviews. Each role keeps its own
+// latest state, so a fresh review in one role never masks a stale one in
+// another; State is the least current of them (missing, stale, unknown,
+// fresh), or not-reviewed.
+type SectionReviewState struct {
+	Anchor  string            `json:"anchor"`
+	State   string            `json:"state"`
+	Roles   []RoleReviewState `json:"roles"`
+	Reviews []string          `json:"reviews"`
+}
+
+var stateRank = map[string]int{ReviewMissing: 0, ReviewStale: 1, ReviewUnknown: 2, ReviewFresh: 3}
 
 type FindingObservation struct {
 	Review   string `json:"review"`
@@ -91,7 +103,7 @@ func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map
 	sections := map[string]*SectionReviewState{}
 	section := func(anchor string) *SectionReviewState {
 		if sections[anchor] == nil {
-			sections[anchor] = &SectionReviewState{Anchor: anchor, State: ReviewNotReviewed, Reviews: []string{}}
+			sections[anchor] = &SectionReviewState{Anchor: anchor, State: ReviewNotReviewed, Roles: []RoleReviewState{}, Reviews: []string{}}
 		}
 		return sections[anchor]
 	}
@@ -108,7 +120,16 @@ func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map
 			status.Sections = append(status.Sections, st)
 			sec := section(s.Anchor)
 			sec.Reviews = append(sec.Reviews, r.ID)
-			sec.Latest, sec.State = r.ID, st.State
+			replaced := false
+			for i := range sec.Roles {
+				if sec.Roles[i].Role == r.Role {
+					sec.Roles[i] = RoleReviewState{r.Role, st.State, r.ID}
+					replaced = true
+				}
+			}
+			if !replaced {
+				sec.Roles = append(sec.Roles, RoleReviewState{r.Role, st.State, r.ID})
+			}
 		}
 		for _, f := range r.Findings {
 			cur := findingStatus[f.ID]
@@ -146,6 +167,11 @@ func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map
 		section(a)
 	}
 	for _, s := range sections {
+		for i, r := range s.Roles {
+			if i == 0 || stateRank[r.State] < stateRank[s.State] {
+				s.State = r.State
+			}
+		}
 		if _, ok := current[s.Anchor]; !ok && s.State == ReviewNotReviewed {
 			s.State = ReviewMissing
 		}

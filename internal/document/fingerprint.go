@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"path"
 	"sort"
+	"strings"
 )
 
 // SectionFingerprintVersion names the content fields a section fingerprint
@@ -13,9 +15,11 @@ import (
 const SectionFingerprintVersion = "section-content-v1"
 
 // Attributes covered by section-content-v1. Everything else, including line
-// numbers, node and parent indices, file paths and parser-derived numbering,
-// is excluded, so an edit in one section never changes another's digest.
-var fingerprintNodeAttributes = []string{"prose_source", "source", "title_source", "style", "language", "level", "target", "imagesdir", "alt", "role", "booktool-defines", "booktool-requires"}
+// numbers, node and parent indices, source file paths and parser-derived
+// numbering, is excluded, so an edit in one section never changes another's
+// digest. An image is covered by its resolved file path, not by its raw
+// target and imagesdir, so it fingerprints alike from any entry.
+var fingerprintNodeAttributes = []string{"prose_source", "source", "title_source", "style", "language", "level", "alt", "role", "booktool-defines", "booktool-requires"}
 var fingerprintInlineAttributes = []string{"refid", "fragment", "path", "terms", "visible"}
 
 // SectionAsset is a file a section shows but whose bytes are not in the
@@ -24,6 +28,25 @@ var fingerprintInlineAttributes = []string{"refid", "fragment", "path", "terms",
 type SectionAsset struct {
 	Target    string `json:"target"`
 	ImagesDir string `json:"imagesdir,omitempty"`
+	// Path is the root-relative file, resolved the way Asciidoctor does from
+	// the entry's directory, or empty for a remote or unresolvable target.
+	Path string `json:"path,omitempty"`
+}
+
+// AssetPath resolves an image target against the entry's directory and
+// imagesdir. Remote, absolute and escaping targets have no local path.
+func AssetPath(entry, imagesDir, target string) (string, bool) {
+	if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "/") || strings.HasPrefix(target, "data:") {
+		return "", false
+	}
+	if strings.Contains(imagesDir, "://") || strings.HasPrefix(imagesDir, "/") {
+		return "", false
+	}
+	p := path.Join(path.Dir(entry), imagesDir, target)
+	if p == ".." || strings.HasPrefix(p, "../") {
+		return "", false
+	}
+	return p, true
 }
 
 // SectionContent is one section's own content: its heading and the blocks
@@ -74,12 +97,24 @@ func (d Document) SectionContents() []SectionContent {
 		if t, ok := n.Attributes["title_source"].(string); ok {
 			title = t
 		}
-		records[s] = append(records[s], fingerprintRecord{Kind: n.Kind, ID: n.ID, Title: title, Attributes: selected(n.Attributes, fingerprintNodeAttributes), Inline: inline[i]})
+		attrs := selected(n.Attributes, fingerprintNodeAttributes)
 		if n.Kind == "image" {
+			// The resolved file, not the raw target and imagesdir, so the
+			// same figure fingerprints alike from any entry that includes it.
 			target, _ := n.Attributes["target"].(string)
 			dir, _ := n.Attributes["imagesdir"].(string)
-			assets[s] = append(assets[s], SectionAsset{target, dir})
+			p, ok := AssetPath(d.Entry, dir, target)
+			if attrs == nil {
+				attrs = map[string]any{}
+			}
+			if ok {
+				attrs["asset"] = p
+			} else {
+				attrs["target"] = target
+			}
+			assets[s] = append(assets[s], SectionAsset{target, dir, p})
 		}
+		records[s] = append(records[s], fingerprintRecord{Kind: n.Kind, ID: n.ID, Title: title, Attributes: attrs, Inline: inline[i]})
 	}
 	out := []SectionContent{}
 	for i, n := range d.Nodes {

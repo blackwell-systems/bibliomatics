@@ -58,6 +58,13 @@ func TestSectionFingerprintIsLocal(t *testing.T) {
 	if p, ok := SectionAssetPath("book/book.adoc", document.SectionAsset{Target: "beta.svg", ImagesDir: "figures"}); !ok || p != "book/figures/beta.svg" {
 		t.Fatal(p)
 	}
+	// The same figure fingerprints alike from a standalone entry elsewhere.
+	standalone := reviewDoc("Alpha text.", 0)
+	standalone.Entry = "book/sample/review.adoc"
+	standalone.Nodes[4].Attributes["imagesdir"] = "../figures"
+	if digests(standalone)["sec-beta"] != base["sec-beta"] {
+		t.Fatal("figure fingerprint depends on the entry")
+	}
 	for _, a := range []document.SectionAsset{{Target: "https://example.com/x.png"}, {Target: "/abs.png"}, {Target: "../../x.png"}} {
 		if _, ok := SectionAssetPath("book/book.adoc", a); ok {
 			t.Fatalf("resolved %+v", a)
@@ -81,10 +88,11 @@ func TestReviewIssues(t *testing.T) {
 	d := reviewDoc("Alpha text.", 0)
 	sections := map[string]bool{"sec-alpha": true, "sec-beta": true}
 	known := func(a string) bool { return sections[a] }
+	anchor := func(a string) bool { return sections[a] || a == "fig-1" }
 	finding := func(id string) bool { return id == "f1" }
 	good := record("r1", d, "sec-alpha")
 	good.Findings = []ReviewObservation{{"f1", "open"}}
-	if issues := ReviewIssues([]ReviewRecord{good}, known, finding); len(issues) != 0 {
+	if issues := ReviewIssues([]ReviewRecord{good}, anchor, known, finding); len(issues) != 0 {
 		t.Fatal(issues)
 	}
 	mutate := func(f func(*ReviewRecord)) ReviewRecord { r := record("r1", d, "sec-alpha"); f(&r); return r }
@@ -101,15 +109,21 @@ func TestReviewIssues(t *testing.T) {
 		"observed finding status":     mutate(func(r *ReviewRecord) { r.Findings = []ReviewObservation{{"f1", "fixed"}} }),
 		"invalid asset digest":        mutate(func(r *ReviewRecord) { r.Assets = []ReviewAsset{{"a.svg", "x"}} }),
 	} {
-		issues := ReviewIssues([]ReviewRecord{r}, known, finding)
+		issues := ReviewIssues([]ReviewRecord{r}, anchor, known, finding)
 		if len(issues) != 1 || !strings.Contains(issues[0].Message, want) {
 			t.Fatalf("%s: %+v", want, issues)
 		}
 	}
-	if issues := ReviewIssues([]ReviewRecord{good, good}, known, finding); len(issues) != 1 || !strings.Contains(issues[0].Message, "duplicate review ID") {
+	// A section renamed or deleted since the review is history, not an error.
+	gone := record("r1", d, "sec-alpha")
+	gone.Sections[0].Anchor = "sec-renamed-away"
+	if issues := ReviewIssues([]ReviewRecord{gone}, anchor, known, finding); len(issues) != 0 {
 		t.Fatal(issues)
 	}
-	if issues := ReviewIssues([]ReviewRecord{good}, known, nil); len(issues) != 1 || !strings.Contains(issues[0].Message, "need the findings registry") {
+	if issues := ReviewIssues([]ReviewRecord{good, good}, anchor, known, finding); len(issues) != 1 || !strings.Contains(issues[0].Message, "duplicate review ID") {
+		t.Fatal(issues)
+	}
+	if issues := ReviewIssues([]ReviewRecord{good}, anchor, known, nil); len(issues) != 1 || !strings.Contains(issues[0].Message, "need the findings registry") {
 		t.Fatal(issues)
 	}
 	for _, bad := range []string{`{"id":"r1"}`, `[{"id":"r1","approved":true}]`, `null`, `[] []`} {
@@ -175,7 +189,23 @@ func TestReviewFreshness(t *testing.T) {
 	r3 := record("r3", reviewed, "sec-alpha")
 	r3.Findings = []ReviewObservation{{"f1", "open"}}
 	r = ReviewFreshness(reviewed, []ReviewRecord{r2, r3}, map[string]string{"f1": "resolved"}, nil, nil)
-	if !r.Findings[0].Reopened || r.Sections[0].Latest != "r3" {
+	if !r.Findings[0].Reopened || r.Sections[0].Roles[0].Latest != "r3" {
+		t.Fatalf("%+v", r)
+	}
+	// Roles roll up separately: a fresh layout review does not mask a stale
+	// technical one, and the section reports the least current.
+	edited := reviewDoc("Alpha text, revised.", 0)
+	technical := record("t1", reviewed, "sec-alpha")
+	layout := record("l1", edited, "sec-alpha")
+	layout.Role = "layout"
+	r = ReviewFreshness(edited, []ReviewRecord{technical, layout}, nil, nil, nil)
+	if r.Sections[0].State != ReviewStale || len(r.Sections[0].Roles) != 2 || r.Sections[0].Roles[1].State != ReviewFresh {
+		t.Fatalf("%+v", r.Sections)
+	}
+	// A reviewed section that no longer exists is missing, not an error.
+	gone := record("g1", reviewed, "sec-alpha")
+	gone.Sections[0].Anchor = "sec-removed"
+	if r = ReviewFreshness(reviewed, []ReviewRecord{gone}, nil, nil, nil); r.Sections[0].State != ReviewMissing || r.Reviews[0].Sections[0].State != ReviewMissing {
 		t.Fatalf("%+v", r)
 	}
 	if !strings.Contains(r.Limits, "No review is acceptance or approval") {
@@ -198,6 +228,14 @@ func TestCheckReviews(t *testing.T) {
 	c.Reviews()
 	if got := messages(c); got != "unknown finding f2" {
 		t.Fatal(got)
+	}
+	// A reviewed section since renamed away is history; an anchor that is not
+	// a section is still an error.
+	c.Diagnostics = nil
+	write(t, c, "reviews.json", `[{"id":"r1","revision":"0123abc","role":"technical","method":"human","evidence":"e","sections":[{"anchor":"renamed-away","version":"section-content-v1","sha256":"`+strings.Repeat("0", 64)+`"}]}]`)
+	c.Reviews()
+	if len(c.Diagnostics) != 0 {
+		t.Fatal(messages(c))
 	}
 	c.Diagnostics = nil
 	write(t, c, "reviews.json", `[{"id":"r1","approved_by":"someone"}]`)

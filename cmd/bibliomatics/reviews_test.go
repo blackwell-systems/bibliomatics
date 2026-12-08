@@ -87,6 +87,18 @@ func TestReviewsFingerprintAndStatus(t *testing.T) {
 	if got := states(before); got != "sec-alpha=fresh,sec-beta=stale" {
 		t.Fatal(got)
 	}
+	// A reviewed section that is renamed away reports missing; status still succeeds.
+	renamed := write("renamed.json", strings.Replace(strings.Replace(reviewSnapshot, "PROSE", "Alpha text.", 1), `"sec-alpha"`, `"sec-first"`, 2))
+	if code, out, errs := run1("reviews", "status", "--document", renamed, "--reviews", reviews, "--findings", findings, "--root", root); code != 0 || !strings.Contains(out, `"state": "missing"`) {
+		t.Fatal(code, errs, out)
+	}
+	if _, _, errs := run1("reviews", "fingerprint", "--document", before, "--sections", "sec-alpha", "--root", root); errs != "" {
+		t.Fatal(errs)
+	}
+	titled := write("titled.json", strings.Replace(strings.Replace(reviewSnapshot, "PROSE", "x", 1), `"sec-alpha"`, `"_alpha"`, 2))
+	if code, _, errs := run1("reviews", "fingerprint", "--document", titled, "--sections", "_alpha"); code != 0 || !strings.Contains(errs, "title-derived ID") {
+		t.Fatal(code, errs)
+	}
 	// Status refuses an invalid registry; a review citing findings needs them.
 	if code, _, errs := run1("reviews", "status", "--document", before, "--reviews", reviews); code != 1 || !strings.Contains(errs, "need the findings registry") {
 		t.Fatal(code, errs)

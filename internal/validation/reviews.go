@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"regexp"
 	"strings"
 
@@ -75,11 +74,14 @@ func DecodeReviews(data []byte) ([]ReviewRecord, error) {
 	return rows, nil
 }
 
-// ReviewIssues applies the review registry's integrity rules. knownSection
-// reports whether an anchor names a section; knownFinding is nil when no
-// findings registry is available, in which case finding references are an
-// issue rather than silently accepted.
-func ReviewIssues(rows []ReviewRecord, knownSection func(string) bool, knownFinding func(string) bool) []EditorialIssue {
+// ReviewIssues applies the review registry's integrity rules. isAnchor and
+// isSection describe the current snapshot: an anchor that no longer exists
+// is history (freshness reports it missing), but an existing anchor that is
+// not a section is an error. knownFinding is nil when no findings registry
+// is available, in which case finding references are an issue rather than
+// silently accepted. A cited finding must stay in the registry; close it
+// rather than delete it.
+func ReviewIssues(rows []ReviewRecord, isAnchor, isSection func(string) bool, knownFinding func(string) bool) []EditorialIssue {
 	issues := []EditorialIssue{}
 	seen := map[string]bool{}
 	for i, r := range rows {
@@ -111,7 +113,7 @@ func ReviewIssues(rows []ReviewRecord, knownSection func(string) bool, knownFind
 			switch {
 			case anchors[s.Anchor]:
 				add("section listed twice: " + s.Anchor)
-			case !knownSection(s.Anchor):
+			case s.Anchor == "" || (isAnchor(s.Anchor) && !isSection(s.Anchor)):
 				add("not a section anchor: " + s.Anchor)
 			case s.Version != document.SectionFingerprintVersion:
 				add("unsupported section fingerprint version for " + s.Anchor)
@@ -145,21 +147,9 @@ func ReviewIssues(rows []ReviewRecord, knownSection func(string) bool, knownFind
 	return issues
 }
 
-// SectionAssetPath resolves an image the way Asciidoctor does for a
-// document whose base directory is the entry's directory. Remote and
-// absolute targets have no local path.
+// SectionAssetPath is the root-relative file a section shows, if local.
 func SectionAssetPath(entry string, a document.SectionAsset) (string, bool) {
-	if a.Target == "" || strings.Contains(a.Target, "://") || strings.HasPrefix(a.Target, "/") || strings.HasPrefix(a.Target, "data:") {
-		return "", false
-	}
-	if strings.Contains(a.ImagesDir, "://") || strings.HasPrefix(a.ImagesDir, "/") {
-		return "", false
-	}
-	p := path.Join(path.Dir(entry), a.ImagesDir, a.Target)
-	if p == ".." || strings.HasPrefix(p, "../") {
-		return "", false
-	}
-	return p, true
+	return document.AssetPath(entry, a.ImagesDir, a.Target)
 }
 
 // Reviews validates the configured review registry, when there is one, with
@@ -195,7 +185,7 @@ func (c *Check) Reviews() {
 			known = func(id string) bool { return ids[id] }
 		}
 	}
-	for _, issue := range ReviewIssues(rows, func(a string) bool { return c.sections[a] }, known) {
+	for _, issue := range ReviewIssues(rows, func(a string) bool { _, ok := c.IDs[a]; return ok }, func(a string) bool { return c.sections[a] }, known) {
 		c.integrity(issue.Where, issue.Message)
 	}
 }

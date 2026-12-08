@@ -125,11 +125,14 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 		}
 		known = func(id string) bool { _, ok := status[id]; return ok }
 	}
-	sections := map[string]bool{}
+	sections, anchors := map[string]bool{}, map[string]bool{}
 	for _, c := range d.SectionContents() {
 		sections[c.Anchor] = true
 	}
-	if issues := validation.ReviewIssues(rows, func(a string) bool { return sections[a] }, known); len(issues) > 0 {
+	for _, a := range d.Anchors() {
+		anchors[a] = true
+	}
+	if issues := validation.ReviewIssues(rows, func(a string) bool { return anchors[a] }, func(a string) bool { return sections[a] }, known); len(issues) > 0 {
 		for _, issue := range issues {
 			fmt.Fprintf(errOut, "%s: %s\n", issue.Where, issue.Message)
 		}
@@ -167,6 +170,9 @@ func reviewFingerprint(d document.Document, requested []string, digest func(stri
 			return fail(errOut, "reviews", fmt.Errorf("not a section anchor in this snapshot, or repeated: %s", a))
 		}
 		seen[a] = true
+		if strings.HasPrefix(a, "_") {
+			fmt.Fprintf(errOut, "reviews: %s is a title-derived ID; it changes with the title and can name a different section in another entry, so prefer an explicit anchor\n", a)
+		}
 		out.Sections = append(out.Sections, validation.ReviewSection{Anchor: a, Version: c.Version, SHA256: c.Digest})
 		for _, asset := range c.Assets {
 			p, local := validation.SectionAssetPath(d.Entry, asset)

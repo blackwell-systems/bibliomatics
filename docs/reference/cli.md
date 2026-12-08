@@ -147,7 +147,9 @@ bibliomatics reviews status --document build/document.json --reviews metadata/re
   --findings metadata/findings.json --root . --sections sec-alpha,sec-beta,sec-gamma
 ```
 
-**What a fingerprint covers.** A section's `section-content-v1` fingerprint covers its heading and the blocks whose nearest enclosing section it is: their raw prose and listing source, titles, styles, IDs, image targets and inline cross-reference and index events. It excludes line numbers, node positions, file paths and nested sections. An edit therefore changes only the section it is in. Moving content elsewhere in the file changes nothing.
+**What a fingerprint covers.** A section's `section-content-v1` fingerprint covers its heading and the blocks whose nearest enclosing section it is: their raw prose and listing source, titles, styles, IDs, inline cross-reference and index events, and the resolved path of each image. It excludes line numbers, node positions, source file paths and nested sections. An edit therefore changes only the section it is in, and moving content elsewhere in the file changes nothing. Because images count by resolved path, a section fingerprints the same from the whole book and from a standalone entry that includes it.
+
+**Prefer explicit anchors.** Title-derived IDs (those starting with `_`) change when the title changes. They can also name a different section in another entry, for example a repeated "Further reading" heading. `fingerprint` warns about them.
 
 **Files a section shows.** Figures and other shown files are not in the snapshot. `fingerprint` hashes them with `--root` and fails, listing them, when it cannot.
 
@@ -155,9 +157,9 @@ bibliomatics reviews status --document build/document.json --reviews metadata/re
 - `fresh`: the content and every shown file match;
 - `stale`: the content or a shown file changed;
 - `unknown`: a shown file's digest was not recorded or cannot be read now, or the fingerprint version differs;
-- `missing`: the section no longer exists.
+- `missing`: the section no longer exists, for example because it was renamed. This is history, not an error.
 
-Requested sections no review covers are `not-reviewed`. Only changed sections become stale; nothing else is invalidated.
+Requested sections no review covers are `not-reviewed`. Only changed sections become stale; nothing else is invalidated. Each section reports its latest review per role, and an overall `state` that is the least current of those, so a fresh layout review never hides a stale technical one.
 
 **Findings.** The current status of a finding stays in the findings registry. A review only records what it observed, and `status` derives each finding's history in registry order:
 - *reopened*: it was observed resolved or accepted, then open later, either by a later review or by the registry now;
@@ -168,8 +170,8 @@ Requested sections no review covers are `not-reviewed`. Only changed sections be
 - a lowercase hexadecimal `revision`, which is a label only (the fingerprint is the binding);
 - non-empty `role` and `evidence`;
 - `method` of `human`, `ai-assisted` or `automated`;
-- every anchor a section, with a current fingerprint version and well-formed digests;
-- every cited finding present in the findings registry;
+- every anchor that still exists is a section (an anchor that has disappeared is reported `missing`), with a current fingerprint version and well-formed digests;
+- every cited finding present in the findings registry; close a finding rather than delete it. A review may cite any finding it observed, including one recorded against another section;
 - no unknown fields.
 
 Staleness never fails `check`; changed content is ordinary editing.

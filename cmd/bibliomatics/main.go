@@ -127,7 +127,7 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 		for _, c := range d.SectionContents() {
 			sections[c.Anchor] = true
 		}
-		for _, issue := range validation.ReviewIssues(rows, func(a string) bool { return sections[a] }, knownFinding) {
+		for _, issue := range validation.ReviewIssues(rows, func(a string) bool { return anchors[a] }, func(a string) bool { return sections[a] }, knownFinding) {
 			r.Findings = append(r.Findings, issue.Where+": "+issue.Message)
 		}
 	}

@@ -237,7 +237,7 @@ On 2026-12-06 ED1 was reconciled against a private consumer, matching its counts
 - `release_approved`;
 - `manual_review_required`.
 
-**Measured.** On a private consumer, the fingerprint was compared across three consecutive revisions in which a small prose edit was made each time. Each edit changed exactly one section fingerprint, the section containing it, even though later sections in the same file moved. Commits that changed only figures changed no fingerprint, which is why shown files are recorded separately and are otherwise reported `unknown`, never `fresh`.
+**Measured.** On a private consumer, the fingerprint was compared across three consecutive revisions in which a small prose edit was made each time. Each edit changed exactly one section fingerprint, the section containing it, even though later sections in the same file moved. Commits that changed only figures changed no fingerprint, which is why shown files are recorded separately and are otherwise reported `unknown`, never `fresh`. Fingerprints were identical across two reading-theme parses. They were identical between the whole book and a standalone review entry for every genuinely shared section, once images were covered by resolved path rather than by raw `imagesdir`. The only differences were title-derived IDs repeated in several chapters, which name different sections in each entry, hence the warning on title-derived IDs.
 
 **Not yet implemented.**
 - Readiness, Studio and MCP integration of review state.
