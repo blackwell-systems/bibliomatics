@@ -35,6 +35,7 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `check` | verification | trusted-execution | validate manuscript and trusted examples |
 | `render-cache` | rendering | trusted-execution | run cached trusted rendering |
 | `pdf-verify` | rendering | trusted-toolchain | preflight PDF pages, text, fonts and named destinations |
+| `pdf-review` | rendering | trusted-toolchain | review one entry rendered in several themes: parity, links, raw IDs, expected text and index pages |
 | `pdf-compare` | rendering | trusted-toolchain | compare edition content or exact PDF bytes |
 | `visual` | rendering | trusted-toolchain | compare rasterized PDF pages |
 | `parse` | analysis | trusted-toolchain | extract a semantic document snapshot in Docker |

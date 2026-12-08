@@ -97,3 +97,29 @@ func TestDocumentClaimsUseCheckRules(t *testing.T) {
 		t.Fatalf("--includes with --claims: %d", code)
 	}
 }
+
+func TestPDFReviewUsage(t *testing.T) {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, "review.json")
+	for _, c := range []struct {
+		body string
+		args []string
+		code int
+	}{
+		{"", []string{"pdf-review"}, 2},
+		{"", []string{"pdf-review", "--help"}, 0},
+		{`{"schema_version":1,"themes":[]}`, []string{"pdf-review", "--manifest", manifest}, 1},
+		{`{"schema_version":1,"themes":[{"name":"light","pdf":"absent.pdf"}],"unknown":true}`, []string{"pdf-review", "--manifest", manifest}, 1},
+		{`{"schema_version":1,"themes":[{"name":"light","pdf":"absent.pdf"}]}`, []string{"pdf-review", "--manifest", manifest, "--gate"}, 1},
+	} {
+		if c.body != "" {
+			if err := os.WriteFile(manifest, []byte(c.body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out, errs bytes.Buffer
+		if code := run(c.args, &out, &errs); code != c.code {
+			t.Fatalf("%v %s: %d %s", c.args, c.body, code, errs.String())
+		}
+	}
+}

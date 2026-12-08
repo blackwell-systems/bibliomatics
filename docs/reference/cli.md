@@ -24,6 +24,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
+| `pdf-review` | Review manifest naming one entry's PDF in each reading theme | Advisory review JSON with per-check states and findings merged across themes; exit 1 only with `--gate` |
 | `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |
 | `visual` | Reference and candidate PDF paths | Comparison JSON; optional report file |
 | `audit` | Prepared checkout, entry, local Docker image | Structural audit JSON |
@@ -223,6 +224,42 @@ bibliomatics visual --reference approved.pdf --candidate build/chapter.pdf \
 ```
 
 Use repeated `--optional-input PATH` to fingerprint absent or present optional files. Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](../rendering.md) and [PDF preflight](../pdf-verification.md).
+
+### Review one entry across reading themes
+
+`pdf-review` combines the mechanical checks a reviewer repeats for one entry rendered in several themes. It produces one advisory JSON report:
+
+```bash
+bibliomatics pdf-review --manifest build/review/chapter.json --report build/review/chapter-review.json
+```
+
+```json
+{
+  "schema_version": 1,
+  "themes": [{"name": "light", "pdf": "build/chapter-light.pdf"}, {"name": "dark", "pdf": "build/chapter-dark.pdf"}],
+  "links": true,
+  "raw_id_pattern": "\\b(?:sec|fig|listing)-[a-z0-9-]+\\b",
+  "raw_id_allow": [],
+  "expected_text": ["Read-only", "io.Reader"],
+  "print_index": {"first_numbered_page": 1, "first_label": 1, "entries": [{"page": 9, "term": "Reader", "destinations": ["sec-reader"]}]}
+}
+```
+
+| Check | When it runs | What it reports |
+| --- | --- | --- |
+| Parity (`parity`) | always | For each theme after the first: page count, page sizes, named destinations, and extracted text on each page compared with the first theme. Only colors should differ. |
+| Links (`links`) | `links: true` | Internal links whose destination does not resolve; counts of resolved internal and external links; external links grouped by host in `external_hosts`. |
+| Raw IDs (`raw-ids`) | `raw_id_pattern` | Anchor-shaped IDs leaking into extracted text, once per page. An ID broken at a line-end hyphen is still found. Exact matches listed in `raw_id_allow` are ignored. |
+| Expected text (`expected-text`) | `expected_text` | Terms that do not appear anywhere in the entry. A term may break across lines at a space, after a hyphen (`Read-` / `only`), at a soft hyphenation break inside a word, or after `.` or `/`. |
+| Print index (`print-index`) | `print_index` | Index rows whose printed page labels differ from their destinations, in the [`pdf-verify` print-index format](../pdf-verification.md). |
+
+Every content check runs on every theme. A finding that appears identically in several themes is reported once, listing those themes. A defect in only one theme names only that theme, and usually also appears as a `parity` difference on the same page.
+
+Each check's `state` is `checked` or `not-configured`, so an unconfigured check is never reported as passing. `passed` is true only when there are no findings.
+
+The command exits 0 with findings (advisory) unless `--gate` is given, when findings exit 1. Unreadable inputs and tool failures always exit nonzero. It reads the PDFs, never modifies them (their digests are compared before and after), and works offline. It needs Poppler and qpdf.
+
+Limits: it uses text extraction only, so it makes no judgment of visual quality, color or layout. Text split across a page break is not matched. Index rows must be listed explicitly. Reconciling navigation labels with the references projection, inventory chips derived from coverage, and figure contact sheets are not implemented yet.
 
 ## Audit a prepared checkout
 
