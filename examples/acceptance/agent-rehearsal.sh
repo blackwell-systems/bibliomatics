@@ -14,7 +14,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir "$scratch/book"
 book="$scratch/book"
-for file in book.adoc bookcheck.json concepts.json claims.json findings.json examples.json subjects.json coverage-intent.json chapters example; do
+for file in book.adoc bookcheck.json concepts.json claims.json findings.json reviews.json examples.json subjects.json coverage-intent.json chapters example; do
   cp -R "$fixture/$file" "$book/"
 done
 inspect() {
@@ -52,7 +52,7 @@ for file in chapters/wrapping.adoc example/main.go example/stdout.txt coverage-i
   diff -u --label "a/$file" --label "b/$file" "$fixture/$file" "$book/$file" >> "$out/proposed.diff" || status=$?
   test "$status" = 1
 done
-for file in book.adoc bookcheck.json concepts.json claims.json findings.json examples.json subjects.json; do
+for file in book.adoc bookcheck.json concepts.json claims.json findings.json reviews.json examples.json subjects.json; do
   cmp "$fixture/$file" "$book/$file"
 done
 # Existing trusted-local example checks, not an A2 arbitrary execution grant.
