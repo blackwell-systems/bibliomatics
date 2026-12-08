@@ -261,6 +261,8 @@ try {
   await select("section-readiness","Recorded facts per section");
   await waitText("#results","errors.Is");
   await waitText("#results","Book-level facts");
+  await waitText("#results","Recorded reviews (not acceptance or approval)");
+  await waitText("#results","technical fresh (wrapping-technical-1)");
   assert(!await page.$eval("#results",e=>e.textContent.includes('{"')));
   // The open note finding is recorded but never a release blocker.
   assert(!await page.$eval("#results",e=>e.textContent.includes("finding wrapping-as-example")));

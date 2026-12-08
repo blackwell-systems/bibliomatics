@@ -78,12 +78,15 @@ type FindingHistory struct {
 }
 
 type ReviewReport struct {
-	SchemaVersion      int                  `json:"schema_version"`
-	FingerprintVersion string               `json:"fingerprint_version"`
-	Reviews            []ReviewStatus       `json:"reviews"`
-	Sections           []SectionReviewState `json:"sections"`
-	Findings           []FindingHistory     `json:"findings"`
-	Limits             string               `json:"limits"`
+	SchemaVersion int `json:"schema_version"`
+	// DocumentFingerprint identifies the snapshot the report was made from,
+	// so a sealed report is joined only with that snapshot.
+	DocumentFingerprint string               `json:"document_fingerprint,omitempty"`
+	FingerprintVersion  string               `json:"fingerprint_version"`
+	Reviews             []ReviewStatus       `json:"reviews"`
+	Sections            []SectionReviewState `json:"sections"`
+	Findings            []FindingHistory     `json:"findings"`
+	Limits              string               `json:"limits"`
 }
 
 const reviewLimits = "Records are recorded, not authenticated; a method of human or ai-assisted is the recorder's statement. Freshness compares section content and recorded file digests only. No review is acceptance or approval."

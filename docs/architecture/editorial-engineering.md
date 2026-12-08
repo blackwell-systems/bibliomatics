@@ -239,7 +239,11 @@ On 2026-12-06 ED1 was reconciled against a private consumer, matching its counts
 
 **Measured.** On a private consumer, the fingerprint was compared across three consecutive revisions in which a small prose edit was made each time. Each edit changed exactly one section fingerprint, the section containing it, even though later sections in the same file moved. Commits that changed only figures changed no fingerprint, which is why shown files are recorded separately and are otherwise reported `unknown`, never `fresh`. Fingerprints were identical across two reading-theme parses. They were identical between the whole book and a standalone review entry for every genuinely shared section, once images were covered by resolved path rather than by raw `imagesdir`. The only differences were title-derived IDs repeated in several chapters, which name different sections in each entry, hence the warning on title-derived IDs.
 
+**Added (second step).**
+- A sealed `reviews.json` report, the output of `reviews status`, which carries the snapshot's document fingerprint.
+- Section readiness joins it when the fingerprint matches; otherwise the report is `inconsistent` and not joined. Each section gains its review state per role, and the book gains review counts and finding history. These are facts only: no blockers, and `acceptance` stays `not-recorded`.
+- Studio shows them in the section readiness view, and MCP `get_section_readiness` returns them through the same operation.
+- The public acceptance example records one current and one outdated review, and asserts `fresh` and `stale` end to end.
+
 **Not yet implemented.**
-- Readiness, Studio and MCP integration of review state.
-- Sealing the review registry as an evidence artifact.
 - Explicit section acceptance. What counts as authorized acceptance must be decided before it is built. It must never change `release_approved` or `manual_review_required`, and must never be derived from a review or a passing check.

@@ -39,6 +39,8 @@ Two views expose the editorial engineering projections through the same shared s
 
 [Section readiness](../../assets/screenshots/book/section-readiness.png) and [Cross-references](../../assets/screenshots/book/references.png) captures of the author's own manuscript, shown with permission, are in the README gallery.
 
+When the receipt includes a sealed review report (ED5), each section also shows its recorded review state and the latest review per role, and a "Recorded reviews (not acceptance or approval)" panel lists sections by state plus reopened and carried-forward findings. A fresh review is shown as a neutral fact, never as approval.
+
 Stale, missing and unavailable evidence suppress both views, with the evidence badge in red, as for every other view. Baseline comparison of references remains a CLI command, because it needs a local report path and Studio accepts none.
 
 ## Interactive inspection (G1 verified preview)

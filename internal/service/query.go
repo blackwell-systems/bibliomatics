@@ -284,6 +284,9 @@ func (s *Inspection) Query(ctx context.Context, req QueryRequest) (QueryResult, 
 				if p.Data.Sources.Diagnostics != readiness.NotRun {
 					r.Artifacts = append(r.Artifacts, "diagnostics.json")
 				}
+				if p.Data.Sources.Reviews != "" {
+					r.Artifacts = append(r.Artifacts, "reviews.json")
+				}
 			}
 		case "pdf-preview":
 			editions := []string{req.Filter}

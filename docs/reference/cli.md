@@ -176,6 +176,11 @@ Requested sections no review covers are `not-reviewed`. Only changed sections be
 
 Staleness never fails `check`; changed content is ordinary editing.
 
+**Readiness.** To show review state in section readiness, Studio and MCP, seal the report in the evidence plan: add the review registry to the plan's inputs, run `reviews status ... --report {output}/reviews.json`, and list `reviews.json` among the required artifacts.
+- **What readiness adds:** each anchored section gains `reviews` (its least current state and the latest review per role), and book-level facts gain `reviews` (sections by state, reviewed anchors no longer present, and reopened and carried-forward findings).
+- **Snapshot check:** a report made from a different snapshot is `inconsistent` and not joined.
+- **What stays the same:** review state never adds blockers or changes `acceptance`, which stays `not-recorded`. Without the artifact the output is unchanged.
+
 **What a record is not.** A record is a statement by whoever wrote it. The method is not authenticated, and an `ai-assisted` or `human` review is not acceptance or approval. Section acceptance is not implemented yet.
 
 ## Track cross-reference obligations

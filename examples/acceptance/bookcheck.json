@@ -7,6 +7,7 @@
   "concepts": "concepts.json",
   "claims": "claims.json",
   "findings": "findings.json",
+  "reviews": "reviews.json",
   "examples": "examples.json",
   "languages": {
     "go": {

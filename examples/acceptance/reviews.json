@@ -1,0 +1,23 @@
+[
+  {
+    "id": "wrapping-technical-1",
+    "revision": "0000000",
+    "role": "technical",
+    "method": "ai-assisted",
+    "evidence": "https://example.com/reviews/wrapping-technical-1",
+    "sections": [
+      {"anchor": "wrapping", "version": "section-content-v1", "sha256": "29d4c711ef66f27d1558aa53ac62ed1d76661424a34926db554477e7b277882d"}
+    ],
+    "findings": [{"id": "wrapping-as-example", "observed": "open"}]
+  },
+  {
+    "id": "error-values-layout-1",
+    "revision": "0000000",
+    "role": "layout",
+    "method": "human",
+    "evidence": "https://example.com/reviews/error-values-layout-1",
+    "sections": [
+      {"anchor": "error-values", "version": "section-content-v1", "sha256": "9770080ad59fdb142cbac928554d2016594bd6f312303c9906c4459d68a16df4"}
+    ]
+  }
+]

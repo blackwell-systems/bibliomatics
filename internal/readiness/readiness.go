@@ -49,6 +49,10 @@ type Input struct {
 	Coverage    *inventory.Report
 	Editorial   *validation.EditorialReport
 	Diagnostics *policy.Report
+	// Reviews is a recorded `reviews status` report, when the receipt has
+	// one. Review state is reported as facts; it never creates a blocker or
+	// acceptance.
+	Reviews *validation.ReviewReport
 }
 
 type Blocker struct {
@@ -91,8 +95,26 @@ type Section struct {
 	Facts
 	// Acceptance is section-scoped review or approval; none is recorded
 	// before ED5, so it is always not-recorded.
-	Acceptance string   `json:"acceptance"`
-	Blockers   Blockers `json:"blockers"`
+	Acceptance string `json:"acceptance"`
+	// Reviews is present only when the receipt records a review report.
+	Reviews  *SectionReviews `json:"reviews,omitempty"`
+	Blockers Blockers        `json:"blockers"`
+}
+
+// SectionReviews is a section's recorded review state: the least current
+// latest review across roles, and each role's latest. Not acceptance.
+type SectionReviews struct {
+	State string                       `json:"state"`
+	Roles []validation.RoleReviewState `json:"roles"`
+}
+
+// BookReviews summarizes the recorded review report: sections by review
+// state, reviewed anchors no longer in the snapshot, and finding history.
+type BookReviews struct {
+	Sections       map[string]int `json:"sections"`
+	Missing        []string       `json:"missing"`
+	Reopened       []string       `json:"reopened_findings"`
+	CarriedForward []string       `json:"carried_forward_findings"`
 }
 
 // Item is a row that names an anchor that cannot be placed in one section.
@@ -122,10 +144,11 @@ type Examples struct {
 // examples.
 type Book struct {
 	Facts
-	StaleBaseline         int      `json:"stale_baseline"`
-	ManuscriptUnavailable bool     `json:"manuscript_unavailable,omitempty"`
-	Examples              Examples `json:"examples"`
-	Blockers              Blockers `json:"blockers"`
+	StaleBaseline         int          `json:"stale_baseline"`
+	ManuscriptUnavailable bool         `json:"manuscript_unavailable,omitempty"`
+	Examples              Examples     `json:"examples"`
+	Reviews               *BookReviews `json:"reviews,omitempty"`
+	Blockers              Blockers     `json:"blockers"`
 }
 
 type Sources struct {
@@ -135,6 +158,8 @@ type Sources struct {
 	Diagnostics string `json:"diagnostics"`
 	References  string `json:"pending_references"`
 	Acceptance  string `json:"acceptance"`
+	// Reviews is present only when the receipt records a review report.
+	Reviews string `json:"reviews,omitempty"`
 }
 
 // Placement counts where each source's rows went. For every source,
@@ -410,7 +435,53 @@ func Project(in Input) (Report, error) {
 		}
 		r.Unattributed.Items = append(r.Unattributed.Items, item)
 	}
+	if in.Reviews != nil {
+		projectReviews(&r, d, *in.Reviews)
+	}
 	return r, nil
+}
+
+// projectReviews attaches a recorded review report made from this same
+// snapshot. A report from another snapshot is inconsistent and not joined.
+func projectReviews(r *Report, d document.Document, report validation.ReviewReport) {
+	if report.DocumentFingerprint == "" || report.DocumentFingerprint != inventory.DocumentFingerprint(d) {
+		r.Sources.Reviews = Inconsistent
+		return
+	}
+	r.Sources.Reviews = Recorded
+	byAnchor := map[string]validation.SectionReviewState{}
+	for _, s := range report.Sections {
+		byAnchor[s.Anchor] = s
+	}
+	book := &BookReviews{Sections: map[string]int{}, Missing: []string{}, Reopened: []string{}, CarriedForward: []string{}}
+	present := map[string]bool{}
+	for i := range r.Sections {
+		sec := &r.Sections[i]
+		if sec.Identity != "anchor" {
+			continue
+		}
+		present[sec.Anchor] = true
+		state := SectionReviews{State: validation.ReviewNotReviewed, Roles: []validation.RoleReviewState{}}
+		if s, ok := byAnchor[sec.Anchor]; ok && len(s.Roles) > 0 {
+			state = SectionReviews{State: s.State, Roles: s.Roles}
+		}
+		sec.Reviews = &state
+		book.Sections[state.State]++
+	}
+	for _, s := range report.Sections {
+		if !present[s.Anchor] && len(s.Roles) > 0 {
+			book.Missing = append(book.Missing, s.Anchor)
+		}
+	}
+	for _, f := range report.Findings {
+		if f.Reopened {
+			book.Reopened = append(book.Reopened, f.ID)
+		}
+		if f.CarriedForward {
+			book.CarriedForward = append(book.CarriedForward, f.ID)
+		}
+	}
+	r.Book.Reviews = book
 }
 
 // pendingEvents describes a reference blocker's recorded event count.

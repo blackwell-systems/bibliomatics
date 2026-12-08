@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/blackwell-systems/bibliomatics/internal/document"
@@ -281,5 +282,51 @@ func TestPendingEventsDetailIsSingularForOneEvent(t *testing.T) {
 		if got := pendingEvents(n); got != want {
 			t.Fatalf("pendingEvents(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+// Recorded review state is joined as facts only, never as blockers or
+// acceptance, and only from a report made from the same snapshot (#15).
+func TestReviewStateIsFactsOnly(t *testing.T) {
+	d := fixture(t)
+	without, err := json.Marshal(project(t, Input{Document: d, Coverage: coverage(d), Editorial: editorial(), Diagnostics: diagnostics()}))
+	if err != nil || strings.Contains(string(without), `"reviews"`) {
+		t.Fatalf("review keys without a review report: %v", err)
+	}
+	contents := map[string]document.SectionContent{}
+	for _, c := range d.SectionContents() {
+		contents[c.Anchor] = c
+	}
+	rec := func(id, role, anchor, digest string) validation.ReviewRecord {
+		return validation.ReviewRecord{ID: id, Revision: "abcdef0", Role: role, Method: "ai-assisted", Evidence: "e", Sections: []validation.ReviewSection{{Anchor: anchor, Version: document.SectionFingerprintVersion, SHA256: digest}}, Findings: []validation.ReviewObservation{{ID: "f1", Observed: "resolved"}}}
+	}
+	rows := []validation.ReviewRecord{
+		rec("r1", "technical", "guide", contents["guide"].Digest),
+		rec("r2", "layout", "guide", strings.Repeat("0", 64)),
+		rec("r3", "technical", "gone-section", strings.Repeat("0", 64)),
+	}
+	report := validation.ReviewFreshness(d, rows, map[string]string{"f1": "open"}, nil, nil)
+	report.DocumentFingerprint = inventory.DocumentFingerprint(d)
+	base := project(t, Input{Document: d, Coverage: coverage(d), Editorial: editorial(), Diagnostics: diagnostics()})
+	r := project(t, Input{Document: d, Coverage: coverage(d), Editorial: editorial(), Diagnostics: diagnostics(), Reviews: &report})
+	if r.Sources.Reviews != Recorded || r.Totals.Blockers != base.Totals.Blockers {
+		t.Fatalf("%+v %+v", r.Sources, r.Totals.Blockers)
+	}
+	guide := section(t, r, "guide")
+	if guide.Acceptance != NotRecorded || guide.Reviews == nil || guide.Reviews.State != validation.ReviewStale || len(guide.Reviews.Roles) != 2 {
+		t.Fatalf("%+v", guide.Reviews)
+	}
+	if child := section(t, r, "child"); child.Reviews == nil || child.Reviews.State != validation.ReviewNotReviewed {
+		t.Fatalf("%+v", child.Reviews)
+	}
+	b := r.Book.Reviews
+	if b == nil || b.Sections[validation.ReviewStale] != 1 || b.Sections[validation.ReviewNotReviewed] != 1 || len(b.Missing) != 1 || b.Missing[0] != "gone-section" || len(b.Reopened) != 1 {
+		t.Fatalf("%+v", b)
+	}
+	// A report from another snapshot is not joined.
+	report.DocumentFingerprint = strings.Repeat("1", 64)
+	r = project(t, Input{Document: d, Reviews: &report})
+	if r.Sources.Reviews != Inconsistent || section(t, r, "guide").Reviews != nil || r.Book.Reviews != nil {
+		t.Fatalf("%+v", r.Sources)
 	}
 }

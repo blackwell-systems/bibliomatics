@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/inventory"
 	"github.com/blackwell-systems/bibliomatics/internal/validation"
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
@@ -139,6 +140,7 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	report := validation.ReviewFreshness(d, rows, status, digest, requested)
+	report.DocumentFingerprint = inventory.DocumentFingerprint(d)
 	if *opts.report != "" {
 		if err = writeJSON(*opts.report, report); err != nil {
 			return fail(errOut, "reviews", err)

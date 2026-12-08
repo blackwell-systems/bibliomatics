@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -76,6 +77,20 @@ func readOptional[T any](ctx context.Context, s *Inspection, e evidence.Result, 
 
 func decodeCoverageReport(raw []byte) (inventory.Report, error) { return inventory.DecodeReport(raw) }
 
+// decodeReviewReport reads a recorded `reviews status` report strictly.
+func decodeReviewReport(raw []byte) (validation.ReviewReport, error) {
+	var r validation.ReviewReport
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&r); err != nil {
+		return r, fmt.Errorf("invalid review report: %w", err)
+	}
+	if r.SchemaVersion != 1 {
+		return r, fmt.Errorf("unsupported review report schema version %d", r.SchemaVersion)
+	}
+	return r, nil
+}
+
 func decodeEditorialReport(raw []byte) (validation.EditorialReport, error) {
 	if _, err := decodeEditorial(raw); err != nil {
 		return validation.EditorialReport{}, err
@@ -124,6 +139,9 @@ func (s *Inspection) SectionReadiness(ctx context.Context, req SectionReadinessR
 			return SectionReadinessPage{}, err
 		}
 		if in.Diagnostics, err = readOptional(ctx, s, e, "diagnostics.json", decodeDiagnosticsReport); err != nil {
+			return SectionReadinessPage{}, err
+		}
+		if in.Reviews, err = readOptional(ctx, s, e, "reviews.json", decodeReviewReport); err != nil {
 			return SectionReadinessPage{}, err
 		}
 		r, err := readiness.Project(in)

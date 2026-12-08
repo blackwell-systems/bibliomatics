@@ -30,17 +30,18 @@
     }
     return String(value);
   }
-  const statusKeys=new Set(["status","state","resolution","disposition","severity","class","outcome","result","owner_state","acceptance"]);
+  const statusKeys=new Set(["status","state","resolution","disposition","severity","class","outcome","result","owner_state","acceptance","reviews"]);
   const tones={
     // "recorded" and "verified" are author-recorded registry states, not review or approval: keep them neutral.
     good:["pass","passed","current","resolved","complete","reported-complete","succeeded","present","located"],
     bad:["fail","failed","stale","blocking","invalid","missing","missing_required","unresolved","ambiguous","must-fix","error","rejected","inconsistent"],
-    warn:["incomplete","not-run","pending","warning","unplanned","planned","drafted","baseline","should-fix","open","unavailable","not-configured","policy-off","outside-section","missing_optional","undeclared"]
+    warn:["incomplete","not-run","pending","warning","unplanned","planned","drafted","baseline","should-fix","open","unavailable","not-configured","policy-off","outside-section","missing_optional","undeclared","unknown","not-reviewed"]
   };
   function tone(key,value) {
     if(typeof value==="boolean")return /passed$/.test(key)?(value?"good":"bad"):"neutral";
     if(!statusKeys.has(key)||typeof value!=="string")return "";
-    // Finding statuses resolved/accepted are author-recorded, not review.
+    // Finding statuses resolved/accepted are author-recorded, not review, and
+    // a fresh recorded review is not approval: both stay neutral.
     if(key==="status"&&(value==="resolved"||value==="accepted"))return "neutral";
     for(const [name,values] of Object.entries(tones))if(values.includes(value))return name;
     return "neutral";
@@ -787,7 +788,8 @@
     for(const sec of d.sections){
       const item=record(sec.title||sec.anchor||"(Untitled section)",{anchor:sec.anchor,identity:sec.identity,depth:sec.depth,
         coverage:countsText(sec.coverage),claims:countsText(sec.claims),findings:countsText(sec.findings),diagnostics:countsText(sec.diagnostics),
-        pending_references:sec.pending_references.events?plural(sec.pending_references.events,"event")+" to "+plural(sec.pending_references.targets,"target"):"None recorded",acceptance:sec.acceptance});
+        pending_references:sec.pending_references.events?plural(sec.pending_references.events,"event")+" to "+plural(sec.pending_references.targets,"target"):"None recorded",acceptance:sec.acceptance,
+        reviews:sec.reviews?sec.reviews.state:"",review_roles:sec.reviews&&sec.reviews.roles.length?sec.reviews.roles.map(r=>r.role+" "+r.state+" ("+r.latest_review+")").join(", "):""});
       item.classList.add("section-depth-"+Math.min(4,sec.depth||0));
       action(item,"Inspect section",{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:sec.node_index});
       blockerList(item,sec.blockers,envelope);
@@ -805,6 +807,11 @@
     const book=record("Book-level facts",{coverage:countsText(b.coverage),diagnostics:countsText(b.diagnostics),stale_baseline:b.stale_baseline,
       examples:(b.examples.requested?"requested":"not requested")+", "+b.examples.failures+" failures; no section attribution",manuscript_unavailable:b.manuscript_unavailable||""});
     blockerList(book,b.blockers,envelope);root.append(book);
+    if(b.reviews){
+      const rv=b.reviews,reviews=record("Recorded reviews (not acceptance or approval)",{sections:countsText(rv.sections),
+        missing_sections:rv.missing.join(", ")||"None",reopened_findings:rv.reopened_findings.join(", ")||"None",carried_forward_findings:rv.carried_forward_findings.join(", ")||"None"});
+      root.append(reviews);
+    }
     const stages=record("Book-level quality stages",{stages_state:d.stages_state});
     for(const st of d.stages||[])info(stages,st.stage,st.status);
     root.append(stages);
