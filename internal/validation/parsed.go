@@ -167,6 +167,11 @@ func (c *Check) parsedProse(where, source string) {
 }
 
 func (c *Check) consumeDocument(d document.Document) {
+	for _, n := range d.Nodes {
+		if n.Kind == "section" && n.ID != "" {
+			c.sections[n.ID] = true
+		}
+	}
 	paths, err := d.IncludePaths()
 	if err != nil {
 		c.integrity(d.Entry, err.Error())

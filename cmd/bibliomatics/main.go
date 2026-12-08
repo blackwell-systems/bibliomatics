@@ -35,6 +35,7 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 	includes := opts.includes
 	registries := *opts.registries
 	editorial := []struct{ kind, path string }{{"claims", *opts.claims}, {"findings", *opts.findings}}
+	reviewsPath := *opts.reviews
 	if *input == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "document: --input required; unexpected positional arguments are not allowed")
 		return 2
@@ -44,8 +45,8 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "document", err)
 	}
 	if *includes {
-		if len(registries) != 0 || *report != "" || *opts.claims != "" || *opts.findings != "" {
-			fmt.Fprintln(errOut, "document: --includes cannot be combined with --registry, --claims, --findings or --report")
+		if len(registries) != 0 || *report != "" || *opts.claims != "" || *opts.findings != "" || reviewsPath != "" {
+			fmt.Fprintln(errOut, "document: --includes cannot be combined with --registry, --claims, --findings, --reviews or --report")
 			return 2
 		}
 		paths, err := d.IncludePaths()
@@ -82,6 +83,7 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 	// Typed editorial registries get the same integrity rules as check, so
 	// a fast Docker-free run catches what check would block. Release rules
 	// (pending claims, open findings) are not applied here.
+	var knownFinding func(string) bool
 	anchors := map[string]bool{}
 	for _, a := range r.Anchors {
 		anchors[a] = true
@@ -102,6 +104,30 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 			return fail(errOut, "document", fmt.Errorf("registry must contain a row array: %s", reg.path))
 		}
 		for _, issue := range validation.EditorialIssues(reg.kind, entries, func(a string) bool { return anchors[a] }) {
+			r.Findings = append(r.Findings, issue.Where+": "+issue.Message)
+		}
+		if reg.kind == "findings" {
+			ids := map[string]bool{}
+			for _, e := range entries {
+				ids[e.ID] = true
+			}
+			knownFinding = func(id string) bool { return ids[id] }
+		}
+	}
+	if reviewsPath != "" {
+		b, e := os.ReadFile(reviewsPath)
+		if e != nil {
+			return fail(errOut, "document", e)
+		}
+		rows, e := validation.DecodeReviews(b)
+		if e != nil {
+			return fail(errOut, "document", fmt.Errorf("reviews registry %s: %w", reviewsPath, e))
+		}
+		sections := map[string]bool{}
+		for _, c := range d.SectionContents() {
+			sections[c.Anchor] = true
+		}
+		for _, issue := range validation.ReviewIssues(rows, func(a string) bool { return sections[a] }, knownFinding) {
 			r.Findings = append(r.Findings, issue.Where+": "+issue.Message)
 		}
 	}
@@ -167,6 +193,7 @@ type cliDocumentOptions struct {
 	registries *values
 	claims     *string
 	findings   *string
+	reviews    *string
 }
 
 func bindDocumentFlags(f *flag.FlagSet) cliDocumentOptions {
@@ -177,7 +204,9 @@ func bindDocumentFlags(f *flag.FlagSet) cliDocumentOptions {
 	f.Var(&registries, "registry", "registry JSON array (repeatable)")
 	claims := f.String("claims", "", "claims registry checked with the same integrity rules as check")
 	findings := f.String("findings", "", "findings registry checked with the same integrity rules as check")
+	reviews := f.String("reviews", "", "review registry checked with the same integrity rules as check (needs --findings when reviews cite findings)")
 	return cliDocumentOptions{
+		reviews:    reviews,
 		claims:     claims,
 		findings:   findings,
 		input:      input,

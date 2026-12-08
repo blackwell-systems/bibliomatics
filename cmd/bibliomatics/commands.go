@@ -48,6 +48,14 @@ func commandRegistry() []commandEntry {
 				bindClaimsFlags(f, action)
 			}
 		}},
+		{description: commandDescription{Name: "reviews", Summary: "fingerprint reviewed sections and report recorded review freshness", Group: "editorial", Authority: "local-read-write", Children: []commandDescription{
+			{Name: "fingerprint", Summary: "print section and file digests for a review record", Group: "editorial", Authority: "read-only"},
+			{Name: "status", Summary: "report which recorded reviews match current content", Group: "editorial", Authority: "local-read-write"},
+		}}, run: reviewsCommand, bind: func(f *flag.FlagSet, action string) {
+			if action != "" {
+				bindReviewsFlags(f, action)
+			}
+		}},
 		{description: commandDescription{Name: "inspect", Summary: "query current sealed evidence and reports", Group: "inspection", Authority: "read-only"}, run: inspectBook, bind: func(f *flag.FlagSet, _ string) { bindInspectFlags(f) }},
 		{description: commandDescription{Name: "serve", Summary: "open local read-only Studio workbench", Group: "inspection", Authority: "local-service"}, run: serveStudio, bind: func(f *flag.FlagSet, _ string) { bindServeFlags(f) }},
 		{description: commandDescription{Name: "jobs", Summary: "manage explicitly authorized foreground parser jobs (Linux preview)", Group: "operations", Authority: "operator-controlled", Children: []commandDescription{

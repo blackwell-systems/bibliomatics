@@ -215,3 +215,31 @@ The maintainer accepted these recommendations on 2026-12-06:
 4. Keep unused planned declarations informational.
 
 On 2026-12-06 ED1 was reconciled against a private consumer, matching its counts and baseline comparison exactly (#11). The consumer's chapter grouping demonstrated the ownership need, and the maintainer authorized ED1b with one correction: an owner is an opaque publication label rather than an existing section anchor, because destination chapters are usually unwritten.
+
+## ED5 review records (#15)
+
+**Existing contracts, kept.**
+- Findings keep their only status store, the findings registry (`open`, `resolved`, `accepted`). Finding status `accepted` means the finding was accepted as is. It is not section acceptance.
+- Claims keep `verified_against`.
+- Coverage keeps `reviewer` and `reviewed_fingerprint`, which bind a declaration review to its fingerprint.
+- The A4 `ReviewIdentity` and `DecisionStore` are not reused. They are Linux-only, operator-bound, proposal-scoped records of draft decisions, and are not exposed. Extending them to sections would grant decision authority through a path built for proposals.
+
+**Added (first step).**
+- An optional `reviews` registry of review records. Each record carries a revision label, role, method (`human`, `ai-assisted` or `automated`), evidence, the reviewed sections with versioned content fingerprints, digests of shown files, and the findings the review observed.
+- The fingerprint (`section-content-v1`) is the binding and the revision is a label. Records reference finding IDs; they never hold finding status.
+- `check` and `document --reviews` validate the registry with one shared function.
+- `reviews fingerprint` emits digests. `reviews status` projects freshness per review and section, plus finding history (reopened, carried forward).
+
+**Unchanged when no review registry is configured:**
+- `editorial.json`;
+- `check` diagnostics;
+- section readiness (`acceptance: not-recorded`);
+- `release_approved`;
+- `manual_review_required`.
+
+**Measured.** On a private consumer, the fingerprint was compared across three consecutive revisions in which a small prose edit was made each time. Each edit changed exactly one section fingerprint, the section containing it, even though later sections in the same file moved. Commits that changed only figures changed no fingerprint, which is why shown files are recorded separately and are otherwise reported `unknown`, never `fresh`.
+
+**Not yet implemented.**
+- Readiness, Studio and MCP integration of review state.
+- Sealing the review registry as an evidence artifact.
+- Explicit section acceptance. What counts as authorized acceptance must be decided before it is built. It must never change `release_approved` or `manual_review_required`, and must never be derived from a review or a passing check.

@@ -17,6 +17,9 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `claims` | editorial | local-read-write | record the author's claim status transitions in a registry |
 | `claims promote` | editorial | local-read-write | record pending claims as verified with verified_against |
 | `claims reopen` | editorial | local-read-write | record verified claims as pending again |
+| `reviews` | editorial | local-read-write | fingerprint reviewed sections and report recorded review freshness |
+| `reviews fingerprint` | editorial | read-only | print section and file digests for a review record |
+| `reviews status` | editorial | local-read-write | report which recorded reviews match current content |
 | `inspect` | inspection | read-only | query current sealed evidence and reports |
 | `serve` | inspection | local-service | open local read-only Studio workbench |
 | `jobs` | operations | operator-controlled | manage explicitly authorized foreground parser jobs (Linux preview) |

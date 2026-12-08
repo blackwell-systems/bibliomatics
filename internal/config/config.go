@@ -24,14 +24,17 @@ type Prose struct {
 }
 type Config struct {
 	policy.Config
-	ParserImage           string                     `json:"parser_image"`
-	Entries               []string                   `json:"entries"`
-	Attributes            map[string]string          `json:"attributes"`
-	Listing               Listing                    `json:"listing"`
-	Prose                 Prose                      `json:"prose"`
-	Concepts              string                     `json:"concepts"`
-	Claims                string                     `json:"claims"`
-	Findings              string                     `json:"findings"`
+	ParserImage string            `json:"parser_image"`
+	Entries     []string          `json:"entries"`
+	Attributes  map[string]string `json:"attributes"`
+	Listing     Listing           `json:"listing"`
+	Prose       Prose             `json:"prose"`
+	Concepts    string            `json:"concepts"`
+	Claims      string            `json:"claims"`
+	Findings    string            `json:"findings"`
+	// Reviews is an optional review registry (ED5). It records reviews of
+	// exact section content; it is not acceptance or approval.
+	Reviews               string                     `json:"reviews,omitempty"`
 	Examples              string                     `json:"examples"`
 	PlannedDestinations   string                     `json:"planned_destinations"`
 	Baseline              string                     `json:"baseline"`

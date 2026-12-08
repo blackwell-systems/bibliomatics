@@ -23,6 +23,7 @@ See the [runnable quickstart](../quickstart.md) for an entire example repository
 | `concepts` | string | Root-relative concept registry path. |
 | `claims` | string | Root-relative claim/evidence registry path. |
 | `findings` | string | Root-relative review registry path. |
+| `reviews` | string | Optional root-relative review record registry (ED5). `check` validates it; `reviews status` reports freshness. Records are not acceptance or approval. |
 | `examples` | string | Root-relative example manifest path. |
 | `languages` | object | Named runtime adapter configurations. |
 | `baseline` | string | Optional reviewed root-relative debt baseline. |

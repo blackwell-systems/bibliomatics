@@ -11,6 +11,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
 | `claims` | Claims registry and claim IDs; `verified_against` text to promote | The same registry with only the named rows changed, and a per-row diff |
+| `reviews` | Document snapshot, section anchors; review registry for status | Section and file digests for a review record, or a freshness report per review, section and finding |
 | `references` | Parser-backed document JSON; optional destination plan or prior reference report | Per-target cross-reference report or baseline comparison JSON |
 | `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
 | `concepts` | Document snapshot, concept registry, report path | Graph JSON and optional DOT |
@@ -120,6 +121,60 @@ bibliomatics claims reopen --registry metadata/claims.json --ids beta-claim
 `promote` sets `status` to `verified` and `verified_against` together on pending claims. `reopen` sets verified claims back to `pending` and removes their `verified_against` value, which stays in version control history. Both refuse the whole request, writing nothing, when an ID is unknown or repeated, a claim is not in the expected status, `--verified-against` is empty, or an edited row would fail `check`'s claim rules.
 
 Only the named rows change. Key order, unknown fields, spacing, escapes and the trailing newline are preserved everywhere else, and the file is replaced atomically. Each changed row is printed as a line diff; `--dry-run` prints the diff without writing. The registry path is resolved inside `--root` (default `.`). The command records the author's status; it is not review or approval, and it does not check section anchors (run `document --claims` or `check` for that).
+
+## Record reviews of exact content (ED5)
+
+A review record states that a review of a given role and method looked at exact section content and observed some findings. It is stored in an optional registry configured as `reviews` in `bookcheck.json`:
+
+```json
+[{
+  "id": "review-alpha-technical-1",
+  "revision": "0123abc",
+  "role": "technical",
+  "method": "ai-assisted",
+  "evidence": "https://example.com/review/1",
+  "sections": [{"anchor": "sec-alpha", "version": "section-content-v1", "sha256": "<from reviews fingerprint>"}],
+  "assets": [{"path": "book/figures/alpha.svg", "sha256": "<from reviews fingerprint>"}],
+  "findings": [{"id": "alpha-wording", "observed": "open"}]
+}]
+```
+
+Never type the digests. Produce them from the snapshot of the reviewed revision:
+
+```bash
+bibliomatics reviews fingerprint --document build/document.json --sections sec-alpha,sec-beta --root .
+bibliomatics reviews status --document build/document.json --reviews metadata/reviews.json \
+  --findings metadata/findings.json --root . --sections sec-alpha,sec-beta,sec-gamma
+```
+
+**What a fingerprint covers.** A section's `section-content-v1` fingerprint covers its heading and the blocks whose nearest enclosing section it is: their raw prose and listing source, titles, styles, IDs, image targets and inline cross-reference and index events. It excludes line numbers, node positions, file paths and nested sections. An edit therefore changes only the section it is in. Moving content elsewhere in the file changes nothing.
+
+**Files a section shows.** Figures and other shown files are not in the snapshot. `fingerprint` hashes them with `--root` and fails, listing them, when it cannot.
+
+**Freshness.** `status` reports each reviewed section as:
+- `fresh`: the content and every shown file match;
+- `stale`: the content or a shown file changed;
+- `unknown`: a shown file's digest was not recorded or cannot be read now, or the fingerprint version differs;
+- `missing`: the section no longer exists.
+
+Requested sections no review covers are `not-reviewed`. Only changed sections become stale; nothing else is invalidated.
+
+**Findings.** The current status of a finding stays in the findings registry. A review only records what it observed, and `status` derives each finding's history in registry order:
+- *reopened*: it was observed resolved or accepted, then open later, either by a later review or by the registry now;
+- *carried forward*: it was observed open by two or more reviews.
+
+**Validation.** `check`, and `document --reviews` together with `--findings`, apply the same rules:
+- unique IDs;
+- a lowercase hexadecimal `revision`, which is a label only (the fingerprint is the binding);
+- non-empty `role` and `evidence`;
+- `method` of `human`, `ai-assisted` or `automated`;
+- every anchor a section, with a current fingerprint version and well-formed digests;
+- every cited finding present in the findings registry;
+- no unknown fields.
+
+Staleness never fails `check`; changed content is ordinary editing.
+
+**What a record is not.** A record is a statement by whoever wrote it. The method is not authenticated, and an `ai-assisted` or `human` review is not acceptance or approval. Section acceptance is not implemented yet.
 
 ## Track cross-reference obligations
 

@@ -81,6 +81,7 @@ func checkBook(args []string, out, errOut io.Writer) int {
 	pending := v.CheckPlannedReferences(*release)
 	v.Concepts(*release)
 	editorial := v.Editorial(*release)
+	v.Reviews()
 	v.Examples(context.Background(), *execute, *release)
 	if len(changed) > 0 {
 		entries, e := v.Affected(changed)
