@@ -719,6 +719,8 @@
     }
     root.append(nodes);
   }
+  // "1 event", "2 events"; counts are shown as recorded, never rounded.
+  function plural(n,word) { return n+" "+word+(n===1?"":"s"); }
   // "drafted 3, complete 1"; recorded counts are text, never a score.
   function countsText(counts) {
     const entries=Object.entries(counts||{}).filter(([,n])=>n>0).sort(([a],[b])=>a.localeCompare(b));
@@ -757,7 +759,7 @@
     root.append(cards,element("p","Events are recorded parser events, not macro occurrences. Pending means declared in the destination plan but not yet written.","muted"));
     if(d.pending_by_owner&&d.pending_by_owner.length){
       const owners=record("Pending by declared owner",{});
-      for(const g of d.pending_by_owner)info(owners,g.owner?(g.owner.title||g.owner.id):"Unassigned",g.targets+" referenced, "+g.events+" events, "+g.unused+" unreferenced");
+      for(const g of d.pending_by_owner)info(owners,g.owner?(g.owner.title||g.owner.id):"Unassigned",g.targets+" referenced, "+plural(g.events,"event")+", "+g.unused+" unreferenced");
       root.append(owners);
     }
     for(const target of d.targets){
@@ -785,7 +787,7 @@
     for(const sec of d.sections){
       const item=record(sec.title||sec.anchor||"(Untitled section)",{anchor:sec.anchor,identity:sec.identity,depth:sec.depth,
         coverage:countsText(sec.coverage),claims:countsText(sec.claims),findings:countsText(sec.findings),diagnostics:countsText(sec.diagnostics),
-        pending_references:sec.pending_references.events?sec.pending_references.events+" events to "+sec.pending_references.targets+" targets":"None recorded",acceptance:sec.acceptance});
+        pending_references:sec.pending_references.events?plural(sec.pending_references.events,"event")+" to "+plural(sec.pending_references.targets,"target"):"None recorded",acceptance:sec.acceptance});
       item.classList.add("section-depth-"+Math.min(4,sec.depth||0));
       action(item,"Inspect section",{operation:"section",snapshot:envelope.evidence.receipt_sha256,node_index:sec.node_index});
       blockerList(item,sec.blockers,envelope);

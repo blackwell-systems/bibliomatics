@@ -375,7 +375,7 @@ func Project(in Input) (Report, error) {
 	}
 	pendingBlockers := func(counts map[string]int, c *collector) int {
 		for target, n := range counts {
-			c.add(Blocker{BlockerReference, target, fmt.Sprintf("%d pending reference events", n)})
+			c.add(Blocker{BlockerReference, target, pendingEvents(n)})
 		}
 		return len(counts)
 	}
@@ -411,4 +411,12 @@ func Project(in Input) (Report, error) {
 		r.Unattributed.Items = append(r.Unattributed.Items, item)
 	}
 	return r, nil
+}
+
+// pendingEvents describes a reference blocker's recorded event count.
+func pendingEvents(n int) string {
+	if n == 1 {
+		return "1 pending reference event"
+	}
+	return fmt.Sprintf("%d pending reference events", n)
 }

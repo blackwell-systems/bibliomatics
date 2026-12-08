@@ -275,3 +275,11 @@ func TestScaleBounds(t *testing.T) {
 		t.Fatalf("section row %d bytes exceeds the service row limit", len(raw))
 	}
 }
+
+func TestPendingEventsDetailIsSingularForOneEvent(t *testing.T) {
+	for n, want := range map[int]string{1: "1 pending reference event", 2: "2 pending reference events", 0: "0 pending reference events"} {
+		if got := pendingEvents(n); got != want {
+			t.Fatalf("pendingEvents(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
