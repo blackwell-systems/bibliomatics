@@ -39,6 +39,13 @@ type ReviewManifest struct {
 	ExpectedText []string `json:"expected_text,omitempty"`
 	// PrintIndex uses the pdf-verify print-index format.
 	PrintIndex *PrintIndex `json:"print_index,omitempty"`
+	// DestinationMode "source-anchor" compares named destinations by the
+	// source anchor they encode, for renderers whose destination names embed
+	// a per-render file name.
+	DestinationMode string `json:"destination_mode,omitempty"`
+	// TolerateLongNames accepts Poppler's over-length name token warning, as
+	// in pdf-verify.
+	TolerateLongNames bool `json:"tolerate_long_names,omitempty"`
 }
 
 // ReviewCheck summarizes one check. State is "checked" or "not-configured".
@@ -123,7 +130,28 @@ func (m ReviewManifest) Validate() error {
 			return err
 		}
 	}
+	if m.DestinationMode != "" && m.DestinationMode != "source-anchor" {
+		return fmt.Errorf("unsupported destination_mode %q", m.DestinationMode)
+	}
 	return nil
+}
+
+// anchorDestinations keys destinations by the source anchor they encode.
+// Names that encode no anchor are kept as they are.
+func anchorDestinations(dests map[string]int) (map[string]int, []string) {
+	out := map[string]int{}
+	conflicts := []string{}
+	for name, page := range dests {
+		key := name
+		if anchor := sourceAnchor(name); anchor != "" {
+			key = anchor
+		}
+		if prior, ok := out[key]; ok && prior != page {
+			conflicts = append(conflicts, key)
+		}
+		out[key] = page
+	}
+	return out, conflicts
 }
 
 // layout is pdftotext -bbox-layout output: words grouped into lines.
@@ -138,11 +166,11 @@ type layout struct {
 }
 
 // pageLines extracts each page's text lines. Words are whitespace-normalized.
-func pageLines(ctx context.Context, file string, pages int) ([][]string, error) {
+func pageLines(ctx context.Context, file string, pages int, policy diagnosticPolicy) ([][]string, error) {
 	out := make([][]string, 0, pages)
 	for first := 1; first <= pages; first += 16 {
 		last := min(first+15, pages)
-		data, _, err := runPolicy(ctx, diagnosticPolicy{emptyPages: true}, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox-layout", "-enc", "UTF-8", file, "-")
+		data, _, err := runPolicy(ctx, policy, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox-layout", "-enc", "UTF-8", file, "-")
 		if err != nil {
 			return nil, err
 		}
@@ -232,6 +260,7 @@ func Review(ctx context.Context, m ReviewManifest) (ReviewReport, error) {
 	if err := m.Validate(); err != nil {
 		return v.report, err
 	}
+	policy := diagnosticPolicy{longNames: m.TolerateLongNames, emptyPages: true}
 	evidence := make([]PDFEvidence, len(m.Themes))
 	files := make([]string, len(m.Themes))
 	for i, t := range m.Themes {
@@ -243,22 +272,32 @@ func Review(ctx context.Context, m ReviewManifest) (ReviewReport, error) {
 			return v.report, fmt.Errorf("theme %s: expected regular PDF file: %s", t.Name, t.PDF)
 		}
 		files[i] = file
-		if evidence[i], err = snapshot(ctx, file); err != nil {
+		if evidence[i], err = snapshotWith(ctx, file, policy); err != nil {
 			return v.report, fmt.Errorf("theme %s: %w", t.Name, err)
 		}
 		v.report.Themes = append(v.report.Themes, ReviewedTheme{t.Name, evidence[i].SHA256, len(evidence[i].Pages)})
 	}
 	reference := m.Themes[0].Name
 	// Theme parity: physical structure and per-page text match the reference.
-	parity := 0
+	compared := evidence
+	if m.DestinationMode == "source-anchor" {
+		compared = make([]PDFEvidence, len(evidence))
+		for i, e := range evidence {
+			var conflicts []string
+			e.Destinations, conflicts = anchorDestinations(e.Destinations)
+			for _, anchor := range conflicts {
+				v.add("parity", 0, m.Themes[i].Name, "source anchor names destinations on different pages: "+anchor)
+			}
+			compared[i] = e
+		}
+	}
 	for i := 1; i < len(m.Themes); i++ {
-		c, err := compareEvidence("edition", evidence[0], evidence[i])
+		c, err := compareEvidence("edition", compared[0], compared[i])
 		if err != nil {
 			return v.report, err
 		}
 		for _, f := range c.Findings {
 			v.add("parity", f.Page, m.Themes[i].Name, f.Message+" (compared with "+reference+")")
-			parity++
 		}
 	}
 	v.check("parity", true, nil)
@@ -278,7 +317,7 @@ func Review(ctx context.Context, m ReviewManifest) (ReviewReport, error) {
 	}
 	rawCount := 0
 	for i, t := range m.Themes {
-		lines, err := pageLines(ctx, files[i], len(evidence[i].Pages))
+		lines, err := pageLines(ctx, files[i], len(evidence[i].Pages), policy)
 		if err != nil {
 			return v.report, fmt.Errorf("theme %s: %w", t.Name, err)
 		}
@@ -347,7 +386,7 @@ func Review(ctx context.Context, m ReviewManifest) (ReviewReport, error) {
 	// Print index: index page labels resolve to the expected destinations.
 	if m.PrintIndex != nil {
 		for i, t := range m.Themes {
-			r := Report{Pages: len(evidence[i].Pages), Destinations: evidence[i].Destinations}
+			r := Report{Pages: len(evidence[i].Pages), Destinations: evidence[i].Destinations, Expectations: Manifest{TolerateLongNames: m.TolerateLongNames}}
 			geometry := make([][2]float64, 0, r.Pages)
 			for _, p := range evidence[i].Pages {
 				geometry = append(geometry, [2]float64{p.Width, p.Height})

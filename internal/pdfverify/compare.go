@@ -63,13 +63,17 @@ func (e PDFEvidence) validate() error {
 }
 
 func snapshot(ctx context.Context, file string) (PDFEvidence, error) {
+	return snapshotWith(ctx, file, diagnosticPolicy{emptyPages: true})
+}
+
+func snapshotWith(ctx context.Context, file string, policy diagnosticPolicy) (PDFEvidence, error) {
 	e := PDFEvidence{Pages: []PageEvidence{}}
 	var err error
 	e.SHA256, err = fingerprint(file)
 	if err != nil {
 		return e, err
 	}
-	data, err := run(ctx, "pdfinfo", file)
+	data, _, err := runPolicy(ctx, diagnosticPolicy{longNames: policy.longNames}, "pdfinfo", file)
 	if err != nil {
 		return e, err
 	}
@@ -81,7 +85,7 @@ func snapshot(ctx context.Context, file string) (PDFEvidence, error) {
 	if err != nil || count < 1 || count > 100000 {
 		return e, fmt.Errorf("unsupported PDF page count")
 	}
-	data, err = run(ctx, "pdfinfo", "-dests", file)
+	data, _, err = runPolicy(ctx, diagnosticPolicy{longNames: policy.longNames}, "pdfinfo", "-dests", file)
 	if err != nil {
 		return e, err
 	}
@@ -92,7 +96,7 @@ func snapshot(ctx context.Context, file string) (PDFEvidence, error) {
 	for first := 1; first <= count; first += 16 {
 		last := min(first+15, count)
 		var counts diagnosticCounts
-		data, counts, err = runPolicy(ctx, diagnosticPolicy{emptyPages: true}, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
+		data, counts, err = runPolicy(ctx, policy, "pdftotext", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), "-cropbox", "-bbox", "-enc", "UTF-8", file, "-")
 		if err != nil {
 			return e, err
 		}

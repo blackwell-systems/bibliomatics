@@ -253,6 +253,8 @@ bibliomatics pdf-review --manifest build/review/chapter.json --report build/revi
 | Expected text (`expected-text`) | `expected_text` | Terms that do not appear anywhere in the entry. A term may break across lines at a space, after a hyphen (`Read-` / `only`), at a soft hyphenation break inside a word, or after `.` or `/`. |
 | Print index (`print-index`) | `print_index` | Index rows whose printed page labels differ from their destinations, in the [`pdf-verify` print-index format](../pdf-verification.md). |
 
+Set `"destination_mode": "source-anchor"` when the renderer writes a per-render file name into destination names (Vivliostyle's `viv-id-` names do this). Parity then compares destinations by the source anchor each name encodes. Set `"tolerate_long_names": true` to accept Poppler's over-length name warning, as in `pdf-verify`.
+
 Every content check runs on every theme. A finding that appears identically in several themes is reported once, listing those themes. A defect in only one theme names only that theme, and usually also appears as a `parity` difference on the same page.
 
 Each check's `state` is `checked` or `not-configured`, so an unconfigured check is never reported as passing. `passed` is true only when there are no findings.

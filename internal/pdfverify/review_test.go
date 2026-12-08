@@ -175,3 +175,22 @@ func TestReviewManifestValidation(t *testing.T) {
 		}
 	}
 }
+
+// Renderers that embed a per-render file name in destination names compare
+// by source anchor instead (#33).
+func TestAnchorDestinations(t *testing.T) {
+	const a = "viv-id-http:003a:002f:002flocalhost:003a13000:002f_111:002ehtml:0023"
+	const b = "viv-id-http:003a:002f:002flocalhost:003a13000:002f_222:002ehtml:0023"
+	light, _ := anchorDestinations(map[string]int{a + "sec-one": 1, a + "sec-two": 2, "plain": 3})
+	dark, _ := anchorDestinations(map[string]int{b + "sec-one": 1, b + "sec-two": 2, "plain": 3})
+	if len(light) != 3 || light["sec-one"] != 1 || light["plain"] != 3 || fmt.Sprint(light) != fmt.Sprint(dark) {
+		t.Fatal(light, dark)
+	}
+	if _, conflicts := anchorDestinations(map[string]int{a + "sec-one": 1, b + "sec-one": 2}); !slices.Equal(conflicts, []string{"sec-one"}) {
+		t.Fatal(conflicts)
+	}
+	bad := ReviewManifest{SchemaVersion: 1, Themes: []ReviewTheme{{"light", "a.pdf"}}, DestinationMode: "names"}
+	if bad.Validate() == nil {
+		t.Fatal("accepted unknown destination_mode")
+	}
+}
