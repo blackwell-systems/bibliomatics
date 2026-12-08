@@ -37,6 +37,8 @@ Two views expose the editorial engineering projections through the same shared s
 - **Cross-references** shows target counts by class (resolved, pending, unresolved) and unused declarations, any declared owner groups, and one record per target with its class, event and source counts, declared owner and where it is defined. Each recorded source links to its section. Filter by an exact target ID.
 - **Section readiness** shows each source's state (recorded, not-run, inconsistent, or a registry state such as policy-off), blocker totals, and one record per section with coverage, claims, findings, diagnostics and pending references counted separately. Acceptance is always `not-recorded`, and there is no score. Each blocker links to the view that explains it (API declaration, editorial registry, diagnostics or the reference). Unattributed rows, book-level facts and the receipt's quality stages follow the sections. Filter by an exact section anchor.
 
+[Section readiness](../../assets/screenshots/book/section-readiness.png) and [Cross-references](../../assets/screenshots/book/references.png) captures of the author's own manuscript, shown with permission, are in the README gallery.
+
 Stale, missing and unavailable evidence suppress both views, with the evidence badge in red, as for every other view. Baseline comparison of references remains a CLI command, because it needs a local report path and Studio accepts none.
 
 ## Interactive inspection (G1 verified preview)

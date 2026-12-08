@@ -62,6 +62,10 @@ Studio, the local read-only workbench, on the author's Go standard library refer
   <tr>
     <td><a href="assets/screenshots/book/coverage.png"><img src="assets/screenshots/book/coverage.png" alt="Studio API coverage view listing bufio declarations with drafted status, documenting section and fingerprint"></a><br><sub>API coverage: each declaration's status and where it is documented</sub></td>
   </tr>
+  <tr>
+    <td valign="top"><a href="assets/screenshots/book/section-readiness.png"><img src="assets/screenshots/book/section-readiness.png" alt="Studio section readiness for the section Deadlines and time budgets: 516 sections and 1,312 recorded blockers in the book; this section has three drafted context APIs and one pending reference to pkg-time, each with an Open button"></a><br><sub>Section readiness: one section's recorded facts and the blockers left before release, each one click from its source</sub></td>
+    <td valign="top"><a href="assets/screenshots/book/references.png"><img src="assets/screenshots/book/references.png" alt="Studio cross-references view: 165 resolved, 163 pending and 0 unresolved targets, with pending references grouped by the planned chapter that owns them"></a><br><sub>Cross-references: resolved, pending and unresolved targets, with pending ones grouped by the planned chapter that will own them</sub></td>
+  </tr>
 </table>
 
 These are real captures, not mockups; [provenance.json](assets/screenshots/book/provenance.json) records the capture, toolkit commits and image hashes. CI also captures Studio on the public synthetic [publishing example](examples/acceptance/README.md); see [demonstrations](docs/guides/demonstrations.md).

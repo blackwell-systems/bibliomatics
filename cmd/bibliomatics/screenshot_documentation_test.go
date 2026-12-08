@@ -103,6 +103,7 @@ func TestBookScreenshotProvenance(t *testing.T) {
 			Width   int    `json:"width"`
 			Height  int    `json:"height"`
 			Toolkit string `json:"studio_toolkit_commit"`
+			Receipt string `json:"evidence_receipt_sha256"`
 		} `json:"captures"`
 	}
 	if err := json.Unmarshal(manifest, &m); err != nil {
@@ -111,13 +112,13 @@ func TestBookScreenshotProvenance(t *testing.T) {
 	if m.SchemaVersion != 1 || m.Source == "" || !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(m.Authorized) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(m.Receipt) {
 		t.Fatal("invalid book screenshot provenance")
 	}
-	want := map[string]bool{"overview.png": true, "atlas.png": true, "coverage.png": true, "quality.png": true}
+	want := map[string]bool{"overview.png": true, "atlas.png": true, "coverage.png": true, "quality.png": true, "section-readiness.png": true, "references.png": true}
 	images, err := filepath.Glob(filepath.Join(dir, "*.png"))
 	if err != nil || len(images) != len(want) || len(m.Captures) != len(want) {
 		t.Fatal("incomplete book screenshot set", err)
 	}
 	for _, record := range m.Captures {
-		if !want[record.File] || record.Bytes <= 0 || record.Bytes > 8<<20 || !regexp.MustCompile(`^[0-9a-f]{7,40}$`).MatchString(record.Toolkit) {
+		if !want[record.File] || record.Bytes <= 0 || record.Bytes > 8<<20 || !regexp.MustCompile(`^[0-9a-f]{7,40}$`).MatchString(record.Toolkit) || (record.Receipt != "" && !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(record.Receipt)) {
 			t.Fatalf("unexpected capture record: %+v", record)
 		}
 		delete(want, record.File)

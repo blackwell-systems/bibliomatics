@@ -12,7 +12,7 @@ The accepted [G1 workflow run](https://github.com/blackwell-systems/bibliomatics
 | build/studio-readiness.png | Manual review and recorded readiness |
 | build/studio-editions.png | Receipt-bound light/dark rendered page comparison |
 
-These are real captured images, not mockups. Workflow artifacts expire; use a newer successful public publishing run if the archived artifact is unavailable. The capture source is [studio-browser.mjs](../../examples/acceptance/studio-browser.mjs). Current captures of all six views, in the redesigned Studio, are pinned in [assets/screenshots](../../assets/screenshots/README.md) with a provenance manifest. The README gallery instead shows four views of the author's Go standard library reference, published with the author's permission and recorded in `assets/screenshots/book/provenance.json`.
+These are real captured images, not mockups. Workflow artifacts expire; use a newer successful public publishing run if the archived artifact is unavailable. The capture source is [studio-browser.mjs](../../examples/acceptance/studio-browser.mjs). Current captures of all six views, in the redesigned Studio, are pinned in [assets/screenshots](../../assets/screenshots/README.md) with a provenance manifest. The README gallery instead shows six views of the author's Go standard library reference, published with the author's permission and recorded in `assets/screenshots/book/provenance.json`.
 
 ## Reproduce a demonstration
 

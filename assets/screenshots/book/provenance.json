@@ -3,9 +3,9 @@
   "source": "The author's Go standard library reference, a private manuscript, published with the author's explicit permission",
   "authorized": "2026-12-07",
   "captured": "2026-12-07",
-  "capture": "Local sealed evidence run of the manuscript's verification plan, served read-only by Studio and captured in Chrome (light theme, 1280x900 viewport; the Atlas in presentation mode)",
+  "capture": "Local sealed evidence runs of the manuscript's verification plan, served read-only by Studio and captured in Chrome (light theme, 1280 pixels wide; the Atlas in presentation mode). evidence_receipt_sha256 is the receipt of the original four captures; later captures record their own receipt",
   "evidence_receipt_sha256": "53fa307cd9ec23540dc5436f2f833932848303cad1fb77235f690f279b1f4f04",
-  "views": "Overview, Knowledge Atlas, API coverage and Quality only; views showing prose, claim text or review notes were deliberately excluded",
+  "views": "Overview, Knowledge Atlas, API coverage, Quality, Section readiness and Cross-references only; views showing prose, claim text or review notes were deliberately excluded, and the Section readiness capture is filtered to a section whose blockers carry no claim or finding text",
   "captures": [
     {
       "file": "overview.png",
@@ -38,6 +38,33 @@
       "width": 1280,
       "height": 900,
       "studio_toolkit_commit": "4ca8995"
+    },
+    {
+      "file": "section-readiness.png",
+      "bytes": 220071,
+      "sha256": "6303eb8ca27df5be2ef38c4dc8ca8f3d7119611998f1c9209121610da982706f",
+      "width": 1280,
+      "height": 1100,
+      "studio_toolkit_commit": "96a98b8",
+      "evidence_receipt_sha256": "7ee97820382c2ef2bb2892c9ee7505657b9951bce841021a6badec4a0fe74db4"
+    },
+    {
+      "file": "references.png",
+      "bytes": 179154,
+      "sha256": "76a680d6af10f7bffa36d8d38f4e31eeba44ec050d360d8664f7d7ad87c375f5",
+      "width": 1280,
+      "height": 900,
+      "studio_toolkit_commit": "96a98b8",
+      "evidence_receipt_sha256": "7ee97820382c2ef2bb2892c9ee7505657b9951bce841021a6badec4a0fe74db4"
+    }
+  ],
+  "authorized_additions": [
+    {
+      "date": "2026-12-07",
+      "files": [
+        "section-readiness.png",
+        "references.png"
+      ]
     }
   ]
 }
