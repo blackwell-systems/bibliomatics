@@ -10,6 +10,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `doctor` | Docker host; optionally a trusted local parser image | Structured diagnostics and actionable fixes |
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
+| `claims` | Claims registry and claim IDs; `verified_against` text to promote | The same registry with only the named rows changed, and a per-row diff |
 | `references` | Parser-backed document JSON; optional destination plan or prior reference report | Per-target cross-reference report or baseline comparison JSON |
 | `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
 | `concepts` | Document snapshot, concept registry, report path | Graph JSON and optional DOT |
@@ -103,6 +104,21 @@ bibliomatics dependencies --root . --entry book/sample.adoc
 ```
 
 Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. `--registry` is repeatable and checks only that each row's `section` names an existing anchor. `--claims` and `--findings` take one typed registry each and apply the same integrity rules as `check`: required fields, valid statuses, unique IDs, known section anchors, `verified_against` on every verified claim and a resolution on every closed finding. They never apply release rules, so pending claims and open findings pass. This makes `document` a cheap, Docker-free pre-commit check for anything `check` would block in a registry. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
+
+## Record claim status transitions
+
+Hand-editing a claims registry makes it easy to set `status: "verified"` without `verified_against`, which `check` then blocks. `claims promote` makes the valid transition the easy one:
+
+```bash
+bibliomatics claims promote --registry metadata/claims.json \
+  --ids alpha-claim,beta-claim \
+  --verified-against "Library v1.2 docs and source; review at <revision or URL>" --dry-run
+bibliomatics claims reopen --registry metadata/claims.json --ids beta-claim
+```
+
+`promote` sets `status` to `verified` and `verified_against` together on pending claims. `reopen` sets verified claims back to `pending` and removes their `verified_against` value, which stays in version control history. Both refuse the whole request, writing nothing, when an ID is unknown or repeated, a claim is not in the expected status, `--verified-against` is empty, or an edited row would fail `check`'s claim rules.
+
+Only the named rows change. Key order, unknown fields, spacing, escapes and the trailing newline are preserved everywhere else, and the file is replaced atomically. Each changed row is printed as a line diff; `--dry-run` prints the diff without writing. The registry path is resolved inside `--root` (default `.`). The command records the author's status; it is not review or approval, and it does not check section anchors (run `document --claims` or `check` for that).
 
 ## Track cross-reference obligations
 

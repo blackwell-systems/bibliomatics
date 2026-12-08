@@ -40,6 +40,14 @@ func commandRegistry() []commandEntry {
 		{description: commandDescription{Name: "concepts", Summary: "analyze explicit concept prerequisites", Group: "analysis", Authority: "local-read-write"}, run: conceptGraph, bind: func(f *flag.FlagSet, _ string) { bindConceptsFlags(f) }},
 		{description: commandDescription{Name: "inventory", Summary: "validate API inventory and emit declaration fingerprints", Group: "analysis", Authority: "trusted-toolchain"}, run: inventoryBook, bind: func(f *flag.FlagSet, _ string) { bindInventoryFlags(f) }},
 		{description: commandDescription{Name: "coverage", Summary: "reconcile API coverage with editorial evidence", Group: "analysis", Authority: "local-read-write"}, run: coverageBook, bind: func(f *flag.FlagSet, _ string) { bindCoverageFlags(f) }},
+		{description: commandDescription{Name: "claims", Summary: "record the author's claim status transitions in a registry", Group: "editorial", Authority: "local-read-write", Children: []commandDescription{
+			{Name: "promote", Summary: "record pending claims as verified with verified_against", Group: "editorial", Authority: "local-read-write"},
+			{Name: "reopen", Summary: "record verified claims as pending again", Group: "editorial", Authority: "local-read-write"},
+		}}, run: claimsCommand, bind: func(f *flag.FlagSet, action string) {
+			if action != "" {
+				bindClaimsFlags(f, action)
+			}
+		}},
 		{description: commandDescription{Name: "inspect", Summary: "query current sealed evidence and reports", Group: "inspection", Authority: "read-only"}, run: inspectBook, bind: func(f *flag.FlagSet, _ string) { bindInspectFlags(f) }},
 		{description: commandDescription{Name: "serve", Summary: "open local read-only Studio workbench", Group: "inspection", Authority: "local-service"}, run: serveStudio, bind: func(f *flag.FlagSet, _ string) { bindServeFlags(f) }},
 		{description: commandDescription{Name: "jobs", Summary: "manage explicitly authorized foreground parser jobs (Linux preview)", Group: "operations", Authority: "operator-controlled", Children: []commandDescription{
