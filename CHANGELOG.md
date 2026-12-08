@@ -4,6 +4,7 @@
 
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
+- Add `document --claims` and `--findings`: the Docker-free document check now applies the same claim and finding integrity rules as `check`, through one shared rule function, so a verified claim without `verified_against` fails before a full `check`. `--registry` is unchanged (#32).
 - Add Section readiness and Cross-references captures of the author's manuscript to the README gallery, with permission and provenance, and say "1 event" rather than "1 events" in Studio counts and reference blockers.
 - Add ED6 views of the editorial projections: Studio Cross-references and Section readiness views with blocker drill-downs, and read-only MCP tools `get_references` and `get_section_readiness` over the same service operations, covered by browser acceptance and CLI checks (#16).
 - Add ED2 section readiness: `inspect --operation section-readiness` joins coverage, claims, findings, diagnostics and pending references onto sections with separate facts, existing-release-rule blockers with actionable IDs, unattributed rows with reasons and book-level facts; no score or inferred approval (#12).

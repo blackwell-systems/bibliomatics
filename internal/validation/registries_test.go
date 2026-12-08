@@ -2,6 +2,7 @@ package validation
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -118,4 +119,84 @@ func located(c *Check) string {
 		s = append(s, d.Where+": "+d.Message)
 	}
 	return strings.Join(s, "\n")
+}
+
+// editorialRuleRows exercises every claims and findings integrity rule.
+const editorialClaimRows = `[
+ {"id":"ok-pending","section":"base","claim":"c","evidence":"e","status":"pending"},
+ {"id":"ok-verified","section":"base","claim":"c","evidence":"e","status":"verified","verified_against":"v1@abc"},
+ {"id":"no-revision","section":"base","claim":"c","evidence":"e","status":"verified"},
+ {"id":"bad-status","section":"base","claim":"c","evidence":"e","status":"approved"},
+ {"id":"missing-fields","section":"base","status":"pending"},
+ {"id":"unknown-anchor","section":"nowhere","claim":"c","evidence":"e","status":"pending"},
+ {"id":"ok-pending","section":"base","claim":"c","evidence":"e","status":"pending"}
+]`
+const editorialFindingRows = `[
+ {"id":"open-note","section":"base","description":"d","severity":"note","status":"open"},
+ {"id":"closed-no-resolution","section":"base","description":"d","severity":"must-fix","status":"resolved"},
+ {"id":"bad-severity","section":"next","description":"d","severity":"urgent","status":"open"},
+ {"id":"bad-status","section":"base","description":"d","severity":"should-fix","status":"done","resolution":"r"}
+]`
+
+// check and the Docker-free document command share EditorialIssues (#32).
+// Check.Editorial must report exactly its issues, interleaved per row with
+// release rules in the order diagnostics have always been recorded.
+func TestEditorialIssuesMatchCheck(t *testing.T) {
+	c := fixture(t)
+	c.Config.Claims = "claims.json"
+	write(t, c, "claims.json", editorialClaimRows)
+	write(t, c, "findings.json", editorialFindingRows)
+	consumeFixture(t, c)
+	c.Editorial(true)
+	var got []string
+	for _, d := range c.Diagnostics {
+		got = append(got, d.Rule+" "+d.Where+": "+d.Message)
+	}
+	want := []string{
+		"claims ok-pending: claim awaits verification",
+		"integrity no-revision: verified claim needs version or evidence revision",
+		"integrity bad-status: invalid claim status",
+		"claims bad-status: claim awaits verification",
+		"integrity missing-fields: claim, evidence and status required",
+		"claims missing-fields: claim awaits verification",
+		"integrity unknown-anchor: unknown section anchor",
+		"claims unknown-anchor: claim awaits verification",
+		"integrity claims: missing or duplicate ID ok-pending",
+		"claims ok-pending: claim awaits verification",
+		"integrity closed-no-resolution: closed finding needs resolution",
+		"integrity bad-severity: invalid finding severity",
+		"findings bad-severity: unresolved review finding",
+		"integrity bad-status: invalid finding status",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	known := func(a string) bool { _, ok := c.IDs[a]; return ok }
+	var shared []string
+	for _, reg := range []struct{ kind, rows string }{{"claims", editorialClaimRows}, {"findings", editorialFindingRows}} {
+		var rows []EditorialEntry
+		if e := json.Unmarshal([]byte(reg.rows), &rows); e != nil {
+			t.Fatal(e)
+		}
+		for _, issue := range EditorialIssues(reg.kind, rows, known) {
+			shared = append(shared, "integrity "+issue.Where+": "+issue.Message)
+		}
+	}
+	var integrity []string
+	for _, line := range got {
+		if strings.HasPrefix(line, "integrity ") {
+			integrity = append(integrity, line)
+		}
+	}
+	if strings.Join(shared, "\n") != strings.Join(integrity, "\n") {
+		t.Fatalf("shared rules diverge from check:\n%s\nvs\n%s", strings.Join(shared, "\n"), strings.Join(integrity, "\n"))
+	}
+	// Draft mode applies no release rules.
+	c.Diagnostics = nil
+	c.Editorial(false)
+	for _, d := range c.Diagnostics {
+		if d.Rule != "integrity" {
+			t.Fatalf("release rule in draft mode: %+v", d)
+		}
+	}
 }

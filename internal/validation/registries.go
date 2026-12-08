@@ -72,6 +72,59 @@ type EditorialReport struct {
 	Registries    []EditorialRegistry `json:"registries"`
 }
 
+// EditorialIssue is one integrity problem in a claims or findings registry.
+type EditorialIssue struct {
+	Row     int
+	Where   string
+	Message string
+}
+
+// EditorialIssues applies the integrity rules for one claims or findings
+// registry, in row order (each issue names its row index): duplicate or missing IDs, unknown section anchors,
+// required fields, statuses and the evidence needed to record a verified
+// claim or close a finding. It never applies release rules, so pending claims
+// and open findings are not issues. check and the Docker-free document
+// command share it, so both report the same messages.
+func EditorialIssues(kind string, rows []EditorialEntry, knownAnchor func(string) bool) []EditorialIssue {
+	issues := []EditorialIssue{}
+	seen := map[string]bool{}
+	for i, v := range rows {
+		add := func(where, message string) { issues = append(issues, EditorialIssue{i, where, message}) }
+		if v.ID == "" || seen[v.ID] {
+			add(kind, "missing or duplicate ID "+v.ID)
+		}
+		seen[v.ID] = true
+		if !knownAnchor(v.Section) {
+			add(v.ID, "unknown section anchor")
+		}
+		if kind == "claims" {
+			if v.Claim == "" || v.Evidence == "" || v.Status == "" {
+				add(v.ID, "claim, evidence and status required")
+			}
+			if v.Status != "pending" && v.Status != "verified" {
+				add(v.ID, "invalid claim status")
+			}
+			if v.Status == "verified" && v.VerifiedAgainst == "" {
+				add(v.ID, "verified claim needs version or evidence revision")
+			}
+			continue
+		}
+		if v.Description == "" || v.Severity == "" || v.Status == "" {
+			add(v.ID, "description, severity and status required")
+		}
+		if v.Severity != "must-fix" && v.Severity != "should-fix" && v.Severity != "note" {
+			add(v.ID, "invalid finding severity")
+		}
+		if v.Status != "open" && v.Status != "resolved" && v.Status != "accepted" {
+			add(v.ID, "invalid finding status")
+		}
+		if (v.Status == "resolved" || v.Status == "accepted") && v.Resolution == "" {
+			add(v.ID, "closed finding needs resolution")
+		}
+	}
+	return issues
+}
+
 // Editorial preserves the existing validation path and returns the actual
 // registry rows observed during that check. Recorded is not an approval.
 func (c *Check) Editorial(release bool) EditorialReport {
@@ -92,44 +145,19 @@ func (c *Check) Editorial(release bool) EditorialReport {
 			state = "not-configured"
 		}
 		report.Registries = append(report.Registries, EditorialRegistry{Kind: reg.kind, State: state, Rows: rows})
-		seen := map[string]bool{}
-		for _, v := range rows {
-			if v.ID == "" || seen[v.ID] {
-				c.integrity(reg.kind, "missing or duplicate ID "+v.ID)
+		// Integrity issues and release rules interleave per row, as recorded
+		// diagnostics have always been ordered.
+		issues := EditorialIssues(reg.kind, rows, func(anchor string) bool { _, ok := c.IDs[anchor]; return ok })
+		for i, v := range rows {
+			for len(issues) > 0 && issues[0].Row == i {
+				c.integrity(issues[0].Where, issues[0].Message)
+				issues = issues[1:]
 			}
-			seen[v.ID] = true
-			if _, ok := c.IDs[v.Section]; !ok {
-				c.integrity(v.ID, "unknown section anchor")
+			if release && reg.kind == "claims" && v.Status != "verified" {
+				c.add(v.ID, "claim awaits verification", "claims")
 			}
-			if reg.kind == "claims" {
-				if v.Claim == "" || v.Evidence == "" || v.Status == "" {
-					c.integrity(v.ID, "claim, evidence and status required")
-				}
-				if v.Status != "pending" && v.Status != "verified" {
-					c.integrity(v.ID, "invalid claim status")
-				}
-				if v.Status == "verified" && v.VerifiedAgainst == "" {
-					c.integrity(v.ID, "verified claim needs version or evidence revision")
-				}
-				if release && v.Status != "verified" {
-					c.add(v.ID, "claim awaits verification", "claims")
-				}
-			} else {
-				if v.Description == "" || v.Severity == "" || v.Status == "" {
-					c.integrity(v.ID, "description, severity and status required")
-				}
-				if v.Severity != "must-fix" && v.Severity != "should-fix" && v.Severity != "note" {
-					c.integrity(v.ID, "invalid finding severity")
-				}
-				if v.Status != "open" && v.Status != "resolved" && v.Status != "accepted" {
-					c.integrity(v.ID, "invalid finding status")
-				}
-				if (v.Status == "resolved" || v.Status == "accepted") && v.Resolution == "" {
-					c.integrity(v.ID, "closed finding needs resolution")
-				}
-				if release && v.Severity != "note" && v.Status == "open" {
-					c.add(v.ID, "unresolved review finding", "findings")
-				}
+			if release && reg.kind == "findings" && v.Severity != "note" && v.Status == "open" {
+				c.add(v.ID, "unresolved review finding", "findings")
 			}
 		}
 	}

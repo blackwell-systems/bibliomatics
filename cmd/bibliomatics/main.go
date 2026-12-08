@@ -11,6 +11,7 @@ import (
 
 	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
 	"github.com/blackwell-systems/bibliomatics/internal/document"
+	"github.com/blackwell-systems/bibliomatics/internal/validation"
 )
 
 type values []string
@@ -33,6 +34,7 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 	report := opts.report
 	includes := opts.includes
 	registries := *opts.registries
+	editorial := []struct{ kind, path string }{{"claims", *opts.claims}, {"findings", *opts.findings}}
 	if *input == "" || f.NArg() != 0 {
 		fmt.Fprintln(errOut, "document: --input required; unexpected positional arguments are not allowed")
 		return 2
@@ -42,8 +44,8 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 		return fail(errOut, "document", err)
 	}
 	if *includes {
-		if len(registries) != 0 || *report != "" {
-			fmt.Fprintln(errOut, "document: --includes cannot be combined with --registry or --report")
+		if len(registries) != 0 || *report != "" || *opts.claims != "" || *opts.findings != "" {
+			fmt.Fprintln(errOut, "document: --includes cannot be combined with --registry, --claims, --findings or --report")
 			return 2
 		}
 		paths, err := d.IncludePaths()
@@ -77,6 +79,32 @@ func checkDocument(args []string, out, errOut io.Writer) int {
 		rows = append(rows, r...)
 	}
 	r := d.Validate(rows)
+	// Typed editorial registries get the same integrity rules as check, so
+	// a fast Docker-free run catches what check would block. Release rules
+	// (pending claims, open findings) are not applied here.
+	anchors := map[string]bool{}
+	for _, a := range r.Anchors {
+		anchors[a] = true
+	}
+	for _, reg := range editorial {
+		if reg.path == "" {
+			continue
+		}
+		b, e := os.ReadFile(reg.path)
+		if e != nil {
+			return fail(errOut, "document", e)
+		}
+		var entries []validation.EditorialEntry
+		if e = json.Unmarshal(b, &entries); e != nil {
+			return fail(errOut, "document", fmt.Errorf("%s registry %s: %w", reg.kind, reg.path, e))
+		}
+		if entries == nil {
+			return fail(errOut, "document", fmt.Errorf("registry must contain a row array: %s", reg.path))
+		}
+		for _, issue := range validation.EditorialIssues(reg.kind, entries, func(a string) bool { return anchors[a] }) {
+			r.Findings = append(r.Findings, issue.Where+": "+issue.Message)
+		}
+	}
 	if *report != "" {
 		b, e := json.MarshalIndent(r, "", "  ")
 		if e != nil {
@@ -137,6 +165,8 @@ type cliDocumentOptions struct {
 	report     *string
 	includes   *bool
 	registries *values
+	claims     *string
+	findings   *string
 }
 
 func bindDocumentFlags(f *flag.FlagSet) cliDocumentOptions {
@@ -145,7 +175,11 @@ func bindDocumentFlags(f *flag.FlagSet) cliDocumentOptions {
 	includes := f.Bool("includes", false, "emit only entry and consumed local includes as JSON")
 	var registries values
 	f.Var(&registries, "registry", "registry JSON array (repeatable)")
+	claims := f.String("claims", "", "claims registry checked with the same integrity rules as check")
+	findings := f.String("findings", "", "findings registry checked with the same integrity rules as check")
 	return cliDocumentOptions{
+		claims:     claims,
+		findings:   findings,
 		input:      input,
 		report:     report,
 		includes:   includes,

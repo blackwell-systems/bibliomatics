@@ -55,3 +55,45 @@ func TestParseFindingsAreReported(t *testing.T) {
 		t.Fatalf("%d %q", code, errs.String())
 	}
 }
+
+// document --claims applies check's integrity rules without Docker (#32),
+// while --registry keeps validating anchors only.
+func TestDocumentClaimsUseCheckRules(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "doc.json")
+	claims := filepath.Join(dir, "claims.json")
+	writeFile := func(p, s string) {
+		t.Helper()
+		if e := os.WriteFile(p, []byte(s), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	writeFile(in, `{"schema_version":1,"format":"asciidoc","entry":"book/sample.adoc","nodes":[{"kind":"document"},{"kind":"section","id":"sec-alpha"},{"kind":"paragraph"},{"kind":"paragraph"}]}`)
+	unverified := `[{"id":"alpha-claim","section":"sec-alpha","claim":"Alpha text exists.","evidence":"https://example.com/alpha","status":"verified"}]`
+	cases := []struct {
+		name, registry string
+		args           []string
+		code           int
+		stderr         string
+	}{
+		{"untyped registry keeps anchor-only rules", unverified, []string{"--registry", claims}, 0, ""},
+		{"typed claims reports the check rule", unverified, []string{"--claims", claims}, 1, "alpha-claim: verified claim needs version or evidence revision\n"},
+		{"verified_against satisfies both paths", `[{"id":"alpha-claim","section":"sec-alpha","claim":"Alpha text exists.","evidence":"https://example.com/alpha","status":"verified","verified_against":"https://example.com/review@abc123"}]`, []string{"--claims", claims}, 0, ""},
+		{"pending claims are not release-blocked here", `[{"id":"alpha-claim","section":"sec-alpha","claim":"Alpha text exists.","evidence":"https://example.com/alpha","status":"pending"}]`, []string{"--claims", claims}, 0, ""},
+		{"typed claims check anchors with check's message", `[{"id":"alpha-claim","section":"sec-beta","claim":"c","evidence":"e","status":"pending"}]`, []string{"--claims", claims}, 1, "alpha-claim: unknown section anchor\n"},
+		{"open findings pass, closed ones need a resolution", `[{"id":"f1","section":"sec-alpha","description":"d","severity":"must-fix","status":"open"},{"id":"f2","section":"sec-alpha","description":"d","severity":"note","status":"accepted"}]`, []string{"--findings", claims}, 1, "f2: closed finding needs resolution\n"},
+		{"null registry is rejected", `null`, []string{"--claims", claims}, 1, "registry must contain a row array"},
+	}
+	for _, c := range cases {
+		writeFile(claims, c.registry)
+		var out, errs bytes.Buffer
+		code := run(append([]string{"document", "--input", in}, c.args...), &out, &errs)
+		if code != c.code || (c.stderr == "" && errs.Len() != 0) || !strings.Contains(errs.String(), c.stderr) {
+			t.Fatalf("%s: exit %d stderr %q", c.name, code, errs.String())
+		}
+	}
+	var out, errs bytes.Buffer
+	if code := run([]string{"document", "--input", in, "--includes", "--claims", claims}, &out, &errs); code != 2 {
+		t.Fatalf("--includes with --claims: %d", code)
+	}
+}

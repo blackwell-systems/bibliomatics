@@ -10,7 +10,7 @@ For trusted, prepared checkouts and an already available local Docker image cont
 bibliomatics parse --root . --entry book/book.adoc \
   --image YOUR_LOCAL_PARSER_IMAGE --attribute print-edition \
   --output build/document.json
-bibliomatics document --input build/document.json --registry metadata/claims.json
+bibliomatics document --input build/document.json --claims metadata/claims.json
 ```
 
 The parse command shares the read-only, network-disabled Docker execution path with the audit command. Image pulling is prohibited. It emits the full document snapshot, which can contain private manuscript text; do not publish private snapshots. Parser findings result in a nonzero exit status even if a snapshot was written. Use `audit` for a redacted structural summary.

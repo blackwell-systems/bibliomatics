@@ -95,13 +95,14 @@ bibliomatics assets --dir build/asciidoc-assets
 ruby build/asciidoc-assets/asciidoc_ast.rb . book/book.adoc > build/document.json
 
 bibliomatics document --input build/document.json \
-  --registry metadata/claims.json --registry metadata/findings.json \
+  --claims metadata/claims.json --findings metadata/findings.json \
+  --registry metadata/coverage.json \
   --report build/document-check.json
 
 bibliomatics dependencies --root . --entry book/sample.adoc
 ```
 
-Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. Registry flags are repeatable. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
+Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. `--registry` is repeatable and checks only that each row's `section` names an existing anchor. `--claims` and `--findings` take one typed registry each and apply the same integrity rules as `check`: required fields, valid statuses, unique IDs, known section anchors, `verified_against` on every verified claim and a resolution on every closed finding. They never apply release rules, so pending claims and open findings pass. This makes `document` a cheap, Docker-free pre-commit check for anything `check` would block in a registry. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
 
 ## Track cross-reference obligations
 

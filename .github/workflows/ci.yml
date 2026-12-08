@@ -283,7 +283,7 @@ jobs:
           ./build/bibliomatics dependencies --root examples/quickstart --entry book.adoc | jq -e '. == ["book.adoc","hello.go"]'
           ./build/bibliomatics assets --dir build/quickstart/assets
           ruby build/quickstart/assets/asciidoc_ast.rb examples/quickstart book.adoc > build/quickstart/document.json
-          ./build/bibliomatics document --input build/quickstart/document.json --registry examples/quickstart/claims.json --registry examples/quickstart/findings.json --report build/quickstart/document-check.json
+          ./build/bibliomatics document --input build/quickstart/document.json --claims examples/quickstart/claims.json --findings examples/quickstart/findings.json --report build/quickstart/document-check.json
           ./build/bibliomatics index --input build/quickstart/document.json --concepts examples/quickstart/concepts.json --subjects examples/quickstart/subjects.json --json build/quickstart/indexes.json --adoc build/quickstart/indexes.adoc
           ./build/bibliomatics quality --build-dir build/quickstart --json build/quickstart/quality.json --html build/quickstart/quality.html
           jq -e '.release_approved == false and .stages[0].status == "pass" and .stages[1].status == "pass" and .stages[2].status == "not-run" and .stages[3].status == "pass"' build/quickstart/quality.json

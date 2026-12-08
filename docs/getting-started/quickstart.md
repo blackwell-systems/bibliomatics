@@ -75,12 +75,12 @@ ruby build/quickstart/assets/asciidoc_ast.rb \
   examples/quickstart book.adoc > build/quickstart/document.json
 
 ./build/bibliomatics document --input build/quickstart/document.json \
-  --registry examples/quickstart/claims.json \
-  --registry examples/quickstart/findings.json \
+  --claims examples/quickstart/claims.json \
+  --findings examples/quickstart/findings.json \
   --report build/quickstart/document-check.json
 ```
 
-The checker and document export share the Asciidoctor parser. The document command additionally validates exported registry anchors. Parser output may contain manuscript text, so keep private-book output in appropriately restricted locations.
+The checker and document export share the Asciidoctor parser. The document command additionally validates registry anchors, and applies the same claim and finding integrity rules as `check` to `--claims` and `--findings`. Parser output may contain manuscript text, so keep private-book output in appropriately restricted locations.
 
 ## 5. Generate indexes
 
