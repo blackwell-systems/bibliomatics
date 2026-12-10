@@ -18,6 +18,8 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `claims` | editorial | local-read-write | record the author's claim status transitions in a registry |
 | `claims promote` | editorial | local-read-write | record pending claims as verified with verified_against |
 | `claims reopen` | editorial | local-read-write | record verified claims as pending again |
+| `claims bind` | editorial | local-read-write | bind verified claims to the content they were verified against |
+| `claims status` | editorial | local-read-write | report whether verified claims still match their bound content |
 | `reviews` | editorial | local-read-write | fingerprint reviewed sections and report recorded review freshness |
 | `reviews fingerprint` | editorial | read-only | print section and file digests for a review record |
 | `reviews status` | editorial | local-read-write | report which recorded reviews match current content |

@@ -59,6 +59,11 @@ type EditorialEntry struct {
 	Description     string `json:"description"`
 	Severity        string `json:"severity"`
 	Resolution      string `json:"resolution"`
+	// VerifiedBinding records the content a claim was verified against, so
+	// later edits elsewhere never require re-establishing it.
+	VerifiedBinding *ClaimBinding `json:"verified_binding,omitempty"`
+	// Tests links a claim to tests that assert it, as "dir:TestName".
+	Tests []string `json:"tests,omitempty"`
 }
 
 type EditorialRegistry struct {
@@ -107,6 +112,21 @@ func EditorialIssues(kind string, rows []EditorialEntry, knownAnchor func(string
 			if v.Status == "verified" && v.VerifiedAgainst == "" {
 				add(v.ID, "verified claim needs version or evidence revision")
 			}
+			if b := v.VerifiedBinding; b != nil {
+				switch {
+				case v.Status != "verified":
+					add(v.ID, "content binding on a claim that is not verified")
+				case b.Version != ClaimBindingVersion || !sha256Hex.MatchString(b.Section) || !sha256Hex.MatchString(b.Dependencies) || (b.Revision != "" && !revisionLabel.MatchString(b.Revision)):
+					add(v.ID, "invalid content binding")
+				}
+			}
+			links := map[string]bool{}
+			for _, link := range v.Tests {
+				if _, _, err := ParseTestLink(link); err != nil || links[link] {
+					add(v.ID, "invalid or repeated test link "+link)
+				}
+				links[link] = true
+			}
 			continue
 		}
 		if v.Description == "" || v.Severity == "" || v.Status == "" {
@@ -152,6 +172,18 @@ func (c *Check) Editorial(release bool) EditorialReport {
 			for len(issues) > 0 && issues[0].Row == i {
 				c.integrity(issues[0].Where, issues[0].Message)
 				issues = issues[1:]
+			}
+			// Linked tests must still exist (#41). Reported under the claims
+			// rule; linking never changes a claim's status.
+			if reg.kind == "claims" {
+				for _, link := range v.Tests {
+					if _, _, err := ParseTestLink(link); err != nil {
+						continue
+					}
+					if err := ResolveTestLink(link, RootFS{Root: c.Root}); err != nil {
+						c.add(v.ID, "linked test not found: "+link+" ("+err.Error()+")", "claims")
+					}
+				}
 			}
 			if release && reg.kind == "claims" && v.Status != "verified" {
 				c.add(v.ID, "claim awaits verification", "claims")

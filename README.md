@@ -36,6 +36,7 @@ Bibliomatics grew out of writing technical books and is used on a Go standard li
 | Which technical claims still need verification? | `check --release` with a claims registry |
 | Are my claims and review findings valid before I commit, and can I record a claim as verified safely? | `document --claims --findings`, `claims promote` |
 | Which recorded reviews still apply after I edit the text? | `reviews fingerprint`, `reviews status` |
+| Which verified claims still match the content and tests they were verified against? | `claims bind`, `claims status` |
 | Which sections are ready, and what blocks each one? | `inspect --operation section-readiness` |
 | Will inline AsciiDoc render the code I wrote, or rewrite `<=`, `...` and `--`? | `lint` |
 | Do my code examples still run and match their recorded output? | `check --run-examples` |

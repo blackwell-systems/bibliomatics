@@ -21,7 +21,7 @@ See the [runnable quickstart](../quickstart.md) for an entire example repository
 | `listing` | object | Positive line and column limits; defaults to 30 and 72. Optional `scope`: `included` (default) or `tagged`. |
 | `prose` | object | Optional `no_em_dash` and `forbidden` terms. |
 | `concepts` | string | Root-relative concept registry path. |
-| `claims` | string | Root-relative claim/evidence registry path. |
+| `claims` | string | Root-relative claim/evidence registry path. Rows may carry `verified_binding` (written by `claims promote --document` or `claims bind`) and `tests` (`dir:TestName` links to Go tests that assert the claim). |
 | `findings` | string | Root-relative review registry path. |
 | `derived_assets` | array | Optional rules mapping generated files a section shows to the inputs they are generated from: `{"pattern": "book/diagrams/generated/{name}-light.svg", "inputs": ["book/diagrams/{name}.svg.tmpl", "book/style/themes/*.css", "cmd/diagrams/*.go"]}`. `{name}` matches one path segment and `*` matches within a segment. Review freshness hashes the inputs, covering every variant. A rule whose input matches no file leaves the figure unresolved, never fresh. |
 | `example_scope` | string | `files` (default) or `directory`. When a section includes a file of a registered example, it depends on the example's sources and stdout, plus, with `directory`, every other file in their directories, such as tests. |

@@ -116,6 +116,7 @@ func ResolveSectionInputs(d document.Document, in DependencyInputs, fs FileSyste
 type emptyFS struct{}
 
 func (emptyFS) Digest(string) (string, bool) { return "", false }
+func (emptyFS) Read(string) ([]byte, bool)   { return nil, false }
 func (emptyFS) Glob(string) []string         { return nil }
 func (emptyFS) List(string) []string         { return nil }
 

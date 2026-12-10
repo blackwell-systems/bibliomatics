@@ -45,6 +45,7 @@
     "document.json",
     "document-check.json",
     "reviews.json",
+    "claim-status.json",
     "concepts.json",
     "inventory.json",
     "coverage.json",

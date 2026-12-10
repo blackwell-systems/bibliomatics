@@ -50,6 +50,35 @@ bibliomatics claims promote --registry metadata/claims.json \
 
 **Reopening:** `claims reopen` returns verified claims to `pending` and removes `verified_against`; the old value stays in version control history.
 
+### Keep verified claims current
+
+Pass the snapshot when promoting, so the claim records the content it was verified against:
+
+```bash
+bibliomatics claims promote --registry metadata/claims.json --ids alpha-claim \
+  --verified-against "Library v1.2 docs; review at <URL>" \
+  --document build/document.json --config bookcheck.json --revision "$(git rev-parse --short HEAD)"
+```
+
+**Existing verified claims.** Bind them once, at the revision whose content you state was verified. The command records that statement and the revision:
+
+```bash
+bibliomatics claims bind --registry metadata/claims.json --document build/document.json \
+  --config bookcheck.json --revision <sha> --all-verified --dry-run
+```
+
+**Checking freshness.** After later edits, `claims status` reports each verified claim as `fresh`, `stale` (its section or a dependency changed), `unbound` or `unknown`:
+
+```bash
+bibliomatics claims status --registry metadata/claims.json --document build/document.json --config bookcheck.json
+```
+
+A one-sentence correction makes only the claims in that sentence's section stale. Claims elsewhere stay fresh, including those whose examples, tests and figures are unchanged.
+
+**Linking tests.** Add `"tests": ["examples/widget:TestZeroWidget"]` to a claim. `check` then reports a renamed or deleted test, and the test's package becomes part of the claim's binding, so editing the test makes the claim stale.
+
+Staleness is reported, never enforced, and no binding or test link promotes a claim.
+
 ## Record reviews of exact content
 
 A review record states that a review of a given role and method looked at exact section content and observed some findings:
@@ -118,7 +147,7 @@ Section readiness (`inspect --operation section-readiness`), the Studio section 
 Review state is reported as facts only. It never adds a blocker or records acceptance, and a report made from a different snapshot is `inconsistent` and not joined.
 
 **Not covered yet:**
-- Claims are not yet bound to section fingerprints.
+- Claim freshness is not yet shown in section readiness, Studio or MCP; use `claims status`.
 - Changes to shared attribute files, which can alter rendered text without changing any section's source, are not detected.
 - Toolchain and module versions are not covered; receipts record those.
 - Explicit section acceptance is not implemented.

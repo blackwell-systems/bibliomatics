@@ -44,6 +44,8 @@ func commandRegistry() []commandEntry {
 		{description: commandDescription{Name: "claims", Summary: "record the author's claim status transitions in a registry", Group: "editorial", Authority: "local-read-write", Children: []commandDescription{
 			{Name: "promote", Summary: "record pending claims as verified with verified_against", Group: "editorial", Authority: "local-read-write"},
 			{Name: "reopen", Summary: "record verified claims as pending again", Group: "editorial", Authority: "local-read-write"},
+			{Name: "bind", Summary: "bind verified claims to the content they were verified against", Group: "editorial", Authority: "local-read-write"},
+			{Name: "status", Summary: "report whether verified claims still match their bound content", Group: "editorial", Authority: "local-read-write"},
 		}}, run: claimsCommand, bind: func(f *flag.FlagSet, action string) {
 			if action != "" {
 				bindClaimsFlags(f, action)

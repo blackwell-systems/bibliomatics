@@ -18,6 +18,10 @@ func (m mapFS) Digest(p string) (string, bool) {
 	v, ok := m[p]
 	return v, ok
 }
+func (m mapFS) Read(p string) ([]byte, bool) {
+	v, ok := m[p]
+	return []byte(v), ok
+}
 func (m mapFS) Glob(pattern string) []string {
 	out := []string{}
 	for p := range m {
@@ -150,3 +154,7 @@ func TestFreshnessCoversDependencies(t *testing.T) {
 
 func pathMatch(pattern, name string) (bool, error) { return path.Match(pattern, name) }
 func sortStrings(s []string)                       { sort.Strings(s) }
+
+func dependencyRules() []config.DerivedAsset {
+	return []config.DerivedAsset{{Pattern: "book/diagrams/generated/{name}-light.svg", Inputs: []string{"book/diagrams/{name}.svg.tmpl", "book/style/*.css", "tools/gen.go"}}}
+}

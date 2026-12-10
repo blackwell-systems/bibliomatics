@@ -257,5 +257,17 @@ On 2026-12-06 ED1 was reconciled against a private consumer, matching its counts
     - editing one example test staled only the section including it;
     - editing one theme stylesheet staled exactly the sections showing figures.
 
+**Added (fourth step): claim bindings and test links.**
+- A verified claim may carry `verified_binding`: a binding version, a revision label, its section fingerprint and one digest over its dependencies. The dependencies are the section's dependencies plus the packages of linked tests.
+- `claims promote --document` and `claims bind` write the binding through the byte-preserving claim editor, and `claims reopen` removes it.
+- `claims status` projects freshness (pending, unbound, fresh, stale, unknown, missing) and test-link existence.
+- `check` resolves `tests` links under the existing `claims` rule, so the policy signature is unchanged.
+- The status store is still the claims registry. Staleness is a fact, not a gate (maintainer decision, 2026-12-09).
+- Existing verified claims are adopted by one explicit `claims bind` at a named revision, which is the author's statement that the bound content is what was verified.
+- Measured on a private consumer: all verified claims bound, growing the registry by about a third. With them bound:
+  - one word added in a section with three verified claims made exactly those three stale;
+  - one example test edit staled only the claims in the sections including it;
+  - one theme stylesheet staled exactly the claims in figure sections.
+
 **Not yet implemented.**
 - Explicit section acceptance. What counts as authorized acceptance must be decided before it is built. It must never change `release_approved` or `manual_review_required`, and must never be derived from a review or a passing check.

@@ -5,6 +5,7 @@
     "claim": "errors.Is reports whether any error in a wrapped chain matches the target.",
     "evidence": "Go 1.27 errors package documentation",
     "status": "verified",
+    "verified_binding": {"version":"claim-binding-v1","revision":"0000000","section":"33b6dd302c44992aad72c3736d8c43f0bb826e597149d4bc540ed1c9182161c3","dependencies":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
     "verified_against": "go1.27"
   }
 ]

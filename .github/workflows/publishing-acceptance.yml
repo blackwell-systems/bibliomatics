@@ -37,6 +37,8 @@ jobs:
           build/bibliomatics evidence run --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance
           build/bibliomatics evidence verify --root . --plan examples/acceptance/evidence-plan.json --run-dir build/acceptance > build/acceptance-evidence.json
           jq -e '.status == "current" and .findings == [] and (.receipt_sha256|length)==64' build/acceptance-evidence.json
+          # The example's verified claim is bound to its content and still fresh.
+          jq -e '.counts == {"fresh":1} and .claims[0].id == "errors-is-chain" and .claims[0].state == "fresh" and .claims[0].revision == "0000000" and .missing_tests == 0' build/acceptance/artifacts/claim-status.json
           # Multi-theme review of the sealed light and dark renderings: a clean control.
           jq -n '{schema_version:1,themes:[{name:"light",pdf:"build/acceptance/artifacts/light/book.pdf"},{name:"dark",pdf:"build/acceptance/artifacts/dark/book.pdf"}],links:true,expected_text:["errors.Is"]}' > build/pdf-review-manifest.json
           build/bibliomatics pdf-review --gate --manifest build/pdf-review-manifest.json --report build/pdf-review.json > /dev/null

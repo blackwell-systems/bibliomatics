@@ -10,7 +10,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `doctor` | Docker host; optionally a trusted local parser image | Structured diagnostics and actionable fixes |
 | `parse` | Trusted checkout, entry, local Docker image | Semantic document JSON; optional output file |
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
-| `claims` | Claims registry and claim IDs; `verified_against` text to promote | The same registry with only the named rows changed, and a per-row diff |
+| `claims` | Claims registry; claim IDs to promote, reopen or bind; a snapshot to bind or report against | The same registry with only the named rows changed and a per-row diff, or a claim freshness report |
 | `reviews` | Document snapshot, section anchors; review registry for status | Section and file digests for a review record, or a freshness report per review, section and finding |
 | `lint` | Document snapshot | Advisory report of inline constructs Asciidoctor rewrites in technical text; exit 1 only with `--gate` |
 | `references` | Parser-backed document JSON; optional destination plan or prior reference report | Per-target cross-reference report or baseline comparison JSON |
@@ -160,6 +160,43 @@ bibliomatics claims reopen --registry metadata/claims.json --ids beta-claim
 `promote` sets `status` to `verified` and `verified_against` together on pending claims. `reopen` sets verified claims back to `pending` and removes their `verified_against` value, which stays in version control history. Both refuse the whole request, writing nothing, when an ID is unknown or repeated, a claim is not in the expected status, `--verified-against` is empty, or an edited row would fail `check`'s claim rules.
 
 Only the named rows change. Key order, unknown fields, spacing, escapes and the trailing newline are preserved everywhere else, and the file is replaced atomically. Each changed row is printed as a line diff; `--dry-run` prints the diff without writing. The registry path is resolved inside `--root` (default `.`). The command records the author's status; it is not review or approval, and it does not check section anchors (run `document --claims` or `check` for that).
+
+### Bind verified claims to their content
+
+A verified claim can record what it was verified against. That way, later edits elsewhere never require re-establishing it:
+
+```bash
+bibliomatics claims promote --registry metadata/claims.json --ids alpha-claim \
+  --verified-against "Library v1.2 docs; review at <URL>" \
+  --document build/document.json --config bookcheck.json --revision 0123abc
+bibliomatics claims bind --registry metadata/claims.json --document build/document.json \
+  --config bookcheck.json --revision 0123abc --all-verified --dry-run
+bibliomatics claims status --registry metadata/claims.json --document build/document.json \
+  --config bookcheck.json --report build/claim-status.json
+```
+
+**The binding.** `verified_binding` holds a binding version, the revision label, the claim's section fingerprint (`section-content-v1`) and one digest over every file the claim depends on. Those files are the section's [dependencies](#record-reviews-of-exact-content-ed5) plus every file in the package of each linked test.
+- `promote --document` records the binding together with the status.
+- `bind` records it for claims that are already verified. Use it once to adopt bindings for existing claims, at the revision whose content you state was verified. `--all-verified` binds every verified claim without a binding, and `--rebind` replaces existing ones.
+- Both refuse, writing nothing, if any dependency or linked test cannot be resolved or read.
+- `reopen` removes the binding, and promoting without `--document` drops a stale one.
+
+**Status.** `claims status` reports each claim as:
+- `pending`;
+- `unbound`: verified without a binding;
+- `fresh`;
+- `stale`: its section's content or a dependency changed since verification;
+- `unknown`: a dependency cannot be resolved or read now;
+- `missing`: its section no longer exists.
+
+It also reports whether each linked test still exists, and writes a report bound to the snapshot by `document_fingerprint`. Staleness is reported, never enforced: it does not fail `check` or `check --release`.
+
+A claim is bound to its whole section, so any edit in that section makes its claims stale. Edits elsewhere do not.
+
+**Test links (#41).** An optional `"tests": ["examples/widget:TestZeroWidget"]` names Go tests that assert a claim, as a root-relative package directory and a test name (a subtest path such as `TestZero/empty` is checked by its top-level function).
+- `document --claims` checks the link syntax.
+- `check` and `claims status` check that each test function still exists, and `check` reports a renamed or deleted test under the `claims` rule.
+- Linking never promotes a claim, and tests are not run here.
 
 ## Record reviews of exact content (ED5)
 

@@ -24,8 +24,10 @@ const (
 	// evidence revision they were checked against.
 	Promote Op = "promote"
 	// Reopen records verified claims as pending again and removes their
-	// verified_against value.
+	// verified_against value and content binding.
 	Reopen Op = "reopen"
+	// Bind records the content binding of already verified claims.
+	Bind Op = "bind"
 )
 
 // Request names the rows to change.
@@ -33,6 +35,11 @@ type Request struct {
 	Op              Op
 	IDs             []string
 	VerifiedAgainst string
+	// Bindings maps claim IDs to the compact JSON content binding to record.
+	// Promote records one when given; Bind requires one per ID.
+	Bindings map[string]json.RawMessage
+	// Rebind lets Bind replace an existing binding.
+	Rebind bool
 }
 
 // Change is one edited row, before and after, as it appears in the file.
@@ -59,7 +66,7 @@ type row struct {
 // Apply returns the edited registry and the changed rows. It refuses the
 // whole request on any problem, so nothing is half applied.
 func Apply(data []byte, req Request) ([]byte, []Change, error) {
-	if req.Op != Promote && req.Op != Reopen {
+	if req.Op != Promote && req.Op != Reopen && req.Op != Bind {
 		return nil, nil, fmt.Errorf("unknown transition %q", req.Op)
 	}
 	if len(req.IDs) == 0 {
@@ -68,8 +75,16 @@ func Apply(data []byte, req Request) ([]byte, []Change, error) {
 	if req.Op == Promote && strings.TrimSpace(req.VerifiedAgainst) == "" {
 		return nil, nil, errors.New("promote requires a non-empty verified_against value")
 	}
-	if req.Op == Reopen && req.VerifiedAgainst != "" {
-		return nil, nil, errors.New("reopen takes no verified_against value")
+	if req.Op != Promote && req.VerifiedAgainst != "" {
+		return nil, nil, fmt.Errorf("%s takes no verified_against value", req.Op)
+	}
+	if req.Op == Reopen && len(req.Bindings) != 0 {
+		return nil, nil, errors.New("reopen takes no binding")
+	}
+	for id, b := range req.Bindings {
+		if !json.Valid(b) || len(b) == 0 || b[0] != '{' {
+			return nil, nil, fmt.Errorf("claim %s: binding must be a JSON object", id)
+		}
 	}
 	rows, err := scan(data)
 	if err != nil {
@@ -138,11 +153,12 @@ func Apply(data []byte, req Request) ([]byte, []Change, error) {
 }
 
 func transition(data []byte, r row, entry validation.EditorialEntry, req Request) ([]edit, error) {
-	status, ok := r.members["status"]
-	if !ok {
+	if _, ok := r.members["status"]; !ok {
 		return nil, errors.New("no status field")
 	}
-	against, hasAgainst := r.members["verified_against"]
+	binding, hasBinding := req.Bindings[r.id]
+	set := []member2{}
+	unset := []string{}
 	switch req.Op {
 	case Promote:
 		if entry.Status != "pending" {
@@ -152,26 +168,62 @@ func transition(data []byte, r row, entry validation.EditorialEntry, req Request
 		if err != nil {
 			return nil, err
 		}
-		edits := []edit{{status.value, `"verified"`}}
-		if hasAgainst {
-			return append(edits, edit{against.value, value}), nil
+		set = append(set, member2{"status", `"verified"`}, member2{"verified_against", value})
+		if hasBinding {
+			set = append(set, member2{"verified_binding", string(binding)})
+		} else {
+			// A binding from an earlier verification no longer applies.
+			unset = append(unset, "verified_binding")
 		}
-		// Insert after status, copying the separator before the status key
-		// and the spacing around its colon, so the new member matches.
-		sep := data[precedingSeparator(data, r, status):status.key.start]
-		colon := data[status.key.end:status.value.start]
-		insert := "," + string(sep) + `"verified_against"` + string(colon) + value
-		return append(edits, edit{span{status.value.end, status.value.end}, insert}), nil
+	case Bind:
+		if entry.Status != "verified" {
+			return nil, fmt.Errorf("status is %q; only verified claims can be bound", entry.Status)
+		}
+		if !hasBinding {
+			return nil, errors.New("no binding supplied")
+		}
+		if _, exists := r.members["verified_binding"]; exists && !req.Rebind {
+			return nil, errors.New("already bound; pass rebind to replace the binding")
+		}
+		set = append(set, member2{"verified_binding", string(binding)})
 	default:
 		if entry.Status != "verified" {
 			return nil, fmt.Errorf("status is %q; only verified claims can be reopened", entry.Status)
 		}
-		edits := []edit{{status.value, `"pending"`}}
-		if hasAgainst {
-			edits = append(edits, edit{removal(data, r, "verified_against", against), ""})
-		}
-		return edits, nil
+		set = append(set, member2{"status", `"pending"`})
+		unset = append(unset, "verified_against", "verified_binding")
 	}
+	return memberEdits(data, r, set, unset), nil
+}
+
+type member2 struct{ key, value string }
+
+// memberEdits replaces existing members in place, inserts new ones together
+// right after "status" (copying its separator and colon spacing), and
+// removes unset members with their separating comma.
+func memberEdits(data []byte, r row, set []member2, unset []string) []edit {
+	status := r.members["status"]
+	edits := []edit{}
+	insert := ""
+	sep := string(data[precedingSeparator(data, r, status):status.key.start])
+	colon := string(data[status.key.end:status.value.start])
+	for _, m := range set {
+		if existing, ok := r.members[m.key]; ok {
+			edits = append(edits, edit{existing.value, m.value})
+			continue
+		}
+		key, _ := encodeString(m.key)
+		insert += "," + sep + key + colon + m.value
+	}
+	if insert != "" {
+		edits = append(edits, edit{span{status.value.end, status.value.end}, insert})
+	}
+	for _, key := range unset {
+		if m, ok := r.members[key]; ok {
+			edits = append(edits, edit{removal(data, r, key, m), ""})
+		}
+	}
+	return edits
 }
 
 // precedingSeparator returns the offset just after the comma or opening

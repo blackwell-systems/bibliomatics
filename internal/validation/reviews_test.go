@@ -36,7 +36,8 @@ func (f fakeFS) Glob(p string) []string {
 	}
 	return nil
 }
-func (f fakeFS) List(string) []string { return nil }
+func (f fakeFS) List(string) []string       { return nil }
+func (f fakeFS) Read(string) ([]byte, bool) { return nil, false }
 
 func inputsFor(d document.Document, digest func(string) (string, bool)) SectionInputs {
 	if digest == nil {

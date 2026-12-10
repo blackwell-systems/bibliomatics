@@ -16,6 +16,7 @@ import (
 // with * wildcards within segments, or in one directory.
 type FileSystem interface {
 	Digest(p string) (string, bool)
+	Read(p string) ([]byte, bool)
 	Glob(pattern string) []string
 	List(dir string) []string
 }

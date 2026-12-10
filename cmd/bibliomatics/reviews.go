@@ -80,7 +80,7 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 		if err != nil {
 			return fail(errOut, "reviews", err)
 		}
-		fs = rootFS{root}
+		fs = validation.RootFS{Root: root}
 		if deps, err = dependencyInputs(root, *opts.config); err != nil {
 			return fail(errOut, "reviews", err)
 		}

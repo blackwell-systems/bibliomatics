@@ -142,3 +142,39 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 }
+
+// Bindings are recorded with promote or bind, refused on pending claims or
+// existing bindings unless rebinding, and removed by reopen (#15).
+func TestBindings(t *testing.T) {
+	in := "[\n  {\n    \"id\": \"a\",\n    \"section\": \"s\",\n    \"claim\": \"c\",\n    \"evidence\": \"e\",\n    \"status\": \"pending\"\n  }\n]\n"
+	hex := strings.Repeat("a", 64)
+	binding := json.RawMessage(`{"version":"claim-binding-v1","revision":"abcdef0","section":"` + hex + `","dependencies":"` + hex + `"}`)
+	out, _, err := Apply([]byte(in), Request{Op: Promote, IDs: []string{"a"}, VerifiedAgainst: "v1", Bindings: map[string]json.RawMessage{"a": binding}})
+	want := "[\n  {\n    \"id\": \"a\",\n    \"section\": \"s\",\n    \"claim\": \"c\",\n    \"evidence\": \"e\",\n    \"status\": \"verified\",\n    \"verified_against\": \"v1\",\n    \"verified_binding\": " + string(binding) + "\n  }\n]\n"
+	if err != nil || string(out) != want {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, _, err := Apply(out, Request{Op: Bind, IDs: []string{"a"}, Bindings: map[string]json.RawMessage{"a": binding}}); err == nil || !strings.Contains(err.Error(), "already bound") {
+		t.Fatal(err)
+	}
+	other := json.RawMessage(strings.Replace(string(binding), "abcdef0", "1234567", 1))
+	rebound, _, err := Apply(out, Request{Op: Bind, IDs: []string{"a"}, Bindings: map[string]json.RawMessage{"a": other}, Rebind: true})
+	if err != nil || !strings.Contains(string(rebound), "1234567") || strings.Count(string(rebound), "verified_binding") != 1 {
+		t.Fatalf("%v %s", err, rebound)
+	}
+	reopened, _, err := Apply(rebound, Request{Op: Reopen, IDs: []string{"a"}})
+	if err != nil || string(reopened) != in {
+		t.Fatalf("reopen did not restore the original bytes: %v\n%s", err, reopened)
+	}
+	if _, _, err := Apply([]byte(in), Request{Op: Bind, IDs: []string{"a"}, Bindings: map[string]json.RawMessage{"a": binding}}); err == nil || !strings.Contains(err.Error(), "only verified claims can be bound") {
+		t.Fatal(err)
+	}
+	// Promoting again without a binding drops a stale one.
+	reverified, _, _ := Apply(reopened, Request{Op: Promote, IDs: []string{"a"}, VerifiedAgainst: "v2"})
+	if strings.Contains(string(reverified), "verified_binding") {
+		t.Fatal(string(reverified))
+	}
+	if _, _, err := Apply([]byte(in), Request{Op: Promote, IDs: []string{"a"}, VerifiedAgainst: "v", Bindings: map[string]json.RawMessage{"a": json.RawMessage(`"x"`)}}); err == nil {
+		t.Fatal("accepted a non-object binding")
+	}
+}
