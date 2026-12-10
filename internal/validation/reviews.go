@@ -51,6 +51,10 @@ type ReviewRecord struct {
 // ReviewMethods are the recorded review methods. None of them is approval.
 var ReviewMethods = map[string]bool{"human": true, "ai-assisted": true, "automated": true}
 
+// ValidRevision reports whether s is a commit ID as recorded by reviews and
+// claim bindings: 7 to 64 lowercase hexadecimal characters.
+func ValidRevision(s string) bool { return revisionLabel.MatchString(s) }
+
 var (
 	revisionLabel = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 	sha256Hex     = regexp.MustCompile(`^[0-9a-f]{64}$`)

@@ -152,6 +152,16 @@ Review state is reported as facts only. It never adds a blocker or records accep
 - Toolchain and module versions are not covered; receipts record those.
 - Explicit section acceptance is not implemented.
 
+## Large registries and remote access
+
+A registry is one ordinary JSON file, and the toolkit has no size limit for it. A synthetic registry of several megabytes, with thousands of claims, works with `document --claims`, `claims promote`, `claims bind` and `claims status`.
+
+Other tools may have limits. GitHub's Contents API, for example, returns an empty `content` field for files over 1 MiB in its default JSON response. A workflow that fetches a registry remotely should:
+- request the raw media type (`Accept: application/vnd.github.raw+json`), or read the blob through the Git blobs API, or read it from a clone with `git show <rev>:<path>`;
+- verify what it fetched by its Git blob SHA (`git hash-object`), not by its size.
+
+Do not minify or reformat a registry to stay under such a limit: that only delays it, and it makes diffs unreadable. Very large registries split across several files are not supported yet.
+
 ## Lint inline substitution traps
 
 Some ordinary inline AsciiDoc renders different technical text with no warning. For example, inside a code span:

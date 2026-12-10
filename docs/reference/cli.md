@@ -179,6 +179,7 @@ bibliomatics claims status --registry metadata/claims.json --document build/docu
 - `promote --document` records the binding together with the status.
 - `bind` records it for claims that are already verified. Use it once to adopt bindings for existing claims, at the revision whose content you state was verified. `--all-verified` binds every verified claim without a binding, and `--rebind` replaces existing ones.
 - Both refuse, writing nothing, if any dependency or linked test cannot be resolved or read.
+- `--revision` must be a commit ID of 7 to 64 lowercase hexadecimal characters, such as `git rev-parse --short HEAD`; anything else is rejected before the registry is read.
 - `reopen` removes the binding, and promoting without `--document` drops a stale one.
 
 **Status.** `claims status` reports each claim as:

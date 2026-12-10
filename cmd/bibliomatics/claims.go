@@ -108,6 +108,9 @@ func claimsCommand(args []string, out, errOut io.Writer) int {
 			return usage("status needs --document")
 		}
 	}
+	if opts.revision != nil && *opts.revision != "" && !validation.ValidRevision(*opts.revision) {
+		return usage(fmt.Sprintf("--revision %q must be a commit ID of 7 to 64 lowercase hexadecimal characters, such as the output of git rev-parse --short HEAD", *opts.revision))
+	}
 	root, err := workspace.Open(*opts.root)
 	if err != nil {
 		return fail(errOut, "claims", err)

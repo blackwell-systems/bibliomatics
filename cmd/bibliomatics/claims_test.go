@@ -178,6 +178,10 @@ func TestClaimsBindAndStatus(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, "claims.json")); strings.Contains(string(b), "verified_binding") || strings.Contains(string(b), "verified_against") {
 		t.Fatal(string(b))
 	}
+	// A malformed revision is refused up front with the expected format (#46).
+	if code, _, errs := run1("claims", "bind", "--all-verified", "--document", before, "--revision", "synthetic-r1"); code != 2 || !strings.Contains(errs, "7 to 64 lowercase hexadecimal characters") {
+		t.Fatal(code, errs)
+	}
 	for _, args := range [][]string{{"claims", "bind", "--ids", "a", "--document", before}, {"claims", "bind", "--document", before, "--revision", "abcdef0"}, {"claims", "status"}} {
 		if code, _, _ := run1(args...); code != 2 {
 			t.Fatalf("%v: %d", args, code)
