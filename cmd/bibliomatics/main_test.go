@@ -123,3 +123,28 @@ func TestPDFReviewUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestLintCommand(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "doc.json")
+	body := `{"schema_version":1,"format":"asciidoc","entry":"book.adoc","parser":{"name":"fixture","version":"1"},"includes":[],"inline":[],"anchors":[],"nodes":[
+ {"kind":"document","path":"book.adoc","line":1},
+ {"kind":"paragraph","path":"book.adoc","line":3,"parent":0,"attributes":{"prose_source":"First line.\nCompare ` + "`x <= y`" + ` and build--run."}},
+ {"kind":"listing","path":"book.adoc","line":6,"parent":0,"attributes":{"source":"x <= y","title_source":"Listing ` + "`a->b`" + `"}},
+ {"kind":"table_cell","path":"book.adoc","line":9,"parent":0,"attributes":{"prose_source":"a...b","style":"monospaced"}}]}`
+	if err := os.WriteFile(in, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	if code := run([]string{"lint", "--document", in}, &out, &errs); code != 0 || !strings.Contains(errs.String(), "book.adoc:4:12: code arrow \"<=\"") || !strings.Contains(errs.String(), "lint: 3 findings (advisory)") {
+		t.Fatalf("%d %s", code, errs.String())
+	}
+	out.Reset()
+	errs.Reset()
+	if code := run([]string{"lint", "--document", in, "--prose-dashes", "--gate"}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "prose double-hyphen") || !strings.Contains(errs.String(), "lint: 4 findings (gated)") {
+		t.Fatalf("%d %s", code, errs.String())
+	}
+	if code := run([]string{"lint"}, &out, &errs); code != 2 {
+		t.Fatal(code)
+	}
+}

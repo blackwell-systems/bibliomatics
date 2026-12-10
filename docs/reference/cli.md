@@ -12,6 +12,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `document` | Version 1 document JSON | Structural findings, optional JSON report, or consumed include paths |
 | `claims` | Claims registry and claim IDs; `verified_against` text to promote | The same registry with only the named rows changed, and a per-row diff |
 | `reviews` | Document snapshot, section anchors; review registry for status | Section and file digests for a review record, or a freshness report per review, section and finding |
+| `lint` | Document snapshot | Advisory report of inline constructs Asciidoctor rewrites in technical text; exit 1 only with `--gate` |
 | `references` | Parser-backed document JSON; optional destination plan or prior reference report | Per-target cross-reference report or baseline comparison JSON |
 | `dependencies` | Book configuration and standalone entry | JSON path array or required/missing-optional manifest |
 | `concepts` | Document snapshot, concept registry, report path | Graph JSON and optional DOT |
@@ -106,6 +107,44 @@ bibliomatics dependencies --root . --entry book/sample.adoc
 ```
 
 Create the parent directory before extracting assets. The asset destination itself must not exist. Ruby and Asciidoctor are required for the parser invocation, not for validating existing document JSON. `--registry` is repeatable and checks only that each row's `section` names an existing anchor. `--claims` and `--findings` take one typed registry each and apply the same integrity rules as `check`: required fields, valid statuses, unique IDs, known section anchors, `verified_against` on every verified claim and a resolution on every closed finding. They never apply release rules, so pending claims and open findings pass. This makes `document` a cheap, Docker-free pre-commit check for anything `check` would block in a registry. Use `dependencies --manifest` for separate required and missing optional arrays; default output includes both. Dependency discovery is not a full renderer dependency graph.
+
+## Lint inline substitution traps
+
+Some ordinary-looking inline AsciiDoc is valid and produces no warning, yet renders different technical text from what the author wrote. `lint` finds these constructs in a parsed snapshot, without Docker:
+
+```bash
+bibliomatics lint --document build/document.json [--prose-dashes] [--report build/lint.json] [--gate]
+```
+
+It simulates Asciidoctor 2.0's normal inline substitutions in their real order: passthrough extraction, then the quote pass (bold, curved quotes, code, italic, highlight, superscript, subscript), then replacements. It reports what lands inside code, plus backticks that fail to close a code span. Each finding gives the file, line and column, the construct, what it renders as, and a suggested fix. Every rule was checked against Asciidoctor 2.0.23 output.
+
+| Construct | Example in a code span | Renders as |
+| --- | --- | --- |
+| `unclosed-code` | `` `Widget`'s ``, `` `Reader`s `` | A backtick followed by an apostrophe, quote, letter or digit does not close the span. The span extends to a later backtick (with a curly apostrophe) or never forms, leaving literal backticks. |
+| `character-reference` | `a&amp;b`, `&lt;`, `&#169;` | The referenced character instead of the spelled reference |
+| `arrow` | `<-ch`, `a->b`, `x <= y`, `a => b` | U+2190, U+2192, U+21D0, U+21D2 |
+| `ellipsis` | `./...`, `f(args...)` | U+2026 and a zero-width space |
+| `double-hyphen` | `build--run`, `a -- b` (not `--flag`) | U+2014 em dash |
+| `mark-symbol` | `(C)`, `(R)`, `(TM)` | U+00A9, U+00AE, U+2122 |
+| `apostrophe` | `it's`, `x'y` (not `'a'`) | U+2019 |
+| `superscript`, `subscript` | `x^2^`, `/a~1b/m~0n` | Superscript or subscript without the marks |
+| `strong`, `emphasis`, `mark` | `**kwargs**`, `__init__`, `*p*`, `#x#` | Bold, italic or highlighted text without the marks. A `*` in one code span can also pair with a `*` in a later one. |
+
+Protected forms report nothing:
+- literal monospace (`` `+x <= y+` ``);
+- the other passthroughs (`+...+`, `++...++`, `+++...+++`, `$$...$$`, `pass:[...]`);
+- a backslash escape (`` `x \<= y` ``).
+
+Markup and replacements in prose are treated as intended formatting. With `--prose-dashes`, double hyphens in prose that render as em dashes are also reported, for projects that disallow em dashes.
+
+Monospaced table cells (`m|`) are scanned as code. Listings and literal blocks are not scanned, since substitutions do not apply there by default, but their titles are.
+
+The command exits 0 with findings (advisory) unless `--gate` is given. It is a separate command rather than a `check` rule because adding a rule changes the policy signature, which would invalidate existing check baselines.
+
+Limits:
+- Block-level `subs` overrides, attribute substitution and custom extensions are not modelled.
+- A block title is reported at its block's line.
+- A table cell's column counts from the start of the cell.
 
 ## Record claim status transitions
 

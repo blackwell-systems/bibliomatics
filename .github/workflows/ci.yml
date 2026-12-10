@@ -100,6 +100,21 @@ jobs:
           FROM ruby:3.3-slim@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c
           RUN gem install asciidoctor -v 2.0.23 --no-document
           DOCKERFILE
+      - name: Lint AsciiDoc inline substitution traps through the real parser
+        run: |
+          out=$(mktemp -d)
+          scratch=$(mktemp -d)
+          BIBLIOMATICS_PARSER_TMPDIR="$scratch" /tmp/bibliomatics parse --root tests/fixtures/asciidoc/traps --entry traps.adoc --image booktool-parser:local --output "$out/document.json"
+          /tmp/bibliomatics lint --document "$out/document.json" --prose-dashes --report "$out/lint.json" > /dev/null
+          # Expectations come from Asciidoctor 2.0.23 HTML for the same fixture.
+          jq -e '(.findings | length) == 45 and .constructs == {"apostrophe":2,"arrow":18,"character-reference":5,"double-hyphen":4,"ellipsis":2,"emphasis":1,"mark":1,"mark-symbol":3,"strong":3,"subscript":1,"superscript":2,"unclosed-code":3}' "$out/lint.json"
+          # Escaped (25) and passthrough (27) forms report nothing; the listing title (48) is scanned but listing and literal content (49, 53, 56) is not.
+          jq -e '[.findings[].line] | (index(25) == null) and (index(27) == null) and (index(49) == null) and (index(53) == null) and (index(56) == null) and (index(48) != null)' "$out/lint.json"
+          jq -e '[.findings[] | select(.line == 3 or .line == 5 or .line == 7) | .construct] == ["unclosed-code","unclosed-code","unclosed-code"] and any(.findings[]; .line == 35 and .construct == "strong" and .context == "code")' "$out/lint.json"
+          status=0
+          /tmp/bibliomatics lint --document "$out/document.json" --gate > /dev/null 2>&1 || status=$?
+          test "$status" = 1
+          /tmp/bibliomatics lint --document "$out/document.json" > /dev/null 2>&1
       - name: Exercise direct-parser doctor with a real Docker mount
         run: |
           scratch=$(mktemp -d)

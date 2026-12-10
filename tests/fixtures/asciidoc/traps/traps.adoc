@@ -1,0 +1,56 @@
+= Oracle
+
+T1 possessive: the `Widget`'s `Render` method runs.
+
+T1b plural: two `Reader`s here.
+
+T1c quote: say `Widget`" now.
+
+T2 entity in code: the input `a&amp;b` and `<r>&amp;&x;</r>` and `&#169;` and `&#x41;` and `&lt;`.
+
+T3 tildes in code: the pointer `/a~1b/m~0n`.
+
+T4 carets in code: the expression `x^2^ + y`.
+
+T5 ellipsis in code: call `f(args...)` here.
+
+T6 arrows in code: `<-ch` and `ch<-v` and `a->b` and `x <= y` and `a => b`.
+
+T7 double hyphen: build--run, build -- run, and in code `build--run` and `go test --run` and `a -- b`.
+
+T8 marks in code: `f(C)` and `g(R)` and `h(TM)`.
+
+T9 apostrophe in code: `it's` and `'a'` and `x'y`.
+
+E escaped in code: `a\->b` and `x \<= y` and `f(args\...)` and `/a\~1b/m~0n` and `x\^2^` and `a\&amp;b` and `f\(C)` and `it\'s`.
+
+P passthrough: `+a&amp;b+` and `+x <= y+` and +a->b+ and `pass:[x <= y]` and pass:[a->b] and ++a->b++ and +++a->b+++ and $$a->b$$.
+
+D double backtick: ``x <= y`` and ``a->b``.
+
+O overlaps: `<--` and `-->` and `....` and `<=>` and `a<-->b`.
+
+R role: [.lang]`x <= y` here.
+
+Q emphasis in code: A `__init__` B `**kwargs**` C `*p*` F `#x#` H `*T` then `a**b` and `a^b^c` but not `a_b_c` or `x * y * z`.
+
+L list:
+
+* item with `x <= y` code
+* second
+line with `a->b`
+
+|===
+| cell `x <= y` | m| x <= y in m cell
+|===
+
+.Title with `a->b`
+----
+listing x <= y and a->b
+----
+
+....
+literal x <= y
+....
+
+ indented literal x <= y
