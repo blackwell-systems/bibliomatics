@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-333?style=for-the-badge" alt="License"></a>
 </p>
 
-**Build technical books the way you build software: with tests, dependency checks and evidence you can trust.**
+**Build technical books the way you build software: with tests, dependency checks and evidence you can check.**
 
 A book that renders cleanly is not necessarily correct. Its code examples may no longer run, a cross-reference may point at a section that moved, a concept may be used before it is explained, or an API may have changed since the chapter was written. Bibliomatics checks these things the way CI checks code, and records exactly what it verified.
 
@@ -18,38 +18,40 @@ It can:
 - run the code examples and compare their output with what the book prints;
 - track which APIs and concepts the book covers, and whether concepts appear in teaching order;
 - check rendered PDFs: pages, fonts, links and printed index page numbers;
+- bind verified claims and reviews to the exact section content, examples and figures they covered, so an edit makes only what it touched stale;
 - seal the results in a receipt tied to the exact inputs, so you can see when they go stale.
 
 Authors, CI pipelines and AI agents read the same results through the command line, a local browser workbench (Studio) or an optional read-only MCP adapter. Bibliomatics is a single Go binary with no third-party dependencies, and it runs on your own machine. It works with the editor, Git repository and renderer you already use; nothing moves into a special service. AsciiDoc is the supported manuscript format.
 
-Bibliomatics grew out of writing technical books and is used on a Go standard library reference of roughly 1,500 to 2,000 pages. [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) tells the story behind it.
+Bibliomatics grew out of writing technical books and is used to produce a Go standard library reference planned at roughly 1,500 to 2,000 pages. [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) tells the story behind it.
 
 [Quickstart](#quickstart) · [Adopt an existing book](#adopt-an-existing-book) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
 
 ## What it answers
 
-| Question | Command |
-| --- | --- |
-| Is my Docker and parser setup usable? | `doctor` |
-| Do includes, anchors and cross-references resolve? | `check` |
-| Which cross-references point at sections I have not written yet? | `references` |
-| Which technical claims still need verification? | `check --release` with a claims registry |
-| Are my claims and review findings valid before I commit, and can I record a claim as verified safely? | `document --claims --findings`, `claims promote` |
-| Which recorded reviews still apply after I edit the text? | `reviews fingerprint`, `reviews status` |
-| Which verified claims still match the content and tests they were verified against? | `claims bind`, `claims status` |
-| Which sections are ready, and what blocks each one? | `inspect --operation section-readiness` |
-| Will inline AsciiDoc render the code I wrote, or rewrite `<=`, `...` and `--`? | `lint` |
-| Do my code examples still run and match their recorded output? | `check --run-examples` |
-| What does the parsed manuscript actually contain? | `parse`, `document` |
-| Are concepts introduced before they are needed? | `concepts` |
-| Which APIs have I covered, and which are missing or excluded? | `inventory`, `coverage` |
-| Which entries does a changed file affect? | `dependencies` |
-| Can I generate the glossary and subject and API indexes? | `index` |
-| Are PDF pages, fonts, destinations and printed index page numbers correct? | `pdf-verify` |
-| Do editions or rebuilds differ in content or pixels? | `pdf-compare`, `visual` |
-| Does one entry render consistently across reading themes, with clean links and no leaked IDs? | `pdf-review` |
-| What was verified, for which inputs and toolchain, and is it still current? | `evidence run`, `evidence verify`, `quality` |
-| Can I browse or query all of that? | `serve` (Studio), `inspect` |
+| Stage | Question | Command |
+| --- | --- | --- |
+| Setup | Is my Docker and parser setup usable? | `doctor` |
+| Structure | Do includes, anchors and cross-references resolve? | `check` |
+| | What does the parsed manuscript actually contain? | `parse`, `document` |
+| | Which cross-references point at sections I have not written yet? | `references` |
+| | Will inline AsciiDoc render the code I wrote, or rewrite `<=`, `...` and `--`? | `lint` |
+| | Which entries does a changed file affect? | `dependencies` |
+| Examples | Do my code examples still run and match their recorded output? | `check --run-examples` |
+| Knowledge | Are concepts introduced before they are needed? | `concepts` |
+| | Which APIs have I covered, and which are missing or excluded? | `inventory`, `coverage` |
+| | Can I generate the glossary and subject and API indexes? | `index` |
+| Claims and reviews | Which technical claims still need verification? | `check --release` with a claims registry |
+| | Are my claim and finding registries valid before I commit? | `document --claims --findings` |
+| | Can I record a claim as verified, or reopen it, without touching other rows? | `claims promote`, `claims reopen` |
+| | Which verified claims still match the content and tests they were verified against? | `claims bind`, `claims status` |
+| | Which recorded reviews still apply after I edit the text? | `reviews fingerprint`, `reviews status`, `reviews dependencies` |
+| | Which sections are ready, and what blocks each one? | `inspect --operation section-readiness` |
+| Rendered output | Are PDF pages, fonts, destinations and printed index page numbers correct? | `pdf-verify` |
+| | Does one entry render consistently across reading themes, with clean links and no leaked IDs? | `pdf-review` |
+| | Do editions or rebuilds differ in content or pixels? | `pdf-compare`, `visual` |
+| Evidence | What was verified, for which inputs and toolchain, and is it still current? | `evidence run`, `evidence verify`, `quality` |
+| | Can I browse or query all of that? | `serve` (Studio), `inspect` |
 
 Every command has `--help`. `bibliomatics commands` emits a machine-readable catalog. See the [CLI reference](docs/reference/cli.md).
 
@@ -74,7 +76,7 @@ Studio, the local read-only workbench, on the author's Go standard library refer
   </tr>
 </table>
 
-These are real captures, not mockups; [provenance.json](assets/screenshots/book/provenance.json) records the capture, toolkit commits and image hashes. CI also captures Studio on the public synthetic [publishing example](examples/acceptance/README.md); see [demonstrations](docs/guides/demonstrations.md).
+These are real captures, not mockups; [provenance.json](assets/screenshots/book/provenance.json) records the capture, toolkit commits and image hashes. Counts differ between captures because they come from separate sealed runs of a manuscript in progress; provenance.json records each run's receipt. CI also captures Studio on the public synthetic [publishing example](examples/acceptance/README.md); see [demonstrations](docs/guides/demonstrations.md).
 
 ## Requirements
 
@@ -89,24 +91,9 @@ These are real captures, not mockups; [provenance.json](assets/screenshots/book/
 
 Linux is the reference host. macOS works with a local Docker engine, but Docker must be able to see the parser's scratch directory (see [known limits](#known-limits)). See [installation](docs/getting-started/installation.md) for platform details.
 
-## Install
-
-Once a version is released, install it with any of:
-
-| Platform | Command |
-| --- | --- |
-| macOS or Linux (Homebrew) | `brew install blackwell-systems/tap/bibliomatics` |
-| macOS or Linux (script) | `curl -fsSL https://raw.githubusercontent.com/blackwell-systems/bibliomatics/main/install.sh \| sh` |
-| Windows (Scoop) | `scoop bucket add blackwell-systems https://github.com/blackwell-systems/scoop-bucket` then `scoop install bibliomatics` |
-| Debian, Ubuntu, Fedora, RHEL | the `.deb` or `.rpm` from the [releases page](https://github.com/blackwell-systems/bibliomatics/releases) |
-| Container | `docker pull ghcr.io/blackwell-systems/bibliomatics` (CLI with Poppler and qpdf) |
-| Go | `go install github.com/blackwell-systems/bibliomatics/cmd/bibliomatics@latest` |
-
-Manuscript checks also need the parser image: `docker pull ghcr.io/blackwell-systems/bibliomatics-parser` and pass it as `--parser-image`, or build it locally as in step 2 below. Every released binary is byte-identical to the one that passed the full verification suite. See [releases](docs/reference/releases.md).
-
 ## Quickstart
 
-Until the first release, build from a clean checkout. The project is pre-release, so pin an exact commit when you adopt it.
+No version has been released yet, so build from a clean checkout and pin an exact commit when you adopt it. The [install options](#install-after-the-first-release) below apply once a release exists.
 
 ```bash
 git clone https://github.com/blackwell-systems/bibliomatics.git
@@ -165,6 +152,21 @@ The script needs a clean checkout. It seals a fresh verification run, verifies i
 
 Next: [the full quickstart](docs/getting-started/quickstart.md) adds real parsing, generated indexes and a deliberate failure. The [public publishing example](examples/acceptance/README.md) shows a complete multi-chapter pipeline with light and dark PDFs and numeric print indexes. The quickstart and that example both run in CI.
 
+## Install (after the first release)
+
+Once a version is released, install it with any of:
+
+| Platform | Command |
+| --- | --- |
+| macOS or Linux (Homebrew) | `brew install blackwell-systems/tap/bibliomatics` |
+| macOS or Linux (script) | `curl -fsSL https://raw.githubusercontent.com/blackwell-systems/bibliomatics/main/install.sh \| sh` |
+| Windows (Scoop) | `scoop bucket add blackwell-systems https://github.com/blackwell-systems/scoop-bucket` then `scoop install bibliomatics` |
+| Debian, Ubuntu, Fedora, RHEL | the `.deb` or `.rpm` from the [releases page](https://github.com/blackwell-systems/bibliomatics/releases) |
+| Container | `docker pull ghcr.io/blackwell-systems/bibliomatics` (CLI with Poppler and qpdf) |
+| Go | `go install github.com/blackwell-systems/bibliomatics/cmd/bibliomatics@latest` |
+
+Manuscript checks also need the parser image: `docker pull ghcr.io/blackwell-systems/bibliomatics-parser` and pass it as `--parser-image`, or build it locally as in quickstart step 2. Every released binary is byte-identical to the one that passed the full verification suite. See [releases](docs/reference/releases.md).
+
 ## Adopt an existing book
 
 Bibliomatics works with the tools you already have, so you can adopt it one stage at a time.
@@ -173,8 +175,9 @@ Bibliomatics works with the tools you already have, so you can adopt it one stag
 2. **Wrap it.** Call the binary from your own Makefile or scripts, so the routine path is one command for authors and CI. On macOS, set `BIBLIOMATICS_PARSER_TMPDIR` to a directory under your home or project.
 3. **Start with structure.** Copy the [sample configuration](examples/quickstart/bookcheck.json) and run `check`. For an existing book, start from a reviewed baseline of current findings instead of disabling rules.
 4. **Add examples.** Link printed listings to tagged source files and enable `check --run-examples`.
-5. **Add knowledge.** Declare concept prerequisites, reconcile API coverage and record claims and review findings, as far as your book needs them. Run `document --claims --findings` and `lint` on each snapshot, record claim transitions with `claims promote`, and keep review records current with `reviews status`. See [editorial records](docs/guides/editorial-records.md).
-6. **Seal and render.** Record a trusted verification plan, seal runs into receipts, and add PDF and print-index checks for the editions you build.
+5. **Add knowledge.** Declare concept prerequisites and reconcile API coverage, as far as your book needs them. Run `lint` on each snapshot.
+6. **Record claims and reviews.** Add technical claims as `pending` and run `document --claims --findings` before each commit. When a claim has been checked, record it with `claims promote`, preview with `--dry-run` first, and pass the snapshot so the claim is bound to the content it was verified against. Bind existing verified claims once with `claims bind` at the revision you state was verified; revisions are commit IDs of 7 to 64 lowercase hexadecimal characters. After edits, `claims status` and `reviews status` show which claims and reviews are stale. Give reviewed sections explicit anchors. See [editorial records](docs/guides/editorial-records.md).
+7. **Seal and render.** Record a trusted verification plan, seal runs into receipts, and add PDF and print-index checks for the editions you build.
 
 See the [adoption guide](docs/getting-started/adoption.md), [configuration reference](docs/reference/configuration.md) and [troubleshooting](docs/getting-started/troubleshooting.md).
 
@@ -186,6 +189,15 @@ See the [adoption guide](docs/getting-started/adoption.md), [configuration refer
 - Bibliomatics cannot judge whether an explanation is clear, whether a definition helps a beginner, or whether an example covers the failures readers actually hit. Those still need human review.
 - Publication approval stays with the author and editor. Bibliomatics has no approval API.
 - Example and renderer commands execute trusted code. Do not use Bibliomatics as a sandbox for untrusted projects.
+
+## Writers and independent verifiers
+
+Bibliomatics keeps writing and verification separable, whether the participants are people, CI or AI agents:
+
+- **Verify an exact commit.** A writer integrates a change and names the commit to verify. A verifier checks it out in a clean worktree, builds the pinned toolkit and reproduces the same checks, so the result describes that commit, not a branch that has since moved.
+- **Treat registry edits as transactions.** `claims promote`, `claims reopen` and `claims bind` accept `--dry-run`, which prints the change without writing. The real commands edit only the claims they target, write atomically and refuse the request when a row would become invalid or a dependency cannot be resolved.
+- **Re-verify what changed.** Because claims and reviews are bound to section content, a correction makes only the sections it touched stale. Review effort follows the size of a change rather than the size of the book.
+- **Keep approval human.** Bindings and review records state what was checked against which content. They do not promote, accept or approve anything.
 
 ## Interfaces
 
@@ -200,6 +212,8 @@ All three use the same shared inspection services and report the same evidence.
 - **Format:** AsciiDoc is the only implemented manuscript format.
 - **Docker scratch mounts:** parsing needs Docker. If Docker cannot see the default temporary directory, which is common on macOS, set `BIBLIOMATICS_PARSER_TMPDIR`; `doctor --parser-image` detects this.
 - **Strict PDF preflight:** `pdf-verify` refuses a PDF when Poppler reports diagnostics. Renderers that name destinations after a long preview URL can exceed the PDF name limit of 127 bytes; set `tolerate_long_names` in the manifest to accept exactly that warning, or keep anchors and preview paths short.
+- **Freshness scope:** claim and review freshness covers a section's own content, the figures it shows (through `derived_assets` rules) and the examples it includes. It does not cover nested child sections, shared document attributes, configuration or toolchain versions. With `example_scope: directory`, only files directly in an example's directories count, so a fixture under a subdirectory such as `testdata/` is not part of the binding unless it is registered as one of the example's sources. Sections without explicit anchors get title-derived IDs, which change when the title does.
+- **Large registries:** registry files have no toolkit size limit. GitHub's Contents API returns no inline content above 1 MiB, so remote workflows should fetch registries with the raw media type, the blobs API or `git show`, and verify the Git blob SHA. See [large registries](docs/guides/editorial-records.md#large-registries-and-remote-access).
 - **Fit:** the payoff grows with length and revision churn. For a short piece, the cost of stable identifiers, registries and executable examples may outweigh the benefit.
 - **Optional tools:** individual PDF checks need their tools installed, for example qpdf for internal links.
 - **Linux-only operator features:** controlled parser jobs, and the optional persistence providers they use, are experimental and Linux-only. Normal verification does not need them.

@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Revise the README from adoption experience: lead with content-bound claim and review freshness, group the question table by stage, put the build-from-source quickstart before the post-release install options, split claims and reviews into their own adoption step (with dry runs and the revision format), add a section on writers and independent verifiers, and list freshness scope and large-registry access under known limits. Clarify in the configuration reference that `example_scope: directory` covers only files directly in an example's directories.
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
 - Reject a malformed `claims promote/bind --revision` up front, naming the expected commit-ID format, and document that registries have no toolkit size limit, and how to fetch registries over 1 MiB remotely (#46).
