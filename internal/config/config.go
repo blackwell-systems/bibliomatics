@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/policy"
 )
@@ -42,6 +43,23 @@ type Config struct {
 	ExampleSourceSuffixes []string                   `json:"example_source_suffixes"`
 	GlobalDependencies    []string                   `json:"global_dependencies"`
 	GlobalPrefixes        []string                   `json:"global_prefixes"`
+	// DerivedAssets maps generated files a section shows, such as themed
+	// diagram renderings, to the inputs they are generated from. Review
+	// freshness hashes those inputs, so every variant is covered.
+	DerivedAssets []DerivedAsset `json:"derived_assets,omitempty"`
+	// ExampleScope selects which files of a registered example a section
+	// depends on when it includes one of them: "files" (the registry's
+	// sources and stdout, the default) or "directory" (also every other file
+	// in each source's directory, such as tests).
+	ExampleScope string `json:"example_scope,omitempty"`
+}
+
+// DerivedAsset maps a generated file to its inputs. Pattern and inputs are
+// root-relative; {name} matches one path segment and is substituted into
+// inputs, and an input may contain * wildcards within a segment.
+type DerivedAsset struct {
+	Pattern string   `json:"pattern"`
+	Inputs  []string `json:"inputs"`
 }
 
 func Decode(data []byte) (Config, policy.Policy, error) {
@@ -72,6 +90,14 @@ func Decode(data []byte) (Config, policy.Policy, error) {
 	if c.Listing.Scope != "" && c.Listing.Scope != "included" && c.Listing.Scope != "tagged" {
 		return c, p, fmt.Errorf("listing scope must be included or tagged")
 	}
+	if c.ExampleScope != "" && c.ExampleScope != "files" && c.ExampleScope != "directory" {
+		return c, p, fmt.Errorf("example_scope must be files or directory")
+	}
+	for _, a := range c.DerivedAssets {
+		if err := a.Validate(); err != nil {
+			return c, p, err
+		}
+	}
 	if c.Listing.Lines <= 0 || c.Listing.Columns <= 0 {
 		return c, p, fmt.Errorf("listing limits must be positive")
 	}
@@ -87,4 +113,18 @@ func Read(path string) (Config, policy.Policy, error) {
 		return Config{}, policy.Policy{}, err
 	}
 	return Decode(data)
+}
+
+// Validate checks a derived-asset rule's shape. Whether its inputs exist is
+// checked when it is applied.
+func (a DerivedAsset) Validate() error {
+	if strings.Count(a.Pattern, "{name}") > 1 || a.Pattern == "" || len(a.Inputs) == 0 {
+		return fmt.Errorf("derived asset %q: a pattern with at most one {name} and at least one input required", a.Pattern)
+	}
+	for _, p := range append([]string{a.Pattern}, a.Inputs...) {
+		if strings.HasPrefix(p, "/") || strings.Contains(p, "..") || strings.ContainsAny(p, "\\\x00") {
+			return fmt.Errorf("derived asset path must be root-relative: %s", p)
+		}
+	}
+	return nil
 }

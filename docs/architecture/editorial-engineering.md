@@ -245,5 +245,17 @@ On 2026-12-06 ED1 was reconciled against a private consumer, matching its counts
 - Studio shows them in the section readiness view, and MCP `get_section_readiness` returns them through the same operation.
 - The public acceptance example records one current and one outdated review, and asserts `fresh` and `stale` end to end.
 
+**Added (third step): section dependencies.**
+- A section's freshness now also covers the files it depends on beyond its text. Images resolve through optional `derived_assets` rules to the inputs they are generated from. Code includes are placed in the section of the nearest preceding block in their file, and expanded to the registered example that owns them (`example_scope` files or directory).
+- Dependencies are recorded beside the section fingerprint in a record's existing `assets` list, so `section-content-v1` digests are unchanged. A dependency that cannot be resolved or hashed is reported, and makes the section `unknown`, never fresh.
+- Measured on a private consumer from a clean checkout, with no generated figures:
+  - every code include was placed in a section;
+  - every figure resolved through one rule;
+  - every dependency hashed.
+  - With a review recorded for every section:
+    - a one-sentence edit staled one section;
+    - editing one example test staled only the section including it;
+    - editing one theme stylesheet staled exactly the sections showing figures.
+
 **Not yet implemented.**
 - Explicit section acceptance. What counts as authorized acceptance must be decided before it is built. It must never change `release_approved` or `manual_review_required`, and must never be derived from a review or a passing check.

@@ -23,6 +23,8 @@ See the [runnable quickstart](../quickstart.md) for an entire example repository
 | `concepts` | string | Root-relative concept registry path. |
 | `claims` | string | Root-relative claim/evidence registry path. |
 | `findings` | string | Root-relative review registry path. |
+| `derived_assets` | array | Optional rules mapping generated files a section shows to the inputs they are generated from: `{"pattern": "book/diagrams/generated/{name}-light.svg", "inputs": ["book/diagrams/{name}.svg.tmpl", "book/style/themes/*.css", "cmd/diagrams/*.go"]}`. `{name}` matches one path segment and `*` matches within a segment. Review freshness hashes the inputs, covering every variant. A rule whose input matches no file leaves the figure unresolved, never fresh. |
+| `example_scope` | string | `files` (default) or `directory`. When a section includes a file of a registered example, it depends on the example's sources and stdout, plus, with `directory`, every other file in their directories, such as tests. |
 | `reviews` | string | Optional root-relative review record registry (ED5). `check` validates it; `reviews status` reports freshness. Records are not acceptance or approval. |
 | `examples` | string | Root-relative example manifest path. |
 | `languages` | object | Named runtime adapter configurations. |

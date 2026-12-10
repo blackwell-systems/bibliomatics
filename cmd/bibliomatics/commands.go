@@ -52,6 +52,7 @@ func commandRegistry() []commandEntry {
 		{description: commandDescription{Name: "reviews", Summary: "fingerprint reviewed sections and report recorded review freshness", Group: "editorial", Authority: "local-read-write", Children: []commandDescription{
 			{Name: "fingerprint", Summary: "print section and file digests for a review record", Group: "editorial", Authority: "read-only"},
 			{Name: "status", Summary: "report which recorded reviews match current content", Group: "editorial", Authority: "local-read-write"},
+			{Name: "dependencies", Summary: "list the files each section depends on beyond its text", Group: "editorial", Authority: "read-only"},
 		}}, run: reviewsCommand, bind: func(f *flag.FlagSet, action string) {
 			if action != "" {
 				bindReviewsFlags(f, action)

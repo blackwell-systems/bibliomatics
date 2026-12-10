@@ -1,13 +1,12 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/document"
@@ -20,6 +19,7 @@ type cliReviewsOptions struct {
 	document *string
 	sections *string
 	root     *string
+	config   *string
 	reviews  *string
 	findings *string
 	report   *string
@@ -29,7 +29,8 @@ func bindReviewsFlags(f *flag.FlagSet, action string) cliReviewsOptions {
 	opts := cliReviewsOptions{
 		document: f.String("document", "", "document snapshot JSON at the revision in question"),
 		sections: f.String("sections", "", "comma-separated section anchors"),
-		root:     f.String("root", "", "book root, to hash files the sections show"),
+		root:     f.String("root", "", "book root, to hash files the sections depend on"),
+		config:   f.String("config", "", "book configuration, relative to --root, for derived-asset rules, example scope and the example registry"),
 	}
 	if action == "status" {
 		opts.reviews = f.String("reviews", "", "review registry JSON")
@@ -44,15 +45,15 @@ func bindReviewsFlags(f *flag.FlagSet, action string) cliReviewsOptions {
 // registry and never records acceptance.
 func reviewsCommand(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(out, "Usage: bibliomatics reviews fingerprint --document PATH --sections A,B [--root DIR]\n       bibliomatics reviews status --document PATH --reviews PATH [--findings PATH] [--root DIR] [--sections A,B] [--report PATH]")
+		fmt.Fprintln(out, "Usage: bibliomatics reviews fingerprint --document PATH --sections A,B [--root DIR --config PATH]\n       bibliomatics reviews status --document PATH --reviews PATH [--findings PATH] [--root DIR --config PATH] [--sections A,B] [--report PATH]\n       bibliomatics reviews dependencies --document PATH [--root DIR --config PATH] [--sections A,B]")
 		if len(args) == 0 {
 			return 2
 		}
 		return 0
 	}
 	action := args[0]
-	if action != "fingerprint" && action != "status" {
-		fmt.Fprintln(errOut, "reviews: expected fingerprint or status")
+	if action != "fingerprint" && action != "status" && action != "dependencies" {
+		fmt.Fprintln(errOut, "reviews: expected fingerprint, status or dependencies")
 		return 2
 	}
 	f := flag.NewFlagSet("reviews "+action, flag.ContinueOnError)
@@ -72,25 +73,22 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 	if err != nil {
 		return fail(errOut, "reviews", err)
 	}
-	var digest func(string) (string, bool)
+	var fs validation.FileSystem
+	var deps validation.DependencyInputs
 	if *opts.root != "" {
 		root, err := workspace.Open(*opts.root)
 		if err != nil {
 			return fail(errOut, "reviews", err)
 		}
-		digest = func(p string) (string, bool) {
-			full, err := root.Resolve("", p)
-			if err != nil || !workspace.Regular(full) {
-				return "", false
-			}
-			b, err := os.ReadFile(full)
-			if err != nil {
-				return "", false
-			}
-			sum := sha256.Sum256(b)
-			return hex.EncodeToString(sum[:]), true
+		fs = rootFS{root}
+		if deps, err = dependencyInputs(root, *opts.config); err != nil {
+			return fail(errOut, "reviews", err)
 		}
+	} else if *opts.config != "" {
+		fmt.Fprintln(errOut, "reviews: --config requires --root")
+		return 2
 	}
+	inputs := validation.ResolveSectionInputs(d, deps, fs)
 	requested := []string{}
 	if *opts.sections != "" {
 		for _, a := range strings.Split(*opts.sections, ",") {
@@ -99,8 +97,11 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	if action == "fingerprint" {
-		return reviewFingerprint(d, requested, digest, enc, errOut)
+	switch action {
+	case "fingerprint":
+		return reviewFingerprint(d, requested, inputs, enc, errOut)
+	case "dependencies":
+		return reviewDependencies(requested, inputs, enc, errOut)
 	}
 	data, err := os.ReadFile(*opts.reviews)
 	if err != nil {
@@ -139,7 +140,7 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 		}
 		return 1
 	}
-	report := validation.ReviewFreshness(d, rows, status, digest, requested)
+	report := validation.ReviewFreshness(d, rows, status, inputs, requested)
 	report.DocumentFingerprint = inventory.DocumentFingerprint(d)
 	if *opts.report != "" {
 		if err = writeJSON(*opts.report, report); err != nil {
@@ -152,10 +153,11 @@ func reviewsCommand(args []string, out, errOut io.Writer) int {
 	return 0
 }
 
-// reviewFingerprint prints the sections and file digests to copy into a
-// review record. Files are hashed only with --root; without it they are
-// listed so the record is never silently incomplete.
-func reviewFingerprint(d document.Document, requested []string, digest func(string) (string, bool), enc *json.Encoder, errOut io.Writer) int {
+// reviewFingerprint prints the sections and dependency digests to copy into
+// a review record. Dependencies are hashed only with --root; any that cannot
+// be hashed or resolved are listed and the command fails, so a record is
+// never silently incomplete.
+func reviewFingerprint(d document.Document, requested []string, inputs validation.SectionInputs, enc *json.Encoder, errOut io.Writer) int {
 	current := map[string]document.SectionContent{}
 	for _, c := range d.SectionContents() {
 		current[c.Anchor] = c
@@ -165,7 +167,7 @@ func reviewFingerprint(d document.Document, requested []string, digest func(stri
 		Assets   []validation.ReviewAsset   `json:"assets"`
 	}{[]validation.ReviewSection{}, []validation.ReviewAsset{}}
 	seen := map[string]bool{}
-	unhashed := 0
+	problems := 0
 	for _, a := range requested {
 		c, ok := current[a]
 		if !ok || seen[a] {
@@ -176,32 +178,58 @@ func reviewFingerprint(d document.Document, requested []string, digest func(stri
 			fmt.Fprintf(errOut, "reviews: %s is a title-derived ID; it changes with the title and can name a different section in another entry, so prefer an explicit anchor\n", a)
 		}
 		out.Sections = append(out.Sections, validation.ReviewSection{Anchor: a, Version: c.Version, SHA256: c.Digest})
-		for _, asset := range c.Assets {
-			p, local := validation.SectionAssetPath(d.Entry, asset)
-			if !local || seen["asset:"+p] {
-				if !local {
-					fmt.Fprintf(errOut, "reviews: %s shows a remote or unresolvable file %s; freshness will be unknown\n", a, asset.Target)
-				}
+		for _, u := range inputs.Unresolved {
+			if u.Anchor == a {
+				problems++
+				fmt.Fprintf(errOut, "reviews: %s depends on %s, which cannot be resolved (%s); freshness will be unknown\n", a, u.File, u.Reason)
+			}
+		}
+		for _, dep := range inputs.Dependencies[a] {
+			if seen["dep:"+dep.Path] {
 				continue
 			}
-			seen["asset:"+p] = true
+			seen["dep:"+dep.Path] = true
 			sum, ok := "", false
-			if digest != nil {
-				sum, ok = digest(p)
+			if inputs.Digest != nil {
+				sum, ok = inputs.Digest(dep.Path)
 			}
 			if !ok {
-				unhashed++
-				fmt.Fprintf(errOut, "reviews: %s shows %s, not hashed (pass --root, or the file is unreadable); freshness will be unknown\n", a, p)
+				problems++
+				fmt.Fprintf(errOut, "reviews: %s depends on %s, not hashed (pass --root, or the file is unreadable); freshness will be unknown\n", a, dep.Path)
 				continue
 			}
-			out.Assets = append(out.Assets, validation.ReviewAsset{Path: p, SHA256: sum})
+			out.Assets = append(out.Assets, validation.ReviewAsset{Path: dep.Path, SHA256: sum})
+		}
+	}
+	sort.Slice(out.Assets, func(i, j int) bool { return out.Assets[i].Path < out.Assets[j].Path })
+	if err := enc.Encode(out); err != nil {
+		return fail(errOut, "reviews", err)
+	}
+	if problems > 0 {
+		return 1
+	}
+	return 0
+}
+
+// reviewDependencies lists what each section depends on, and every shown or
+// included file that cannot be resolved, so the mapping can be inspected.
+func reviewDependencies(requested []string, inputs validation.SectionInputs, enc *json.Encoder, errOut io.Writer) int {
+	out := struct {
+		Sections   map[string][]validation.Dependency `json:"sections"`
+		Unresolved []validation.UnresolvedDependency  `json:"unresolved"`
+	}{map[string][]validation.Dependency{}, inputs.Unresolved}
+	if len(requested) == 0 {
+		out.Sections = inputs.Dependencies
+	} else {
+		for _, a := range requested {
+			out.Sections[a] = inputs.Dependencies[a]
 		}
 	}
 	if err := enc.Encode(out); err != nil {
 		return fail(errOut, "reviews", err)
 	}
-	if unhashed > 0 {
-		return 1
+	if len(inputs.Unresolved) > 0 {
+		fmt.Fprintf(errOut, "reviews: %d shown or included files cannot be resolved\n", len(inputs.Unresolved))
 	}
 	return 0
 }

@@ -73,28 +73,34 @@ The workflow for a review of a frozen revision:
 2. **Fingerprint.** Produce the digests; never type them:
 
    ```bash
-   bibliomatics reviews fingerprint --document build/document.json --sections sec-alpha,sec-beta --root .
+   bibliomatics reviews fingerprint --document build/document.json --sections sec-alpha,sec-beta --root . --config bookcheck.json
    ```
 
-   With `--root`, the files the sections show, such as figures, are hashed. If they cannot be hashed, the command fails and lists them.
+   With `--root` and `--config`, each section's dependencies are hashed too:
+   - **Figures it shows:** for a generated figure, the template, theme stylesheets and generator declared in a `derived_assets` rule, so every theme variant is covered.
+   - **Examples it includes:** the example's sources and expected output, plus its tests with `"example_scope": "directory"`.
+
+   If any dependency cannot be resolved or hashed, the command fails and lists it. `reviews dependencies` shows the whole mapping.
 3. **Record.** Write the review's findings into the findings registry with IDs, and add one review record per role. Each record names its role, its method (`human`, `ai-assisted` or `automated`), evidence such as the review comment URL, the fingerprints, and the findings it observed.
 4. **Check freshness later**, after edits:
 
    ```bash
    bibliomatics reviews status --document build/document.json --reviews metadata/reviews.json \
-     --findings metadata/findings.json --root . --sections sec-alpha,sec-beta,sec-gamma
+     --findings metadata/findings.json --root . --config bookcheck.json --sections sec-alpha,sec-beta,sec-gamma
    ```
 
 `status` reports each section as:
-- `fresh`: the content and every recorded file match;
-- `stale`: the content or a file changed;
-- `unknown`: a shown file was not recorded or cannot be read, so it is never assumed fresh;
+- `fresh`: the content and every dependency match;
+- `stale`: the content or a dependency changed;
+- `unknown`: a dependency was not recorded, cannot be read or cannot be resolved, so it is never assumed fresh;
 - `missing`: renamed or removed;
 - `not-reviewed`.
 
 Each role keeps its own latest state, so a fresh layout review never hides a stale technical one. Findings are flagged as:
 - *reopened*: observed resolved, then open again;
 - *carried forward*: open across two or more reviews.
+
+**What a one-sentence correction does.** Only the section containing the sentence goes stale. Every other section stays fresh, along with its included examples (tests and expected output included) and its figures in every theme. Nobody has to re-establish that unchanged material still applies. Editing one example file stales only the sections that include that example. Editing a theme stylesheet stales every section that shows a figure using it.
 
 **Why one edit stays local.** A section fingerprint covers only that section's own content: its heading, prose, listing source, titles, IDs, cross-reference events and the resolved paths of its images. Line numbers, nested sections and source file paths are not covered. Editing one sentence therefore makes only its own section stale, and moving text elsewhere in a file changes nothing. Images are covered by resolved path, so a section fingerprints the same in the whole book and in a standalone entry.
 
@@ -113,8 +119,8 @@ Review state is reported as facts only. It never adds a blocker or records accep
 
 **Not covered yet:**
 - Claims are not yet bound to section fingerprints.
-- Theme variants of a figure beyond the file the snapshot names are not covered.
-- Example files that are not shown in a listing are not covered.
+- Changes to shared attribute files, which can alter rendered text without changing any section's source, are not detected.
+- Toolchain and module versions are not covered; receipts record those.
 - Explicit section acceptance is not implemented.
 
 ## Lint inline substitution traps

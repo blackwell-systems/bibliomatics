@@ -91,13 +91,42 @@ type ReviewReport struct {
 
 const reviewLimits = "Records are recorded, not authenticated; a method of human or ai-assisted is the recorder's statement. Freshness compares section content and recorded file digests only. No review is acceptance or approval."
 
-// ReviewFreshness projects recorded reviews onto a current snapshot. Only
-// sections whose own content or shown files changed become stale; other
-// sections keep their state. assetDigest returns a file's current SHA-256,
-// or false when it cannot be read; it may be nil. findingStatus maps
-// finding IDs to their current registry status. requested lists sections
-// that must appear even when no review covers them.
-func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map[string]string, assetDigest func(string) (string, bool), requested []string) ReviewReport {
+// SectionInputs are the resolved dependencies of every section and a way to
+// hash files now. Digest may be nil when no files can be read.
+type SectionInputs struct {
+	Dependencies map[string][]Dependency
+	Unresolved   []UnresolvedDependency
+	Digest       func(string) (string, bool)
+}
+
+// ResolveSectionInputs resolves dependencies against a file system. A nil
+// file system resolves only what the snapshot alone determines.
+func ResolveSectionInputs(d document.Document, in DependencyInputs, fs FileSystem) SectionInputs {
+	if fs == nil {
+		fs = emptyFS{}
+	}
+	deps, unresolved := SectionDependencies(d, in, fs)
+	si := SectionInputs{Dependencies: deps, Unresolved: unresolved}
+	if _, ok := fs.(emptyFS); !ok {
+		si.Digest = fs.Digest
+	}
+	return si
+}
+
+type emptyFS struct{}
+
+func (emptyFS) Digest(string) (string, bool) { return "", false }
+func (emptyFS) Glob(string) []string         { return nil }
+func (emptyFS) List(string) []string         { return nil }
+
+// ReviewFreshness projects recorded reviews onto a current snapshot. A
+// section is fresh only when its own content and every file it depends on
+// (shown images or their declared inputs, included examples) match what the
+// review recorded. Only sections whose content or dependencies changed become
+// stale; other sections keep their state. findingStatus maps finding IDs to
+// their current registry status. requested lists sections that must appear
+// even when no review covers them.
+func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map[string]string, inputs SectionInputs, requested []string) ReviewReport {
 	report := ReviewReport{SchemaVersion: 1, FingerprintVersion: document.SectionFingerprintVersion, Reviews: []ReviewStatus{}, Sections: []SectionReviewState{}, Findings: []FindingHistory{}, Limits: reviewLimits}
 	current := map[string]document.SectionContent{}
 	for _, c := range d.SectionContents() {
@@ -119,7 +148,7 @@ func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map
 		}
 		status := ReviewStatus{ID: r.ID, Revision: r.Revision, Role: r.Role, Method: r.Method, Evidence: r.Evidence, Sections: []ReviewSectionStatus{}, Findings: []ReviewFindingStatus{}}
 		for _, s := range r.Sections {
-			st := sectionState(d.Entry, s, current, recorded, assetDigest)
+			st := sectionState(s, current, recorded, inputs)
 			status.Sections = append(status.Sections, st)
 			sec := section(s.Anchor)
 			sec.Reviews = append(sec.Reviews, r.ID)
@@ -184,7 +213,7 @@ func ReviewFreshness(d document.Document, rows []ReviewRecord, findingStatus map
 	return report
 }
 
-func sectionState(entry string, s ReviewSection, current map[string]document.SectionContent, recorded map[string]string, assetDigest func(string) (string, bool)) ReviewSectionStatus {
+func sectionState(s ReviewSection, current map[string]document.SectionContent, recorded map[string]string, inputs SectionInputs) ReviewSectionStatus {
 	st := ReviewSectionStatus{Anchor: s.Anchor}
 	c, ok := current[s.Anchor]
 	switch {
@@ -199,23 +228,24 @@ func sectionState(entry string, s ReviewSection, current map[string]document.Sec
 		return st
 	}
 	st.State = ReviewFresh
-	for _, a := range c.Assets {
-		p, local := SectionAssetPath(entry, a)
-		want, has := recorded[p]
-		var got string
-		readable := false
-		if local && assetDigest != nil {
-			got, readable = assetDigest(p)
+	for _, u := range inputs.Unresolved {
+		if u.Anchor == s.Anchor {
+			st.State, st.Reason = ReviewUnknown, "dependency cannot be resolved: "+u.File+" ("+u.Reason+")"
+		}
+	}
+	for _, dep := range inputs.Dependencies[s.Anchor] {
+		want, has := recorded[dep.Path]
+		got, readable := "", false
+		if inputs.Digest != nil {
+			got, readable = inputs.Digest(dep.Path)
 		}
 		switch {
-		case !local:
-			st.State, st.Reason = ReviewUnknown, "shows a remote or unresolvable file: "+a.Target
 		case !has:
-			st.State, st.Reason = ReviewUnknown, "file digest not recorded: "+p
+			st.State, st.Reason = ReviewUnknown, "dependency digest not recorded: "+dep.Path
 		case !readable:
-			st.State, st.Reason = ReviewUnknown, "file not readable now: "+p
+			st.State, st.Reason = ReviewUnknown, "dependency not readable now: "+dep.Path
 		case got != want:
-			st.State, st.Reason = ReviewStale, "shown file changed: "+p
+			st.State, st.Reason = ReviewStale, "dependency changed: "+dep.Path
 			return st
 		}
 	}

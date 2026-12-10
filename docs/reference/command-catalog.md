@@ -21,6 +21,7 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `reviews` | editorial | local-read-write | fingerprint reviewed sections and report recorded review freshness |
 | `reviews fingerprint` | editorial | read-only | print section and file digests for a review record |
 | `reviews status` | editorial | local-read-write | report which recorded reviews match current content |
+| `reviews dependencies` | editorial | read-only | list the files each section depends on beyond its text |
 | `inspect` | inspection | read-only | query current sealed evidence and reports |
 | `serve` | inspection | local-service | open local read-only Studio workbench |
 | `jobs` | operations | operator-controlled | manage explicitly authorized foreground parser jobs (Linux preview) |

@@ -305,7 +305,7 @@ func TestReviewStateIsFactsOnly(t *testing.T) {
 		rec("r2", "layout", "guide", strings.Repeat("0", 64)),
 		rec("r3", "technical", "gone-section", strings.Repeat("0", 64)),
 	}
-	report := validation.ReviewFreshness(d, rows, map[string]string{"f1": "open"}, nil, nil)
+	report := validation.ReviewFreshness(d, rows, map[string]string{"f1": "open"}, validation.ResolveSectionInputs(d, validation.DependencyInputs{}, nil), nil)
 	report.DocumentFingerprint = inventory.DocumentFingerprint(d)
 	base := project(t, Input{Document: d, Coverage: coverage(d), Editorial: editorial(), Diagnostics: diagnostics()})
 	r := project(t, Input{Document: d, Coverage: coverage(d), Editorial: editorial(), Diagnostics: diagnostics(), Reviews: &report})

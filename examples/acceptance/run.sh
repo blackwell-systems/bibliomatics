@@ -30,7 +30,7 @@ fi
 "$tool" parse --root "$here" --entry book.adoc --image "$image" --output "$out/document.json"
 "$tool" document --input "$out/document.json" --registry "$here/claims.json" --registry "$here/findings.json" --report "$out/document-check.json"
 # Recorded reviews, projected onto this snapshot and sealed for readiness.
-"$tool" reviews status --document "$out/document.json" --reviews "$here/reviews.json" --findings "$here/findings.json" --root "$here" --report "$out/reviews.json" > /dev/null
+"$tool" reviews status --document "$out/document.json" --reviews "$here/reviews.json" --findings "$here/findings.json" --root "$here" --config bookcheck.json --report "$out/reviews.json" > /dev/null
 "$tool" concepts --document "$out/document.json" --registry "$here/concepts.json" --report "$out/concepts.json" --dot "$out/concepts.dot" --release
 "$tool" inventory --go-package errors --output "$out/inventory.json"
 jq --slurpfile intent "$here/coverage-intent.json" '{schema_version:1,scope,rows:$intent[0]}' "$out/inventory.json" > "$out/coverage-plan.json"

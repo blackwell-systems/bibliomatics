@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const reviewSnapshot = `{"schema_version":1,"format":"asciidoc","entry":"book/book.adoc","parser":{"name":"fixture","version":"1"},"includes":[],"inline":[],"nodes":[
+const reviewSnapshot = `{"schema_version":1,"format":"asciidoc","entry":"book/book.adoc","parser":{"name":"fixture","version":"1"},"includes":["book/example/main.go"],"inline":[],"nodes":[
  {"kind":"document","path":"book/book.adoc","line":1},
  {"kind":"section","id":"sec-alpha","title":"Alpha","path":"book/book.adoc","line":3,"parent":0,"attributes":{"level":1,"title_source":"Alpha"}},
  {"kind":"paragraph","path":"book/book.adoc","line":5,"parent":1,"attributes":{"prose_source":"PROSE"}},
@@ -98,6 +98,19 @@ func TestReviewsFingerprintAndStatus(t *testing.T) {
 	titled := write("titled.json", strings.Replace(strings.Replace(reviewSnapshot, "PROSE", "x", 1), `"sec-alpha"`, `"_alpha"`, 2))
 	if code, _, errs := run1("reviews", "fingerprint", "--document", titled, "--sections", "_alpha"); code != 0 || !strings.Contains(errs, "title-derived ID") {
 		t.Fatal(code, errs)
+	}
+	// An included example and its registry entry become dependencies.
+	write("book/example/main.go", "package main")
+	write("book/example/stdout.txt", "ok")
+	write("examples.json", `[{"id":"demo","sources":["book/example/main.go"],"stdout":"book/example/stdout.txt","language":"go","action":"run","args":["book/example/main.go"]}]`)
+	write("bookcheck.json", `{"profile":"compatibility-v1","entries":["book/book.adoc"],"examples":"examples.json","derived_assets":[{"pattern":"book/figures/{name}.svg","inputs":["book/figures/{name}.svg"]}]}`)
+	withInclude := write("include.json", strings.Replace(strings.Replace(reviewSnapshot, "PROSE", "Alpha text.", 1), `"inline":[]`, `"inline":[],"include_events":[{"path":"book/example/main.go","from_path":"book/book.adoc","from_line":6,"state":"present","selection":{}}]`, 1))
+	code, out, errs = run1("reviews", "dependencies", "--document", withInclude, "--root", root, "--config", "bookcheck.json")
+	if code != 0 || !strings.Contains(out, `"path": "book/example/stdout.txt"`) || !strings.Contains(out, `"path": "book/figures/beta.svg"`) || !strings.Contains(out, `"unresolved": []`) {
+		t.Fatal(code, errs, out)
+	}
+	if code, _, _ := run1("reviews", "dependencies", "--document", withInclude, "--config", "bookcheck.json"); code != 2 {
+		t.Fatal("--config without --root accepted")
 	}
 	// Status refuses an invalid registry; a review citing findings needs them.
 	if code, _, errs := run1("reviews", "status", "--document", before, "--reviews", reviews); code != 1 || !strings.Contains(errs, "need the findings registry") {

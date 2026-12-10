@@ -26,6 +26,25 @@ func reviewDoc(alphaText string, extraLines int) document.Document {
 
 func ptr(n int) *int { return &n }
 
+// fakeFS hashes files through a digest function and lists nothing.
+type fakeFS struct{ digest func(string) (string, bool) }
+
+func (f fakeFS) Digest(p string) (string, bool) { return f.digest(p) }
+func (f fakeFS) Glob(p string) []string {
+	if _, ok := f.digest(p); ok {
+		return []string{p}
+	}
+	return nil
+}
+func (f fakeFS) List(string) []string { return nil }
+
+func inputsFor(d document.Document, digest func(string) (string, bool)) SectionInputs {
+	if digest == nil {
+		return ResolveSectionInputs(d, DependencyInputs{}, nil)
+	}
+	return ResolveSectionInputs(d, DependencyInputs{}, fakeFS{digest})
+}
+
 func digests(d document.Document) map[string]string {
 	out := map[string]string{}
 	for _, c := range d.SectionContents() {
@@ -154,30 +173,31 @@ func TestReviewFreshness(t *testing.T) {
 		return ""
 	}
 	// Unchanged content and figure: fresh; the subsection was never reviewed.
-	r := ReviewFreshness(reviewed, rows, status, digest, []string{"sec-beta-detail", "sec-gone"})
+	r := ReviewFreshness(reviewed, rows, status, inputsFor(reviewed, digest), []string{"sec-beta-detail", "sec-gone"})
 	if state(r, "sec-alpha") != ReviewFresh || state(r, "sec-beta") != ReviewFresh || state(r, "sec-beta-detail") != ReviewNotReviewed || state(r, "sec-gone") != ReviewMissing {
 		t.Fatalf("%+v", r.Sections)
 	}
 	// Editing alpha stales alpha only; beta keeps its state.
-	r = ReviewFreshness(reviewDoc("Alpha text, revised.", 12), rows, status, digest, nil)
+	edited12 := reviewDoc("Alpha text, revised.", 12)
+	r = ReviewFreshness(edited12, rows, status, inputsFor(edited12, digest), nil)
 	if state(r, "sec-alpha") != ReviewStale || state(r, "sec-beta") != ReviewFresh {
 		t.Fatalf("%+v", r.Sections)
 	}
 	// A changed figure stales beta; an unrecorded or unreadable one is unknown.
 	file = strings.Repeat("b", 64)
-	if r = ReviewFreshness(reviewed, rows, status, digest, nil); state(r, "sec-beta") != ReviewStale {
+	if r = ReviewFreshness(reviewed, rows, status, inputsFor(reviewed, digest), nil); state(r, "sec-beta") != ReviewStale {
 		t.Fatalf("%+v", r.Sections)
 	}
-	if r = ReviewFreshness(reviewed, rows, status, nil, nil); state(r, "sec-beta") != ReviewUnknown {
+	if r = ReviewFreshness(reviewed, rows, status, inputsFor(reviewed, nil), nil); state(r, "sec-beta") != ReviewUnknown {
 		t.Fatalf("%+v", r.Sections)
 	}
 	r1.Assets = nil
-	if r = ReviewFreshness(reviewed, []ReviewRecord{r1}, status, digest, nil); state(r, "sec-beta") != ReviewUnknown {
+	if r = ReviewFreshness(reviewed, []ReviewRecord{r1}, status, inputsFor(reviewed, digest), nil); state(r, "sec-beta") != ReviewUnknown {
 		t.Fatalf("%+v", r.Sections)
 	}
 	// Finding history: f1 resolved then open again in the registry is
 	// reopened; f2 observed open twice is carried forward; f3 is gone.
-	r = ReviewFreshness(reviewed, rows, status, digest, nil)
+	r = ReviewFreshness(reviewed, rows, status, inputsFor(reviewed, digest), nil)
 	h := map[string]FindingHistory{}
 	for _, f := range r.Findings {
 		h[f.ID] = f
@@ -188,7 +208,7 @@ func TestReviewFreshness(t *testing.T) {
 	// Reopened by a later review, even while the registry says resolved.
 	r3 := record("r3", reviewed, "sec-alpha")
 	r3.Findings = []ReviewObservation{{"f1", "open"}}
-	r = ReviewFreshness(reviewed, []ReviewRecord{r2, r3}, map[string]string{"f1": "resolved"}, nil, nil)
+	r = ReviewFreshness(reviewed, []ReviewRecord{r2, r3}, map[string]string{"f1": "resolved"}, inputsFor(reviewed, nil), nil)
 	if !r.Findings[0].Reopened || r.Sections[0].Roles[0].Latest != "r3" {
 		t.Fatalf("%+v", r)
 	}
@@ -198,14 +218,14 @@ func TestReviewFreshness(t *testing.T) {
 	technical := record("t1", reviewed, "sec-alpha")
 	layout := record("l1", edited, "sec-alpha")
 	layout.Role = "layout"
-	r = ReviewFreshness(edited, []ReviewRecord{technical, layout}, nil, nil, nil)
+	r = ReviewFreshness(edited, []ReviewRecord{technical, layout}, nil, inputsFor(edited, nil), nil)
 	if r.Sections[0].State != ReviewStale || len(r.Sections[0].Roles) != 2 || r.Sections[0].Roles[1].State != ReviewFresh {
 		t.Fatalf("%+v", r.Sections)
 	}
 	// A reviewed section that no longer exists is missing, not an error.
 	gone := record("g1", reviewed, "sec-alpha")
 	gone.Sections[0].Anchor = "sec-removed"
-	if r = ReviewFreshness(reviewed, []ReviewRecord{gone}, nil, nil, nil); r.Sections[0].State != ReviewMissing || r.Reviews[0].Sections[0].State != ReviewMissing {
+	if r = ReviewFreshness(reviewed, []ReviewRecord{gone}, nil, inputsFor(reviewed, nil), nil); r.Sections[0].State != ReviewMissing || r.Reviews[0].Sections[0].State != ReviewMissing {
 		t.Fatalf("%+v", r)
 	}
 	if !strings.Contains(r.Limits, "No review is acceptance or approval") {

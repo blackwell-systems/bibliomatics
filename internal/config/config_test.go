@@ -21,3 +21,22 @@ func TestConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestDerivedAssetsAndExampleScope(t *testing.T) {
+	base := `{"profile":"compatibility-v1","entries":["book.adoc"]`
+	ok := base + `,"example_scope":"directory","derived_assets":[{"pattern":"book/diagrams/generated/{name}-light.svg","inputs":["book/diagrams/{name}.svg.tmpl","book/style/*.css"]}]}`
+	if c, _, err := Decode([]byte(ok)); err != nil || len(c.DerivedAssets) != 1 || c.ExampleScope != "directory" {
+		t.Fatal(c, err)
+	}
+	for _, bad := range []string{
+		base + `,"example_scope":"tree"}`,
+		base + `,"derived_assets":[{"pattern":"a/{name}/{name}.svg","inputs":["x"]}]}`,
+		base + `,"derived_assets":[{"pattern":"a.svg","inputs":[]}]}`,
+		base + `,"derived_assets":[{"pattern":"a.svg","inputs":["../outside"]}]}`,
+		base + `,"derived_assets":[{"pattern":"/abs.svg","inputs":["x"]}]}`,
+	} {
+		if _, _, err := Decode([]byte(bad)); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+}

@@ -6,9 +6,28 @@
     "method": "ai-assisted",
     "evidence": "https://example.com/reviews/wrapping-technical-1",
     "sections": [
-      {"anchor": "wrapping", "version": "section-content-v1", "sha256": "29d4c711ef66f27d1558aa53ac62ed1d76661424a34926db554477e7b277882d"}
+      {
+        "anchor": "wrapping",
+        "version": "section-content-v1",
+        "sha256": "29d4c711ef66f27d1558aa53ac62ed1d76661424a34926db554477e7b277882d"
+      }
     ],
-    "findings": [{"id": "wrapping-as-example", "observed": "open"}]
+    "findings": [
+      {
+        "id": "wrapping-as-example",
+        "observed": "open"
+      }
+    ],
+    "assets": [
+      {
+        "path": "example/main.go",
+        "sha256": "2089fcf07934f0036fa4610f31c7eda60111577e0fcc82356823cd859d3f8f5d"
+      },
+      {
+        "path": "example/stdout.txt",
+        "sha256": "a17fcf0a2f50e2d495e4f90ce263410edc183add6c62699a2facbccf60410f74"
+      }
+    ]
   },
   {
     "id": "error-values-layout-1",
@@ -17,7 +36,11 @@
     "method": "human",
     "evidence": "https://example.com/reviews/error-values-layout-1",
     "sections": [
-      {"anchor": "error-values", "version": "section-content-v1", "sha256": "9770080ad59fdb142cbac928554d2016594bd6f312303c9906c4459d68a16df4"}
+      {
+        "anchor": "error-values",
+        "version": "section-content-v1",
+        "sha256": "9770080ad59fdb142cbac928554d2016594bd6f312303c9906c4459d68a16df4"
+      }
     ]
   }
 ]

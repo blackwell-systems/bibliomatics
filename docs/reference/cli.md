@@ -181,21 +181,27 @@ A review record states that a review of a given role and method looked at exact 
 Never type the digests. Produce them from the snapshot of the reviewed revision:
 
 ```bash
-bibliomatics reviews fingerprint --document build/document.json --sections sec-alpha,sec-beta --root .
+bibliomatics reviews fingerprint --document build/document.json --sections sec-alpha,sec-beta \
+  --root . --config bookcheck.json
 bibliomatics reviews status --document build/document.json --reviews metadata/reviews.json \
-  --findings metadata/findings.json --root . --sections sec-alpha,sec-beta,sec-gamma
+  --findings metadata/findings.json --root . --config bookcheck.json --sections sec-alpha,sec-beta,sec-gamma
+bibliomatics reviews dependencies --document build/document.json --root . --config bookcheck.json
 ```
 
 **What a fingerprint covers.** A section's `section-content-v1` fingerprint covers its heading and the blocks whose nearest enclosing section it is: their raw prose and listing source, titles, styles, IDs, inline cross-reference and index events, and the resolved path of each image. It excludes line numbers, node positions, source file paths and nested sections. An edit therefore changes only the section it is in, and moving content elsewhere in the file changes nothing. Because images count by resolved path, a section fingerprints the same from the whole book and from a standalone entry that includes it.
 
 **Prefer explicit anchors.** Title-derived IDs (those starting with `_`) change when the title changes. They can also name a different section in another entry, for example a repeated "Further reading" heading. `fingerprint` warns about them.
 
-**Files a section shows.** Figures and other shown files are not in the snapshot. `fingerprint` hashes them with `--root` and fails, listing them, when it cannot.
+**Dependencies.** A section also depends on files that are not in its text. With `--root` and `--config`, these are resolved automatically and recorded in `assets`:
+- **Images it shows.** When a `derived_assets` rule matches a generated image, the dependency is that rule's declared inputs, such as the template, every theme stylesheet and the generator, instead of the generated file. This covers every variant of a themed figure and works in a clean checkout.
+- **Code files it includes.** Each include directive is placed in the section of the nearest preceding block in its file. An included file that belongs to a registered example brings in that example's sources and expected output, and, with `"example_scope": "directory"`, the other files in their directories, such as tests.
+
+`reviews dependencies --document D --root R --config C` lists every section's dependencies. It also lists every shown or included file that cannot be resolved, with a reason; an unresolvable file is never dropped. `fingerprint` fails, listing them, when any dependency cannot be resolved or hashed.
 
 **Freshness.** `status` reports each reviewed section as:
-- `fresh`: the content and every shown file match;
-- `stale`: the content or a shown file changed;
-- `unknown`: a shown file's digest was not recorded or cannot be read now, or the fingerprint version differs;
+- `fresh`: the content and every dependency match;
+- `stale`: the content or a dependency changed;
+- `unknown`: a dependency was not recorded, cannot be read now or cannot be resolved, or the fingerprint version differs;
 - `missing`: the section no longer exists, for example because it was renamed. This is history, not an error.
 
 Requested sections no review covers are `not-reviewed`. Only changed sections become stale; nothing else is invalidated. Each section reports its latest review per role, and an overall `state` that is the least current of those, so a fresh layout review never hides a stale technical one.
