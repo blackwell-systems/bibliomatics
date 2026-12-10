@@ -50,7 +50,7 @@ The controlled parser manager is internally verified but not exposed by this ada
 Two additional read-only tools expose the same service operations as `inspect` and Studio:
 
 - `get_references` (`references`) classifies recorded cross-reference events per destination: resolved, pending (declared but not yet written, with any declared owner label), unresolved, interdocument and unclassified. Optional exact `filter` target, `limit` and `cursor`.
-- `get_section_readiness` (`section-readiness`) reports per-section recorded facts and existing-release-rule blockers with actionable IDs, plus unattributed rows and book-level facts. Optional exact section-anchor `filter`, `limit` and `cursor`. It requires the sections, coverage, diagnostics and editorial grants; it never returns a score, review or approval.
+- `get_section_readiness` (`section-readiness`) reports per-section recorded facts and existing-release-rule blockers with actionable IDs, plus unattributed rows and book-level facts. Optional exact section-anchor `filter`, `limit` and `cursor`. It requires the sections, coverage, diagnostics and editorial grants; it never returns a score or approval. When the receipt includes a sealed review report (ED5), each section also carries its recorded review state per role, and book-level facts list reopened and carried-forward findings. These are recorded facts, never acceptance.
 
 Baseline comparison of references stays a CLI operation, because it takes a local report path and the adapter accepts no paths.
 

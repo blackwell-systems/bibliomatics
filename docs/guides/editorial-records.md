@@ -1,0 +1,150 @@
+# Editorial records: claims, findings, reviews and source lint
+
+This guide covers four tools:
+- **Fast checks:** `document --claims` and `--findings` check registries before commit.
+- **Claim transitions:** `claims promote` and `claims reopen` record claim status changes.
+- **Review records:** `reviews` keeps them current as the text changes.
+- **Source lint:** `lint` catches inline AsciiDoc that would render different technical text.
+
+All of them work on files in your repository and on a parsed snapshot. None needs a database or service.
+
+None of these tools records approval. A verified claim, a resolved finding or a fresh review is the recorder's statement, and publication approval stays with the author and editor.
+
+## The registries
+
+| Registry | Configured as | Holds | Status lives here |
+| --- | --- | --- | --- |
+| Claims | `claims` | Technical claims with evidence and `pending` or `verified` status. A verified claim also needs `verified_against`. | Yes |
+| Findings | `findings` | Review findings with severity and `open`, `resolved` or `accepted` status. A closed finding needs a `resolution`. | Yes |
+| Reviews | `reviews` (optional) | Records of reviews of exact section content, with the findings each review observed | No: findings keep their status in the findings registry |
+
+See the [configuration reference](../reference/configuration.md) for paths and fields.
+
+## Catch registry errors before commit
+
+`check` blocks a verified claim without `verified_against`, a closed finding without a resolution, unknown section anchors, and malformed review records. The same rules run without Docker against an existing snapshot:
+
+```bash
+bibliomatics document --input build/document.json \
+  --claims metadata/claims.json --findings metadata/findings.json \
+  --reviews metadata/reviews.json --registry metadata/coverage.json
+```
+
+`--claims`, `--findings` and `--reviews` apply check's integrity rules and messages. They never apply release rules, so pending claims and open findings pass. `--registry` checks only that each row's `section` names an existing anchor. This command is cheap enough for a pre-commit hook.
+
+## Record claim transitions
+
+Promote reviewed claims together with what they were checked against, instead of hand-editing status:
+
+```bash
+bibliomatics claims promote --registry metadata/claims.json \
+  --ids alpha-claim,beta-claim \
+  --verified-against "Library v1.2 docs and source; review at <revision or URL>" --dry-run
+bibliomatics claims promote --registry metadata/claims.json \
+  --ids alpha-claim,beta-claim --verified-against "Library v1.2 docs and source; review at <revision or URL>"
+```
+
+**What it changes:** only the named rows. Key order, unknown fields, spacing, escapes and the trailing newline stay exactly as they were, and the file is replaced atomically.
+
+**When it refuses:** the whole request is refused, and nothing written, if an ID is unknown or repeated, a claim is not `pending`, the value is empty, or an edited row would fail `check`.
+
+**Reopening:** `claims reopen` returns verified claims to `pending` and removes `verified_against`; the old value stays in version control history.
+
+## Record reviews of exact content
+
+A review record states that a review of a given role and method looked at exact section content and observed some findings:
+
+```json
+[{
+  "id": "review-alpha-technical-1",
+  "revision": "0123abc",
+  "role": "technical",
+  "method": "ai-assisted",
+  "evidence": "https://example.com/review/1",
+  "sections": [{"anchor": "sec-alpha", "version": "section-content-v1", "sha256": "<from reviews fingerprint>"}],
+  "assets": [{"path": "book/figures/alpha.svg", "sha256": "<from reviews fingerprint>"}],
+  "findings": [{"id": "alpha-wording", "observed": "open"}]
+}]
+```
+
+The workflow for a review of a frozen revision:
+
+1. **Parse.** Parse the reviewed revision (`parse` or your `ast-check` target).
+2. **Fingerprint.** Produce the digests; never type them:
+
+   ```bash
+   bibliomatics reviews fingerprint --document build/document.json --sections sec-alpha,sec-beta --root .
+   ```
+
+   With `--root`, the files the sections show, such as figures, are hashed. If they cannot be hashed, the command fails and lists them.
+3. **Record.** Write the review's findings into the findings registry with IDs, and add one review record per role. Each record names its role, its method (`human`, `ai-assisted` or `automated`), evidence such as the review comment URL, the fingerprints, and the findings it observed.
+4. **Check freshness later**, after edits:
+
+   ```bash
+   bibliomatics reviews status --document build/document.json --reviews metadata/reviews.json \
+     --findings metadata/findings.json --root . --sections sec-alpha,sec-beta,sec-gamma
+   ```
+
+`status` reports each section as:
+- `fresh`: the content and every recorded file match;
+- `stale`: the content or a file changed;
+- `unknown`: a shown file was not recorded or cannot be read, so it is never assumed fresh;
+- `missing`: renamed or removed;
+- `not-reviewed`.
+
+Each role keeps its own latest state, so a fresh layout review never hides a stale technical one. Findings are flagged as:
+- *reopened*: observed resolved, then open again;
+- *carried forward*: open across two or more reviews.
+
+**Why one edit stays local.** A section fingerprint covers only that section's own content: its heading, prose, listing source, titles, IDs, cross-reference events and the resolved paths of its images. Line numbers, nested sections and source file paths are not covered. Editing one sentence therefore makes only its own section stale, and moving text elsewhere in a file changes nothing. Images are covered by resolved path, so a section fingerprints the same in the whole book and in a standalone entry.
+
+**Prefer explicit anchors** for reviewed sections. Title-derived IDs (starting with `_`) change with the title, and a repeated heading such as "Further reading" names a different section in each entry. `fingerprint` warns about them.
+
+### Show review state in readiness and Studio
+
+Seal the report in your verification plan:
+1. add the review registry to the plan's inputs;
+2. run `reviews status ... --report {output}/reviews.json`;
+3. list `reviews.json` as a required artifact.
+
+Section readiness (`inspect --operation section-readiness`), the Studio section readiness view and MCP `get_section_readiness` then show each section's review state per role, and the book's reopened and carried-forward findings.
+
+Review state is reported as facts only. It never adds a blocker or records acceptance, and a report made from a different snapshot is `inconsistent` and not joined.
+
+**Not covered yet:**
+- Claims are not yet bound to section fingerprints.
+- Theme variants of a figure beyond the file the snapshot names are not covered.
+- Example files that are not shown in a listing are not covered.
+- Explicit section acceptance is not implemented.
+
+## Lint inline substitution traps
+
+Some ordinary inline AsciiDoc renders different technical text with no warning. For example, inside a code span:
+- `x <= y` becomes a double arrow;
+- `./...` becomes an ellipsis character;
+- `` `Widget`'s `` breaks the code span;
+- `__init__` loses its underscores to italics.
+
+`lint` finds these in a snapshot:
+
+```bash
+bibliomatics lint --document build/document.json --prose-dashes
+```
+
+Each finding names the file, line and column, the construct, what it renders as, and a fix. The usual fix is literal monospace (`` `+x <= y+` ``), or `{empty}` after a closing backtick. `--prose-dashes` also reports double hyphens in prose that render as em dashes. The command is advisory unless `--gate` is given.
+
+The [CLI reference](../reference/cli.md#lint-inline-substitution-traps) lists every construct. It also explains why `lint` is a separate command rather than a `check` rule: adding a policy rule would invalidate existing check baselines.
+
+## A routine that fits in a Makefile
+
+```make
+ast-check: build/document.json
+	bibliomatics document --input build/document.json --claims metadata/claims.json \
+	  --findings metadata/findings.json --reviews metadata/reviews.json --report build/document-check.json
+	bibliomatics lint --document build/document.json --prose-dashes
+review-status: build/document.json
+	bibliomatics reviews status --document build/document.json --reviews metadata/reviews.json \
+	  --findings metadata/findings.json --root .
+```
+
+[Guides](README.md) · [CLI reference](../reference/cli.md) · [Editorial engineering contracts](../architecture/editorial-engineering.md)

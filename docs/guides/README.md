@@ -8,7 +8,8 @@ Select a guide below.
 - [Executable examples and language adapters](adapters.md)
 - [Rendering](rendering.md)
 - [Print indexes](print-index.md)
-- [PDF verification](pdf-verification.md)
+- [Editorial records: claims, findings, reviews and source lint](editorial-records.md)
+- [PDF verification and multi-theme review](pdf-verification.md)
 - [Quality reports](quality.md)
 ## Advanced operator previews
 

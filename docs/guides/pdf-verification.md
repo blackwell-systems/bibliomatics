@@ -136,6 +136,43 @@ See [print indexing](print-index.md) for exporting the exact generated destinati
 
 It extracts word boxes in batches and bounds subprocess output. It fails on tool diagnostics (except blank-page `no word list` lines explained by empty pages, and over-length name warnings when `tolerate_long_names` is set), malformed output, missing expected destinations/text, or failing declared policies. It fingerprints the PDF before and after verification and rejects a changed artifact. A successful report includes the manifest, PDF SHA-256, page/font counts, named destinations, per-page word counts and findings. It can contain sensitive destination names and expectation text: keep private book artifacts private.
 
+## Review one entry across reading themes
+
+When one entry is rendered in several reading themes, `pdf-review` runs the mechanical review checks across all of them. It produces one advisory report:
+
+```bash
+bibliomatics pdf-review --manifest build/review/chapter.json --report build/review/chapter-review.json
+```
+
+```json
+{
+  "schema_version": 1,
+  "themes": [{"name": "light", "pdf": "build/chapter-light.pdf"}, {"name": "dark", "pdf": "build/chapter-dark.pdf"}],
+  "links": true,
+  "raw_id_pattern": "\\b(?:sec|fig|listing)-[a-z0-9-]+\\b",
+  "expected_text": ["Read-only"],
+  "destination_mode": "source-anchor"
+}
+```
+
+**What it checks:**
+- **Parity:** page count, page sizes, destinations and per-page text match the first theme, so that only colors differ.
+- **Links:** unresolved internal links, with external links counted by host.
+- **Raw IDs:** anchor-shaped IDs leaking into text.
+- **Expected text:** required terms, matched across line breaks and hyphenation.
+- **Print index:** index pages, in the print-index format above.
+
+**How it reports:**
+- A problem seen identically in several themes is reported once, listing those themes.
+- Checks you did not configure are reported as `not-configured`, never as passing.
+- It exits 0 with findings unless `--gate` is given.
+
+**Options:**
+- `destination_mode: "source-anchor"` is for renderers that write a per-render file name into destination names, such as Vivliostyle's `viv-id-` names.
+- `tolerate_long_names` works as above.
+
+See the [CLI reference](../reference/cli.md#review-one-entry-across-reading-themes) for every field and limit.
+
 ## Limits
 
 PDF text extraction may omit wholly clipped or unextractable content, and extraction order can differ from visual order. Bounding boxes cannot identify every clipping, overlap or layout defect. Replacement-character detection cannot prove that a glyph is visually present; a missing glyph might extract as a valid character. The command does not verify remote destination reachability, link placement, every possible PDF action, figure boundary, font licensing requirement, printed page label, accessibility property or semantic equivalence of editions. Those remain separate verification and editorial gates.

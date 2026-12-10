@@ -34,6 +34,10 @@ Bibliomatics grew out of writing technical books and is used on a Go standard li
 | Do includes, anchors and cross-references resolve? | `check` |
 | Which cross-references point at sections I have not written yet? | `references` |
 | Which technical claims still need verification? | `check --release` with a claims registry |
+| Are my claims and review findings valid before I commit, and can I record a claim as verified safely? | `document --claims --findings`, `claims promote` |
+| Which recorded reviews still apply after I edit the text? | `reviews fingerprint`, `reviews status` |
+| Which sections are ready, and what blocks each one? | `inspect --operation section-readiness` |
+| Will inline AsciiDoc render the code I wrote, or rewrite `<=`, `...` and `--`? | `lint` |
 | Do my code examples still run and match their recorded output? | `check --run-examples` |
 | What does the parsed manuscript actually contain? | `parse`, `document` |
 | Are concepts introduced before they are needed? | `concepts` |
@@ -42,6 +46,7 @@ Bibliomatics grew out of writing technical books and is used on a Go standard li
 | Can I generate the glossary and subject and API indexes? | `index` |
 | Are PDF pages, fonts, destinations and printed index page numbers correct? | `pdf-verify` |
 | Do editions or rebuilds differ in content or pixels? | `pdf-compare`, `visual` |
+| Does one entry render consistently across reading themes, with clean links and no leaked IDs? | `pdf-review` |
 | What was verified, for which inputs and toolchain, and is it still current? | `evidence run`, `evidence verify`, `quality` |
 | Can I browse or query all of that? | `serve` (Studio), `inspect` |
 
@@ -167,7 +172,7 @@ Bibliomatics works with the tools you already have, so you can adopt it one stag
 2. **Wrap it.** Call the binary from your own Makefile or scripts, so the routine path is one command for authors and CI. On macOS, set `BIBLIOMATICS_PARSER_TMPDIR` to a directory under your home or project.
 3. **Start with structure.** Copy the [sample configuration](examples/quickstart/bookcheck.json) and run `check`. For an existing book, start from a reviewed baseline of current findings instead of disabling rules.
 4. **Add examples.** Link printed listings to tagged source files and enable `check --run-examples`.
-5. **Add knowledge.** Declare concept prerequisites, reconcile API coverage and record claims and review findings, as far as your book needs them.
+5. **Add knowledge.** Declare concept prerequisites, reconcile API coverage and record claims and review findings, as far as your book needs them. Run `document --claims --findings` and `lint` on each snapshot, record claim transitions with `claims promote`, and keep review records current with `reviews status`. See [editorial records](docs/guides/editorial-records.md).
 6. **Seal and render.** Record a trusted verification plan, seal runs into receipts, and add PDF and print-index checks for the editions you build.
 
 See the [adoption guide](docs/getting-started/adoption.md), [configuration reference](docs/reference/configuration.md) and [troubleshooting](docs/getting-started/troubleshooting.md).
@@ -218,7 +223,8 @@ See the [roadmap](ROADMAP.md) for exact scope and outstanding gates, the [releas
 | [Quickstart](docs/getting-started/quickstart.md) and [adoption](docs/getting-started/adoption.md) | First verified book, then your own |
 | [CLI](docs/reference/cli.md) and [configuration](docs/reference/configuration.md) | Commands, registries, policies, inputs and outputs |
 | [Evidence](docs/concepts/evidence.md) and [quality reports](docs/guides/quality.md) | Receipts, freshness and summaries |
-| [PDF verification](docs/guides/pdf-verification.md) and [print indexes](docs/guides/print-index.md) | Rendered-output checks |
+| [Editorial records](docs/guides/editorial-records.md) | Claims, findings, review records that stay current, and source lint |
+| [PDF verification](docs/guides/pdf-verification.md) and [print indexes](docs/guides/print-index.md) | Rendered-output checks, including multi-theme review |
 | [Publication engineering](docs/concepts/publication-engineering.md) | Why the toolkit exists, its principles and architecture |
 | [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) | The story behind the toolkit, from the books that shaped it |
 
