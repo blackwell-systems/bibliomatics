@@ -120,15 +120,15 @@ It simulates Asciidoctor 2.0's normal inline substitutions in their real order: 
 
 | Construct | Example in a code span | Renders as |
 | --- | --- | --- |
-| `unclosed-code` | `` `Widget`'s ``, `` `Reader`s `` | A backtick followed by an apostrophe, quote, letter or digit does not close the span. The span extends to a later backtick (with a curly apostrophe) or never forms, leaving literal backticks. |
-| `character-reference` | `a&amp;b`, `&lt;`, `&#169;` | The referenced character instead of the spelled reference |
-| `arrow` | `<-ch`, `a->b`, `x <= y`, `a => b` | U+2190, U+2192, U+21D0, U+21D2 |
-| `ellipsis` | `./...`, `f(args...)` | U+2026 and a zero-width space |
-| `double-hyphen` | `build--run`, `a -- b` (not `--flag`) | U+2014 em dash |
-| `mark-symbol` | `(C)`, `(R)`, `(TM)` | U+00A9, U+00AE, U+2122 |
-| `apostrophe` | `it's`, `x'y` (not `'a'`) | U+2019 |
-| `superscript`, `subscript` | `x^2^`, `/a~1b/m~0n` | Superscript or subscript without the marks |
-| `strong`, `emphasis`, `mark` | `**kwargs**`, `__init__`, `*p*`, `#x#` | Bold, italic or highlighted text without the marks. A `*` in one code span can also pair with a `*` in a later one. |
+| unclosed-code | `` `Widget`'s ``, `` `Reader`s `` | A backtick followed by an apostrophe, quote, letter or digit does not close the span. The span extends to a later backtick (with a curly apostrophe) or never forms, leaving literal backticks. |
+| character-reference | `a&amp;b`, `&lt;`, `&#169;` | The referenced character instead of the spelled reference |
+| arrow | `<-ch`, `a->b`, `x <= y`, `a => b` | U+2190, U+2192, U+21D0, U+21D2 |
+| ellipsis | `./...`, `f(args...)` | U+2026 and a zero-width space |
+| double-hyphen | `build--run`, `a -- b` (not `--flag`) | U+2014 em dash |
+| mark-symbol | `(C)`, `(R)`, `(TM)` | U+00A9, U+00AE, U+2122 |
+| apostrophe | `it's`, `x'y` (not `'a'`) | U+2019 |
+| superscript, subscript | `x^2^`, `/a~1b/m~0n` | Superscript or subscript without the marks |
+| strong, emphasis, mark | `**kwargs**`, `__init__`, `*p*`, `#x#` | Bold, italic or highlighted text without the marks. A `*` in one code span can also pair with a `*` in a later one. |
 
 Protected forms report nothing:
 - literal monospace (`` `+x <= y+` ``);
