@@ -107,7 +107,7 @@ The workflow for a review of a frozen revision:
 
    With `--root` and `--config`, each section's dependencies are hashed too:
    - **Figures it shows:** for a generated figure, the template, theme stylesheets and generator declared in a `derived_assets` rule, so every theme variant is covered.
-   - **Examples it includes:** the example's sources and expected output, plus its tests with `"example_scope": "directory"`.
+   - **Examples it includes:** the example's sources and expected output, plus its tests with `"example_scope": "directory"`, plus nested fixtures such as `testdata/` with `"tree"`. Hidden files such as `.DS_Store` are skipped.
 
    If any dependency cannot be resolved or hashed, the command fails and lists it. `reviews dependencies` shows the whole mapping.
 3. **Record.** Write the review's findings into the findings registry with IDs, and add one review record per role. Each record names its role, its method (`human`, `ai-assisted` or `automated`), evidence such as the review comment URL, the fingerprints, and the findings it observed.
@@ -146,9 +146,14 @@ Section readiness (`inspect --operation section-readiness`), the Studio section 
 
 Review state is reported as facts only. It never adds a blocker or records acceptance, and a report made from a different snapshot is `inconsistent` and not joined.
 
+**Rules of thumb:**
+- **List all generator inputs.** A `derived_assets` rule must list every file the generator reads, including shared stylesheets.
+- **Choose a scope.** Use `"tree"` when examples read fixture files from subdirectories.
+- **Bind against one snapshot.** Bind and check against the canonical default snapshot, from a clean checkout.
+
 **Not covered yet:**
 - Claim freshness is not yet shown in section readiness, Studio or MCP; use `claims status`.
-- Changes to shared attribute files, which can alter rendered text without changing any section's source, are not detected.
+- Changes to attribute values, which can alter rendered text without changing any section's parsed source, are not detected.
 - Toolchain and module versions are not covered; receipts record those.
 - Explicit section acceptance is not implemented.
 

@@ -18,6 +18,10 @@ func TestTestLinks(t *testing.T) {
 		"../escape:TestX":                    "root-relative",
 		"examples/widget":                    "dir:TestName",
 		"examples/widget:Test Bad":           "invalid test name",
+		"examples/widget:notATest":           "must be a Go Test, Benchmark, Fuzz or Example function",
+		"examples/widget:Testify":            "must be a Go Test",
+		"examples/widget:BenchmarkRender":    "test BenchmarkRender not found",
+		"examples/widget:Example_render":     "test Example_render not found",
 	} {
 		err := ResolveTestLink(link, fs)
 		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {

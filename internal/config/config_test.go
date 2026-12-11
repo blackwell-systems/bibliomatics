@@ -24,12 +24,15 @@ func TestConfig(t *testing.T) {
 
 func TestDerivedAssetsAndExampleScope(t *testing.T) {
 	base := `{"profile":"compatibility-v1","entries":["book.adoc"]`
+	if _, _, err := Decode([]byte(base + `,"example_scope":"tree"}`)); err != nil {
+		t.Fatal(err)
+	}
 	ok := base + `,"example_scope":"directory","derived_assets":[{"pattern":"book/diagrams/generated/{name}-light.svg","inputs":["book/diagrams/{name}.svg.tmpl","book/style/*.css"]}]}`
 	if c, _, err := Decode([]byte(ok)); err != nil || len(c.DerivedAssets) != 1 || c.ExampleScope != "directory" {
 		t.Fatal(c, err)
 	}
 	for _, bad := range []string{
-		base + `,"example_scope":"tree"}`,
+		base + `,"example_scope":"recursive"}`,
 		base + `,"derived_assets":[{"pattern":"a/{name}/{name}.svg","inputs":["x"]}]}`,
 		base + `,"derived_assets":[{"pattern":"a.svg","inputs":[]}]}`,
 		base + `,"derived_assets":[{"pattern":"a.svg","inputs":["../outside"]}]}`,

@@ -1,7 +1,9 @@
 package validation
 
 import (
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -9,6 +11,7 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/config"
 	"github.com/blackwell-systems/bibliomatics/internal/document"
 	"github.com/blackwell-systems/bibliomatics/internal/execution"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 // mapFS serves a fixed set of files.
@@ -26,6 +29,16 @@ func (m mapFS) Glob(pattern string) []string {
 	out := []string{}
 	for p := range m {
 		if ok, _ := pathMatch(pattern, p); ok {
+			out = append(out, p)
+		}
+	}
+	sortStrings(out)
+	return out
+}
+func (m mapFS) Walk(dir string) []string {
+	out := []string{}
+	for p := range m {
+		if strings.HasPrefix(p, dir+"/") {
 			out = append(out, p)
 		}
 	}
@@ -157,4 +170,53 @@ func sortStrings(s []string)                       { sort.Strings(s) }
 
 func dependencyRules() []config.DerivedAsset {
 	return []config.DerivedAsset{{Pattern: "book/diagrams/generated/{name}-light.svg", Inputs: []string{"book/diagrams/{name}.svg.tmpl", "book/style/*.css", "tools/gen.go"}}}
+}
+
+// Directory scope stays one level deep; tree scope covers nested fixtures.
+// Both skip hidden files such as .DS_Store unless the registry names them.
+func TestExampleScopesAndHiddenFiles(t *testing.T) {
+	fs := mapFS{
+		"examples/widget/main.go": "a", "examples/widget/stdout.txt": "c", "examples/widget/main_test.go": "t",
+		"examples/widget/.DS_Store": "junk", "examples/widget/testdata/a.txt": "x", "examples/widget/testdata/deeper/z.txt": "z",
+		"examples/widget/testdata/.hidden": "h", "examples/widget/.cache/blob": "b", "examples/widget/.registered": "r",
+		"examples/loose.go": "d", "book/img/photo.png": "i", "book/diagrams/flow.svg.tmpl": "e", "book/style/light.css": "f", "tools/gen.go": "h",
+	}
+	in := DependencyInputs{
+		DerivedAssets: dependencyRules(),
+		Examples:      []execution.Example{{ID: "widget", Sources: []string{"examples/widget/main.go", "examples/widget/.registered"}, Stdout: "examples/widget/stdout.txt"}},
+	}
+	for scope, want := range map[string]string{
+		"directory": "examples/widget/.registered,examples/widget/main.go,examples/widget/main_test.go,examples/widget/stdout.txt",
+		"tree":      "examples/widget/.registered,examples/widget/main.go,examples/widget/main_test.go,examples/widget/stdout.txt,examples/widget/testdata/a.txt,examples/widget/testdata/deeper/z.txt",
+	} {
+		in.ExampleScope = scope
+		deps, _ := SectionDependencies(depDoc(), in, fs)
+		if got := paths(deps["sec-code"]); got != want {
+			t.Fatalf("%s:\n got %s\nwant %s", scope, got, want)
+		}
+	}
+}
+
+// RootFS.Walk lists nested regular files and skips symbolic links.
+func TestRootFSWalk(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"ex/main.go", "ex/testdata/a.txt", "ex/testdata/deeper/z.txt"} {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(p), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(dir, "ex/main.go"), filepath.Join(dir, "ex/link.go")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := workspace.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(RootFS{Root: root}.Walk("ex"), ","); got != "ex/main.go,ex/testdata/a.txt,ex/testdata/deeper/z.txt" {
+		t.Fatal(got)
+	}
 }

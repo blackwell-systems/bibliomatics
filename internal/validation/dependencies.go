@@ -19,6 +19,8 @@ type FileSystem interface {
 	Read(p string) ([]byte, bool)
 	Glob(pattern string) []string
 	List(dir string) []string
+	// Walk lists every regular file under dir, recursively.
+	Walk(dir string) []string
 }
 
 // DependencyInputs is what a project declares about its dependencies.
@@ -141,9 +143,14 @@ func SectionDependencies(d document.Document, in DependencyInputs, fs FileSystem
 		if e.Stdout != "" {
 			files = append(files, e.Stdout)
 		}
-		if in.ExampleScope == "directory" {
+		switch in.ExampleScope {
+		case "directory":
 			for _, s := range e.Sources {
-				files = append(files, fs.List(path.Dir(s))...)
+				files = append(files, visible(fs.List(path.Dir(s)), path.Dir(s))...)
+			}
+		case "tree":
+			for _, s := range e.Sources {
+				files = append(files, visible(fs.Walk(path.Dir(s)), path.Dir(s))...)
 			}
 		}
 		for _, f := range files {
@@ -189,4 +196,24 @@ func derivedInputs(p string, rules []config.DerivedAsset, fs FileSystem) ([]stri
 		return out, true, ""
 	}
 	return nil, false, ""
+}
+
+// visible drops files whose path below dir has a component starting with a
+// dot, such as .DS_Store or editor swap files. Registered sources are added
+// separately, so a deliberately registered hidden file still counts.
+func visible(files []string, dir string) []string {
+	out := []string{}
+	for _, f := range files {
+		rel := strings.TrimPrefix(f, dir+"/")
+		hidden := false
+		for _, part := range strings.Split(rel, "/") {
+			if strings.HasPrefix(part, ".") {
+				hidden = true
+			}
+		}
+		if !hidden {
+			out = append(out, f)
+		}
+	}
+	return out
 }

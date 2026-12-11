@@ -194,7 +194,9 @@ It also reports whether each linked test still exists, and writes a report bound
 
 A claim is bound to its whole section, so any edit in that section makes its claims stale. Edits elsewhere do not.
 
-**Test links (#41).** An optional `"tests": ["examples/widget:TestZeroWidget"]` names Go tests that assert a claim, as a root-relative package directory and a test name (a subtest path such as `TestZero/empty` is checked by its top-level function).
+**Use one canonical snapshot.** Bind claims and check their status against the same kind of snapshot, normally the default edition. A snapshot parsed with other attributes, such as a dark theme, can show different image paths, which no `derived_assets` rule may match, and then reports false staleness. Run `claims status` from a clean checkout: in `directory` or `tree` scope an untracked file in an example directory is still a dependency, unless it is hidden.
+
+**Test links (#41).** An optional `"tests": ["examples/widget:TestZeroWidget"]` names Go tests that assert a claim. Each link is a root-relative package directory and a `Test`, `Benchmark`, `Fuzz` or `Example` function name; a subtest path such as `TestZero/empty` is checked by its top-level function. A linked test is checked for existence only: a test that exists but fails still counts as found.
 - `document --claims` checks the link syntax.
 - `check` and `claims status` check that each test function still exists, and `check` reports a renamed or deleted test under the `claims` rule.
 - Linking never promotes a claim, and tests are not run here.
@@ -232,7 +234,7 @@ bibliomatics reviews dependencies --document build/document.json --root . --conf
 
 **Dependencies.** A section also depends on files that are not in its text. With `--root` and `--config`, these are resolved automatically and recorded in `assets`:
 - **Images it shows.** When a `derived_assets` rule matches a generated image, the dependency is that rule's declared inputs, such as the template, every theme stylesheet and the generator, instead of the generated file. This covers every variant of a themed figure and works in a clean checkout.
-- **Code files it includes.** Each include directive is placed in the section of the nearest preceding block in its file. An included file that belongs to a registered example brings in that example's sources and expected output, and, with `"example_scope": "directory"`, the other files in their directories, such as tests.
+- **Code files it includes.** Each include directive is placed in the section of the nearest preceding block in its file. An included file that belongs to a registered example brings in that example's sources and expected output. `"example_scope": "directory"` adds the other files in their directories, such as tests, and `"tree"` also adds files in subdirectories, such as `testdata/`. Both skip hidden files (such as `.DS_Store`) unless they are registered.
 
 `reviews dependencies --document D --root R --config C` lists every section's dependencies. It also lists every shown or included file that cannot be resolved, with a reason; an unresolvable file is never dropped. `fingerprint` fails, listing them, when any dependency cannot be resolved or hashed.
 

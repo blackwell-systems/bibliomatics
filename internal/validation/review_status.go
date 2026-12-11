@@ -119,6 +119,7 @@ func (emptyFS) Digest(string) (string, bool) { return "", false }
 func (emptyFS) Read(string) ([]byte, bool)   { return nil, false }
 func (emptyFS) Glob(string) []string         { return nil }
 func (emptyFS) List(string) []string         { return nil }
+func (emptyFS) Walk(string) []string         { return nil }
 
 // ReviewFreshness projects recorded reviews onto a current snapshot. A
 // section is fresh only when its own content and every file it depends on

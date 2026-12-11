@@ -79,3 +79,26 @@ func (r RootFS) List(dir string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// Walk lists regular files under dir recursively, without following
+// symbolic links.
+func (r RootFS) Walk(dir string) []string {
+	full, err := r.Root.Resolve("", dir)
+	if err != nil {
+		return nil
+	}
+	out := []string{}
+	_ = filepath.WalkDir(full, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type().IsRegular() {
+			if rel, err := r.Root.Relative(p); err == nil {
+				out = append(out, filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out
+}

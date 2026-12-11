@@ -36,7 +36,8 @@ const (
 	ClaimMissing = "missing"
 )
 
-var testName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+// testName matches Go test, benchmark, fuzz and example function names.
+var testName = regexp.MustCompile(`^(Test|Benchmark|Fuzz|Example)(|[A-Z0-9_][A-Za-z0-9_]*)$`)
 
 // ParseTestLink splits "dir:TestName" or "dir:TestName/subtest" into a
 // root-relative package directory and the top-level test function name.
@@ -51,7 +52,7 @@ func ParseTestLink(link string) (string, string, error) {
 	}
 	top := strings.SplitN(name, "/", 2)[0]
 	if !testName.MatchString(top) {
-		return "", "", fmt.Errorf("invalid test name")
+		return "", "", fmt.Errorf("invalid test name: must be a Go Test, Benchmark, Fuzz or Example function")
 	}
 	return dir, top, nil
 }
@@ -112,7 +113,7 @@ func ClaimDependencies(section string, tests []string, inputs SectionInputs, fs 
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range fs.List(dir) {
+		for _, f := range visible(fs.List(dir), dir) {
 			if !seen[f] {
 				seen[f] = true
 				out = append(out, f)

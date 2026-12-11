@@ -49,8 +49,10 @@ type Config struct {
 	DerivedAssets []DerivedAsset `json:"derived_assets,omitempty"`
 	// ExampleScope selects which files of a registered example a section
 	// depends on when it includes one of them: "files" (the registry's
-	// sources and stdout, the default) or "directory" (also every other file
-	// in each source's directory, such as tests).
+	// sources and stdout, the default), "directory" (also every other file in
+	// each source's directory, such as tests) or "tree" (also every file in
+	// subdirectories, such as testdata). Hidden files are skipped unless
+	// registered.
 	ExampleScope string `json:"example_scope,omitempty"`
 }
 
@@ -90,8 +92,8 @@ func Decode(data []byte) (Config, policy.Policy, error) {
 	if c.Listing.Scope != "" && c.Listing.Scope != "included" && c.Listing.Scope != "tagged" {
 		return c, p, fmt.Errorf("listing scope must be included or tagged")
 	}
-	if c.ExampleScope != "" && c.ExampleScope != "files" && c.ExampleScope != "directory" {
-		return c, p, fmt.Errorf("example_scope must be files or directory")
+	if c.ExampleScope != "" && c.ExampleScope != "files" && c.ExampleScope != "directory" && c.ExampleScope != "tree" {
+		return c, p, fmt.Errorf("example_scope must be files, directory or tree")
 	}
 	for _, a := range c.DerivedAssets {
 		if err := a.Validate(); err != nil {
