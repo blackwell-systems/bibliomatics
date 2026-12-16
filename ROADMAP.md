@@ -56,7 +56,7 @@ Persistence implementation checkpoint: [c68c379](https://github.com/blackwell-sy
 | D0–D11 | [Documentation](docs/documentation-roadmap.md): initial guides, examples, local Hugo and top-level self-verification accepted | Pinned screenshots, diagrams, anchors, accessibility, nested/flag coverage, deployment approval |
 | N0–N3 | [Bibliomatics name migration](docs/name-migration.md): merged source/repository migration | Maintainer release and redistribution review; external integrations as applicable |
 | KG0–KG5 | [Encoding feasibility](docs/knowledge-graph-study.md): closed, GCF deferred | Archived; no active study workflow or codec dependency |
-| K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): K0–K7.5 merged and integrated acceptance passed | Large-publication and supplemental evidence/historical transport gates |
+| K0–K7 | [Native publication knowledge graph](docs/knowledge-graph-roadmap.md): K0–K7.5 merged and integrated acceptance passed | Verify the [large-document candidate](docs/architecture/knowledge-capacity.md) on independent publications and retain supplemental evidence/historical transport gates |
 | A3 | Scripted reference rehearsal accepted | Independent model evaluation |
 | A4.0–A4.3 | Accepted internal proposals, staging, review and local decisions | Authenticated authority and deployment acceptance remain gated |
 | A4.4a/b | Merged internal ledger and candidate content retention | Storage redesign; advanced application archived, not accepted |

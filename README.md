@@ -209,6 +209,7 @@ All three use the same shared inspection services and report the same evidence.
 
 ## Known limits
 
+- For large reference works, `inspect` and `serve` accept [`--large-knowledge`](docs/architecture/knowledge-capacity.md) to increase graph capacity and memory use.
 - **Format:** AsciiDoc is the only implemented manuscript format.
 - **Docker scratch mounts:** parsing needs Docker. If Docker cannot see the default temporary directory, which is common on macOS, set `BIBLIOMATICS_PARSER_TMPDIR`; `doctor --parser-image` detects this.
 - **Strict PDF preflight:** `pdf-verify` refuses a PDF when Poppler reports diagnostics. Renderers that name destinations after a long preview URL can exceed the PDF name limit of 127 bytes; set `tolerate_long_names` in the manifest to accept exactly that warning, or keep anchors and preview paths short.

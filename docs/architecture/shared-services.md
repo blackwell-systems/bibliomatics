@@ -32,6 +32,8 @@ Results follow parser node order. Node indexes identify sections within one rece
 
 ## Capability and resource policy
 
+Trusted callers can use `inspection.WithLargeKnowledge()` to create a separate binding with [bounded large-document capacity](knowledge-capacity.md). All read permissions and request limits carry over.
+
 `NewInspectionWithCapabilities` accepts an operator-selected read allowlist, with zero denying all operations. Receipt-bound reads require the evidence permission; the convenience constructor enables all read capabilities for trusted CLI use. No write, execution, approval or release capabilities are available. For future adapters, `Bind` requires an explicit expected edition, workspace, plan, run and permissions; a different receipt edition fails closed. The CLI accepts an optional `--edition` for the same check.
 
 The shared evidence-reader allowance is 1 GiB per service request, including freshness rechecks and digest-checked report reads. Nested calls retain any existing allowance rather than resetting it. Budget exhaustion is an error, never a stale or current finding. Plans are capped at 1 MiB and receipts at 32 MiB; directory snapshots remain limited to 100,000 entries each. Evidence responses retain at most 100 findings, each at most 4096 encoded bytes and at most 64 KiB of encoded findings in aggregate; omitted findings are counted explicitly. Bound quality reads the exact recorded report bytes and uses the existing report validators.
