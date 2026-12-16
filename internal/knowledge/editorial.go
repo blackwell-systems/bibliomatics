@@ -86,7 +86,7 @@ func (p *Projection) Editorial(ctx context.Context, in ReportInput) (*EditorialP
 			base[n.ID] = n
 		}
 	}
-	b := newBuilder()
+	b := newBuilder(DefaultCapacity())
 	result := &EditorialProjection{baseDigest: p.Graph.Digest(), reportDigest: in.SHA256, registries: []RegistryState{}, rows: []EditorialRow{}}
 	seen := map[string]bool{}
 	for i, reg := range report.Registries {

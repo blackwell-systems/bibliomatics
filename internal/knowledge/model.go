@@ -282,12 +282,36 @@ func referenceLess(a, b Reference) bool {
 	return a.Basis < b.Basis
 }
 
+// Capacity is selected by a trusted operator, never decoded from a report
+// or query. The two presets share edge, label, reference and query limits.
+type Capacity struct {
+	projectionBytes, inputBytes, graphBytes, nodes int
+}
+
+func DefaultCapacity() Capacity {
+	return Capacity{
+		projectionBytes: MaxProjectionInputBytes, inputBytes: MaxInputBytes,
+		graphBytes: MaxGraphBytes, nodes: MaxNodes,
+	}
+}
+
+func LargeCapacity() Capacity {
+	return Capacity{
+		projectionBytes: 32 << 20, inputBytes: 32 << 20,
+		graphBytes: 64 << 20, nodes: 60_000,
+	}
+}
+
+// ProjectionBytes caps the combined verified reads before decoding.
+func (c Capacity) ProjectionBytes() int64 { return int64(c.projectionBytes) }
+
 type budget struct {
-	used int
+	limit int
+	used  int
 }
 
 func (b *budget) add(n int) error {
-	if n > MaxInputBytes-b.used {
+	if n > b.limit-b.used {
 		return ErrLimit
 	}
 	b.used += n
@@ -335,16 +359,20 @@ type edgeID struct {
 // must supply a single verified scope and source reports. Cycles are allowed:
 // existing concept validators, not this graph, determine manuscript validity.
 func New(ctx context.Context, scope Scope, nodes []Node, edges []Edge) (*Graph, error) {
+	return DefaultCapacity().build(ctx, scope, nodes, edges)
+}
+
+func (c Capacity) build(ctx context.Context, scope Scope, nodes []Node, edges []Edge) (*Graph, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if !validScope(scope) {
 		return nil, fmt.Errorf("%w: scope", ErrInvalid)
 	}
-	if len(nodes) > MaxNodes || len(edges) > MaxEdges {
+	if len(nodes) > c.nodes || len(edges) > MaxEdges {
 		return nil, ErrLimit
 	}
-	b := budget{}
+	b := budget{limit: c.inputBytes}
 	if err := b.add(len(scope.Publication) + len(scope.Edition) + len(scope.Snapshot)); err != nil {
 		return nil, err
 	}
@@ -411,7 +439,7 @@ func New(ctx context.Context, scope Scope, nodes []Node, edges []Edge) (*Graph, 
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > MaxGraphBytes {
+	if len(raw) > c.graphBytes {
 		return nil, ErrLimit
 	}
 	if err := ctx.Err(); err != nil {

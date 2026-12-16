@@ -52,6 +52,9 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 	if err != nil {
 		return fail(errOut, "inspect", err)
 	}
+	if *opts.largeKnowledge {
+		s = s.WithLargeKnowledge()
+	}
 	req := service.QueryRequest{Operation: *operation, Snapshot: *snapshot, Offset: *offset, Limit: *limit, Cursor: *cursor, Filter: *filter, Query: *query}
 	req.GraphDigest, req.StartKind, req.StartNamespace, req.StartKey = *opts.graphDigest, *opts.startKind, *opts.startNamespace, *opts.startKey
 	req.Direction, req.Predicate, req.MaxEdges, req.MaxBytes = *opts.direction, *opts.predicate, *opts.maxEdges, *opts.maxBytes
@@ -92,6 +95,7 @@ func inspectBook(args []string, out, errOut io.Writer) int {
 }
 
 type cliInspectOptions struct {
+	largeKnowledge *bool
 	root           *string
 	plan           *string
 	dir            *string
@@ -117,6 +121,7 @@ type cliInspectOptions struct {
 }
 
 func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
+	largeKnowledge := f.Bool("large-knowledge", false, "use bounded large-document knowledge projection (higher memory use)")
 	root := f.String("root", ".", "trusted workspace root")
 	plan := f.String("plan", "", "root-relative evidence plan")
 	dir := f.String("run-dir", "", "root-relative evidence run")
@@ -140,6 +145,7 @@ func bindInspectFlags(f *flag.FlagSet) cliInspectOptions {
 	maxHops := f.Int("max-hops", 2, "graph traversal depth, 0–16")
 	maxBytes := f.Int("max-bytes", 0, "graph traversal response byte budget")
 	return cliInspectOptions{
+		largeKnowledge: largeKnowledge,
 		root:           root,
 		plan:           plan,
 		dir:            dir,

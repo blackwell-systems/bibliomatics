@@ -44,6 +44,9 @@ func serveStudio(args []string, out, errOut io.Writer) (code int) {
 	if err != nil {
 		return fail(errOut, "serve", err)
 	}
+	if *opts.largeKnowledge {
+		inspection = inspection.WithLargeKnowledge()
+	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return fail(errOut, "serve", err)
@@ -116,16 +119,18 @@ func serveStudio(args []string, out, errOut io.Writer) (code int) {
 }
 
 type cliServeOptions struct {
-	root       *string
-	plan       *string
-	runDir     *string
-	edition    *string
-	allow      *string
-	jobBinding *string
-	allowJobs  *string
+	largeKnowledge *bool
+	root           *string
+	plan           *string
+	runDir         *string
+	edition        *string
+	allow          *string
+	jobBinding     *string
+	allowJobs      *string
 }
 
 func bindServeFlags(f *flag.FlagSet) cliServeOptions {
+	largeKnowledge := f.Bool("large-knowledge", false, "use bounded large-document knowledge projection (higher memory use)")
 	root := f.String("root", "", "trusted workspace root")
 	plan := f.String("plan", "", "root-relative evidence plan")
 	runDir := f.String("run-dir", "", "root-relative evidence run")
@@ -134,12 +139,13 @@ func bindServeFlags(f *flag.FlagSet) cliServeOptions {
 	jobBinding := f.String("job-binding", "", "trusted local parser job binding JSON (optional)")
 	allowJobs := f.String("allow-jobs", "", "explicit parser job authority: supervise")
 	return cliServeOptions{
-		root:       root,
-		plan:       plan,
-		runDir:     runDir,
-		edition:    edition,
-		allow:      allow,
-		jobBinding: jobBinding,
-		allowJobs:  allowJobs,
+		largeKnowledge: largeKnowledge,
+		root:           root,
+		plan:           plan,
+		runDir:         runDir,
+		edition:        edition,
+		allow:          allow,
+		jobBinding:     jobBinding,
+		allowJobs:      allowJobs,
 	}
 }

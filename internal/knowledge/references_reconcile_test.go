@@ -49,7 +49,7 @@ func TestReferenceProjectionReconcilesWithGraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := newBuilder()
+	b := newBuilder(DefaultCapacity())
 	p := &Projection{}
 	if err := projectDocument(context.Background(), b, inputBytes(raw), d, p); err != nil {
 		t.Fatal(err)

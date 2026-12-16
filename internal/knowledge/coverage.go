@@ -75,7 +75,7 @@ func (p *Projection) Coverage(ctx context.Context, in ReportInput) (*CoveragePro
 		}
 	}
 	namespace := inventory.Fingerprint(report.Scope, inventory.Symbol{})
-	b := newBuilder()
+	b := newBuilder(DefaultCapacity())
 	result := &CoverageProjection{baseDigest: p.Graph.Digest(), reportDigest: in.SHA256, scope: report.Scope, rows: []CoverageRow{}}
 	for i, row := range report.Rows {
 		if err := ctx.Err(); err != nil {

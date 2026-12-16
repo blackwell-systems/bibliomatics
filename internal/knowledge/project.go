@@ -113,12 +113,13 @@ func confirmConceptReport(d document.Document, r concepts.Report, release bool) 
 }
 
 type builder struct {
-	nodes map[ID][]Reference
-	edges map[edgeID][]Reference
+	capacity Capacity
+	nodes    map[ID][]Reference
+	edges    map[edgeID][]Reference
 }
 
-func newBuilder() *builder {
-	return &builder{nodes: map[ID][]Reference{}, edges: map[edgeID][]Reference{}}
+func newBuilder(capacity Capacity) *builder {
+	return &builder{capacity: capacity, nodes: map[ID][]Reference{}, edges: map[edgeID][]Reference{}}
 }
 
 func addReference(refs []Reference, ref Reference) ([]Reference, error) {
@@ -137,7 +138,7 @@ func (b *builder) node(id ID, ref Reference) error {
 	if !validID(id) || !validReference(ref) {
 		return ErrInvalid
 	}
-	if _, exists := b.nodes[id]; !exists && len(b.nodes) >= MaxNodes {
+	if _, exists := b.nodes[id]; !exists && len(b.nodes) >= b.capacity.nodes {
 		return ErrLimit
 	}
 	refs, err := addReference(b.nodes[id], ref)
@@ -179,7 +180,7 @@ func (b *builder) finish(ctx context.Context, scope Scope) (*Graph, error) {
 	for id, refs := range b.edges {
 		edges = append(edges, Edge{Source: id.Source, Target: id.Target, Predicate: id.Predicate, References: refs})
 	}
-	return New(ctx, scope, nodes, edges)
+	return b.capacity.build(ctx, scope, nodes, edges)
 }
 
 func reportRef(artifact string, in ReportInput, locator, precision, basis string) Reference {
@@ -195,6 +196,11 @@ func rowLocator(name string, i int) string {
 // decoder checks shape, not a sealed receipt; freshness and scope binding
 // remain explicit requirements for K5.
 func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
+	return DefaultCapacity().Project(ctx, in)
+}
+
+// Project applies one capacity to report admission and the entire base graph.
+func (capacity Capacity) Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -203,7 +209,7 @@ func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 	}
 	total := 0
 	for _, input := range []ReportInput{in.Document, in.Concepts, in.Dependencies} {
-		if len(input.Bytes) > MaxProjectionInputBytes-total {
+		if len(input.Bytes) > capacity.projectionBytes-total {
 			return nil, ErrLimit
 		}
 		total += len(input.Bytes)
@@ -226,8 +232,8 @@ func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(d.Nodes) > MaxNodes || len(d.Inline) > MaxEdges || len(d.Catalog) > MaxNodes ||
-		len(c.Vertices) > MaxNodes || len(c.Edges) > MaxEdges || len(c.Events) > MaxEdges {
+	if len(d.Nodes) > capacity.nodes || len(d.Inline) > MaxEdges || len(d.Catalog) > capacity.nodes ||
+		len(c.Vertices) > capacity.nodes || len(c.Edges) > MaxEdges || len(c.Events) > MaxEdges {
 		return nil, ErrLimit
 	}
 	if err := confirmConceptReport(d, c, in.Release); err != nil {
@@ -242,7 +248,7 @@ func Project(ctx context.Context, in ProjectionInput) (*Projection, error) {
 		UnprojectedDefinitionIDs: []string{}, UnownedInline: d.UnownedInline,
 		IncludeEvidenceAvailable: d.IncludeEvents != nil,
 	}
-	b := newBuilder()
+	b := newBuilder(capacity)
 	if err := projectDocument(ctx, b, in.Document, d, p); err != nil {
 		return nil, err
 	}

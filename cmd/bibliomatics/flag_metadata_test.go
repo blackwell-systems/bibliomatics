@@ -97,3 +97,20 @@ func TestJobRepeatableInputMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestLargeKnowledgeOptIn(t *testing.T) {
+	for _, d := range catalog().Commands {
+		found := false
+		for _, f := range d.Flags {
+			if f.Name == "large-knowledge" {
+				found = true
+				if f.Type != "bool" || f.Default != "false" {
+					t.Fatal(f)
+				}
+			}
+		}
+		if found != (d.Name == "inspect" || d.Name == "serve") {
+			t.Fatal(d.Name)
+		}
+	}
+}

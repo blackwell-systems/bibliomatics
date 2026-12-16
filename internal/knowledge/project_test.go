@@ -151,7 +151,7 @@ func TestPlannedReferenceProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.PlannedDestinations = []string{"missing"}
-	b := newBuilder()
+	b := newBuilder(DefaultCapacity())
 	p := &Projection{}
 	if err := projectDocument(context.Background(), b, inputJSON(t, d), d, p); err != nil {
 		t.Fatal(err)

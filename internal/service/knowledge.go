@@ -75,7 +75,7 @@ func graphQuery[T any](ctx context.Context, s *Inspection, snapshot string, proj
 		},
 		Release: true,
 	}
-	remaining := int64(knowledge.MaxProjectionInputBytes)
+	remaining := s.capacity.ProjectionBytes()
 	for _, item := range []struct {
 		name string
 		dst  *knowledge.ReportInput
@@ -98,13 +98,13 @@ func graphQuery[T any](ctx context.Context, s *Inspection, snapshot string, proj
 		remaining -= int64(len(raw))
 		*item.dst = graphReportInput(raw)
 	}
-	p, err := knowledge.Project(ctx, in)
+	p, err := s.capacity.Project(ctx, in)
 	// Existing standalone concept reports may have been produced without
 	// --release. Require exact analyzer replay under one of those modes,
 	// never infer release approval from the accepted mode.
 	if errors.Is(err, knowledge.ErrInvalid) {
 		in.Release = false
-		p, err = knowledge.Project(ctx, in)
+		p, err = s.capacity.Project(ctx, in)
 	}
 	if errors.Is(err, knowledge.ErrLimit) {
 		return DocumentResult[T]{}, ErrResponseLimit

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/evidence"
+	"github.com/blackwell-systems/bibliomatics/internal/knowledge"
 	"github.com/blackwell-systems/bibliomatics/internal/quality"
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
@@ -20,11 +21,19 @@ const MaxInspectionBytes = 1 << 30
 // Inspection is bound to a trusted workspace and one declared evidence run.
 // The plan supplies the edition. Callers cannot select paths per request.
 type Inspection struct {
-	root    workspace.Root
-	plan    string
-	run     string
-	edition string
-	allowed Capability
+	root     workspace.Root
+	plan     string
+	run      string
+	edition  string
+	allowed  Capability
+	capacity knowledge.Capacity
+}
+
+// WithLargeKnowledge returns a separate operator binding. Query parameters
+// cannot increase capacity or change the capability allowlist.
+func (s Inspection) WithLargeKnowledge() *Inspection {
+	s.capacity = knowledge.LargeCapacity()
+	return &s
 }
 
 // Binding fixes the workspace, plan, run, expected edition and capabilities.
@@ -83,7 +92,7 @@ func NewInspectionWithCapabilities(root workspace.Root, plan, run string, allowe
 			return nil, err
 		}
 	}
-	return &Inspection{root: root, plan: plan, run: run, allowed: allowed}, nil
+	return &Inspection{root: root, plan: plan, run: run, allowed: allowed, capacity: knowledge.DefaultCapacity()}, nil
 }
 
 // EvidenceStatus checks the declared plan, inputs and sealed artifacts.
