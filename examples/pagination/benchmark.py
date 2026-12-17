@@ -183,7 +183,8 @@ def numbered_blanks(blanks, anchors, page_labels="decimal"):
         return list(blanks)
     if designs.BODY_ANCHOR not in anchors:
         raise ValueError("no body start destination for front-matter labels")
-    return [b for b in blanks if b > anchors[designs.BODY_ANCHOR]]
+    labels = designs.Labels(anchors[designs.BODY_ANCHOR])
+    return [b for b in blanks if labels.numbered(b)]
 
 
 def spread_blanks(pdf, split, page_labels="decimal"):
@@ -320,7 +321,9 @@ def run(path, record, args):
             # The fixture's running head is the instrument string set by each h2.
             strings = None if args.layout == "spine" else ("instrument", "h2")
             html = (path/"book.html").read_text()
-            split = partition.write(path, html, "Field instruments", strings, args.split)
+            # A page-number reset must not end a spine item (see partition.split).
+            keep = designs.BODY_ANCHOR if args.page_labels != "decimal" else None
+            split = partition.write(path, html, "Field instruments", strings, args.split, keep=keep)
             if args.layout == "spine-spliced":
                 # One full pass, then replace only the inserted blanks with numbered ones.
                 measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
@@ -350,7 +353,7 @@ def run(path, record, args):
                 record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after),
                                                 final_pass=bool(after))
                 if after:
-                    split = partition.write(path, html, "Field instruments", strings, args.split, after)
+                    split = partition.write(path, html, "Field instruments", strings, args.split, after, keep)
                 else:
                     # Nothing to reconcile: the provisional render is already final.
                     shutil.copy2(path/"provisional.pdf", path/"book.pdf")
@@ -386,8 +389,11 @@ def run(path, record, args):
         # Opt-in designs: every printed folio, and every note on its reference's page.
         designs.check_folios(pages, printed)
         record["first_numbered_page"] = printed.body or 1
-    if args.footnotes == "paged":
+        record["page_labels_in_catalog"] = "/PageLabels" in designs.catalog_keys(pdf)
         anchors, _ = logical.logical(logical.destinations(pdf))
+        record["contents_labels"] = designs.check_contents(
+            pages, designs.contents((path/"book.html").read_text()), anchors, printed)
+    if args.footnotes == "paged":
         notes = {int(n): text for n, text in json.loads((path/"footnotes.json").read_text()).items()}
         record["footnote_pages"] = designs.footnote_placement(anchors, pages, notes)
     save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters, printed.body or 1))

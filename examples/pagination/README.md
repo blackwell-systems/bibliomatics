@@ -240,7 +240,10 @@ assumed folio equals physical page now uses the label of the page:
 reference as a `float: footnote` element, once, on the converted HTML. Core's
 generated call and marker use `counter(footnote)`, which restarts in every
 document, so they are suppressed and the converter's static numbers are kept;
-spine items and units then number notes like the control. Every run requires
+spine items and units then number notes like the control. The design also
+adds a note to each chapter's last station, so a note falls on the last page
+before every chapter boundary (a spine item or unit boundary with the chapter
+split, and at each part end with the part split). Every run requires
 each note's destination on its reference's page and the note text on that
 page. Each note now lives in its reference's spine item or unit, so fewer links
 cross items.

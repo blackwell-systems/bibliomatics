@@ -25,8 +25,16 @@ ANCHOR = re.compile(r'\sid="([^"]+)"')
 LINK = re.compile(r'href="#([^"]+)"')
 
 
-def split(html, granularity="part", index=False):
-    """Cut before part headings (and chapters); ``index`` also isolates the print index."""
+def split(html, granularity="part", index=False, keep=None):
+    """Cut before part headings (and chapters); ``index`` also isolates the print index.
+
+    ``keep`` names a part heading that must not end its item: the cut after it
+    is dropped, so the heading stays with the following chapter. A page
+    counter reset on that heading's page then never ends a spine item, where
+    the pinned Core would carry the next item's counter from the value before
+    the reset (epub.ts lines 4131-4142, with pageCounterStarts captured before
+    the page's counter update, lines 2121-2139).
+    """
     if granularity not in GRANULARITY:
         raise ValueError("unsupported granularity")
     head = re.search(r"(?s)\A(.*?<body[^>]*>)", html)
@@ -38,6 +46,13 @@ def split(html, granularity="part", index=False):
         parts = sorted(parts + [m.start() for m in CHAPTER.finditer(html)])
     elif index:
         parts = sorted(parts + [m.start() for m in INDEX.finditer(html)])
+    if keep is not None:
+        heading = html.find(f'<h1 id="{keep}" class="sect0">')
+        if heading < 0:
+            raise ValueError(f"no part heading {keep}")
+        after = min((q for q in parts if q > heading), default=None)
+        if after is not None and not PART.match(html, after):
+            parts.remove(after)  # Only a chapter cut; the next part still starts an item.
     opening = head.group(1) + "\n"
     cuts = [len(opening), *parts, len(html)]
     bodies = [html[a:b] for a, b in zip(cuts, cuts[1:])]
@@ -127,8 +142,8 @@ def pad(items, after):
     return out
 
 
-def write(path, html, title, strings=None, granularity="part", blanks=None):
-    items, owner, crossing = split(html, granularity)
+def write(path, html, title, strings=None, granularity="part", blanks=None, keep=None):
+    items, owner, crossing = split(html, granularity, keep=keep)
     incoming = {}
     if strings:
         name, tag = strings
