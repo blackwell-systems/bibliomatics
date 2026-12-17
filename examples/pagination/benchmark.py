@@ -1,0 +1,324 @@
+"""Sequential PL0 reference. Run from a clean checkout with trusted tools."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import shutil
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import statistics
+import subprocess
+import time
+
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "units")
+
+from fixture import HERE, SCALES, SHAPES, THEMES, generate, index_terms
+import logical
+import partition
+from profile_run import measure
+
+ROOT = HERE.parents[1]
+TOOL = ROOT / "build/bibliomatics"
+CLI = HERE / "node_modules/.bin/vivliostyle"
+
+
+def sha(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT).strip()
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
+
+
+def identity(browser):
+    versions = {}
+    for name in ("cli", "core", "viewer"):
+        pkg = HERE / f"node_modules/@vivliostyle/{name}/package.json"
+        versions[name] = json.loads(pkg.read_text())["version"]
+    if versions != dict(cli="11.3.3", core="2.45.1", viewer="2.45.1"):
+        raise RuntimeError("unexpected renderer installation")
+    fonts = {f: sha(Path(output("fc-match", "-f", "%{file}", f)))
+             for f in ("DejaVu Sans", "DejaVu Sans Mono")}
+    return dict(dirty=bool(output("git", "status", "--porcelain")), revision=output("git", "rev-parse", "HEAD"), platform=platform.platform(),
+                cores=os.cpu_count(), physical_bytes=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES"),
+                browser=output(browser, "--version"), browser_sha256=sha(browser), renderer=versions,
+                lock_sha256=sha(HERE/"package-lock.json"), toolkit_sha256=sha(TOOL), fonts=fonts,
+                node=output("node", "--version"), converter=output("asciidoctor", "--version").splitlines()[0],
+                qpdf=output("qpdf", "--version").splitlines()[0], poppler=output("pdfinfo", "-v").splitlines()[0],
+                go=output("go", "version"), runner_image=os.getenv("ImageVersion"))
+
+
+def expectations(pages, targets, port, names=None, chapters=8):
+    """Build the preflight manifest.
+
+    The monolithic control keeps its predicted destination prefix. Layouts
+    with configured entries use the names the renderer actually emitted, and
+    each index occurrence must map to exactly one of them.
+    """
+    headed = [i for i, page in enumerate(pages, 1) if "Index" in map(str.strip, page.splitlines())]
+    if not headed:
+        raise ValueError("missing index heading")
+    first = headed[0]
+    prefix = f"viv-id-http:003a:002f:002flocalhost:003a{port}:002fvivliostyle:002fbook:002ehtml:0023"
+    entries = targets["entries"]
+    if [e["term"] for e in entries] != index_terms(chapters):
+        raise ValueError("incomplete logical index")
+
+    def name(anchor):
+        if names is None:
+            return prefix + anchor
+        found = [n for n in names if n.endswith(logical.FRAGMENT + anchor)]
+        if len(found) != 1:
+            raise ValueError(f"index occurrence {anchor} has {len(found)} destinations")
+        return found[0]
+    def listed(term):
+        # A long index continues on later pages under a repeated running head.
+        pattern = re.compile(rf"(?:^|\s){re.escape(term)}(?=[\s,]|$)")
+        found = [i for i in range(first, len(pages) + 1)
+                 if any(pattern.search(line) for line in pages[i - 1].splitlines())]
+        if len(found) != 1:
+            raise ValueError(f"index term {term} listed on {len(found)} pages")
+        return found[0]
+    return dict(schema_version=1, embedded_fonts=True, internal_links=True, min_internal_links=2*chapters,
+                print_index=dict(first_numbered_page=1, first_label=1, entries=[
+                    dict(page=listed(e["term"]), term=e["term"], destinations=[name(d) for d in e["destinations"]])
+                    for e in entries]))
+
+
+def word_counts(pdf):
+    text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True).split("\f")
+    if text.pop() != "":
+        raise ValueError("missing final page delimiter")
+    return [len(page.split()) for page in text]
+
+
+def blank_owners(blanks, anchors, owner, items):
+    """Name the item that ends before each renderer-inserted blank.
+
+    Blanks occur only at item starts. The owner of the last destination
+    before a blank is the item that ends there, and the owner of the first
+    destination after it is the item that starts there; when both exist they
+    must be adjacent. The publication start belongs to the first item.
+    """
+    owners = dict(owner)
+    owners[logical.START] = items[0]
+    placed = sorted((page, items.index(owners[a])) for a, page in anchors.items() if a in owners)
+    after = []
+    for blank in blanks:
+        before = [i for page, i in placed if page < blank]
+        later = [i for page, i in placed if page > blank]
+        ending = max(before) if before else None
+        starting = min(later) if later else None
+        if ending is None and starting is None:
+            raise ValueError(f"cannot place blank page {blank}")
+        if ending is None:
+            ending = starting - 1
+        if starting is not None and starting != ending + 1:
+            raise ValueError(f"blank page {blank} is not between adjacent items")
+        if ending < 0 or ending >= len(items) - 1:
+            raise ValueError(f"blank page {blank} has no following item")
+        after.append(items[ending])
+    if len(set(after)) != len(after):
+        raise ValueError("repeated spread blank after one item")
+    return set(after)
+
+
+def spread_blanks(pdf, split):
+    """Find renderer-inserted recto blanks and the items that precede them.
+
+    Every page laid out inside a spine item carries a folio, so a page with no
+    extracted words is a blank the renderer inserted at an item start.
+    """
+    anchors, _ = logical.logical(logical.destinations(pdf))
+    blanks = [page for page, count in enumerate(word_counts(pdf), 1) if count == 0]
+    return blanks, blank_owners(blanks, anchors, split["anchor_owner"], split["items"])
+
+
+def units(path, record, args):
+    """Render every spine item as an independent publication; no assembly.
+
+    Each unit gets its own directory, configuration, port and browser, and
+    the units run through a pool of ``--workers``. Cross-unit references stay
+    unresolved and blank-page parity is not reconciled, so the output is a
+    timing and length measurement only, never an equivalent edition.
+    """
+    split = partition.write(path, (path/"book.html").read_text(), "Field instruments", ("instrument", "h2"),
+                            args.split)
+    save(path/"partition.json", split)
+    record["partition"] = {k: v for k, v in split.items() if k != "anchor_owner"}
+    jobs = []
+    for i, item in enumerate(split["items"]):
+        unit = path/f"unit{i}"
+        unit.mkdir()
+        for name in (item, "layout.css", "pulse.svg"):
+            shutil.copy2(path/name, unit/name)
+        save(unit/"vivliostyle.config.json", dict(title="Field instruments", entry=[item], workspaceDir="."))
+        jobs.append((i, unit))
+
+    def render(job):
+        i, unit = job
+        stages = dict(stages=[])
+        measure(unit, stages, "render", [CLI, "build", "-c", "vivliostyle.config.json", "--port",
+                str(args.port + 1 + i), "--executable-browser", args.browser, "--timeout", "2147483",
+                "-o", "unit.pdf"])
+        stage, = stages["stages"]
+        pdf = unit/"unit.pdf"
+        info = output("pdfinfo", str(pdf))
+        pages = int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
+        return dict(unit=i, pages=pages, pdf_sha256=sha(pdf), render=stage)
+    begin = time.monotonic()
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        record["units"] = list(pool.map(render, jobs))
+    record.update(units_wall_seconds=time.monotonic()-begin, workers=args.workers, assembled=False,
+                  pages=sum(u["pages"] for u in record["units"]),
+                  units_render_seconds_sum=sum(u["render"]["seconds"] for u in record["units"]),
+                  units_render_seconds_max=max(u["render"]["seconds"] for u in record["units"]))
+
+
+def run(path, record, args):
+    start = time.monotonic()
+    path.mkdir()
+    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters)
+    record["generation_seconds"] = time.monotonic()-start
+    record["image_sha256"] = sha(path/"pulse.svg")
+    record["source_sha256"] = sha(path/"book.adoc")
+    record["style_sha256"] = sha(path/"layout.css")
+    env = dict(os.environ, BOOKTOOL_PRINT_INDEX_TARGETS=str(path/"targets.json"))
+    measure(path, record, "convert", ["asciidoctor", "--failure-level", "WARN", "-r",
+            path.parent/"assets/print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
+            "-a", "webfonts!", "book.adoc"], env)
+    if args.layout == "units":
+        units(path, record, args)
+        record.update(seconds=time.monotonic()-start, passed=True)
+        return
+    # The pinned CLI rejects zero after layout. Use its longest safe timer interval.
+    if args.layout == "monolithic":
+        source = ["book.html"]
+    else:
+        # Configured entries: one item for the control, one per part for the spine.
+        if args.layout.startswith("spine"):
+            # The fixture's running head is the instrument string set by each h2.
+            strings = None if args.layout == "spine" else ("instrument", "h2")
+            html = (path/"book.html").read_text()
+            split = partition.write(path, html, "Field instruments", strings, args.split)
+            if args.layout == "spine-reconciled":
+                # Pass 1: provisional layout to learn where recto blanks are inserted.
+                measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
+                        "--port", str(args.port), "--executable-browser", args.browser,
+                        "--timeout", "2147483", "-o", "provisional.pdf"])
+                blanks, after = spread_blanks(path/"provisional.pdf", split)
+                record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after),
+                                                final_pass=bool(after))
+                if after:
+                    split = partition.write(path, html, "Field instruments", strings, args.split, after)
+                else:
+                    # Nothing to reconcile: the provisional render is already final.
+                    shutil.copy2(path/"provisional.pdf", path/"book.pdf")
+            save(path/"partition.json", split)
+            record["partition"] = {k: v for k, v in split.items() if k not in ("anchor_owner", "first_anchors")}
+        else:
+            save(path/"vivliostyle.config.json", dict(title="Field instruments", entry=["book.html"], workspaceDir="."))
+        record["config_sha256"] = sha(path/"vivliostyle.config.json")
+        source = ["-c", "vivliostyle.config.json"]
+    if record.get("reconciliation", {}).get("final_pass", True):
+        measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
+                "--executable-browser", args.browser, "--timeout", "2147483", "-o", "book.pdf"])
+    pdf = path/"book.pdf"
+    record.update(pdf_sha256=sha(pdf), pdf_bytes=pdf.stat().st_size)
+    if args.layout == "spine-reconciled":
+        record["reconciliation"]["final_blank_pages"] = [
+            page for page, count in enumerate(word_counts(pdf), 1) if count == 0]
+    measure(path, record, "structure", ["qpdf", "--check", pdf])
+    measure(path, record, "extract", ["pdftotext", "-layout", pdf, "text.txt"])
+    pages = (path/"text.txt").read_text().split("\f")
+    if pages.pop() != "":
+        raise ValueError("missing final page delimiter")
+    record["pages"] = len(pages)
+    targets = json.loads((path/"targets.json").read_text())
+    names = None if args.layout == "monolithic" else logical.destinations(pdf)
+    if names is not None:
+        record["destination_documents"] = sorted({n.rsplit(logical.FRAGMENT, 1)[0] for n in names})
+    save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters))
+    measure(path, record, "verify", [TOOL, "pdf-verify", "--input", pdf, "--manifest",
+            "manifest.json", "--report", "preflight.json"])
+    result = json.loads((path/"preflight.json").read_text())
+    if not (result["passed"] and result["pages"] == len(pages)
+            and result["pdf_sha256"] == sha(pdf) and len(result["print_index"]) == 2*args.chapters):
+        raise RuntimeError("preflight identity or page count mismatch")
+    if record["ordinal"]:
+        measure(path, record, "compare", [TOOL, "pdf-compare", "--mode", "edition",
+                "--reference", path.parent/"run0/book.pdf", "--candidate", pdf, "--report", "parity.json"])
+    if args.reference:
+        # Different layouts are expected to differ in destination names only.
+        begin = time.monotonic()
+        status = subprocess.run([TOOL, "pdf-compare", "--mode", "edition", "--reference", args.reference,
+                                 "--candidate", pdf, "--report", path/"control.json"]).returncode
+        if status not in (0, 1):
+            raise RuntimeError("control comparison failed to run")
+        edition = json.loads((path/"control.json").read_text())
+        result = logical.compare(args.reference, pdf, edition, path/"raster")
+        result.update(edition_exit=status, seconds=time.monotonic()-begin)
+        logical.save(path/"logical.json", result)
+        record["control"] = result
+    record.update(seconds=time.monotonic()-start, passed=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scale", type=int, choices=SCALES, default=16)
+    parser.add_argument("--theme", choices=THEMES, default="light")
+    parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=2)
+    parser.add_argument("--port", type=int, default=14571)
+    parser.add_argument("--browser", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8,
+                        help="instruments (chapters); 48 groups four per sector")
+    parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
+                        help="spine item boundary for spine and units layouts")
+    parser.add_argument("--workers", type=int, choices=range(1, 5), default=1,
+                        help="concurrent unit renders for --layout units")
+    parser.add_argument("--reference", type=Path,
+                        help="independent monolithic PDF from the same host, port and theme")
+    args = parser.parse_args()
+    if not 10240 <= args.port <= 65535:
+        parser.error("use an isolated five-digit port")
+    args.browser = args.browser.resolve(strict=True)
+    if args.reference:
+        args.reference = args.reference.resolve(strict=True)
+    if args.layout == "units" and args.reference:
+        parser.error("independent units are not assembled; compare them only after reconciliation")
+    if args.port + 1 + 8 > 65535:
+        parser.error("units need the following ports to be free as well")
+    out = args.out.resolve()
+    out.mkdir()
+    report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
+                  layout=args.layout, split=args.split, chapters=args.chapters, cache="disabled",
+                  runs=[], passed=False)
+    try:
+        report["identity"] = identity(args.browser)
+        subprocess.run([TOOL, "assets", "--dir", out/"assets"], check=True)
+        for i in range(args.repetitions):
+            record = dict(ordinal=i, stages=[], passed=False)
+            report["runs"].append(record)
+            run(out/f"run{i}", record, args)
+            save(out/"report.json", report)
+        durations = [r["seconds"] for r in report["runs"]]
+        report.update(passed=True, median_seconds=statistics.median(durations),
+                      range_seconds=max(durations)-min(durations))
+        if args.reference:
+            report["equivalent"] = all(r["control"]["passed"] for r in report["runs"])
+        if args.layout == "units":
+            report["workers"] = args.workers
+    finally:
+        save(out/"report.json", report)
+
+
+if __name__ == "__main__":
+    main()

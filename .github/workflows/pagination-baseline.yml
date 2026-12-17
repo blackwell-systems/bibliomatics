@@ -1,0 +1,229 @@
+name: Synthetic pagination baseline
+on:
+  pull_request:
+    paths:
+      - 'examples/pagination/**'
+      - '.github/workflows/pagination-baseline.yml'
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: Nominal workload (actual page counts are reported)
+        type: choice
+        options: ['16', '100', '500', '1000', '2000']
+        default: '16'
+      repetitions:
+        description: Sequential runs per theme including the initial reference
+        type: choice
+        options: ['1', '2', '3']
+        default: '2'
+      experiment:
+        description: baseline (two themes) or partition (light layouts on one runner)
+        type: choice
+        options: ['baseline', 'partition']
+        default: 'baseline'
+      chapters:
+        description: Partition fixture chapters (48 groups four per sector; scales above 16)
+        type: choice
+        options: ['8', '48']
+        default: '8'
+      variants:
+        description: Partition layouts (reconciled = monolithic, spine-strings and reconciled only)
+        type: choice
+        options: ['all', 'reconciled']
+        default: 'all'
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    if: github.event_name != 'workflow_dispatch' || inputs.experiment == 'baseline'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["light","dark"]' || '["light"]') }}
+    env:
+      SCALE: ${{ inputs.scale || '16' }}
+      REPEATS: ${{ inputs.repetitions || '2' }}
+      THEME: ${{ matrix.theme }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Verify generator and measure independent sequential renders
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/reference \
+            --scale "$SCALE" --theme "$THEME" --repetitions "$REPEATS"
+      - name: Require rejection of a changed page geometry
+        if: matrix.theme == 'light' && env.SCALE == '16'
+        run: |
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/wide --theme wide --repetitions 1
+          status=0
+          build/bibliomatics pdf-compare --mode edition --reference build/reference/run0/book.pdf \
+            --candidate build/wide/run0/book.pdf --report build/geometry.json || status=$?
+          test "$status" = 1
+          jq -e '(.passed == false) and (.reference.pages[0].width_pt != .candidate.pages[0].width_pt)' build/geometry.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl0-${{ matrix.theme }}-${{ env.SCALE }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/reference/
+            build/wide/
+            build/geometry.json
+
+  theme-parity:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'baseline'
+    needs: baseline
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pl0-*-${{ inputs.scale }}
+          path: build/themes
+      - name: Check first independent references across themes
+        env:
+          SCALE: ${{ inputs.scale }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          go build -trimpath -o build/bibliomatics ./cmd/bibliomatics
+          for theme in light dark; do
+            out="build/themes/pl0-$theme-$SCALE/reference"
+            digest=$(sha256sum "$out/run0/book.pdf" | cut -d' ' -f1)
+            jq -e --arg sha "$GITHUB_SHA" --arg pdf "$digest" \
+              '.passed and .identity.revision==$sha and .runs[0].pdf_sha256==$pdf' "$out/report.json"
+          done
+          build/bibliomatics pdf-compare --mode edition \
+            --reference "build/themes/pl0-light-$SCALE/reference/run0/book.pdf" \
+            --candidate "build/themes/pl0-dark-$SCALE/reference/run0/book.pdf" --report build/parity.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl0-parity
+          path: build/parity.json
+          retention-days: 7
+
+  # PL1: identical public material as one document, one configured entry and
+  # one spine item per part, rendered sequentially on one runner and port.
+  partition:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'partition'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      VARIANTS: ${{ inputs.variants }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Render the monolithic control
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          mkdir build/partition
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic
+      - name: Render one configured entry and the multi-spine publications
+        run: |
+          # layout:split pairs. Reconciled layouts run two passes (provisional, final).
+          status=0
+          variants="manifest:part spine:part spine-strings:part spine-reconciled:part spine-strings:chapter spine-reconciled:chapter"
+          if [ "$VARIANTS" = "reconciled" ]; then
+            variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part"
+          fi
+          for variant in $variants; do
+            layout=${variant%%:*}; split=${variant##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout-$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" \
+              --reference build/partition/monolithic/run0/book.pdf || status=1
+          done
+          exit "$status"
+      - name: Time independent unit renders with one, two and three workers
+        if: (success() || failure()) && env.VARIANTS == 'all'
+        run: |
+          # Timing and length only: units are not assembled or reconciled.
+          for workers in 1 2 3; do
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/units-w$workers" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout units --workers "$workers"
+            jq -c '{workers, pages: .runs[0].pages, wall: .runs[0].units_wall_seconds,
+              sum: .runs[0].units_render_seconds_sum, max: .runs[0].units_render_seconds_max,
+              units: [.runs[0].units[] | {unit, pages, seconds: .render.seconds,
+                layout: .render.phase_seconds.layout, tree_cpu: .render.tree_cpu_seconds}]}' \
+              "build/partition/units-w$workers/report.json"
+          done
+      - name: Require logical equivalence with the monolithic control
+        if: always()
+        run: |
+          for out in build/partition/*/report.json; do
+            jq -c '{layout, split, equivalent, pages: .runs[0].pages, reconciliation: .runs[0].reconciliation,
+              render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
+                layout: .phase_seconds.layout, tree_cpu_seconds}],
+              findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
+          done
+          # Unreconciled spine variants are diagnostic; these must match exactly.
+          required="build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json"
+          if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
+          # shellcheck disable=SC2086
+          jq -e '.equivalent' $required
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl1-partition-${{ env.SCALE }}
+          if-no-files-found: error
+          retention-days: 7
+          path: build/partition/

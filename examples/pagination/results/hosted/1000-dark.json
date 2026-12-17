@@ -1,0 +1,237 @@
+{
+  "cache": "disabled",
+  "identity": {
+    "browser": "Google Chrome for Testing 152.0.7977.75",
+    "browser_sha256": "3c84cfdbadd0b5b9d1943568b67faea54cf818d20ca32a337fd8a68a0d61ac76",
+    "converter": "Asciidoctor 2.0.23 [https://asciidoctor.org]",
+    "cores": 4,
+    "dirty": false,
+    "fonts": {
+      "DejaVu Sans": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+      "DejaVu Sans Mono": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88"
+    },
+    "go": "go version go1.27.4 linux/amd64",
+    "lock_sha256": "fb3baac62b3feee76417954a294060a6772b19309e5355a064a1d913be9627c6",
+    "node": "v22.23.5",
+    "physical_bytes": 16760320000,
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "poppler": "pdfinfo version 24.02.0",
+    "qpdf": "qpdf version 11.9.0",
+    "renderer": {
+      "cli": "11.3.3",
+      "core": "2.45.1",
+      "viewer": "2.45.1"
+    },
+    "revision": "ebfaef57a5633f990a38f7a5a05d5f3098ad975b",
+    "runner_image": "20261129.29.1",
+    "toolkit_sha256": "41a841f33a9d5b77cd6034fd44ff25335fc75d975aea98c66a6befbd7a648a39"
+  },
+  "median_seconds": 204.6716062305,
+  "nominal_scale": 1000,
+  "passed": true,
+  "port": 14571,
+  "range_seconds": 0.9691216129999702,
+  "runs": [
+    {
+      "generation_seconds": 0.0022850969999979043,
+      "image_sha256": "ac4852b5b8c6dd1f0741bed536315709e8561e39fdd9021e43839242321118ed",
+      "ordinal": 0,
+      "pages": 1007,
+      "passed": true,
+      "pdf_bytes": 2410202,
+      "pdf_sha256": "04d9e8cf85981ea689c38c62d420cccd8a6e6d6dd63650326334e5d8d3a5d86c",
+      "seconds": 204.18704542400002,
+      "source_sha256": "9e788cfedcca3cd906165f23f4dab94b0354f5a2b5b204aaf5a46d04f02ad0f3",
+      "stages": [
+        {
+          "cpu_percent": 55.90426991241721,
+          "cpu_system": 0.050733999999999994,
+          "cpu_user": 0.304408,
+          "final_work_bytes": 1556283,
+          "peak_tree_rss_kib": 59108,
+          "peak_work_bytes": 242654,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 3,
+          "seconds": 0.6352681120000057,
+          "stage": "convert"
+        },
+        {
+          "cpu_percent": 3.5729184212766034,
+          "cpu_system": 1.47433,
+          "cpu_user": 5.605183,
+          "final_work_bytes": 3966730,
+          "peak_tree_rss_kib": 2384876,
+          "peak_work_bytes": 1556448,
+          "phase_seconds": {
+            "browser": 0.8612343369999991,
+            "export": 6.046796307000022,
+            "finalize": 1.6605054720000112,
+            "layout": 187.49753330199997,
+            "shutdown": 0.0,
+            "startup": 2.07763735799999
+          },
+          "progress_seconds": {
+            "browser": 2.07763735799999,
+            "export": 190.43640499699995,
+            "finalize": 196.48320130399998,
+            "layout": 2.938871694999989,
+            "shutdown": 198.143706776
+          },
+          "returncode": 0,
+          "samples": 952,
+          "seconds": 198.143706776,
+          "stage": "render"
+        },
+        {
+          "cpu_percent": 95.29970190313833,
+          "cpu_system": 0.09599099999999999,
+          "cpu_user": 1.28789,
+          "final_work_bytes": 3966976,
+          "peak_tree_rss_kib": 145528,
+          "peak_work_bytes": 3966976,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 7,
+          "seconds": 1.452135706999968,
+          "stage": "structure"
+        },
+        {
+          "cpu_percent": 93.25828310256281,
+          "cpu_system": 0.045912999999999995,
+          "cpu_user": 0.341356,
+          "final_work_bytes": 4375130,
+          "peak_tree_rss_kib": 19372,
+          "peak_work_bytes": 4184064,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 2,
+          "seconds": 0.41526498999996875,
+          "stage": "extract"
+        },
+        {
+          "cpu_percent": 118.06239426966849,
+          "cpu_system": 1.618607,
+          "cpu_user": 2.54956,
+          "final_work_bytes": 4419003,
+          "peak_tree_rss_kib": 179436,
+          "peak_work_bytes": 4378901,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 17,
+          "seconds": 3.530478121999977,
+          "stage": "verify"
+        }
+      ],
+      "style_sha256": "8637dc4dc2d557b47b121f22d31768a26b1aa259834b434b3ac60f148e70f87e"
+    },
+    {
+      "generation_seconds": 0.0019081930000197644,
+      "image_sha256": "ac4852b5b8c6dd1f0741bed536315709e8561e39fdd9021e43839242321118ed",
+      "ordinal": 1,
+      "pages": 1007,
+      "passed": true,
+      "pdf_bytes": 2410335,
+      "pdf_sha256": "938944e2a22cb79ce0226a660709ac9967a43034b994ac071a7541ac1db430fb",
+      "seconds": 205.156167037,
+      "source_sha256": "9e788cfedcca3cd906165f23f4dab94b0354f5a2b5b204aaf5a46d04f02ad0f3",
+      "stages": [
+        {
+          "cpu_percent": 85.58324879656048,
+          "cpu_system": 0.041995,
+          "cpu_user": 0.312967,
+          "final_work_bytes": 1556283,
+          "peak_tree_rss_kib": 47040,
+          "peak_work_bytes": 242654,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 2,
+          "seconds": 0.41475639800000863,
+          "stage": "convert"
+        },
+        {
+          "cpu_percent": 3.6180475083203354,
+          "cpu_system": 1.420531,
+          "cpu_user": 5.664106,
+          "final_work_bytes": 3966863,
+          "peak_tree_rss_kib": 2416944,
+          "peak_work_bytes": 1556448,
+          "phase_seconds": {
+            "browser": 0.20963565900001413,
+            "export": 6.245719028000053,
+            "finalize": 1.6631494969999494,
+            "layout": 186.44459315199998,
+            "shutdown": 0.0,
+            "startup": 1.2507216839999842
+          },
+          "progress_seconds": {
+            "browser": 1.2507216839999842,
+            "export": 187.90495049499998,
+            "finalize": 194.15066952300003,
+            "layout": 1.4603573429999983,
+            "shutdown": 195.81381901999998
+          },
+          "returncode": 0,
+          "samples": 942,
+          "seconds": 195.81381901999998,
+          "stage": "render"
+        },
+        {
+          "cpu_percent": 94.50864026696343,
+          "cpu_system": 0.083009,
+          "cpu_user": 1.288146,
+          "final_work_bytes": 3967109,
+          "peak_tree_rss_kib": 145580,
+          "peak_work_bytes": 3967109,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 7,
+          "seconds": 1.4508250210000142,
+          "stage": "structure"
+        },
+        {
+          "cpu_percent": 92.92870076782562,
+          "cpu_system": 0.037034,
+          "cpu_user": 0.34832599999999997,
+          "final_work_bytes": 4375263,
+          "peak_tree_rss_kib": 19464,
+          "peak_work_bytes": 4184197,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 2,
+          "seconds": 0.4146835120000105,
+          "stage": "extract"
+        },
+        {
+          "cpu_percent": 123.94371837272378,
+          "cpu_system": 1.6461519999999998,
+          "cpu_user": 2.471869,
+          "final_work_bytes": 4419136,
+          "peak_tree_rss_kib": 182052,
+          "peak_work_bytes": 4379034,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 16,
+          "seconds": 3.3224927039999557,
+          "stage": "verify"
+        },
+        {
+          "cpu_percent": 103.23687995035546,
+          "cpu_system": 1.011343,
+          "cpu_user": 2.839701,
+          "final_work_bytes": 5205372,
+          "peak_tree_rss_kib": 36328,
+          "peak_work_bytes": 4419136,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 18,
+          "seconds": 3.73029870900001,
+          "stage": "compare"
+        }
+      ],
+      "style_sha256": "8637dc4dc2d557b47b121f22d31768a26b1aa259834b434b3ac60f148e70f87e"
+    }
+  ],
+  "schema_version": 1,
+  "theme": "dark"
+}

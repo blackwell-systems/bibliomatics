@@ -1,0 +1,101 @@
+name: Parser profile (NP0)
+# Manually dispatched research measurement for #52 NP0. It profiles the
+# existing Asciidoctor 2.0.23 parse, extraction and conversion path on public
+# synthetic fixtures. It does not render PDFs, change release evidence or
+# replace any acceptance gate.
+on:
+  workflow_dispatch:
+    inputs:
+      scales:
+        description: Comma-separated nominal PL0 scales (run small scales first)
+        type: choice
+        options: ['16,100', '16', '100', '500', '1000', '2000', '16,100,500', '16,100,500,1000,2000']
+        default: '16,100'
+      variants:
+        description: Fixture variants; equivalence needs monolithic
+        type: choice
+        options: ['monolithic,split,tagged', 'monolithic', 'monolithic,tagged']
+        default: 'monolithic,split,tagged'
+      repetitions:
+        description: Sequential runs per stage, including the first
+        type: choice
+        options: ['2', '3', '5']
+        default: '3'
+      reuse_iterations:
+        description: Documents processed per long-lived reuse process (0 skips reuse)
+        type: choice
+        options: ['0', '3', '5', '10']
+        default: '5'
+      drop_caches:
+        description: Drop the page cache before every first-run stage
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      TZ: UTC
+      LC_ALL: C.UTF-8
+      SCALES: ${{ inputs.scales }}
+      VARIANTS: ${{ inputs.variants }}
+      REPEATS: ${{ inputs.repetitions }}
+      REUSE: ${{ inputs.reuse_iterations }}
+      DROP: ${{ inputs.drop_caches }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Install Asciidoctor, build the parser image and the CLI
+        run: |
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          docker build --tag bibliomatics-parser:profile - < docker/parser.Dockerfile
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Check Ruby syntax and test the harness offline
+        run: |
+          for script in examples/parsing/hooks.rb examples/parsing/reuse.rb; do ruby -c "$script"; done
+          python3 -m unittest discover -s examples/parsing
+      - name: Profile the parser path
+        run: |
+          drop=()
+          if [ "$DROP" = "true" ]; then drop=(--drop-caches); fi
+          python3 examples/parsing/parser_profile.py --tool build/bibliomatics \
+            --image bibliomatics-parser:profile --out build/parsing --scales "$SCALES" \
+            --variants "$VARIANTS" --repetitions "$REPEATS" --reuse-iterations "$REUSE" "${drop[@]}"
+      - name: Require variant equivalence and consistent outputs
+        run: |
+          jq -e '.checks.variant_equivalence.passed and .checks.hook_transparency.passed
+            and .checks.container_consistency.passed and .checks.repeatability.passed' build/parsing/report.json
+          for fixture in build/parsing/runs/run0/*-*; do
+            name=$(basename "$fixture"); scale=${name##*-}
+            base=build/parsing/runs/run0/monolithic-$scale
+            if [ "$name" != "monolithic-$scale" ] && [ -d "$base" ]; then
+              cmp "$base/book.html" "$fixture/book.html"
+              cmp "$base/book-index.html" "$fixture/book-index.html"
+            fi
+          done
+      - name: Publish the summary
+        if: always()
+        run: |
+          if [ -f build/parsing/summary.md ]; then cat build/parsing/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: np0-parser-profile-${{ github.run_id }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/parsing/report.json
+            build/parsing/summary.md
+            build/parsing/runs/
+            build/parsing/fixtures/
