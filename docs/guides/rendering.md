@@ -6,7 +6,7 @@ Render cache example:
 
     bibliomatics render-cache --root . --input book/chapter.adoc --input book/style --output build/chapter.pdf --identity 'renderer=v1;fonts=v1;os=linux' -- renderer book/chapter.adoc -o '{output}'
 
-The command must create a single nonempty file at the placeholder path. The cache fingerprints all declared input file contents, argv and the supplied toolchain identity. A corrupt artifact or changed input triggers a rebuild. Failed rendering preserves an existing artifact. Inputs must not include the output directory. Use --force for full release verification. Consumers must declare all inputs, including fonts, lockfiles, cross-reference context, renderer settings, generated figures and other relevant dependencies. The cache does not infer external dependencies, lock concurrent writers, or establish renderer determinism. Use one writer per output.
+The command must create a single nonempty file at the placeholder path. The cache fingerprints all declared input file contents, argv and the supplied toolchain identity. A corrupt artifact or changed input triggers a rebuild. Failed rendering preserves an existing artifact. Inputs must not include the output directory. Use --force for full release verification. Consumers must declare all inputs, including fonts, lockfiles, cross-reference context, renderer settings, generated figures and other relevant dependencies. The cache does not infer external dependencies or establish renderer determinism. On Linux/macOS it uses advisory workspace and output locks; other platforms use conservative exclusive workspace ownership.
 
 Visual comparison example (requires Poppler pdftoppm):
 
@@ -81,8 +81,7 @@ and source snapshot immutable, and isolate all command scratch files. The plan
 rejects duplicate IDs, forward dependencies, overlapping outputs/cache sidecars
 and undeclared generated-input overlaps before running any command. Broad input
 directories containing generated outputs must be split into explicit inputs.
-No new cross-process locking, process-tree supervision, automatic discovery of
-renderer dependencies, or resource admission policy is provided.
+On Linux/macOS, advisory locks exclude other cache writers during a batch; standalone invocations use shared workspace ownership and exclusive output locks. The reserved .bibliomatics-render-locks directory contains persistent lock files; do not remove it while any writer may be active. Other platforms use an exclusive directory marker and require manual recovery after a hard interruption. Optional timeout_seconds (0–86400, zero means no stage deadline) bounds a stage. Cancellation kills the renderer process group on Linux/macOS and bounds inherited pipe waits; detached descendants and hard manager termination require separate supervision. Automatic discovery of renderer dependencies and host-wide resource admission remain outside this contract.
 
 This is an artifact preparation/rendering mechanism, not an evidence or release
 gate. Run all existing PDF checks, theme comparisons, index checks and independent

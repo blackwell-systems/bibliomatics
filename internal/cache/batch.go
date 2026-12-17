@@ -27,13 +27,14 @@ type BatchStage struct {
 	Output         string   `json:"output"`
 	Command        []string `json:"command"`
 	Identity       string   `json:"identity"`
+	TimeoutSeconds int      `json:"timeout_seconds,omitempty"`
 }
 
 type StageResult struct {
-	ID             string `json:"id"`
-	Status         string `json:"status"`
-	ElapsedMillis  int64  `json:"elapsed_ms"`
-	Error          string `json:"error,omitempty"`
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	ElapsedMillis int64  `json:"elapsed_ms"`
+	Error         string `json:"error,omitempty"`
 }
 
 type BatchResult struct {
@@ -45,6 +46,7 @@ type BatchResult struct {
 type preparedStage struct {
 	request Request
 	deps    []int
+	timeout time.Duration
 }
 
 func containsPath(parent, child string) bool {
@@ -102,6 +104,10 @@ func prepareBatch(root workspace.Root, plan BatchPlan, force bool) ([]preparedSt
 	prepared := make([]preparedStage, len(plan.Stages))
 	for i, s := range plan.Stages {
 		p := &prepared[i]
+		if s.TimeoutSeconds < 0 || s.TimeoutSeconds > 86400 {
+			return nil, fmt.Errorf("stage %s: timeout_seconds must be between 0 and 86400", s.ID)
+		}
+		p.timeout = time.Duration(s.TimeoutSeconds) * time.Second
 		p.request = Request{Inputs: append([]string(nil), s.Inputs...), OptionalInputs: append([]string(nil), s.OptionalInputs...), Output: s.Output, Command: append([]string(nil), s.Command...), Identity: s.Identity, Force: force}
 		deps := map[int]bool{}
 		for _, id := range s.DependsOn {
@@ -112,6 +118,9 @@ func prepareBatch(root workspace.Root, plan BatchPlan, force bool) ([]preparedSt
 			deps[j] = true
 			p.deps = append(p.deps, j)
 			p.request.Inputs = append(p.request.Inputs, plan.Stages[j].Output)
+		}
+		if err := checkLockPaths(root, p.request); err != nil {
+			return nil, fmt.Errorf("stage %s: %w", s.ID, err)
 		}
 		count := 0
 		for _, arg := range s.Command {
@@ -151,8 +160,8 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 // RunBatch executes dependency-ready stages in bounded waves. A failed stage
 // blocks its dependents, but independent work remains eligible. Reports retain
 // plan order. Each artifact is still published by Render and its cache checks.
-// Only one batch/renderer invocation may write to the same workspace at a time;
-// commands must isolate all undeclared scratch state themselves.
+// A batch holds exclusive workspace ownership. Commands must isolate all
+// undeclared scratch state themselves and must not invoke render-cache recursively.
 func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers int, force bool, logs io.Writer) (BatchResult, error) {
 	result := BatchResult{SchemaVersion: 1}
 	if workers < 1 || workers > 16 {
@@ -162,6 +171,11 @@ func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers 
 	if err != nil {
 		return result, err
 	}
+	unlock, err := lockWorkspace(root, true)
+	if err != nil {
+		return result, err
+	}
+	defer unlock()
 	start := time.Now()
 	result.Stages = make([]StageResult, len(prepared))
 	for i, s := range plan.Stages {
@@ -212,7 +226,13 @@ func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers 
 			go func(i int) {
 				defer wg.Done()
 				started := time.Now()
-				changed, err := Render(ctx, root, prepared[i].request, writer, writer)
+				stageCtx := ctx
+				if prepared[i].timeout > 0 {
+					var cancel context.CancelFunc
+					stageCtx, cancel = context.WithTimeout(ctx, prepared[i].timeout)
+					defer cancel()
+				}
+				changed, err := render(stageCtx, root, prepared[i].request, writer, writer)
 				r := &result.Stages[i]
 				r.ElapsedMillis = time.Since(started).Milliseconds()
 				switch {

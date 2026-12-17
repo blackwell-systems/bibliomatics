@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/blackwell-systems/bibliomatics/internal/cache"
-	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
+
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
 
 func renderCache(args []string, out, errOut io.Writer) int {
@@ -68,7 +70,7 @@ func renderCache(args []string, out, errOut io.Writer) int {
 		if e := decoder.Decode(&extra); e != io.EOF {
 			return fail(errOut, "render-cache", fmt.Errorf("unexpected trailing plan data"))
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		report, e := cache.RunBatch(ctx, root, plan, *cliOpts.workers, *force, errOut)
 		if encodeErr := json.NewEncoder(out).Encode(report); encodeErr != nil {
@@ -91,7 +93,9 @@ func renderCache(args []string, out, errOut io.Writer) int {
 	if e != nil {
 		return fail(errOut, "render-cache", e)
 	}
-	changed, e := cache.Render(context.Background(), root, cache.Request{Inputs: inputs, OptionalInputs: optional, Output: *output, Command: f.Args(), Identity: *identity, Force: *force}, out, errOut)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	changed, e := cache.Render(ctx, root, cache.Request{Inputs: inputs, OptionalInputs: optional, Output: *output, Command: f.Args(), Identity: *identity, Force: *force}, out, errOut)
 	if e != nil {
 		return fail(errOut, "render-cache", e)
 	}
@@ -125,8 +129,8 @@ func bindRenderCacheFlags(f *flag.FlagSet) cliRenderCacheOptions {
 	f.Var(&inputs, "input", "root-relative input (repeatable)")
 	f.Var(&optional, "optional-input", "root-relative optional regular file (repeatable)")
 	return cliRenderCacheOptions{
-		plan: plan,
-		workers: workers,
+		plan:     plan,
+		workers:  workers,
 		rootName: rootName,
 		output:   output,
 		identity: identity,

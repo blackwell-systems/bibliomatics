@@ -118,6 +118,33 @@ func fingerprint(root workspace.Root, req Request) (string, error) {
 	return hex.EncodeToString(s[:]), nil
 }
 func Render(ctx context.Context, root workspace.Root, req Request, stdout, stderr io.Writer) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	output, err := root.Resolve("", req.Output)
+	if err != nil {
+		return false, err
+	}
+	if err := checkLockPaths(root, req); err != nil {
+		return false, err
+	}
+	unlock, err := lockWorkspace(root, false)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	release, err := lockOutput(root, output)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	return render(ctx, root, req, stdout, stderr)
+}
+
+func render(ctx context.Context, root workspace.Root, req Request, stdout, stderr io.Writer) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	if len(req.Inputs) == 0 || req.Identity == "" || len(req.Command) == 0 {
 		return false, fmt.Errorf("inputs, command and toolchain identity required")
 	}
@@ -178,10 +205,14 @@ func Render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 		args[i] = strings.ReplaceAll(s, "{output}", staged)
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	configureRenderProcess(cmd)
 	cmd.Dir = string(root)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if e = cmd.Run(); e != nil {
+		return false, e
+	}
+	if e = ctx.Err(); e != nil {
 		return false, e
 	}
 	info, e := os.Lstat(staged)
@@ -205,6 +236,9 @@ func Render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 	}
 	stagedMeta := filepath.Join(stage, filepath.Base(meta))
 	if e = os.WriteFile(stagedMeta, append(b, '\n'), 0600); e != nil {
+		return false, e
+	}
+	if e = ctx.Err(); e != nil {
 		return false, e
 	}
 	if e = os.Rename(staged, output); e != nil {
