@@ -187,6 +187,28 @@ overhead, so compare where time goes, not the elapsed times. The workflow's
 `profile` experiment profiles the monolithic and chapter-split layouts at
 one scale on one runner.
 
+## Research renderer patch
+
+A CPU profile of the 515-page monolithic render attributed about 60% of
+renderer time to `getElementOffset`, `getFirstInFlowElementAtOrAfter` and the
+style checks they call (Core 2.45.1 `xml-doc.ts:80`, `ops.ts:1280`). The search
+for the first block at or after a page's start offset uses a TreeWalker whose
+filter descends into every earlier element, so each page visits everything
+before it. `renderer_patch.py offset-walk` rejects a whole subtree when the
+element after it starts at or before the target offset, which cannot change
+the element found because offsets increase in document order.
+`test_offset_walk.mjs` checks the exact patched filter against the original
+on random documents with the renderer's own DOM implementation, and fails on a
+deliberately wrong variant. The workflow's `patch` experiment renders an
+unpatched monolithic reference, applies the patch, and requires the patched
+monolithic and spliced spine renders to be exactly equivalent to it.
+
+Vivliostyle is AGPL-3.0. The patch applies only to the isolated research
+installation under `node_modules`, only when the bundle digest matches the
+pinned 2.45.1 viewer, is recorded here in full, and is not distributed or used
+by the Bibliomatics core. Any production use needs an upstream change or an
+explicit decision about a maintained patch.
+
 ## Local smoke measurement
 
 At clean commit `8cb70a1843d188d2edab09cd6adc6f8b8a4ad5a2`, run the command above

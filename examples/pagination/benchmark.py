@@ -49,6 +49,7 @@ def identity(browser):
                 cores=os.cpu_count(), physical_bytes=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES"),
                 browser=output(browser, "--version"), browser_sha256=sha(browser), renderer=versions,
                 lock_sha256=sha(HERE/"package-lock.json"), toolkit_sha256=sha(TOOL), fonts=fonts,
+                viewer_sha256=sha(HERE/"node_modules/@vivliostyle/viewer/lib/js/vivliostyle-viewer.js"),
                 node=output("node", "--version"), converter=output("asciidoctor", "--version").splitlines()[0],
                 qpdf=output("qpdf", "--version").splitlines()[0], poppler=output("pdfinfo", "-v").splitlines()[0],
                 go=output("go", "version"), runner_image=os.getenv("ImageVersion"))

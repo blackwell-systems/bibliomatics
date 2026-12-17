@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition', 'profile']
+        options: ['baseline', 'partition', 'profile', 'patch']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -315,3 +315,72 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: build/profile/
+
+  # Research-only renderer patch (examples/pagination/renderer_patch.py): the
+  # patched renderer must reproduce the unpatched monolithic PDF exactly.
+  patch:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'patch'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Render the unpatched monolithic reference
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          node examples/pagination/test_offset_walk.mjs
+          mkdir build/patch
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/patch/unpatched \
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic
+      - name: Apply the offset-walk patch and render against the reference
+        run: |
+          python3 examples/pagination/renderer_patch.py offset-walk
+          status=0
+          for variant in monolithic:part spine-spliced:chapter; do
+            layout=${variant%%:*}; split=${variant##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/patch/patched-$layout-$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" \
+              --reference build/patch/unpatched/run0/book.pdf || status=1
+          done
+          exit "$status"
+      - name: Require exact equivalence with the unpatched renderer
+        if: always()
+        run: |
+          for out in build/patch/*/report.json; do
+            jq -c '{out: input_filename, layout, viewer: .identity.viewer_sha256[0:12], equivalent, pages: .runs[0].pages,
+              render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
+                layout: .phase_seconds.layout}], findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
+          done
+          jq -e '.equivalent' build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl-patch-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          if-no-files-found: error
+          retention-days: 7
+          path: build/patch/
