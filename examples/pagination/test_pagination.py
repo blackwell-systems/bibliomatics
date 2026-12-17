@@ -138,13 +138,14 @@ class Pagination(unittest.TestCase):
         targets = {"entries": [{"term": f"{x} {i}", "destinations": [f"o{x}{i}"]}
                                for x in ["Channel", "Sensor"] for i in range(8)]}
         names = {f"doc:0023o{x}{i}": 2 for x in ["Channel", "Sensor"] for i in range(8)}
-        made = expectations(["a", "Index"], targets, 14571, names)
+        listing = "Index\n" + "\n".join(f"{x} {i}   3" for x in ["Channel", "Sensor"] for i in range(8))
+        made = expectations(["a", listing], targets, 14571, names)
         self.assertEqual(made["print_index"]["entries"][0]["destinations"], ["doc:0023oChannel0"])
         with self.assertRaises(ValueError):
-            expectations(["a", "Index"], targets, 14571, {})
+            expectations(["a", listing], targets, 14571, {})
         names["other:0023oChannel0"] = 2
         with self.assertRaises(ValueError):
-            expectations(["a", "Index"], targets, 14571, names)
+            expectations(["a", listing], targets, 14571, names)
 
     def test_proc_stat(self):
         line = "1234 (Chrome (renderer) x) S 1200 1234 1234 0 -1 4194304 0 0 0 0 150 25 7 3 20 0 1 0"
@@ -188,9 +189,19 @@ class Pagination(unittest.TestCase):
 
     def test_index_rejections(self):
         with self.assertRaises(ValueError):
-            expectations(["Index", "Index"], {}, 14571)
+            expectations(["Contents"], {"entries": []}, 14571)
         with self.assertRaises(ValueError):
             expectations(["Index"], {"entries": []}, 14571)
+        targets = {"entries": [{"term": t, "destinations": ["x"]} for t in
+                               sorted((f"{x} {i}" for x in ["Channel", "Sensor"] for i in range(8)), key=str.lower)]}
+        # A long index continues under a repeated running head; Channel 1 must not match Channel 10.
+        first = "Index\n" + "\n".join(f"Channel {i}, 4" for i in range(8))
+        second = "Index\n" + "\n".join(f"   Sensor {i}   5" for i in range(8))
+        made = expectations(["Record Channel 1.", first, second], targets, 14571)
+        pages = {e["term"]: e["page"] for e in made["print_index"]["entries"]}
+        self.assertEqual((pages["Channel 1"], pages["Sensor 7"]), (2, 3))
+        with self.assertRaises(ValueError):
+            expectations(["x", first, first + "\n" + second], targets, 14571)
 
 
 if __name__ == "__main__":

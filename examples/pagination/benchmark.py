@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import statistics
 import subprocess
 import time
@@ -60,7 +61,10 @@ def expectations(pages, targets, port, names=None, chapters=8):
     with configured entries use the names the renderer actually emitted, and
     each index occurrence must map to exactly one of them.
     """
-    index, = [i for i, page in enumerate(pages, 1) if "Index" in map(str.strip, page.splitlines())]
+    headed = [i for i, page in enumerate(pages, 1) if "Index" in map(str.strip, page.splitlines())]
+    if not headed:
+        raise ValueError("missing index heading")
+    first = headed[0]
     prefix = f"viv-id-http:003a:002f:002flocalhost:003a{port}:002fvivliostyle:002fbook:002ehtml:0023"
     entries = targets["entries"]
     if [e["term"] for e in entries] != index_terms(chapters):
@@ -73,9 +77,17 @@ def expectations(pages, targets, port, names=None, chapters=8):
         if len(found) != 1:
             raise ValueError(f"index occurrence {anchor} has {len(found)} destinations")
         return found[0]
+    def listed(term):
+        # A long index continues on later pages under a repeated running head.
+        pattern = re.compile(rf"(?:^|\s){re.escape(term)}(?=[\s,]|$)")
+        found = [i for i in range(first, len(pages) + 1)
+                 if any(pattern.search(line) for line in pages[i - 1].splitlines())]
+        if len(found) != 1:
+            raise ValueError(f"index term {term} listed on {len(found)} pages")
+        return found[0]
     return dict(schema_version=1, embedded_fonts=True, internal_links=True, min_internal_links=2*chapters,
                 print_index=dict(first_numbered_page=1, first_label=1, entries=[
-                    dict(page=index, term=e["term"], destinations=[name(d) for d in e["destinations"]])
+                    dict(page=listed(e["term"]), term=e["term"], destinations=[name(d) for d in e["destinations"]])
                     for e in entries]))
 
 
