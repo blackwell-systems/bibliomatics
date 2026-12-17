@@ -101,7 +101,7 @@ An opt-in consumer trial must use its authorized private workspace, same pinned 
 
 | Phase | State | Decision/gate |
 | --- | --- | --- |
-| PL0 | Ready for implementation | Public fixture and instrumented baseline |
+| PL0 | [Candidate](../../examples/pagination/README.md), hosted results pending | Public fixture and instrumented baseline |
 | PL1 | Planned | Existing renderer first |
 | PL2 | Planned | Bounded reconciliation and valid assembly |
 | PL3 | Planned | Dependency-correct incremental reuse |
@@ -113,4 +113,4 @@ PL4 profiling may run alongside PL1–PL3 once PL0 establishes the baseline. PL5
 
 ## Immediate implementation assignment
 
-Start PL0 in a candidate branch. Reuse the public acceptance toolchain and verification fixture. Add a scalable deterministic manuscript generator and stage instrumentation, run a small sequential reference and retain actual reports. Use progressively larger runs only within declared host budgets; keep costly benchmarks opt-in or separately dispatched. Record what is measured and which engine phase deserves the next experiment. Do not fork or change production pins before this evidence.
+Continue PL0 with hosted validation of the [candidate](../../examples/pagination/README.md). Reuse the public acceptance toolchain and verification fixture. Add a scalable deterministic manuscript generator and stage instrumentation, run a small sequential reference and retain actual reports. Use progressively larger runs only within declared host budgets; keep costly benchmarks opt-in or separately dispatched. Record what is measured and which engine phase deserves the next experiment. Do not fork or change production pins before this evidence.

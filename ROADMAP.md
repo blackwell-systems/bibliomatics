@@ -25,7 +25,7 @@ Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/
 
 ## Large-publication rendering research
 
-[Incremental rendering #49](https://github.com/blackwell-systems/bibliomatics/issues/49) addresses shared preparation and bounded build scheduling. A separate [parallel pagination and shared-layout roadmap (PL0–PL6)](docs/architecture/parallel-pagination-roadmap.md) tracks [#51](https://github.com/blackwell-systems/bibliomatics/issues/51): profile the renderer, explore partitioned layout and global reconciliation, incremental reuse, and theme geometry reuse. Investigate an upstream change or isolated renderer fork only when evidence justifies it. PL0 is ready for implementation; no experimental renderer is required for the core, no production pin changes, and existing publication and release gates remain intact.
+[Incremental rendering #49](https://github.com/blackwell-systems/bibliomatics/issues/49) addresses shared preparation and bounded build scheduling. A separate [parallel pagination and shared-layout roadmap (PL0–PL6)](docs/architecture/parallel-pagination-roadmap.md) tracks [#51](https://github.com/blackwell-systems/bibliomatics/issues/51): profile the renderer, explore partitioned layout and global reconciliation, incremental reuse, and theme geometry reuse. Investigate an upstream change or isolated renderer fork only when evidence justifies it. The [PL0 baseline candidate](examples/pagination/README.md) awaits hosted verification; no experimental renderer is required for the core, no production pin changes, and existing publication and release gates remain intact.
 
 ## Documentation workstream
 

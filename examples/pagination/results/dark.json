@@ -1,0 +1,131 @@
+{
+  "cache": "disabled",
+  "identity": {
+    "browser": "Microsoft Edge 159.0.4402.55",
+    "browser_sha256": "63f73ca10d9636cd7988dd81b9a893ce9adf5464915f02f47f9b3d7da5228696",
+    "converter": "Asciidoctor 2.0.23 [https://asciidoctor.org]",
+    "cores": 10,
+    "dirty": false,
+    "fonts": {
+      "DejaVu Sans": "0da8c12f3e15d95585434d2cf294b3113a3e3fc84bf9ba9d64f2ef834ef4bd98",
+      "DejaVu Sans Mono": "ca436a8f07f6699107542ebe19dcc9478f12aa666927699e9fa10115e7d2ee95"
+    },
+    "go": "go version go1.27.4 darwin/arm64",
+    "lock_sha256": "fb3baac62b3feee76417954a294060a6772b19309e5355a064a1d913be9627c6",
+    "node": "v22.23.5",
+    "physical_bytes": 34359738368,
+    "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+    "poppler": "pdfinfo version 26.11.0",
+    "qpdf": "qpdf version 12.4.3",
+    "renderer": {
+      "cli": "11.3.3",
+      "core": "2.45.1",
+      "viewer": "2.45.1"
+    },
+    "revision": "8cb70a1843d188d2edab09cd6adc6f8b8a4ad5a2",
+    "runner_image": null,
+    "toolkit_sha256": "2fdbedeaa685b910d029da041bc5ebaaa4cbdadb27e7c8bdb372f5de33c63669"
+  },
+  "median_seconds": 56.17521754279733,
+  "nominal_scale": 16,
+  "passed": true,
+  "port": 14573,
+  "range_seconds": 0.0,
+  "runs": [
+    {
+      "generation_seconds": 0.0027636252343654633,
+      "image_sha256": "ac4852b5b8c6dd1f0741bed536315709e8561e39fdd9021e43839242321118ed",
+      "ordinal": 0,
+      "pages": 29,
+      "passed": true,
+      "pdf_bytes": 114489,
+      "pdf_sha256": "eab7a5fa1cdc4a7bbb0fcad45bab5ca2692104290fcce69bf509a26157142d22",
+      "seconds": 56.17521754279733,
+      "source_sha256": "705699da0b79fd48656fcaa309f90a4c9ad1ce1d6f06c6bfc8b83fa64bccd0fd",
+      "stages": [
+        {
+          "cpu_percent": 67.94480145663432,
+          "cpu_system": 0.059177999999999994,
+          "cpu_user": 0.12784399999999999,
+          "final_work_bytes": 35555,
+          "peak_tree_rss_kib": 24160,
+          "peak_work_bytes": 6762,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 1,
+          "seconds": 0.2752557899802923,
+          "stage": "convert"
+        },
+        {
+          "cpu_percent": 16.47612121657103,
+          "cpu_system": 4.400875,
+          "cpu_user": 4.643643,
+          "final_work_bytes": 150219,
+          "peak_tree_rss_kib": 960544,
+          "peak_work_bytes": 150219,
+          "phase_seconds": {
+            "browser": 1.3075912073254585,
+            "export": 0.4815355818718672,
+            "finalize": 0.23512091860175133,
+            "layout": 23.281792044639587,
+            "shutdown": 26.577953539788723,
+            "startup": 3.0107108745723963
+          },
+          "progress_seconds": {
+            "browser": 3.0107108745723963,
+            "export": 27.600094126537442,
+            "finalize": 28.08162970840931,
+            "layout": 4.318302081897855,
+            "shutdown": 28.31675062701106
+          },
+          "returncode": 0,
+          "samples": 220,
+          "seconds": 54.894704166799784,
+          "stage": "render"
+        },
+        {
+          "cpu_percent": 8.557460744815652,
+          "cpu_system": 0.005475,
+          "cpu_user": 0.014992,
+          "final_work_bytes": 150456,
+          "peak_tree_rss_kib": 3744,
+          "peak_work_bytes": 150456,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 1,
+          "seconds": 0.23917141556739807,
+          "stage": "structure"
+        },
+        {
+          "cpu_percent": 13.552558633978817,
+          "cpu_system": 0.010126999999999999,
+          "cpu_user": 0.021492999999999998,
+          "final_work_bytes": 157465,
+          "peak_tree_rss_kib": 1152,
+          "peak_work_bytes": 150456,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 1,
+          "seconds": 0.2333138771355152,
+          "stage": "extract"
+        },
+        {
+          "cpu_percent": 50.96314083714172,
+          "cpu_system": 0.136729,
+          "cpu_user": 0.12823199999999998,
+          "final_work_bytes": 185348,
+          "peak_tree_rss_kib": 25360,
+          "peak_work_bytes": 161204,
+          "progress_seconds": {},
+          "returncode": 0,
+          "samples": 2,
+          "seconds": 0.5199071243405342,
+          "stage": "verify"
+        }
+      ],
+      "style_sha256": "8637dc4dc2d557b47b121f22d31768a26b1aa259834b434b3ac60f148e70f87e"
+    }
+  ],
+  "schema_version": 1,
+  "theme": "dark"
+}

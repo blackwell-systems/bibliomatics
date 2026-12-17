@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Add an opt-in [PL0 synthetic pagination benchmark](examples/pagination/README.md) with per-stage timing, process-tree sampling, print-index verification and repeated edition comparisons. Production rendering and acceptance remain unchanged.
+
 - Revise the README from adoption experience: lead with content-bound claim and review freshness, group the question table by stage, put the build-from-source quickstart before the post-release install options, split claims and reviews into their own adoption step (with dry runs and the revision format), add a section on writers and independent verifiers, and list freshness scope and large-registry access under known limits. Clarify in the configuration reference that `example_scope: directory` covers only files directly in an example's directories.
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).
 
