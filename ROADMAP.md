@@ -27,6 +27,8 @@ Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/
 
 [Incremental rendering #49](https://github.com/blackwell-systems/bibliomatics/issues/49) addresses shared preparation and bounded build scheduling. A separate [parallel pagination and shared-layout roadmap (PL0–PL6)](docs/architecture/parallel-pagination-roadmap.md) tracks [#51](https://github.com/blackwell-systems/bibliomatics/issues/51): profile the renderer, explore partitioned layout and global reconciliation, incremental reuse, and theme geometry reuse. Investigate an upstream change or isolated renderer fork only when evidence justifies it. The [PL0 hosted baseline](examples/pagination/results/hosted/README.md) passed all five scales through 2,013 pages. Profile layout and compare explicit spine boundaries before considering engine changes.
 
+[Native incremental AsciiDoc processing #52](https://github.com/blackwell-systems/bibliomatics/issues/52) starts with NP0, a [parser profile](examples/parsing/README.md) of the existing Asciidoctor path on the same public fixture. It has no recorded measurements yet.
+
 ## Documentation workstream
 
 [Documentation roadmap D0–D11](docs/documentation-roadmap.md) runs alongside persistence and execution work. Prioritize first-time adoption, accurate status, reproducible examples and accessible navigation without changing runtime authority.

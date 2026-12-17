@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Add a manually dispatched [NP0 parser profile](examples/parsing/README.md) for #52: stage timing of the existing Asciidoctor conversion, extraction and `bibliomatics parse` path on the PL0 fixture and include-heavy variants, with container overhead, process-reuse baselines and variant equivalence checks. No measurements are recorded yet; production parsing is unchanged.
 - Add an opt-in [PL0 synthetic pagination benchmark](examples/pagination/README.md) with per-stage timing, process-tree sampling, print-index verification and repeated edition comparisons. Production rendering and acceptance remain unchanged.
 
 - Revise the README from adoption experience: lead with content-bound claim and review freshness, group the question table by stage, put the build-from-source quickstart before the post-release install options, split claims and reviews into their own adoption step (with dry runs and the revision format), add a section on writers and independent verifiers, and list freshness scope and large-registry access under known limits. Clarify in the configuration reference that `example_scope: directory` covers only files directly in an example's directories.
