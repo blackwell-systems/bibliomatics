@@ -73,7 +73,10 @@ Save as a root-relative JSON file, then run:
 
 The JSON report on stdout lists stages in plan order with elapsed milliseconds
 and rendered, cache-hit, failed, blocked or cancelled status. Command output goes
-to stderr and may interleave. A failed stage blocks dependents but not independent
+to stderr and may interleave. Workers form a continuous pool: a stage starts as
+soon as a worker is free and all of its dependencies have rendered or hit the
+cache, in plan order among ready stages, so one slow stage does not hold back
+other ready work. A failed stage blocks dependents but not independent
 stages. Repeating the invocation rechecks fingerprints and output digests and
 reuses valid artifacts. Force mode reruns all stages. The default worker count
 is one; the range is 1–16. Use one writer invocation per workspace, keep the plan

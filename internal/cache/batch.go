@@ -157,11 +157,14 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 	return w.w.Write(p)
 }
 
-// RunBatch executes dependency-ready stages in bounded waves. A failed stage
-// blocks its dependents, but independent work remains eligible. Reports retain
-// plan order. Each artifact is still published by Render and its cache checks.
-// A batch holds exclusive workspace ownership. Commands must isolate all
-// undeclared scratch state themselves and must not invoke render-cache recursively.
+// RunBatch executes dependency-ready stages through a bounded worker pool. A
+// stage starts as soon as a worker is free and every dependency has rendered
+// or hit the cache, so one slow stage does not hold back other ready work. A
+// failed stage blocks its dependents, but independent work remains eligible.
+// Reports retain plan order. Each artifact is still published by Render and
+// its cache checks. A batch holds exclusive workspace ownership. Commands must
+// isolate all undeclared scratch state themselves and must not invoke
+// render-cache recursively.
 func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers int, force bool, logs io.Writer) (BatchResult, error) {
 	result := BatchResult{SchemaVersion: 1}
 	if workers < 1 || workers > 16 {
@@ -182,24 +185,33 @@ func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers 
 		result.Stages[i] = StageResult{ID: s.ID, Status: "pending"}
 	}
 	writer := &lockedWriter{w: logs}
+	type completion struct {
+		index   int
+		changed bool
+		err     error
+		elapsed time.Duration
+	}
+	done := make(chan completion)
+	running := 0
 	for {
-		var ready []int
+		// Settle every pending stage whose outcome is already decided, then
+		// start ready stages up to the worker limit, in plan order.
 		pending := false
 		for i, p := range prepared {
 			r := &result.Stages[i]
 			if r.Status != "pending" {
 				continue
 			}
-			if ctx.Err() != nil {
+			if err := ctx.Err(); err != nil {
 				r.Status = "cancelled"
-				r.Error = ctx.Err().Error()
+				r.Error = err.Error()
 				continue
 			}
 			wait := false
 			for _, j := range p.deps {
 				switch result.Stages[j].Status {
 				case "rendered", "cache-hit":
-				case "pending":
+				case "pending", "running":
 					wait = true
 				default:
 					r.Status = "blocked"
@@ -210,21 +222,12 @@ func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers 
 				continue
 			}
 			pending = true
-			if !wait && len(ready) < workers {
-				ready = append(ready, i)
+			if wait || running == workers {
+				continue
 			}
-		}
-		if !pending {
-			break
-		}
-		if len(ready) == 0 {
-			return result, fmt.Errorf("batch dependency scheduler made no progress")
-		}
-		var wg sync.WaitGroup
-		for _, i := range ready {
-			wg.Add(1)
+			r.Status = "running"
+			running++
 			go func(i int) {
-				defer wg.Done()
 				started := time.Now()
 				stageCtx := ctx
 				if prepared[i].timeout > 0 {
@@ -233,20 +236,28 @@ func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers 
 					defer cancel()
 				}
 				changed, err := render(stageCtx, root, prepared[i].request, writer, writer)
-				r := &result.Stages[i]
-				r.ElapsedMillis = time.Since(started).Milliseconds()
-				switch {
-				case err != nil:
-					r.Status = "failed"
-					r.Error = err.Error()
-				case changed:
-					r.Status = "rendered"
-				default:
-					r.Status = "cache-hit"
-				}
+				done <- completion{index: i, changed: changed, err: err, elapsed: time.Since(started)}
 			}(i)
 		}
-		wg.Wait()
+		if running == 0 {
+			if pending {
+				return result, fmt.Errorf("batch dependency scheduler made no progress")
+			}
+			break
+		}
+		c := <-done
+		running--
+		r := &result.Stages[c.index]
+		r.ElapsedMillis = c.elapsed.Milliseconds()
+		switch {
+		case c.err != nil:
+			r.Status = "failed"
+			r.Error = c.err.Error()
+		case c.changed:
+			r.Status = "rendered"
+		default:
+			r.Status = "cache-hit"
+		}
 	}
 	result.ElapsedMillis = time.Since(start).Milliseconds()
 	for _, r := range result.Stages {

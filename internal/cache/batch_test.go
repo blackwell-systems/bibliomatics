@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/workspace"
 )
@@ -18,6 +19,23 @@ func TestBatchHelper(t *testing.T) {
 	args := os.Args[len(os.Args)-3:]
 	if args[0] == "fail" {
 		os.Exit(1)
+	}
+	if gate, ok := strings.CutPrefix(args[0], "await:"); ok {
+		// Wait (bounded) for another stage to create the gate file.
+		for i := 0; ; i++ {
+			if _, err := os.Stat(gate); err == nil {
+				break
+			}
+			if i == 200 {
+				os.Exit(3)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	if gate, ok := strings.CutPrefix(args[0], "signal:"); ok {
+		if os.WriteFile(gate, nil, 0600) != nil {
+			os.Exit(4)
+		}
 	}
 	b, err := os.ReadFile(args[1])
 	if err != nil || os.WriteFile(args[2], append(b, '!'), 0600) != nil {
@@ -129,6 +147,31 @@ func TestBatchCancelledBeforeExecution(t *testing.T) {
 	for _, s := range r.Stages {
 		if s.Status != "cancelled" || !strings.Contains(s.Error, "canceled") {
 			t.Fatal(s)
+		}
+	}
+}
+
+// A free worker must start newly ready work while a slow stage still runs.
+// With two workers, "slow" waits for a gate that only "late" creates, and
+// "late" becomes ready only after "fast" completes. Wave scheduling would wait
+// for "slow" before starting "late" and the slow stage would time out.
+func TestBatchStartsReadyWorkWhileSlowStageRuns(t *testing.T) {
+	root, _ := batchFixture(t)
+	cmd := func(mode, input string) []string {
+		return []string{os.Args[0], "-test.run=^TestBatchHelper$", "--", mode, input, "{output}"}
+	}
+	plan := BatchPlan{SchemaVersion: 1, Stages: []BatchStage{
+		{ID: "slow", Inputs: []string{"source"}, Output: "build/slow", Command: cmd("await:gate", "source"), Identity: "test"},
+		{ID: "fast", Inputs: []string{"other"}, Output: "build/fast", Command: cmd("copy", "other"), Identity: "test"},
+		{ID: "late", DependsOn: []string{"fast"}, Output: "build/late", Command: cmd("signal:gate", "build/fast"), Identity: "test"},
+	}}
+	report, err := RunBatch(context.Background(), root, plan, 2, false, io.Discard)
+	if err != nil {
+		t.Fatal(err, report)
+	}
+	for _, s := range report.Stages {
+		if s.Status != "rendered" {
+			t.Fatal(report)
 		}
 	}
 }

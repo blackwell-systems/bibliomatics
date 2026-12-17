@@ -2,7 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
-- Candidate #49: optional trusted render-cache batch plans, dependency-ordered shared artifacts, bounded workers, per-stage timing and fingerprint-based restart; full consumer and release verification remain separate.
+- Candidate #49: optional trusted render-cache batch plans, dependency-ordered shared artifacts, a bounded continuous worker pool (a ready stage starts whenever a worker is free), per-stage timing and fingerprint-based restart; full consumer and release verification remain separate.
 - Add a manually dispatched [NP0 parser profile](examples/parsing/README.md) for #52: stage timing of the existing Asciidoctor conversion, extraction and `bibliomatics parse` path on the PL0 fixture and include-heavy variants, with container overhead, process-reuse baselines and variant equivalence checks. No measurements are recorded yet; production parsing is unchanged.
 - Add an opt-in [PL0 synthetic pagination benchmark](examples/pagination/README.md) with per-stage timing, process-tree sampling, print-index verification and repeated edition comparisons. Production rendering and acceptance remain unchanged.
 
