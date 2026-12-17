@@ -1,36 +1,46 @@
 # Parallel pagination handoff for issue #51
 
-**Next task** — Find out whether splitting a single publication into four explicit
-parts reduces layout cost with one worker while preserving the sequential PDF.
-Start with a correctness control at scale 16. Use scale 500 for the first timing
-comparison. Keep the standard publishing path available throughout.
+## Next task
 
-Read [agent guidance](../../AGENTS.md), the [PL0–PL6 roadmap](parallel-pagination-roadmap.md)
-and the latest comments on [#51](https://github.com/blackwell-systems/bibliomatics/issues/51).
-Check current main and local changes before editing. The maintainer requested direct
-integration on main without new branches. Keep all fixtures and reports public-safe
-and synthetic. No private consumer material, production pin change, release,
-renderer fork or additional hosted dispatch is authorized by this handoff.
+Choose among the next steps in the [roadmap](parallel-pagination-roadmap.md#next-steps):
 
-## What is verified
+- an upstream proposal for the `offset-walk` renderer fix (needs maintainer approval);
+- assembled units at full scale, with and without the patch;
+- the open PL0 controls (page-label resets, paged footnotes) and the PL2 stress cases.
 
-The [hosted baseline](../../examples/pagination/results/hosted/README.md) contains
-links to all five workflow runs and eleven original JSON reports. The measured
-revision was `ebfaef57a5633f990a38f7a5a05d5f3098ad975b`. The evidence was committed
-at `393d9d37d1f89461448f8ffc51c833ca3312550f`. The PDFs are temporary Actions
-artifacts with seven-day retention. Regenerate independent controls if they expire.
+Keep the standard publishing path available throughout.
 
-- Nominal scales 16, 100, 500, 1,000 and 2,000 produced 29, 109, 509, 1,007 and
-  2,013 pages. Light and dark each ran twice with caching disabled. All repeat
-  and cross-theme edition comparisons passed. The 27-page A4 control passed
-  preflight and correctly failed comparison with the 29-page light reference.
-- At 2,013 pages rendering took 595.71–667.93 seconds. The measured layout
-  interval consumed 95.3–96.8% of that time. Maximum sampled process-tree RSS
-  was about 3.90 GiB. The interval includes asset loading, styles and reflow.
-- Doubling the workload from 509 to 1,007 pages increased render time about
-  fourfold. This motivates a one-worker partition test. It does not prove a
-  complexity bound, a parallel speedup or safe worker capacity. Each theme ran
-  on a separate hosted machine. The benchmark has no intra-document workers yet.
+Read [agent guidance](../../AGENTS.md), the [PL0 to PL6 roadmap](parallel-pagination-roadmap.md), the [measurements](../../examples/pagination/results/partition/README.md) and the latest comments on [#51](https://github.com/blackwell-systems/bibliomatics/issues/51). Integrate directly on main. All renders and measurements run on GitHub Actions, through the manual `pagination-baseline` workflow; local work is limited to editing and the offline tests. Keep fixtures and reports public-safe and synthetic.
+
+The maintainer authorized:
+- hosted dispatch for this research;
+- the research-only renderer patch, under the ledger in the roadmap.
+
+The maintainer has not authorized:
+- a release or production pin change;
+- a distributed renderer fork;
+- an upstream submission.
+
+## What is verified (2026-12-17)
+
+- **Measurement.** Progress markers are timestamped on arrival, exit time comes from a blocking wait, and Linux records whole-tree CPU as a lower bound. Raster sampling covers every page without extracted text.
+- **PL1.** Spine items (part or chapter split, from one conversion) and independent units render on the unpatched renderer. The one-entry configuration control is equivalent to the monolithic render.
+- **PL2 spines.** The reconciled (two-pass) and spliced (one pass plus a stand-in blank render) spines are equivalent to the monolithic render through 2,021 pages in light, and through 515 pages in dark, except for destination names.
+- **PL2 assembly.** Assembled units are equivalent under every edition rule, including names, at 29 pages in light and dark.
+- **Renderer patch.** `offset-walk` (`renderer_patch.py`, checked by `test_offset_walk.mjs`) is equivalent to the unpatched renderer under every edition rule at 515 and 2,021 pages. At 2,021 pages it reduces the monolithic render from 816 s to 139 s. With the patch, the spliced spine is no faster than the monolithic render at that size.
+- **Profiling.** `--profile-cpu` and the `profile` experiment produce mapped CPU profiles of layout.
+
+**Still open:**
+- page-label resets and paged footnotes;
+- the named PL2 stress cases;
+- repeated samples;
+- tagging of assembled PDFs;
+- a full-scale assembled timing;
+- any consumer trial.
+
+## Historical PL0 notes
+
+The [hosted baseline](../../examples/pagination/results/hosted/README.md) records five workflow runs and eleven original JSON reports at revision `ebfaef57a5633f990a38f7a5a05d5f3098ad975b`. At 2,013 pages the layout interval was 95.3 to 96.8% of render time.
 
 ## Reproduce the control
 
@@ -64,6 +74,8 @@ also shows the exact negative geometry and cross-theme checks. An exit status
 alone cannot demonstrate the expected reason for a negative result.
 
 ## Work order and decision points
+
+Original PL0 and PL1 plan, kept for reference. Items 1 to 4 are largely done (see above). Item 5 was measured for unassembled units only.
 
 1. **Close measurement gaps.** In [profile_run.py](../../examples/pagination/profile_run.py)
    retain the existing timestamps and add whole-job CPU accounting where available.

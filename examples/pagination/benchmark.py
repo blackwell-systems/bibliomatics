@@ -12,12 +12,14 @@ import statistics
 import subprocess
 import time
 
-LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "units")
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "spine-spliced", "units",
+           "units-assembled")
 
-from fixture import HERE, SCALES, SHAPES, THEMES, generate, index_terms
+from fixture import BLANK_FOLIOS, HERE, SCALES, SHAPES, THEMES, generate, index_terms
 import logical
 import partition
 from profile_run import measure
+import unitplan
 
 ROOT = HERE.parents[1]
 TOOL = ROOT / "build/bibliomatics"
@@ -49,6 +51,7 @@ def identity(browser):
                 cores=os.cpu_count(), physical_bytes=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES"),
                 browser=output(browser, "--version"), browser_sha256=sha(browser), renderer=versions,
                 lock_sha256=sha(HERE/"package-lock.json"), toolkit_sha256=sha(TOOL), fonts=fonts,
+                viewer_sha256=sha(HERE/"node_modules/@vivliostyle/viewer/lib/js/vivliostyle-viewer.js"),
                 node=output("node", "--version"), converter=output("asciidoctor", "--version").splitlines()[0],
                 qpdf=output("qpdf", "--version").splitlines()[0], poppler=output("pdfinfo", "-v").splitlines()[0],
                 go=output("go", "version"), runner_image=os.getenv("ImageVersion"))
@@ -89,6 +92,42 @@ def expectations(pages, targets, port, names=None, chapters=8):
                 print_index=dict(first_numbered_page=1, first_label=1, entries=[
                     dict(page=listed(e["term"]), term=e["term"], destinations=[name(d) for d in e["destinations"]])
                     for e in entries]))
+
+
+def profiled(path, args):
+    """Return the browser to launch and a callback, starting a CPU profiler.
+
+    A wrapper adds a fixed remote debugging port (the last value of a repeated
+    switch wins, and the CLI reads the port the browser reports), so the
+    profiler can attach to the viewer page while the CLI keeps control.
+    """
+    if not args.profile_cpu:
+        return args.browser, None, None
+    port = args.port + 100
+    wrapper = path/"browser-cdp.sh"
+    wrapper.write_text(f'#!/bin/sh\nexec "{args.browser}" "$@" --remote-debugging-port={port}\n')
+    wrapper.chmod(0o755)
+    stop = path/"profile.stop"
+    log = (path/"profiler.log").open("w")
+    proc = subprocess.Popen(["node", str(HERE/"cdp_profile.mjs"), str(port), str(path/"render.cpuprofile"),
+                             str(stop), "2000"], stdout=log, stderr=subprocess.STDOUT)
+
+    def on_marker(key):
+        if key == "export":
+            stop.touch()  # Layout finished: collect the profile before PDF export.
+    return wrapper, on_marker, proc
+
+
+def finish_profile(path, record, proc):
+    if proc is None:
+        return
+    proc.wait(timeout=180)
+    record["profiler_returncode"] = proc.returncode
+    if proc.returncode == 0:
+        summary = subprocess.check_output(["python3", str(HERE/"profile_summary.py"), str(path/"render.cpuprofile"),
+                                           "--maps", str(HERE/"node_modules/@vivliostyle"), "--top", "60"], text=True)
+        (path/"profile-summary.json").write_text(summary)
+        record["profile"] = {k: v for k, v in json.loads(summary).items() if k in ("profiled_ms", "samples")}
 
 
 def word_counts(pdf):
@@ -140,6 +179,40 @@ def spread_blanks(pdf, split):
     return blanks, blank_owners(blanks, anchors, split["anchor_owner"], split["items"])
 
 
+def standin(path, items, blanks):
+    """Write a document whose pages are numbered blanks for the given folios.
+
+    Each page uses the same stylesheet and the explicit boundary-blank page
+    rule, so its paint (background, folio, empty running head) is produced by
+    the same renderer, and resets the page counter to the folio it replaces.
+    """
+    first = path.joinpath(items[0]).read_text()
+    head = re.search(r"(?s)\A(.*?)<body", first)
+    if not head:
+        raise ValueError("cannot reuse the first item's head")
+    pages = "".join(f'<div class="tbk-boundary-blank" style="counter-reset: page {n}"></div>\n'
+                    for n in blanks)
+    opening = head.group(1).replace("</head>", partition.BLANK_STYLE + "\n</head>", 1)
+    path.joinpath("standin.html").write_text(opening + "<body>\n" + pages + "</body>\n</html>\n")
+    save(path/"standin.config.json", dict(title="Blank pages", entry=["standin.html"], workspaceDir="."))
+
+
+def splice(provisional, standin, blanks, out):
+    """Replace each listed page of provisional with the next stand-in page."""
+    total = int(next(line.split()[-1] for line in output("pdfinfo", str(provisional)).splitlines()
+                     if line.startswith("Pages:")))
+    args, cursor = [], 1
+    for i, page in enumerate(blanks, 1):
+        if cursor <= page - 1:
+            args += [str(provisional), f"{cursor}-{page - 1}"]
+        args += [str(standin), str(i)]
+        cursor = page + 1
+    if cursor <= total:
+        args += [str(provisional), f"{cursor}-{total}"]
+    # Pages kept from the primary file keep its named destinations and links.
+    subprocess.run(["qpdf", str(provisional), "--pages", *args, "--", str(out)], check=True)
+
+
 def units(path, record, args):
     """Render every spine item as an independent publication; no assembly.
 
@@ -184,7 +257,7 @@ def units(path, record, args):
 def run(path, record, args):
     start = time.monotonic()
     path.mkdir()
-    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters)
+    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios)
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
     record["source_sha256"] = sha(path/"book.adoc")
@@ -198,7 +271,9 @@ def run(path, record, args):
         record.update(seconds=time.monotonic()-start, passed=True)
         return
     # The pinned CLI rejects zero after layout. Use its longest safe timer interval.
-    if args.layout == "monolithic":
+    if args.layout == "units-assembled":
+        unitplan.build(path, record, args, CLI)  # Writes book.pdf; verified below.
+    elif args.layout == "monolithic":
         source = ["book.html"]
     else:
         # Configured entries: one item for the control, one per part for the spine.
@@ -207,6 +282,26 @@ def run(path, record, args):
             strings = None if args.layout == "spine" else ("instrument", "h2")
             html = (path/"book.html").read_text()
             split = partition.write(path, html, "Field instruments", strings, args.split)
+            if args.layout == "spine-spliced":
+                # One full pass, then replace only the inserted blanks with numbered ones.
+                measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
+                        "--port", str(args.port), "--executable-browser", args.browser,
+                        "--timeout", "2147483", "-o", "provisional.pdf"])
+                blanks, after = spread_blanks(path/"provisional.pdf", split)
+                record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=[], final_pass=False,
+                                                spliced_pages=blanks)
+                if blanks:
+                    standin(path, split["items"], blanks)
+                    measure(path, record, "render-standin", [CLI, "build", "-c", "standin.config.json",
+                            "--port", str(args.port), "--executable-browser", args.browser,
+                            "--timeout", "2147483", "-o", "standin.pdf"])
+                    count = int(next(line.split()[-1] for line in output("pdfinfo", str(path/"standin.pdf")).splitlines()
+                                     if line.startswith("Pages:")))
+                    if count != len(blanks):
+                        raise RuntimeError(f"stand-in has {count} pages for {len(blanks)} blanks")
+                    splice(path/"provisional.pdf", path/"standin.pdf", blanks, path/"book.pdf")
+                else:
+                    shutil.copy2(path/"provisional.pdf", path/"book.pdf")
             if args.layout == "spine-reconciled":
                 # Pass 1: provisional layout to learn where recto blanks are inserted.
                 measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
@@ -226,9 +321,12 @@ def run(path, record, args):
             save(path/"vivliostyle.config.json", dict(title="Field instruments", entry=["book.html"], workspaceDir="."))
         record["config_sha256"] = sha(path/"vivliostyle.config.json")
         source = ["-c", "vivliostyle.config.json"]
-    if record.get("reconciliation", {}).get("final_pass", True):
+    if args.layout != "units-assembled" and record.get("reconciliation", {}).get("final_pass", True):
+        browser, on_marker, profiler = profiled(path, args)
         measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
-                "--executable-browser", args.browser, "--timeout", "2147483", "-o", "book.pdf"])
+                "--executable-browser", browser, "--timeout", "2147483", "-o", "book.pdf"],
+                on_marker=on_marker)
+        finish_profile(path, record, profiler)
     pdf = path/"book.pdf"
     record.update(pdf_sha256=sha(pdf), pdf_bytes=pdf.stat().st_size)
     if args.layout == "spine-reconciled":
@@ -278,12 +376,18 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--profile-cpu", action="store_true",
+                        help="sample the renderer page's CPU profile through layout (adds overhead)")
+    parser.add_argument("--blank-folios", choices=BLANK_FOLIOS, default="numbered",
+                        help="edition design for intentionally blank pages (control and candidate alike)")
     parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8,
                         help="instruments (chapters); 48 groups four per sector")
     parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
                         help="spine item boundary for spine and units layouts")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=1,
-                        help="concurrent unit renders for --layout units")
+                        help="concurrent unit renders for --layout units and units-assembled")
+    parser.add_argument("--schedule", choices=unitplan.POLICIES, default="pipelined",
+                        help="unit render order for --layout units-assembled")
     parser.add_argument("--reference", type=Path,
                         help="independent monolithic PDF from the same host, port and theme")
     args = parser.parse_args()
@@ -292,6 +396,8 @@ def main():
     args.browser = args.browser.resolve(strict=True)
     if args.reference:
         args.reference = args.reference.resolve(strict=True)
+    if args.layout in ("spine-reconciled", "spine-spliced") and args.blank_folios == "none":
+        parser.error("reconciliation finds inserted blanks by their missing folio; use spine-strings")
     if args.layout == "units" and args.reference:
         parser.error("independent units are not assembled; compare them only after reconciliation")
     if args.port + 1 + 8 > 65535:
@@ -299,7 +405,8 @@ def main():
     out = args.out.resolve()
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
-                  layout=args.layout, split=args.split, chapters=args.chapters, cache="disabled",
+                  layout=args.layout, split=args.split, chapters=args.chapters, schedule=args.schedule,
+                  blank_folios=args.blank_folios, cache="disabled",
                   runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)
@@ -314,7 +421,7 @@ def main():
                       range_seconds=max(durations)-min(durations))
         if args.reference:
             report["equivalent"] = all(r["control"]["passed"] for r in report["runs"])
-        if args.layout == "units":
+        if args.layout in ("units", "units-assembled"):
             report["workers"] = args.workers
     finally:
         save(out/"report.json", report)

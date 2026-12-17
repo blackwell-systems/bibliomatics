@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition']
+        options: ['baseline', 'partition', 'profile', 'patch']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -27,10 +27,25 @@ on:
         options: ['8', '48']
         default: '8'
       variants:
-        description: Partition layouts (reconciled = monolithic, spine-strings and reconciled only)
+        description: Partition layouts (reconciled = monolithic, spine-strings and reconciled only; assembled = units assembled into one PDF)
         type: choice
-        options: ['all', 'reconciled']
+        options: ['all', 'reconciled', 'assembled']
         default: 'all'
+      partition_theme:
+        description: Partition theme (all layouts and the control use it)
+        type: choice
+        options: ['light', 'dark']
+        default: 'light'
+      blank_folios:
+        description: Edition design for blank pages (none = single-pass spine-strings must match)
+        type: choice
+        options: ['numbered', 'none']
+        default: 'numbered'
+      renderer_patch:
+        description: Research renderer patch applied to the partition control and every candidate alike
+        type: choice
+        options: ['none', 'offset-walk']
+        default: 'none'
 
 permissions:
   contents: read
@@ -146,6 +161,9 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       VARIANTS: ${{ inputs.variants }}
+      PTHEME: ${{ inputs.partition_theme }}
+      BLANKS: ${{ inputs.blank_folios }}
+      RPATCH: ${{ inputs.renderer_patch }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -175,21 +193,31 @@ jobs:
       - name: Render the monolithic control
         run: |
           python3 -m unittest discover -s examples/pagination
+          if [ "$RPATCH" != "none" ]; then
+            node examples/pagination/test_offset_walk.mjs
+            python3 examples/pagination/renderer_patch.py "$RPATCH"
+          fi
           mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
-            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout monolithic
       - name: Render one configured entry and the multi-spine publications
         run: |
           # layout:split pairs. Reconciled layouts run two passes (provisional, final).
           status=0
-          variants="manifest:part spine:part spine-strings:part spine-reconciled:part spine-strings:chapter spine-reconciled:chapter"
+          variants="manifest:part spine:part spine-strings:part spine-reconciled:part spine-strings:chapter spine-reconciled:chapter spine-spliced:chapter"
           if [ "$VARIANTS" = "reconciled" ]; then
-            variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part"
+            variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part spine-spliced:chapter"
+          fi
+          if [ "$VARIANTS" = "assembled" ]; then variants="spine-reconciled:chapter"; fi
+          if [ "$BLANKS" = "none" ]; then
+            # Unnumbered blanks by design: the single pass must already match.
+            variants="spine-strings:chapter spine-strings:part"
+            if [ "$VARIANTS" = "all" ]; then variants="manifest:part $variants"; fi
           fi
           for variant in $variants; do
             layout=${variant%%:*}; split=${variant##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout-$split" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout "$layout" --split "$split" \
               --reference build/partition/monolithic/run0/book.pdf || status=1
           done
           exit "$status"
@@ -199,31 +227,191 @@ jobs:
           # Timing and length only: units are not assembled or reconciled.
           for workers in 1 2 3; do
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/units-w$workers" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout units --workers "$workers"
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout units --workers "$workers"
             jq -c '{workers, pages: .runs[0].pages, wall: .runs[0].units_wall_seconds,
               sum: .runs[0].units_render_seconds_sum, max: .runs[0].units_render_seconds_max,
               units: [.runs[0].units[] | {unit, pages, seconds: .render.seconds,
                 layout: .render.phase_seconds.layout, tree_cpu: .render.tree_cpu_seconds}]}' \
               "build/partition/units-w$workers/report.json"
           done
+      - name: Assemble independently rendered units into one PDF
+        if: (success() || failure()) && env.VARIANTS == 'assembled'
+        run: |
+          # Each unit renders in its own browser; the report keeps the schedule timeline.
+          status=0
+          for run in pipelined:1 pipelined:2 two-pass:2; do
+            schedule=${run%%:*}; workers=${run##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/assembled-$schedule-w$workers" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 \
+              --layout units-assembled --split part --schedule "$schedule" --workers "$workers" \
+              --reference build/partition/monolithic/run0/book.pdf || status=1
+          done
+          exit "$status"
       - name: Require logical equivalence with the monolithic control
         if: always()
         run: |
           for out in build/partition/*/report.json; do
-            jq -c '{layout, split, equivalent, pages: .runs[0].pages, reconciliation: .runs[0].reconciliation,
+            jq -c '{layout, split, schedule, workers, equivalent, pages: .runs[0].pages, reconciliation: .runs[0].reconciliation,
+              units_wall: .runs[0].units_wall_seconds, assembly: .runs[0].assembly,
+              edition: [.runs[0].control.edition_findings[]?],
               render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
                 layout: .phase_seconds.layout, tree_cpu_seconds}],
               findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
           done
           # Unreconciled spine variants are diagnostic; these must match exactly.
-          required="build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json"
+          required="build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json
+            build/partition/spine-spliced-chapter/report.json"
+          if [ "$BLANKS" = "none" ]; then
+            required="build/partition/spine-strings-part/report.json build/partition/spine-strings-chapter/report.json"
+          fi
           if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
+          if [ "$VARIANTS" = "assembled" ]; then
+            required=""
+            if [ "$BLANKS" = "numbered" ]; then required="build/partition/spine-reconciled-chapter/report.json"; fi
+            for run in pipelined-w1 pipelined-w2 two-pass-w2; do required="$required build/partition/assembled-$run/report.json"; done
+          fi
           # shellcheck disable=SC2086
           jq -e '.equivalent' $required
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl1-partition-${{ env.SCALE }}
+          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}-${{ env.RPATCH }}
           if-no-files-found: error
           retention-days: 7
           path: build/partition/
+
+  # Sampled CPU profiles of the renderer page through layout, for finding the
+  # cost that grows with document length. Profiling adds overhead; compare
+  # functions, not these elapsed times with unprofiled runs.
+  profile:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'profile'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Profile monolithic and chapter-split layouts
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          mkdir build/profile
+          status=0
+          for variant in monolithic:part spine-strings:chapter; do
+            layout=${variant%%:*}; split=${variant##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/profile/$layout-$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 \
+              --layout "$layout" --split "$split" --profile-cpu || status=1
+          done
+          exit "$status"
+      - name: Summarize hot functions
+        if: always()
+        run: |
+          for summary in build/profile/*/run0/profile-summary.json; do
+            name=$(basename "$(dirname "$(dirname "$summary")")")
+            {
+              echo "### $name"
+              jq -r '"profiled \(.profiled_ms) ms, \(.samples) samples", "", "| self ms | % | function |", "| ---: | ---: | --- |",
+                (.self[:25][] | "| \(.ms) | \(.percent) | \(.function) |"), "", "| inclusive ms | % | function |", "| ---: | ---: | --- |",
+                (.inclusive[:25][] | "| \(.ms) | \(.percent) | \(.function) |")' "$summary"
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl-profile-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          if-no-files-found: error
+          retention-days: 7
+          path: build/profile/
+
+  # Research-only renderer patch (examples/pagination/renderer_patch.py): the
+  # patched renderer must reproduce the unpatched monolithic PDF exactly.
+  patch:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'patch'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Render the unpatched monolithic reference
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          node examples/pagination/test_offset_walk.mjs
+          mkdir build/patch
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/patch/unpatched \
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic
+      - name: Apply the offset-walk patch and render against the reference
+        run: |
+          python3 examples/pagination/renderer_patch.py offset-walk
+          status=0
+          for variant in monolithic:part spine-spliced:chapter; do
+            layout=${variant%%:*}; split=${variant##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/patch/patched-$layout-$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" \
+              --reference build/patch/unpatched/run0/book.pdf || status=1
+          done
+          exit "$status"
+      - name: Require exact equivalence with the unpatched renderer
+        if: always()
+        run: |
+          for out in build/patch/*/report.json; do
+            jq -c '{out: input_filename, layout, viewer: .identity.viewer_sha256[0:12], equivalent, pages: .runs[0].pages,
+              render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
+                layout: .phase_seconds.layout}], findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
+          done
+          jq -e '.equivalent' build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl-patch-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          if-no-files-found: error
+          retention-days: 7
+          path: build/patch/

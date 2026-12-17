@@ -88,7 +88,11 @@ def compare(reference, candidate, edition, scratch):
     other = [f for f in edition["findings"] if f["rule"] != "named-destinations"]
     findings.extend(dict(rule="edition-" + f["rule"], page=f["page"], message=f["message"]) for f in other)
     pages = len(edition["reference"]["pages"])
-    sample = sorted({1, 2, max(1, pages // 2), pages} | {p for p in ref.values()})
+    # Also every page with no extracted text: blank pages differ only in paint
+    # (for example a missing page background), which text comparison cannot see.
+    empty = {i for side in ("reference", "candidate") for i, page in enumerate(edition[side]["pages"], 1)
+             if page["words"] == 0 and i <= pages}
+    sample = sorted({1, 2, max(1, pages // 2), pages} | {p for p in ref.values()} | empty)
     if len(edition["candidate"]["pages"]) == pages:
         a = raster(reference, sample, scratch / "ref")
         b = raster(candidate, sample, scratch / "cand")

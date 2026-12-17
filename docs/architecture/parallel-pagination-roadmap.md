@@ -101,16 +101,37 @@ An opt-in consumer trial must use its authorized private workspace, same pinned 
 
 | Phase | State | Decision/gate |
 | --- | --- | --- |
-| PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md), additional controls open | Public fixture and instrumented baseline |
-| PL1 | Planned | Existing renderer first |
-| PL2 | Planned | Bounded reconciliation and valid assembly |
+| PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls open | Public fixture and instrumented baseline |
+| PL1 | Exit met on the synthetic fixture: spine items and independent units render; [results](../../examples/pagination/results/partition/README.md) | Existing renderer first |
+| PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines) and 29 pages (assembled units); stress cases open | Bounded reconciliation and valid assembly |
 | PL3 | Planned | Dependency-correct incremental reuse |
 | PL4 | Planned, exploratory | Geometry/appearance equivalence or separate render |
-| PL5 | Conditional | Smallest justified upstream change/fork; explicit decision |
+| PL5 | Research patch started after profiling, by explicit maintainer decision; see the patch ledger below | Smallest justified upstream change/fork; explicit decision |
 | PL6 | Planned | Independent correctness, benchmark and opt-in adoption |
 
 PL4 profiling may run alongside PL1–PL3 once PL0 establishes the baseline. PL5 is conditional, not a prerequisite for useful earlier work. Each checkpoint records exact source revisions, commands, artifacts, successful and failed gates, remaining limitations and rollback. Stop or narrow the experiment if the maintenance burden outweighs measured benefit. The existing sequential renderer and accepted publication pipeline remain available throughout.
 
-## Immediate implementation assignment
+## Findings to date and patch ledger
 
-The hosted sequential baseline passed all scales. Complete the missing PL0 controls for page-label resets, paged footnotes and running heads. Improve browser CPU accounting and distinguish asset loading, styles and reflow. The first PL1 experiment should compare monolithic and multi-spine layout of identical public material with one worker before varying concurrency. Retain the original sequential reference and all verification gates.
+**Root cause.** A CPU profile of the monolithic render showed the cost that grows with document length. `getFirstInFlowElementAtOrAfter` (Core 2.45.1 `ops.ts:1280`) finds a page's first block with a TreeWalker that descends into every earlier element, so page layout is quadratic in document length. Partitioning hid this by keeping each document short.
+
+**The patch.** The research patch `offset-walk` (`examples/pagination/renderer_patch.py`) rejects whole subtrees that end before the target offset. It made a 2,021-page monolithic render 5.9x faster (layout 7.8x), with output equivalent under every edition rule. See the [results](../../examples/pagination/results/partition/README.md).
+
+Patch ledger:
+
+- **License.** Vivliostyle CLI 11.3.3, Core 2.45.1 and Viewer 2.45.1 declare AGPL-3.0 in their package metadata. The patch is applied only to the isolated research installation under `examples/pagination/node_modules`. It is not distributed or used by the Bibliomatics core, and its full text is recorded in the repository.
+- **Identity.** It applies only when the viewer bundle digest equals the pinned release (`fcc36dd4…`). The patched digest (`50d1e726…`) is recorded in every report.
+- **Rollback.** Reinstall the locked packages (`npm ci`), or omit `renderer_patch.py`. Nothing else depends on the patch.
+- **Compatibility.** It is verified only for Core and Viewer 2.45.1. Any renderer upgrade refuses to patch until the patch is re-derived from the new source and re-verified with `test_offset_walk.mjs` and the `patch` experiment.
+- **Upstream.** The intended route is an upstream change to Vivliostyle Core, with a synthetic reproduction and the equivalence evidence, subject to maintainer approval of the public submission.
+- **Security updates.** A renderer security release takes precedence. The patch is then dropped or re-derived; it is never applied to an unverified bundle.
+- **Production use.** Requires either the upstream change or a separate explicit decision to maintain a patch.
+
+## Next steps
+
+1. **Upstream proposal.** Propose the offset-walk fix to Vivliostyle Core, with maintainer approval.
+2. **Assembled units at full scale.** Measure them with and without the patch: the patch speeds each document, and units add parallelism.
+3. **Remaining controls.** Complete the PL0 controls (page-label resets, paged footnotes) and the PL2 stress cases before any consumer trial.
+4. **Consumer trial.** An opt-in trial in a consumer's private workspace, under PL6, with the patched renderer and the existing independent gates.
+
+The existing sequential renderer and accepted publication pipeline remain available throughout. No release or production pin change is implied.
