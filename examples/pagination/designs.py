@@ -4,31 +4,34 @@ Both designs apply identically to the monolithic control and every candidate
 layout. The default fixture adds nothing, so its sources stay byte-identical.
 
 Page labels (``front-roman``): the front matter (title and contents) is a
-named page ``front`` with a lower-roman folio, its trailing blank carries no
-folio, and the body restarts at 1 on the first part heading. Pinned Core
-2.45.1 support:
+named page ``front`` with a lower-roman folio, the blank before the body
+carries no folio, and the body restarts at 1 on the first part heading, a
+named page ``body-start`` whose page context resets the page counter.
+Pinned Core 2.45.1 support:
 
-* named pages through the ``page`` property select ``@page front`` and the
-  combined ``@page front:blank`` selector (css-page.ts lines 3213-3219 and
-  3267-3269);
-* ``lower-roman`` is a built-in counter style (assets.ts lines 1781-1785);
+* named pages through the ``page`` property select ``@page front`` and
+  ``@page body-start``, also combined with ``:blank`` (css-page.ts lines
+  3213-3219 and 3267-3269); ``lower-roman`` is built in (assets.ts lines
+  1781-1785);
+* a page starting at a wrapper takes the named page of its first in-flow
+  child (ops.ts lines 1009-1040), so the first body page is ``body-start``
+  whether it starts at the content wrapper or at the heading, in the control
+  and in a spine item or unit that begins with the body;
 * a blank page whose next element has an explicit named page takes the
-  previous page's type (ops.ts lines 1009-1021 and 3123-3134), so with the
-  body named ``body`` the blank after the front matter is a ``front`` page;
-* an element ``counter-reset: page 1`` is a document reset of the page
-  counter: the page takes the reset value and the implicit increment is
-  skipped (counters.ts lines 1150-1164 and 1182-1189). The spliced
-  layout's stand-in pages already rely on this form;
-* the reset counts only when it is recorded at the page's start element:
-  the page takes the counter change snapshot at exactly that element's
-  offset (ops.ts lines 3211-3240, css-styler.ts lines 807-817), and that
-  element is the outermost in-flow element at the page start, the first
-  child of the body at a document start (ops.ts lines 842-889). Whether the
-  first body page starts at the content wrapper or at the part heading
-  depends on break propagation, so both carry the same reset, and the
-  wrapper's reset is limited with ``:has`` (css-cascade.ts line 5918) to the
-  wrapper that begins with the body. A spine item or unit that starts with
-  the body therefore resets too, while the others do not.
+  previous page's type (ops.ts lines 1009-1021 and 3123-3134), so the blank
+  after the front matter is a ``front`` (or, if it resolves to the next
+  element, ``body-start``) blank; both are left without a folio;
+* a page-context ``counter-reset: page 0`` defines the counter and the
+  implicit increment still applies, so the page prints 1 and later pages
+  continue from it (counters.ts lines 1150-1164, 1171-1181 and 1228-1232).
+  Assembled units already rely on this form with ``@page :first``.
+
+An element ``counter-reset: page`` is not used: it opens a nested document
+scope of the counter (css-cascade.ts lines 3937-3951) and a margin-box
+``counter(page)`` adjusts only the outermost scope and prints the innermost
+(lines 2954-2965), so every page that starts inside the element prints the
+reset value until the scope ends (lines 4128-4140). A reset on the content
+wrapper made every body page print 1.
 
 Neither the CLI nor Core writes ``/PageLabels`` (no occurrence in CLI 11.3.3
 or Core 2.45.1 sources), so printed labels exist only as page text and PDF
@@ -55,11 +58,20 @@ BODY_ANCHOR = "_sector_1"
 LABEL_CSS = """
 /* Opt-in page labels: roman front matter, body restarting at 1. */
 #header { page: front; }
-#content, #footnotes, #footer { page: body; }
+#_sector_1 { page: body-start; }
 @page front { @bottom-center { content: counter(page, lower-roman); } }
 @page front:blank { @bottom-center { content: none; } }
-#_sector_1, #content:has(> #_sector_1:first-child) { counter-reset: page 1; }
+@page body-start { counter-reset: page 0; }
+@page body-start:blank { @bottom-center { content: none; } }
 """
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+
+
+def element_page_resets(css):
+    """Selectors outside @page that reset, set or increment the page counter."""
+    flat = re.sub(r"@page[^{]*\{(?:[^{}]|\{[^{}]*\})*\}", "", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    return [sel.strip() for sel, body in RULE.findall(flat)
+            if re.search(r"counter-(?:reset|set|increment)\s*:[^;]*\bpage\b", body)]
 FOOTNOTE_CSS = """
 /* Opt-in paged footnotes: static converter numbers, no generated call or marker. */
 .tbk-paged-footnote { float: footnote; font-size: 0.85em; }
