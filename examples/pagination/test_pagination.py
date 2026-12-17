@@ -83,8 +83,26 @@ class Pagination(unittest.TestCase):
         quoted, _ = partition.carry({"a": '<h1 id="x" class="sect0">A</h1><h2>O\'B</h2>',
                                      "b": '<h1 id="y" class="sect0">B</h1>'}, "instrument", "h2")
         self.assertIn("string-set: instrument &#x27;O\\&#x27;B&#x27;", quoted["b"])
+        unchanged, none = partition.carry({"a": "<h2>A</h2>", "b": '<div class="sect1"><h2>B</h2></div>'},
+                                          "instrument", "h2")
+        self.assertEqual((unchanged["b"], none), ('<div class="sect1"><h2>B</h2></div>', {}))
+
+    def test_chapter_granularity_and_padding(self):
+        items, owner, _ = partition.split(HTML, "chapter")
+        self.assertEqual(len(items), 6)  # front, part, chapter, part, chapter, index
+        self.assertTrue(items["part2.html"].split('<div id="content">\n', 1)[1].startswith('<div class="sect1">'))
+        self.assertEqual(owner["tbk-print-index"], "part5.html")
+        carried, incoming = partition.carry(items, "instrument", "h2")
+        self.assertEqual(incoming, {"part3.html": "U0"})
+        padded = partition.pad(carried, {"part0.html"})
+        self.assertIn(partition.BLANK + partition.CLOSE, padded["part0.html"])
+        self.assertNotIn(partition.BLANK, padded["part1.html"])
+        self.assertTrue(all(partition.BLANK_STYLE in t for t in padded.values()))
         with self.assertRaises(ValueError):
-            partition.carry({"a": "<h2>A</h2>", "b": "<p>no heading</p>"}, "instrument", "h2")
+            partition.pad(carried, {"part5.html"})
+        with self.assertRaises(ValueError):
+            partition.split(HTML, "page")
+        self.assertEqual(partition.first_anchor(items["part1.html"]), "_sector_1")
 
     def test_logical_destinations(self):
         text = ('Page  Destination                 Name\n'

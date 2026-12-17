@@ -168,10 +168,13 @@ jobs:
             --scale "$SCALE" --theme light --repetitions 1 --layout monolithic
       - name: Render one configured entry and the multi-spine publications
         run: |
+          # layout:split pairs. Reconciled layouts run two passes (provisional, final).
           status=0
-          for layout in manifest spine spine-strings; do
-            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout" \
-              --scale "$SCALE" --theme light --repetitions 1 --layout "$layout" \
+          for variant in manifest:part spine:part spine-strings:part spine-reconciled:part \
+                         spine-strings:chapter spine-reconciled:chapter; do
+            layout=${variant%%:*}; split=${variant##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout-$split" \
+              --scale "$SCALE" --theme light --repetitions 1 --layout "$layout" --split "$split" \
               --reference build/partition/monolithic/run0/book.pdf || status=1
           done
           exit "$status"
@@ -191,13 +194,15 @@ jobs:
       - name: Require logical equivalence with the monolithic control
         if: always()
         run: |
-          for layout in manifest spine spine-strings; do
-            jq -c --arg layout "$layout" '{layout: $layout, equivalent, pages: .runs[0].pages,
-              render: (.runs[0].stages[] | select(.stage == "render") | {seconds, phase_seconds, tree_cpu_seconds}),
-              findings: .runs[0].control.findings}' "build/partition/$layout/report.json"
+          for out in build/partition/*/report.json; do
+            jq -c '{layout, split, equivalent, pages: .runs[0].pages, reconciliation: .runs[0].reconciliation,
+              render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
+                layout: .phase_seconds.layout, tree_cpu_seconds}],
+              findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
           done
-          jq -e '.equivalent' build/partition/manifest/report.json build/partition/spine/report.json \
-            build/partition/spine-strings/report.json
+          # Unreconciled spine variants are diagnostic; these must match exactly.
+          jq -e '.equivalent' build/partition/manifest-part/report.json \
+            build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

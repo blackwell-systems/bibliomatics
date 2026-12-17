@@ -101,7 +101,8 @@ def measure(path, report, stage, argv, env=None):
     read, write = os.pipe()
     p = subprocess.Popen(argv, cwd=path, stdout=write, stderr=write, env=env, start_new_session=True)
     os.close(write)
-    progress = Progress(read, path / (stage + ".log"), start, stage == "render")
+    render = stage.startswith("render")
+    progress = Progress(read, path / (stage + ".log"), start, render)
     ticks, done, exited = {}, threading.Event(), {}
 
     def wait():
@@ -146,7 +147,7 @@ def measure(path, report, stage, argv, env=None):
     print(stage, round(elapsed, 2), "seconds", flush=True)
     if p.returncode:
         raise RuntimeError(f"{stage} failed, see {stage}.log")
-    if stage == "render":
+    if render:
         marks = record["progress_seconds"]
         if set(marks) != {key for _, key in MARKERS}:
             raise RuntimeError("missing pinned renderer progress markers")

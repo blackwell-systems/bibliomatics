@@ -107,6 +107,18 @@ because a forced `break-after` on the final element of a flow is discarded
 (issue #1880). Treat such boundaries as unsupported in PL1 and reconcile them
 explicitly in PL2.
 
+`--split chapter` also cuts before every top-level chapter, so each part
+heading, chapter and the index become separate items; only an item that
+opens with a part heading inherits a carried string. `spine-reconciled`
+renders the `spine-strings` publication twice. The provisional pass finds the
+pages with no extracted words: every page laid out inside an item carries a
+folio, so these are the recto blanks the renderer inserted at item starts.
+For each one, the item ending before it receives an explicit trailing blank
+page (a named page with the folio and no running head, like the monolithic
+`:blank` page), and the final pass renders the corrected items. The report
+records the provisional blanks, padded items, any remaining unnumbered blank
+pages and both render stages; total time includes both passes.
+
 `units` renders every `spine-strings` item as an independent publication with
 its own directory, configuration, port and browser, through a pool of
 `--workers` (one to four). Cross-unit references stay unresolved and recto

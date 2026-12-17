@@ -11,7 +11,7 @@ import statistics
 import subprocess
 import time
 
-LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "units")
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "units")
 
 from fixture import HERE, SCALES, THEMES, generate
 import logical
@@ -79,6 +79,38 @@ def expectations(pages, targets, port, names=None):
                     for e in entries]))
 
 
+def word_counts(pdf):
+    text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True).split("\f")
+    if text.pop() != "":
+        raise ValueError("missing final page delimiter")
+    return [len(page.split()) for page in text]
+
+
+def spread_blanks(pdf, split):
+    """Find renderer-inserted recto blanks and the items that precede them.
+
+    Every page laid out inside a spine item carries a folio, so a page with no
+    extracted words is a blank the renderer inserted at an item start. The
+    item starting after it owns the first destination on a later page.
+    """
+    anchors, _ = logical.logical(logical.destinations(pdf))
+    owner, items = split["anchor_owner"], split["items"]
+    words = word_counts(pdf)
+    blanks = [page for page, count in enumerate(words, 1) if count == 0]
+    after = set()
+    for blank in blanks:
+        later = sorted((page, anchor) for anchor, page in anchors.items() if page > blank and anchor in owner)
+        if not later:
+            raise ValueError(f"no item starts after blank page {blank}")
+        index = items.index(owner[later[0][1]])
+        if index == 0:
+            raise ValueError(f"blank page {blank} precedes the first item")
+        after.add(items[index - 1])
+    if len(after) != len(blanks):
+        raise ValueError("ambiguous or repeated spread blank before one item")
+    return blanks, after
+
+
 def units(path, record, args):
     """Render every spine item as an independent publication; no assembly.
 
@@ -87,7 +119,8 @@ def units(path, record, args):
     unresolved and blank-page parity is not reconciled, so the output is a
     timing and length measurement only, never an equivalent edition.
     """
-    split = partition.write(path, (path/"book.html").read_text(), "Field instruments", ("instrument", "h2"))
+    split = partition.write(path, (path/"book.html").read_text(), "Field instruments", ("instrument", "h2"),
+                            args.split)
     save(path/"partition.json", split)
     record["partition"] = {k: v for k, v in split.items() if k != "anchor_owner"}
     jobs = []
@@ -142,10 +175,19 @@ def run(path, record, args):
         # Configured entries: one item for the control, one per part for the spine.
         if args.layout.startswith("spine"):
             # The fixture's running head is the instrument string set by each h2.
-            strings = ("instrument", "h2") if args.layout == "spine-strings" else None
-            split = partition.write(path, (path/"book.html").read_text(), "Field instruments", strings)
+            strings = None if args.layout == "spine" else ("instrument", "h2")
+            html = (path/"book.html").read_text()
+            split = partition.write(path, html, "Field instruments", strings, args.split)
+            if args.layout == "spine-reconciled":
+                # Pass 1: provisional layout to learn where recto blanks are inserted.
+                measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
+                        "--port", str(args.port), "--executable-browser", args.browser,
+                        "--timeout", "2147483", "-o", "provisional.pdf"])
+                blanks, after = spread_blanks(path/"provisional.pdf", split)
+                split = partition.write(path, html, "Field instruments", strings, args.split, after)
+                record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after))
             save(path/"partition.json", split)
-            record["partition"] = {k: v for k, v in split.items() if k != "anchor_owner"}
+            record["partition"] = {k: v for k, v in split.items() if k not in ("anchor_owner", "first_anchors")}
         else:
             save(path/"vivliostyle.config.json", dict(title="Field instruments", entry=["book.html"], workspaceDir="."))
         record["config_sha256"] = sha(path/"vivliostyle.config.json")
@@ -154,6 +196,9 @@ def run(path, record, args):
             "--executable-browser", args.browser, "--timeout", "2147483", "-o", "book.pdf"])
     pdf = path/"book.pdf"
     record.update(pdf_sha256=sha(pdf), pdf_bytes=pdf.stat().st_size)
+    if args.layout == "spine-reconciled":
+        record["reconciliation"]["final_blank_pages"] = [
+            page for page, count in enumerate(word_counts(pdf), 1) if count == 0]
     measure(path, record, "structure", ["qpdf", "--check", pdf])
     measure(path, record, "extract", ["pdftotext", "-layout", pdf, "text.txt"])
     pages = (path/"text.txt").read_text().split("\f")
@@ -198,6 +243,8 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
+                        help="spine item boundary for spine and units layouts")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=1,
                         help="concurrent unit renders for --layout units")
     parser.add_argument("--reference", type=Path,
@@ -215,7 +262,7 @@ def main():
     out = args.out.resolve()
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
-                  layout=args.layout, cache="disabled", runs=[], passed=False)
+                  layout=args.layout, split=args.split, cache="disabled", runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)
         subprocess.run([TOOL, "assets", "--dir", out/"assets"], check=True)
