@@ -41,6 +41,11 @@ on:
         type: choice
         options: ['numbered', 'none']
         default: 'numbered'
+      renderer_patch:
+        description: Research renderer patch applied to the partition control and every candidate alike
+        type: choice
+        options: ['none', 'offset-walk']
+        default: 'none'
 
 permissions:
   contents: read
@@ -158,6 +163,7 @@ jobs:
       VARIANTS: ${{ inputs.variants }}
       PTHEME: ${{ inputs.partition_theme }}
       BLANKS: ${{ inputs.blank_folios }}
+      RPATCH: ${{ inputs.renderer_patch }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -187,6 +193,10 @@ jobs:
       - name: Render the monolithic control
         run: |
           python3 -m unittest discover -s examples/pagination
+          if [ "$RPATCH" != "none" ]; then
+            node examples/pagination/test_offset_walk.mjs
+            python3 examples/pagination/renderer_patch.py "$RPATCH"
+          fi
           mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
             --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout monolithic
@@ -265,7 +275,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}
+          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}-${{ env.RPATCH }}
           if-no-files-found: error
           retention-days: 7
           path: build/partition/
