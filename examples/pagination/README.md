@@ -159,6 +159,42 @@ report gives per-unit pages and stage timings, the sum and maximum render time
 and the pool's wall time. It measures the cost of partitioned layout and the
 available parallelism, not an equivalent edition.
 
+`units-assembled` (PL2 prototype) renders independent units and assembles one
+PDF that the equivalence gate compares with the control. The split isolates the
+print index, so the units are the front matter with the contents, each part (or
+chapter) and the index. Each unit:
+
+- starts its page counter with `@page :first { counter-reset: page N-1 }`. Core
+  2.45.1 documents this as equivalent to the `startPage` document option
+  (`core-viewer.ts` lines 150 to 158), which the CLI cannot pass because
+  publication manifests set `startPage: null` (`epub.ts` lines 1387 to 1392).
+  The harness checks every printed folio against its global page;
+- ends (unless it is the last) with a sentinel that forces a recto break. When
+  the unit ends on a recto the renderer inserts the same numbered `:blank`
+  page as the control, inside the document; the sentinel page is dropped;
+- gets a hidden empty link to each of its anchors that only other units link
+  to, so that the renderer emits a named destination for it. A missing
+  destination fails the run;
+- prints literal global pages instead of `target-counter` when it is the
+  contents or the index (`data-tbk-page`). Any other page-dependent generated
+  content is refused.
+
+Every start is odd and depends only on the lengths of the units before it,
+because body layout does not read the page number. The contents length feeds
+every start and prints them, so its final render must keep its measured length;
+otherwise all finals are rendered again, at most three times, before the run
+fails. `--schedule pipelined` (default) measures the contents first and then
+starts the lowest unit whose predecessors' lengths are known, measuring ahead
+when no final is ready; `two-pass` measures every unit before any final.
+`assemble.py` concatenates the kept pages with qpdf and rewrites one `/Dests`
+dictionary named as the control's `book.html` on the same port, every
+cross-unit `/URI` link and renamed destination as a named destination, and
+the contents outline. The structure tree is removed (only the first file's
+tree would survive concatenation, with wrong parent keys), so the assembled
+PDF is untagged where the control is tagged. Font subsets are repeated per
+unit. The workflow's `assembled` variant runs the control, the chapter-split
+reconciled spine, and pipelined one and two workers plus two-pass two workers.
+
 `--reference` names an independent monolithic PDF rendered on the same host,
 port and theme. The run records the native edition comparison unchanged in
 `control.json`. Renderer destination names embed the document URL, so a
