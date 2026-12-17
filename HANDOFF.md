@@ -18,7 +18,17 @@ For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/
 - **Includes** add about 1 ms each.
 - **Re-parsing.** `dependencies` and `check` each parse again. Parse-once reuse under #49 is the cheapest next step; NP1 has not started.
 
-[#49](https://github.com/blackwell-systems/bibliomatics/issues/49) draft [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) (batch render scheduling) has a continuous worker pool at 26be43e, and all 21 checks pass; merge remains a maintainer decision.
+[#49](https://github.com/blackwell-systems/bibliomatics/issues/49): the first increment is merged as [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) at 86083ca (batch render scheduling).
+- **Batch scheduling.** `render-cache --plan` runs with a bounded continuous worker pool, ownership and cancellation.
+- **Benchmarks.** The public six-PDF benchmark and the multi-theme pagination batch both run (`examples/render-batch`).
+- **Results.** At 2,021 pages, three themes, patched renderer:
+  - cold sequential 284 s;
+  - warm 0.014 s;
+  - three workers 151 s;
+  - a single-theme edit re-renders only that theme;
+  - an interrupted build resumes with identical output.
+- **Parse reuse.** Opt-in reuse of parse snapshots, bound to their exact inputs, is on main (cae03d8, 89e8d5c). Release and baseline checks always parse fresh.
+- **Open:** many-entry fixtures, diagram and tool stages, host-wide admission, detached descendants, and consumer Makefile integration.
 
 [#53](https://github.com/blackwell-systems/bibliomatics/issues/53) proposes a "potentially affected" revalidation state propagated along declared concept edges, with impact provenance; it needs a scope decision.
 
