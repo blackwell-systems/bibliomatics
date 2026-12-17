@@ -12,7 +12,7 @@ import statistics
 import subprocess
 import time
 
-LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "units")
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "spine-spliced", "units")
 
 from fixture import BLANK_FOLIOS, HERE, SCALES, SHAPES, THEMES, generate, index_terms
 import logical
@@ -140,6 +140,40 @@ def spread_blanks(pdf, split):
     return blanks, blank_owners(blanks, anchors, split["anchor_owner"], split["items"])
 
 
+def standin(path, items, blanks):
+    """Write a document whose pages are numbered blanks for the given folios.
+
+    Each page uses the same stylesheet and the explicit boundary-blank page
+    rule, so its paint (background, folio, empty running head) is produced by
+    the same renderer, and resets the page counter to the folio it replaces.
+    """
+    first = path.joinpath(items[0]).read_text()
+    head = re.search(r"(?s)\A(.*?)<body", first)
+    if not head:
+        raise ValueError("cannot reuse the first item's head")
+    pages = "".join(f'<div class="tbk-boundary-blank" style="counter-reset: page {n}"></div>\n'
+                    for n in blanks)
+    opening = head.group(1).replace("</head>", partition.BLANK_STYLE + "\n</head>", 1)
+    path.joinpath("standin.html").write_text(opening + "<body>\n" + pages + "</body>\n</html>\n")
+    save(path/"standin.config.json", dict(title="Blank pages", entry=["standin.html"], workspaceDir="."))
+
+
+def splice(provisional, standin, blanks, out):
+    """Replace each listed page of provisional with the next stand-in page."""
+    total = int(next(line.split()[-1] for line in output("pdfinfo", str(provisional)).splitlines()
+                     if line.startswith("Pages:")))
+    args, cursor = [], 1
+    for i, page in enumerate(blanks, 1):
+        if cursor <= page - 1:
+            args += [str(provisional), f"{cursor}-{page - 1}"]
+        args += [str(standin), str(i)]
+        cursor = page + 1
+    if cursor <= total:
+        args += [str(provisional), f"{cursor}-{total}"]
+    # Pages kept from the primary file keep its named destinations and links.
+    subprocess.run(["qpdf", str(provisional), "--pages", *args, "--", str(out)], check=True)
+
+
 def units(path, record, args):
     """Render every spine item as an independent publication; no assembly.
 
@@ -207,6 +241,26 @@ def run(path, record, args):
             strings = None if args.layout == "spine" else ("instrument", "h2")
             html = (path/"book.html").read_text()
             split = partition.write(path, html, "Field instruments", strings, args.split)
+            if args.layout == "spine-spliced":
+                # One full pass, then replace only the inserted blanks with numbered ones.
+                measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
+                        "--port", str(args.port), "--executable-browser", args.browser,
+                        "--timeout", "2147483", "-o", "provisional.pdf"])
+                blanks, after = spread_blanks(path/"provisional.pdf", split)
+                record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=[], final_pass=False,
+                                                spliced_pages=blanks)
+                if blanks:
+                    standin(path, split["items"], blanks)
+                    measure(path, record, "render-standin", [CLI, "build", "-c", "standin.config.json",
+                            "--port", str(args.port), "--executable-browser", args.browser,
+                            "--timeout", "2147483", "-o", "standin.pdf"])
+                    count = int(next(line.split()[-1] for line in output("pdfinfo", str(path/"standin.pdf")).splitlines()
+                                     if line.startswith("Pages:")))
+                    if count != len(blanks):
+                        raise RuntimeError(f"stand-in has {count} pages for {len(blanks)} blanks")
+                    splice(path/"provisional.pdf", path/"standin.pdf", blanks, path/"book.pdf")
+                else:
+                    shutil.copy2(path/"provisional.pdf", path/"book.pdf")
             if args.layout == "spine-reconciled":
                 # Pass 1: provisional layout to learn where recto blanks are inserted.
                 measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
@@ -294,7 +348,7 @@ def main():
     args.browser = args.browser.resolve(strict=True)
     if args.reference:
         args.reference = args.reference.resolve(strict=True)
-    if args.layout == "spine-reconciled" and args.blank_folios == "none":
+    if args.layout in ("spine-reconciled", "spine-spliced") and args.blank_folios == "none":
         parser.error("reconciliation finds inserted blanks by their missing folio; use spine-strings")
     if args.layout == "units" and args.reference:
         parser.error("independent units are not assembled; compare them only after reconciliation")

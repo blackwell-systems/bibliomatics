@@ -194,9 +194,9 @@ jobs:
         run: |
           # layout:split pairs. Reconciled layouts run two passes (provisional, final).
           status=0
-          variants="manifest:part spine:part spine-strings:part spine-reconciled:part spine-strings:chapter spine-reconciled:chapter"
+          variants="manifest:part spine:part spine-strings:part spine-reconciled:part spine-strings:chapter spine-reconciled:chapter spine-spliced:chapter"
           if [ "$VARIANTS" = "reconciled" ]; then
-            variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part"
+            variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part spine-spliced:chapter"
           fi
           if [ "$BLANKS" = "none" ]; then
             # Unnumbered blanks by design: the single pass must already match.
@@ -233,7 +233,8 @@ jobs:
               findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
           done
           # Unreconciled spine variants are diagnostic; these must match exactly.
-          required="build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json"
+          required="build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json
+            build/partition/spine-spliced-chapter/report.json"
           if [ "$BLANKS" = "none" ]; then
             required="build/partition/spine-strings-part/report.json build/partition/spine-strings-chapter/report.json"
           fi

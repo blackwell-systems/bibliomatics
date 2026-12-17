@@ -143,6 +143,14 @@ dark themes must be checked separately; the raster comparison samples every
 page without extracted text for this reason. Reconciliation is refused with
 this option because it finds inserted blanks by their missing folio.
 
+`spine-spliced` avoids the second full pass. After one `spine-strings` pass it
+renders a small stand-in document with one page per inserted blank, using the
+same stylesheet, the boundary-blank page rule and `counter-reset: page N` for
+each folio, then uses `qpdf --pages` to replace each inserted blank with the
+matching stand-in page. Pages kept from the primary PDF keep its named
+destinations and links. The report records both render stages; the gate
+requires the spliced PDF to be equivalent to the monolithic control.
+
 `units` renders every `spine-strings` item as an independent publication with
 its own directory, configuration, port and browser, through a pool of
 `--workers` (one to four). Cross-unit references stay unresolved and recto
