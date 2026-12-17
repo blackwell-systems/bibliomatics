@@ -300,6 +300,8 @@ def run(path, record, args):
     measure(path, record, "convert", ["asciidoctor", "--failure-level", "WARN", "-r",
             path.parent/"assets/print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
             "-a", "webfonts!", "book.adoc"], env)
+    if args.page_labels != "decimal" and designs.element_page_resets((path/"layout.css").read_text()):
+        raise ValueError("element page-counter resets print a nested scope on every page; use @page")
     if args.footnotes == "paged":
         # Applied once to the converted HTML, so the control and every layout share it.
         html, notes = designs.paged_footnotes((path/"book.html").read_text())

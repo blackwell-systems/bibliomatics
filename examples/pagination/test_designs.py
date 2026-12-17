@@ -75,11 +75,37 @@ class Labels(unittest.TestCase):
         both = designs.css("front-roman", "paged")
         self.assertIn("counter(page, lower-roman)", both)
         self.assertIn("@page front:blank { @bottom-center { content: none; } }", both)
-        self.assertIn("#_sector_1, #content:has(> #_sector_1:first-child) { counter-reset: page 1; }", both)
+        self.assertIn("#_sector_1 { page: body-start; }", both)
+        self.assertIn("@page body-start { counter-reset: page 0; }", both)
+        self.assertIn("@page body-start:blank { @bottom-center { content: none; } }", both)
         self.assertIn("float: footnote", both)
         self.assertIn("::footnote-call { content: none; }", both)
         with self.assertRaises(ValueError):
             designs.css("upper-roman")
+
+    def test_no_element_page_reset(self):
+        # Run 50070104613: an element reset on the content wrapper opened a nested
+        # scope of the page counter, and every body page printed 1.
+        failed = "#_sector_1, #content:has(> #_sector_1:first-child) { counter-reset: page 1; }"
+        self.assertEqual(designs.element_page_resets(failed), ["#_sector_1, #content:has(> #_sector_1:first-child)"])
+        self.assertEqual(designs.element_page_resets(designs.css("front-roman", "paged")), [])
+        self.assertEqual(designs.element_page_resets(
+            "/* .x { counter-reset: page 1 } */ .sect1 { counter-reset: station; }\n"
+            "@page :first { counter-reset: page 4; @top-center { content: none; } }"), [])
+        self.assertEqual(designs.element_page_resets(".a { counter-increment: page 2; }"), [".a"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "print_index.css").write_text("/* control */")
+            generate(path, path, 16, "light", 8, "numbered", "front-roman", "paged")
+            self.assertEqual(designs.element_page_resets((path / "layout.css").read_text()), [])
+
+    def test_front_unit_sentinel(self):
+        items, _, _ = partition.split(BOOK, "part", index=True)
+        units = unitplan.prepare(items, unitplan.incoming(items), 1)
+        self.assertTrue(units["part0.html"].endswith(unitplan.FRONT_SENTINEL + unitplan.CLOSE))
+        self.assertTrue(units["part1.html"].endswith(unitplan.SENTINEL + unitplan.CLOSE))
+        self.assertEqual(unitplan.prepare(items, unitplan.incoming(items)),
+                         {**units, "part0.html": units["part0.html"].replace(unitplan.FRONT_SENTINEL, unitplan.SENTINEL)})
 
     def test_generated_sources(self):
         from fixture import ACCEPTANCE, HERE, manuscript

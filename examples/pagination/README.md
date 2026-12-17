@@ -219,12 +219,15 @@ transforms and the checks.
 
 `--page-labels front-roman` numbers the front matter (title and contents) in
 lower-roman folios on a named `front` page, leaves the blank before the body
-without a folio (`@page front:blank`) and restarts the body at 1 on the first
-part heading. The reset is declared on both the heading and the content
-wrapper that begins with it, because Core counts an element reset only at the
-page's start element and which of the two starts the page depends on break
-propagation. Neither the CLI nor Core writes `/PageLabels`, so the labels are
-page text only and viewers keep physical page numbers. Everything that
+without a folio and restarts the body at 1: the first part heading is a named
+`body-start` page whose page context resets the counter, the same form the
+assembled units use. An element reset is refused: it opens a nested document
+scope of the page counter, and margin boxes print the innermost scope, so in
+run 50070104613 a reset on the content wrapper made every body page and every
+contents entry print 1 while the index pages after the wrapper printed the
+correct 26 and 27. Neither the CLI nor Core writes `/PageLabels` (confirmed in
+that run's PDF), so the labels are page text only and viewers keep physical
+page numbers. Everything that
 assumed folio equals physical page now uses the label of the page:
 
 - every run checks that the last text line of each page is its label;
