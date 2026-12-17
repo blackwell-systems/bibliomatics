@@ -256,7 +256,8 @@ jobs:
           fi
           if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
           if [ "$VARIANTS" = "assembled" ]; then
-            required="build/partition/spine-reconciled-chapter/report.json"
+            required=""
+            if [ "$BLANKS" = "numbered" ]; then required="build/partition/spine-reconciled-chapter/report.json"; fi
             for run in pipelined-w1 pipelined-w2 two-pass-w2; do required="$required build/partition/assembled-$run/report.json"; done
           fi
           # shellcheck disable=SC2086
