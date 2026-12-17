@@ -187,11 +187,26 @@ func TestSnapshotFlagsAreExplicit(t *testing.T) {
 		{"--snapshot-cache", w.cache, "--snapshot-policy", "sometimes"},
 		{"--snapshot-cache", w.cache, "--snapshot-policy", "parse-on-miss", "--release", "--report", filepath.Join(w.dir, "r.json")},
 		{"--snapshot-cache", w.cache, "--snapshot-policy", "parse-on-miss"},
+		// Baselines are approval artifacts and always parse fresh.
+		{"--snapshot-cache", w.cache, "--snapshot-policy", "parse-on-miss", "--baseline", "baseline.json", "--report", filepath.Join(w.dir, "r.json")},
+		{"--snapshot-cache", w.cache, "--snapshot-policy", "require", "--write-baseline", "baseline.json", "--report", filepath.Join(w.dir, "r.json")},
 	} {
 		var out, errs bytes.Buffer
 		if code := checkBook(append([]string{"--root", w.dir}, args...), &out, &errs); code != 2 {
 			t.Fatalf("%v: code=%d stderr=%s", args, code, errs.String())
 		}
+	}
+	// A baseline named by the configuration is rejected the same way.
+	w.put("bookcheck.json", `{"schema_version":1,"profile":"compatibility-v1","entries":["book.adoc"],"parser_image":"fixture:local","baseline":"baseline.json"}`, 0600)
+	var cfgOut, cfgErrs bytes.Buffer
+	if code := checkBook([]string{"--root", w.dir, "--report", filepath.Join(w.dir, "r.json"), "--snapshot-cache", w.cache, "--snapshot-policy", "parse-on-miss"}, &cfgOut, &cfgErrs); code != 2 || !strings.Contains(cfgErrs.String(), "configured baseline") {
+		t.Fatalf("configured baseline: code=%d stderr=%s", code, cfgErrs.String())
+	}
+	if _, err := os.Stat(w.cache); !os.IsNotExist(err) {
+		t.Fatalf("rejected arguments created the snapshot directory: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(w.dir, "baseline.json")); !os.IsNotExist(err) {
+		t.Fatal("rejected arguments wrote a baseline")
 	}
 	var out, errs bytes.Buffer
 	if code := parseBook([]string{"--root", w.dir, "--entry", "book.adoc", "--image", "fixture:local", "--snapshot-cache", w.cache}, &out, &errs); code != 2 {

@@ -23,6 +23,9 @@ func bindSnapshotFlags(f *flag.FlagSet) snapshotFlags {
 	}
 }
 
+// requested reports whether either flag was given; open validates the pair.
+func (s snapshotFlags) requested() bool { return *s.dir != "" || *s.policy != "" }
+
 // open returns nil when reuse was not requested.
 func (s snapshotFlags) open() (*asciidoc.SnapshotCache, error) {
 	if *s.dir == "" && *s.policy == "" {
