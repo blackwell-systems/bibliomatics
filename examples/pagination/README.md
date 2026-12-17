@@ -70,8 +70,9 @@ and fail edition comparison with changed width.
 
 This is an initial PL0 baseline. Page numbering is continuous. Page-label resets,
 true paged footnote placement, semantic checks on all running heads, independently
-timed asset/CSS phases, raster acceptance, larger-scale measurements and hosted
-verification remain open. Never extrapolate throughput from the smoke fixture.
+timed asset/CSS phases, and raster acceptance remain open.
+The [hosted measurements](results/hosted/README.md) cover every scale through
+2,013 actual pages. Never extrapolate throughput from the smoke fixture.
 See the [research roadmap](../../docs/architecture/parallel-pagination-roadmap.md).
 
 ## Local smoke measurement
