@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition', 'profile', 'patch']
+        options: ['baseline', 'partition', 'profile', 'patch', 'batch']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -457,3 +457,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: build/patch/
+
+  # #49: multi-theme render-cache batch over the pagination fixture: cold,
+  # warm, forced parallel, single-theme edit, shared-input edit and resume.
+  batch:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'batch'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      RPATCH: ${{ inputs.renderer_patch }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Run the multi-theme batch scenarios
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          if [ "$RPATCH" != "none" ]; then
+            node examples/pagination/test_offset_walk.mjs
+            python3 examples/pagination/renderer_patch.py "$RPATCH"
+          fi
+          python3 examples/render-batch/pagination-batch.py --tool build/bibliomatics \
+            --cli examples/pagination/node_modules/.bin/vivliostyle --browser "$CHROME" \
+            --out build/batch --scale "$SCALE" --chapters "$CHAPTERS" --themes light,dark,wide --workers 2,3
+      - name: Summarize
+        if: always()
+        run: |
+          if [ -f build/batch/reports/summary.json ]; then
+            jq -r '"passed: \(.passed)", (.runs[] | "\(.name) workers=\(.workers) exit=\(.exit) seconds=\(.seconds) \(.statuses|tostring) parity=\(.parity // {}|tostring)")' \
+              build/batch/reports/summary.json | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RPATCH }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/batch/reports/
+            build/batch/pdfs/
