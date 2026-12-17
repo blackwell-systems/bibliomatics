@@ -73,11 +73,11 @@ class Labels(unittest.TestCase):
     def test_css_is_opt_in(self):
         self.assertEqual(designs.css(), "")
         both = designs.css("front-roman", "paged")
-        self.assertIn("counter(page, lower-roman)", both)
         self.assertIn("@page front:blank { @bottom-center { content: none; } }", both)
-        self.assertIn("#_sector_1 { page: body-start; }", both)
-        self.assertIn("@page body-start { counter-reset: page 0; }", both)
-        self.assertIn("@page body-start:blank { @bottom-center { content: none; } }", both)
+        self.assertIn("#content, #footnotes, #footer { page: body; }", both)
+        self.assertIn("counter-increment: page 0 tbk-front-page 1;", both)
+        self.assertIn("counter(tbk-front-page, lower-roman)", both)
+        self.assertNotIn("counter-reset", designs.LABEL_CSS)
         self.assertIn("float: footnote", both)
         self.assertIn("::footnote-call { content: none; }", both)
         with self.assertRaises(ValueError):
@@ -98,14 +98,6 @@ class Labels(unittest.TestCase):
             (path / "print_index.css").write_text("/* control */")
             generate(path, path, 16, "light", 8, "numbered", "front-roman", "paged")
             self.assertEqual(designs.element_page_resets((path / "layout.css").read_text()), [])
-
-    def test_front_unit_sentinel(self):
-        items, _, _ = partition.split(BOOK, "part", index=True)
-        units = unitplan.prepare(items, unitplan.incoming(items), 1)
-        self.assertTrue(units["part0.html"].endswith(unitplan.FRONT_SENTINEL + unitplan.CLOSE))
-        self.assertTrue(units["part1.html"].endswith(unitplan.SENTINEL + unitplan.CLOSE))
-        self.assertEqual(unitplan.prepare(items, unitplan.incoming(items)),
-                         {**units, "part0.html": units["part0.html"].replace(unitplan.FRONT_SENTINEL, unitplan.SENTINEL)})
 
     def test_generated_sources(self):
         from fixture import ACCEPTANCE, HERE, manuscript
@@ -179,17 +171,12 @@ class Labels(unittest.TestCase):
         self.assertEqual(unitplan.printed({"unit-0": 5}, designs.Labels()), {"unit-0": 5})
 
 
-    def test_reset_never_ends_a_spine_item(self):
-        parts, _, _ = partition.split(BOOK, "part")
-        kept, _, _ = partition.split(BOOK, "part", keep="_sector_1")
-        self.assertEqual(kept, parts)  # The next cut is a part: unchanged.
-        chapters, _, _ = partition.split(BOOK, "chapter")
-        joined, owner, _ = partition.split(BOOK, "chapter", keep="_sector_1")
-        self.assertEqual(len(joined), len(chapters) - 1)
-        self.assertEqual((owner["_sector_1"], owner["unit-0"]), ("part1.html", "part1.html"))
-        self.assertEqual(owner["_sector_2"], "part2.html")
-        with self.assertRaises(ValueError):
-            partition.split(BOOK, "chapter", keep="_sector_9")
+    def test_spine_layouts_refuse_front_labels(self):
+        for layout in ("spine", "spine-strings", "spine-reconciled", "spine-spliced"):
+            self.assertIn("not supported across spine items", benchmark.refusal(layout, "front-roman"))
+            self.assertIsNone(benchmark.refusal(layout, "decimal"))
+        for layout in ("monolithic", "manifest", "units-assembled"):
+            self.assertIsNone(benchmark.refusal(layout, "front-roman"))
 
     def test_contents_labels(self):
         entries = designs.contents(BOOK)

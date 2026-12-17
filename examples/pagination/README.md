@@ -218,23 +218,25 @@ alike; without them the generated sources and stylesheet are unchanged.
 transforms and the checks.
 
 `--page-labels front-roman` numbers the front matter (title and contents) in
-lower-roman folios on a named `front` page, leaves the blank before the body
-without a folio and restarts the body at 1: the first part heading is a named
-`body-start` page whose page context resets the counter, the same form the
-assembled units use. An element reset is refused: it opens a nested document
-scope of the page counter, and margin boxes print the innermost scope, so in
-run 50070104613 a reset on the content wrapper made every body page and every
-contents entry print 1 while the index pages after the wrapper printed the
-correct 26 and 27. Neither the CLI nor Core writes `/PageLabels` (confirmed in
-that run's PDF), so the labels are page text only and viewers keep physical
-page numbers. Everything that
+lower-roman on a named `front` page, leaves the blank before the body without a
+folio and counts the body from 1 with no reset at all: front pages set
+`counter-increment: page 0` and print their own `tbk-front-page` counter. The
+content wrapper and endnote container share the named page `body`, the naming
+that paginated exactly like the default in run 50070104613. Two reset designs
+failed and are documented in `designs.py`: an element reset (every body page
+printed 1, run 50070104613) and a page-context reset on a named part-heading
+page (lost recto blank and repeated folios, run 50071770244); runs with these
+labels refuse element page-counter resets. Spine layouts refuse the design,
+because Core starts each spine item's counter at the previous item's last page
+counter plus one and counts the blank inserted at an item start; monolithic,
+manifest and assembled units honour it. Neither the CLI nor Core writes
+`/PageLabels` (confirmed in the run 50070104613 PDF), so the labels are page
+text only and viewers keep physical page numbers. Everything that
 assumed folio equals physical page now uses the label of the page:
 
 - every run checks that the last text line of each page is its label;
 - the preflight manifest's `first_numbered_page` is the physical body start
   (the page of `_sector_1`), so the index's printed numbers are body labels;
-- reconciliation and splicing leave the unnumbered front blank alone and
-  stand-in pages reset the counter to the printed label;
 - assembled units take the label of their start, the body unit keeps its own
   reset, the contents and index print body labels, and every unit folio is
   checked. A unit that would start inside the front matter is refused.

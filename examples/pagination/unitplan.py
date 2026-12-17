@@ -107,26 +107,13 @@ def sentinel(text):
     return text[:-len(CLOSE)] + SENTINEL + CLOSE
 
 
-FRONT_SENTINEL = '<div class="tbk-unit-end" style="page: tbk-unit-end"></div>\n'
-
-
-def prepare(items, targets, front=0):
-    """Base text of every unit: unit styles, exposed targets, end sentinels.
-
-    The first ``front`` units end inside the front matter. Their sentinel has
-    its own named page, so the blank before it takes the previous page's
-    type (ops.ts lines 1009-1021 and 3123-3134), a front blank without a
-    folio as in the control.
-    """
+def prepare(items, targets):
+    """Base text of every unit: unit styles, exposed targets, end sentinels."""
     names = list(items)
     out = {}
-    for i, name in enumerate(names):
+    for name in names:
         text = expose(head(items[name], STYLE), targets.get(name, ()))
-        if name != names[-1]:
-            text = sentinel(text)
-            if i < front:
-                text = text[:-len(SENTINEL + CLOSE)] + FRONT_SENTINEL + CLOSE
-        out[name] = text
+        out[name] = text if name == names[-1] else sentinel(text)
     return out
 
 
@@ -339,7 +326,7 @@ def build(path, record, args, cli):
     users = consumers(items)
     body = body_unit(items, getattr(args, "page_labels", "decimal"))
     targets = incoming(items)
-    base = prepare(items, targets, body or 0)
+    base = prepare(items, targets)
     css = (path / "layout.css").read_text()
     literal = literal_css(css)
     if args.port + 1 + 3 * count > 65535:

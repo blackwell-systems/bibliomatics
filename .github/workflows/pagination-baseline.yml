@@ -231,6 +231,10 @@ jobs:
             variants="spine-strings:chapter spine-strings:part"
             if [ "$VARIANTS" = "all" ]; then variants="manifest:part $variants"; fi
           fi
+          case "$DESIGN" in
+            # Spine layouts refuse front-matter labels (benchmark.refusal).
+            front-roman|both) variants="manifest:part" ;;
+          esac
           for variant in $variants; do
             layout=${variant%%:*}; split=${variant##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout-$split" \
@@ -284,9 +288,11 @@ jobs:
             required="build/partition/spine-strings-part/report.json build/partition/spine-strings-chapter/report.json"
           fi
           if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
+          case "$DESIGN" in front-roman|both) required="build/partition/manifest-part/report.json" ;; esac
           if [ "$VARIANTS" = "assembled" ]; then
             required=""
             if [ "$BLANKS" = "numbered" ]; then required="build/partition/spine-reconciled-chapter/report.json"; fi
+            case "$DESIGN" in front-roman|both) required="build/partition/manifest-part/report.json" ;; esac
             for run in pipelined-w1 pipelined-w2 two-pass-w2; do required="$required build/partition/assembled-$run/report.json"; done
           fi
           # shellcheck disable=SC2086
@@ -423,7 +429,9 @@ jobs:
           read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           python3 examples/pagination/renderer_patch.py offset-walk
           status=0
-          for variant in monolithic:part spine-spliced:chapter; do
+          variants="monolithic:part spine-spliced:chapter"
+          case "$DESIGN" in front-roman|both) variants="monolithic:part" ;; esac
+          for variant in $variants; do
             layout=${variant%%:*}; split=${variant##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/patch/patched-$layout-$split" \
               --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" "${design[@]}" \
@@ -438,7 +446,10 @@ jobs:
               render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
                 layout: .phase_seconds.layout}], findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
           done
-          jq -e '.equivalent' build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json
+          required="build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json"
+          case "$DESIGN" in front-roman|both) required="build/patch/patched-monolithic-part/report.json" ;; esac
+          # shellcheck disable=SC2086
+          jq -e '.equivalent' $required
       - uses: actions/upload-artifact@v4
         if: always()
         with:
