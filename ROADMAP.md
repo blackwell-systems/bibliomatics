@@ -29,6 +29,8 @@ Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/
 
 [Native incremental AsciiDoc processing #52](https://github.com/blackwell-systems/bibliomatics/issues/52) starts with NP0, a [parser profile](examples/parsing/README.md) of the existing Asciidoctor path on the same public fixture. NP0 is measured through 2,000 pages: parsing grows about linearly and is a small share of rendering; includes and repeated parses across commands are the main costs.
 
+For #49 P1, `parse`, `dependencies` and `check` can opt in to [reusing parse snapshots](docs/architecture/parser-validation.md#reuse-parse-snapshots) bound to their exact inputs, so a check loop parses each entry once per source state. Release checks always parse fresh. Hosted measurements of the saving are pending.
+
 ## Documentation workstream
 
 [Documentation roadmap D0–D11](docs/documentation-roadmap.md) runs alongside persistence and execution work. Prioritize first-time adoption, accurate status, reproducible examples and accessible navigation without changing runtime authority.

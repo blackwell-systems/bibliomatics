@@ -12,7 +12,8 @@ from probe import describe
 # Commands whose parser work runs in a container owned by the Docker daemon:
 # wait4 CPU and RSS describe only the client process tree.
 CLIENT_ONLY = ("warm-container-start", "floor-container", "floor-container-asciidoctor", "floor-exec",
-               "extract-container", "extract-exec", "parse", "dependencies", "check")
+               "extract-container", "extract-exec", "parse", "dependencies", "check", "check-fill",
+               "check-reuse", "dependencies-reuse")
 PHASE_NAMES = ("library", "setup", "load", "walk", "convert", "resolve", "serialize", "write")
 # Outputs that must be byte-identical across repeated runs of one fixture.
 DETERMINISTIC = {
@@ -181,10 +182,41 @@ def checks(report, out):
         "documented_differences": "snapshot node path/line, inline source_path/source_line, includes and "
                                   "include_events; raw prose_source/title_source compared after substituting "
                                   "the tagged variant's header attributes"}
+    result["snapshot_reuse"] = snapshot_reuse(report, out, fixtures, ordinals)
     for check in result.values():
         if not check["required"]:
             check["passed"] = True
     return result
+
+
+def snapshot_reuse(report, out, fixtures, ordinals):
+    """Parse once, then reuse: same results as a fresh check, no second parse.
+
+    For each fixture and repetition the fill run must parse and store every
+    document, the reuse run must reuse every document, both reports must equal
+    the fresh check report apart from the snapshot record, and dependencies
+    with reuse must print exactly what the fresh run printed.
+    """
+    outcomes = {}
+    for fx in fixtures:
+        for o in ordinals:
+            if not _stages(report, "check-fill", fx, o, ok=False):
+                continue
+            fresh = _load(out, o, fx, "check.json")
+            fill = _load(out, o, fx, "check-fill.json")
+            reuse = _load(out, o, fx, "check-reuse.json")
+            ok = None not in (fresh, fill, reuse)
+            if ok:
+                ok = (all(u.get("source") == "parsed" and u.get("stored") for u in fill.get("snapshots", []))
+                      and all(u.get("source") == "reused" for u in reuse.get("snapshots", []))
+                      and bool(fill.get("snapshots")) and bool(reuse.get("snapshots"))
+                      and "snapshots" not in fresh)
+                plain = {k: v for k, v in fresh.items()}
+                ok = ok and all({k: v for k, v in r.items() if k != "snapshots"} == plain for r in (fill, reuse))
+            deps = _digest(report, "dependencies", fx, "dependencies.out", o)
+            ok = ok and deps is not None and deps == _digest(report, "dependencies-reuse", fx, "dependencies-reuse.out", o)
+            outcomes[f"{fx}/run{o}"] = bool(ok)
+    return {"passed": all(outcomes.values()), "required": True, "runs": outcomes}
 
 
 def block_counts(report, out):
@@ -342,15 +374,18 @@ def markdown(report):
                          + f" | {_f(_median(e['in_process_cpu_seconds']))} | {_f(rss / 1024 if rss else None, 1)} |")
     lines += ["", "## Production parse path", "",
               "Go side is `parse` minus `extract-container`, a difference of medians from separate "
-              "runs, so it is approximate and can be negative within noise.", "",
-              "| Fixture | parse | extract-container | Go side | document | lint | references | dependencies | check |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+              "runs, so it is approximate and can be negative within noise. `check-fill` parses "
+              "and stores a snapshot; `check-reuse` and `dependencies-reuse` must reuse it.", "",
+              "| Fixture | parse | extract-container | Go side | document | lint | references | dependencies | check "
+              "| check-fill | check-reuse | dependencies-reuse |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for fixture in stats:
         if fixture == "host":
             continue
         parse, extract = _steady(stats, fixture, "parse"), _steady(stats, fixture, "extract-container")
         go = parse - extract if parse is not None and extract is not None else None
-        rest = [_steady(stats, fixture, s) for s in ("document", "lint", "references", "dependencies", "check")]
+        rest = [_steady(stats, fixture, s) for s in ("document", "lint", "references", "dependencies", "check",
+                                                    "check-fill", "check-reuse", "dependencies-reuse")]
         lines.append(f"| {fixture} | {_f(parse)} | {_f(extract)} | {_f(go)} | " + " | ".join(map(_f, rest)) + " |")
     lines += ["", "## Reuse baselines", "",
               "Fresh process per run against one long-lived process. 'Later' is the median over "

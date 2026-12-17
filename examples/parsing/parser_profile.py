@@ -26,10 +26,13 @@ FLOORS = ("floor-ruby", "floor-asciidoctor-require", "floor-asciidoctor-version"
           "floor-container", "floor-container-asciidoctor", "floor-exec")
 STAGES = ("convert-html", "convert-print-index", "extract-host-plain", "extract-host",
           "extract-container", "extract-exec", "parse", "document", "lint", "references",
-          "dependencies", "check")
+          "dependencies", "check", "check-fill", "check-reuse", "dependencies-reuse")
 # Exit statuses that still mean the measured work completed. check exits 1
 # when it reports blocking findings; its report records the count.
-ACCEPT = {"check": (0, 1)}
+ACCEPT = {"check": (0, 1), "check-fill": (0, 1), "check-reuse": (0, 1)}
+# Parse snapshot reuse (#49 P1): the fill run parses and stores, the reuse
+# runs must reuse the stored snapshot without parsing.
+SNAPSHOT_STAGES = {"check-fill": "parse-on-miss", "check-reuse": "require"}
 REQUIRE_LIBRARY = "require 'asciidoctor'"
 
 
@@ -109,7 +112,7 @@ class Profiler:
         if profile:
             record["profile"] = profile
             record["phases"] = probe.phases(profile)
-        if not record["ok"] or name == "check":
+        if not record["ok"] or name.startswith("check"):
             record["stderr_tail"] = self.redact(text[-4000:])
         files = {}
         for path in ([out_file] if out_file else []) + list(outputs):
@@ -166,6 +169,7 @@ class Profiler:
         for scale in a.scales:
             for variant in a.variants:
                 fx = corpus.write(self.fixtures / f"{variant}-{scale}", scale, variant)
+                corpus.age(self.fixtures / fx["name"])
                 self.report["fixtures"].append(fx)
         self.save()
 
@@ -233,12 +237,32 @@ class Profiler:
         self.stage("dependencies", ordinal, name,
                    [a.tool, "dependencies", "--root", root, "--entry", entry, "--parser-image", a.image, "--manifest"],
                    env=env, stdout=True)
-        record = self.stage("check", ordinal, name,
-                            [a.tool, "check", "--root", root, "--parser-image", a.image, "--report", rd / "check.json"],
-                            env=env, outputs=[rd / "check.json"])
-        result = summary.load_json(rd / "check.json")
+        self.check_stage("check", ordinal, name, root, rd, env, [])
+        # A fresh snapshot directory per fixture and repetition: one parse
+        # fills it, then check and dependencies must reuse it.
+        cache = self.out / "snapshots" / f"run{ordinal}" / name
+        for stage, policy in SNAPSHOT_STAGES.items():
+            self.check_stage(stage, ordinal, name, root, rd, env,
+                             ["--snapshot-cache", cache, "--snapshot-policy", policy])
+        self.stage("dependencies-reuse", ordinal, name,
+                   [a.tool, "dependencies", "--root", root, "--entry", entry, "--parser-image", a.image, "--manifest",
+                    "--snapshot-cache", cache, "--snapshot-policy", "require"], env=env, stdout=True)
+        shutil.rmtree(cache, ignore_errors=True)
+        if ordinal > 0:
+            self.prune(rd)
+
+    def check_stage(self, stage, ordinal, name, root, rd, env, extra):
+        a = self.args
+        report = rd / f"{stage}.json"
+        record = self.stage(stage, ordinal, name,
+                            [a.tool, "check", "--root", root, "--parser-image", a.image, "--report", report, *extra],
+                            env=env, outputs=[report])
+        result = summary.load_json(report)
         if result is not None:
             record["blocking"] = result.get("blocking")
+            if "snapshots" in result:
+                record["snapshots"] = [{k: u.get(k) for k in ("entry", "source", "stored", "reason")}
+                                       for u in result["snapshots"]]
             # check also exits 1 when the manuscript could not be parsed.
             if (result.get("check_scope") or {}).get("manuscript_unavailable"):
                 record["ok"] = False
@@ -246,8 +270,6 @@ class Profiler:
         elif record["ok"]:
             record["ok"] = False
         self.save()
-        if ordinal > 0:
-            self.prune(rd)
 
     def prune(self, directory, limit=1 << 20):
         """Drop large repeat outputs after hashing; run0 keeps every file."""
