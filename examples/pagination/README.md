@@ -172,6 +172,21 @@ must resolve to exactly one of them. The workflow's `partition` experiment runs
 all three layouts sequentially on one runner and fails unless both candidates
 are logically equivalent to the monolithic control.
 
+## CPU profiles of layout
+
+`--profile-cpu` launches the browser through a wrapper that adds a fixed
+remote debugging port, attaches `cdp_profile.mjs` to the viewer page over the
+Chrome DevTools Protocol and samples the V8 profiler every 2 ms from page
+load until the renderer reports that it is building the PDF. The profile is
+saved as `render.cpuprofile` (loadable in browser developer tools), and
+`profile_summary.py` writes self and inclusive time per function to
+`profile-summary.json`, mapping bundled frames to the original Vivliostyle
+sources through the package source maps. Time spent in browser layout that
+script triggers is attributed to the calling function. Profiling adds
+overhead, so compare where time goes, not the elapsed times. The workflow's
+`profile` experiment profiles the monolithic and chapter-split layouts at
+one scale on one runner.
+
 ## Local smoke measurement
 
 At clean commit `8cb70a1843d188d2edab09cd6adc6f8b8a4ad5a2`, run the command above

@@ -91,6 +91,42 @@ def expectations(pages, targets, port, names=None, chapters=8):
                     for e in entries]))
 
 
+def profiled(path, args):
+    """Return the browser to launch and a callback, starting a CPU profiler.
+
+    A wrapper adds a fixed remote debugging port (the last value of a repeated
+    switch wins, and the CLI reads the port the browser reports), so the
+    profiler can attach to the viewer page while the CLI keeps control.
+    """
+    if not args.profile_cpu:
+        return args.browser, None, None
+    port = args.port + 100
+    wrapper = path/"browser-cdp.sh"
+    wrapper.write_text(f'#!/bin/sh\nexec "{args.browser}" "$@" --remote-debugging-port={port}\n')
+    wrapper.chmod(0o755)
+    stop = path/"profile.stop"
+    log = (path/"profiler.log").open("w")
+    proc = subprocess.Popen(["node", str(HERE/"cdp_profile.mjs"), str(port), str(path/"render.cpuprofile"),
+                             str(stop), "2000"], stdout=log, stderr=subprocess.STDOUT)
+
+    def on_marker(key):
+        if key == "export":
+            stop.touch()  # Layout finished: collect the profile before PDF export.
+    return wrapper, on_marker, proc
+
+
+def finish_profile(path, record, proc):
+    if proc is None:
+        return
+    proc.wait(timeout=180)
+    record["profiler_returncode"] = proc.returncode
+    if proc.returncode == 0:
+        summary = subprocess.check_output(["python3", str(HERE/"profile_summary.py"), str(path/"render.cpuprofile"),
+                                           "--maps", str(HERE/"node_modules/@vivliostyle"), "--top", "60"], text=True)
+        (path/"profile-summary.json").write_text(summary)
+        record["profile"] = {k: v for k, v in json.loads(summary).items() if k in ("profiled_ms", "samples")}
+
+
 def word_counts(pdf):
     text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True).split("\f")
     if text.pop() != "":
@@ -281,8 +317,11 @@ def run(path, record, args):
         record["config_sha256"] = sha(path/"vivliostyle.config.json")
         source = ["-c", "vivliostyle.config.json"]
     if record.get("reconciliation", {}).get("final_pass", True):
+        browser, on_marker, profiler = profiled(path, args)
         measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
-                "--executable-browser", args.browser, "--timeout", "2147483", "-o", "book.pdf"])
+                "--executable-browser", browser, "--timeout", "2147483", "-o", "book.pdf"],
+                on_marker=on_marker)
+        finish_profile(path, record, profiler)
     pdf = path/"book.pdf"
     record.update(pdf_sha256=sha(pdf), pdf_bytes=pdf.stat().st_size)
     if args.layout == "spine-reconciled":
@@ -332,6 +371,8 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--profile-cpu", action="store_true",
+                        help="sample the renderer page's CPU profile through layout (adds overhead)")
     parser.add_argument("--blank-folios", choices=BLANK_FOLIOS, default="numbered",
                         help="edition design for intentionally blank pages (control and candidate alike)")
     parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8,

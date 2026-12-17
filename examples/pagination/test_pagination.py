@@ -116,6 +116,23 @@ class Pagination(unittest.TestCase):
         with self.assertRaises(ValueError):
             blank_owners([12], anchors, {"a": "p1", "b": "p3"}, items)
 
+    def test_profile_summary(self):
+        import profile_summary
+        frame = lambda name: {"functionName": name, "url": "", "lineNumber": 0, "columnNumber": 0}
+        profile = {"nodes": [{"id": 1, "callFrame": frame("(root)"), "children": [2]},
+                             {"id": 2, "callFrame": frame("layout"), "children": [3]},
+                             {"id": 3, "callFrame": frame("measure"), "children": [4]},
+                             {"id": 4, "callFrame": frame("layout"), "children": []}],
+                   "samples": [3, 3, 2, 4], "timeDeltas": [1000, 1000, 2000, 1000],
+                   "startTime": 0, "endTime": 5000}
+        result = profile_summary.summarize(profile, {}, 10)
+        self_ms = {r["function"]: r["ms"] for r in result["self"]}
+        incl_ms = {r["function"]: r["ms"] for r in result["inclusive"]}
+        self.assertEqual(self_ms, {"measure": 2.0, "layout": 3.0})
+        # Recursion counts once per sample for inclusive time.
+        self.assertEqual((incl_ms["layout"], incl_ms["measure"], incl_ms["(root)"]), (5.0, 3.0, 5.0))
+        self.assertEqual(profile_summary.vlq("AAgBC"), [0, 0, 16, 1])
+
     def test_logical_destinations(self):
         text = ('Page  Destination                 Name\n'
                 '     3 [ XYZ   56  785 null      ] "viv-id-http:003a:002fpart1:002ehtml:0023unit-0"\n'
