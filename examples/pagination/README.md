@@ -173,8 +173,9 @@ chapter) and the index. Each unit:
   the unit ends on a recto the renderer inserts the same numbered `:blank`
   page as the control, inside the document; the sentinel page is dropped;
 - gets a hidden empty link to each of its anchors that only other units link
-  to, so that the renderer emits a named destination for it. A missing
-  destination fails the run;
+  to, so that the renderer emits a named destination for it. This is an
+  unverified hypothesis (the CLI relies on hidden contents links for outline
+  destinations); a missing destination fails the run;
 - prints literal global pages instead of `target-counter` when it is the
   contents or the index (`data-tbk-page`). Any other page-dependent generated
   content is refused.

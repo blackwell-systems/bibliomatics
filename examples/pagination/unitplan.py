@@ -24,6 +24,10 @@ equivalence gate):
   (epub.ts lines 1387-1392). The harness checks every printed folio.
 * An anchor that only other units link to gets a hidden empty link in its
   own unit, so that the renderer emits a named destination for it there.
+  This is unverified: renderers emit destinations only for link targets,
+  and the CLI relies on hidden contents links for the outline (CLI
+  ``pdf.ts`` lines 350-352, Core ``toc.ts`` lines 315-318). A missing
+  destination fails the run.
 """
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import html as markup
@@ -113,7 +117,14 @@ def prepare(items, targets):
 
 
 def start(text, page):
-    """Start the page counter at ``page`` on the unit's first page."""
+    """Start the page counter at ``page`` on the unit's first page.
+
+    In Core 2.45.1 a page-context reset defines the counter (counters.ts
+    lines 1228-1232) and the implicit page increment still applies because
+    the reset is not a document reset (lines 1150-1164). Later pages start
+    from the previous page's value (lines 1171-1181) unless a page sets
+    ``counter-reset: none``, which restores the pre-override base.
+    """
     if page < 1 or page % 2 == 0:
         raise ValueError("units start on odd pages")
     if page == 1:
