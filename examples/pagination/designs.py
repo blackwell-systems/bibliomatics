@@ -4,34 +4,45 @@ Both designs apply identically to the monolithic control and every candidate
 layout. The default fixture adds nothing, so its sources stay byte-identical.
 
 Page labels (``front-roman``): the front matter (title and contents) is a
-named page ``front`` with a lower-roman folio, the blank before the body
-carries no folio, and the body restarts at 1 on the first part heading, a
-named page ``body-start`` whose page context resets the page counter.
-Pinned Core 2.45.1 support:
+named page ``front`` printing its own lower-roman counter, the blank before
+the body carries no folio, and the body starts at 1 without any reset: front
+pages do not increment the page counter. Pinned Core 2.45.1 support:
 
-* named pages through the ``page`` property select ``@page front`` and
-  ``@page body-start``, also combined with ``:blank`` (css-page.ts lines
-  3213-3219 and 3267-3269); ``lower-roman`` is built in (assets.ts lines
-  1781-1785);
-* a page starting at a wrapper takes the named page of its first in-flow
-  child (ops.ts lines 1009-1040), so the first body page is ``body-start``
-  whether it starts at the content wrapper or at the heading, in the control
-  and in a spine item or unit that begins with the body;
-* a blank page whose next element has an explicit named page takes the
-  previous page's type (ops.ts lines 1009-1021 and 3123-3134), so the blank
-  after the front matter is a ``front`` (or, if it resolves to the next
-  element, ``body-start``) blank; both are left without a folio;
-* a page-context ``counter-reset: page 0`` defines the counter and the
-  implicit increment still applies, so the page prints 1 and later pages
-  continue from it (counters.ts lines 1150-1164, 1171-1181 and 1228-1232).
-  Assembled units already rely on this form with ``@page :first``.
+* named pages select ``@page front`` and ``@page front:blank`` (css-page.ts
+  lines 3213-3219 and 3267-3269); ``lower-roman`` is built in (assets.ts
+  lines 1781-1785);
+* an explicit ``counter-increment: page 0`` suppresses the implicit page
+  increment (counters.ts lines 1150-1158) and a custom page counter is
+  defined at 0 and incremented in the same page context (lines 1234-1244),
+  so front pages keep the page counter at 0, number themselves i, ii, ...,
+  and the first body page prints 1 by the ordinary increment;
+* the content wrapper and the endnote container share one named page
+  ``body``, so the only page-type change is front to body. Each element
+  whose page type changes is given a page break and moves the previous and
+  current page types (vgen.ts lines 1684-1711); the blank after the front
+  matter then takes the previous type ``front`` (ops.ts lines 1009-1021 and
+  3123-3134). Run 50070104613 used exactly this naming: 29 pages, the part
+  heading on page 3 and an unnumbered blank on page 2, as in the default.
 
-An element ``counter-reset: page`` is not used: it opens a nested document
-scope of the counter (css-cascade.ts lines 3937-3951) and a margin-box
-``counter(page)`` adjusts only the outermost scope and prints the innermost
-(lines 2954-2965), so every page that starts inside the element prints the
-reset value until the scope ends (lines 4128-4140). A reset on the content
-wrapper made every body page print 1.
+Rejected, with evidence:
+
+* an element ``counter-reset: page`` opens a nested document scope of the
+  counter (css-cascade.ts lines 3937-3951); a margin-box ``counter(page)``
+  adjusts only the outermost scope and prints the innermost (lines
+  2954-2965), so every page inside the element printed the reset value
+  (run 50070104613: every body page printed 1 until the wrapper ended);
+* a named page ``body-start`` on the part heading with a page-context reset
+  left the wrapper between ``front`` and ``body-start`` unnamed. That
+  extra page-type change put a plain page break on the wrapper, the
+  heading lost its recto blank, and the reset type persisted over several
+  pages (run 50071770244: 27 pages, heading on page 2, folio 2 on pages 2
+  to 4). Page-context resets are local overrides for margin boxes
+  (css-cascade.ts lines 2899-2903, counters.ts lines 1171-1181).
+
+Spine layouts are refused with this design: the next spine item's counter
+starts at the previous item's last page counter plus one (epub.ts lines
+4131-4142), which assumes every page increments, and the blank the renderer
+inserts at an item start belongs to that item and increments it.
 
 Neither the CLI nor Core writes ``/PageLabels`` (no occurrence in CLI 11.3.3
 or Core 2.45.1 sources), so printed labels exist only as page text and PDF
@@ -56,13 +67,14 @@ FOOTNOTES = ("endnotes", "paged")
 # The first part heading: the body restarts its numbering here.
 BODY_ANCHOR = "_sector_1"
 LABEL_CSS = """
-/* Opt-in page labels: roman front matter, body restarting at 1. */
+/* Opt-in page labels: roman front matter, body counted from 1. */
 #header { page: front; }
-#_sector_1 { page: body-start; }
-@page front { @bottom-center { content: counter(page, lower-roman); } }
+#content, #footnotes, #footer { page: body; }
+@page front {
+  counter-increment: page 0 tbk-front-page 1;
+  @bottom-center { content: counter(tbk-front-page, lower-roman); }
+}
 @page front:blank { @bottom-center { content: none; } }
-@page body-start { counter-reset: page 0; }
-@page body-start:blank { @bottom-center { content: none; } }
 """
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 

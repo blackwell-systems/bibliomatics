@@ -236,6 +236,17 @@ def splice(provisional, standin, blanks, out):
     subprocess.run(["qpdf", str(provisional), "--pages", *args, "--", str(out)], check=True)
 
 
+def refusal(layout, page_labels):
+    """Why a layout cannot honour the fixture design, or None."""
+    if page_labels != "decimal" and layout.startswith("spine"):
+        # The next spine item's page counter is the previous item's last page
+        # counter plus one (Core 2.45.1 epub.ts lines 4131-4142), and the blank
+        # inserted at an item start counts, so pages that do not increment the
+        # counter (the front matter) cannot end a spine item.
+        return "front-matter page labels are not supported across spine items; use monolithic, manifest or units-assembled"
+    return None
+
+
 def labels(pdf, page_labels):
     """Printed labels of a rendered PDF: the body start is its first part heading."""
     if page_labels == "decimal":
@@ -323,9 +334,7 @@ def run(path, record, args):
             # The fixture's running head is the instrument string set by each h2.
             strings = None if args.layout == "spine" else ("instrument", "h2")
             html = (path/"book.html").read_text()
-            # A page-number reset must not end a spine item (see partition.split).
-            keep = designs.BODY_ANCHOR if args.page_labels != "decimal" else None
-            split = partition.write(path, html, "Field instruments", strings, args.split, keep=keep)
+            split = partition.write(path, html, "Field instruments", strings, args.split)
             if args.layout == "spine-spliced":
                 # One full pass, then replace only the inserted blanks with numbered ones.
                 measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
@@ -355,7 +364,7 @@ def run(path, record, args):
                 record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after),
                                                 final_pass=bool(after))
                 if after:
-                    split = partition.write(path, html, "Field instruments", strings, args.split, after, keep)
+                    split = partition.write(path, html, "Field instruments", strings, args.split, after)
                 else:
                     # Nothing to reconcile: the provisional render is already final.
                     shutil.copy2(path/"provisional.pdf", path/"book.pdf")
@@ -456,6 +465,8 @@ def main():
     args.browser = args.browser.resolve(strict=True)
     if args.reference:
         args.reference = args.reference.resolve(strict=True)
+    if refusal(args.layout, args.page_labels):
+        parser.error(refusal(args.layout, args.page_labels))
     if args.layout in ("spine-reconciled", "spine-spliced") and args.blank_folios == "none":
         parser.error("reconciliation finds inserted blanks by their missing folio; use spine-strings")
     if args.layout == "units" and args.reference:
