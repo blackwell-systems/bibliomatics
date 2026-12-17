@@ -201,16 +201,22 @@ def run(path, record, args):
                         "--port", str(args.port), "--executable-browser", args.browser,
                         "--timeout", "2147483", "-o", "provisional.pdf"])
                 blanks, after = spread_blanks(path/"provisional.pdf", split)
-                split = partition.write(path, html, "Field instruments", strings, args.split, after)
-                record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after))
+                record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after),
+                                                final_pass=bool(after))
+                if after:
+                    split = partition.write(path, html, "Field instruments", strings, args.split, after)
+                else:
+                    # Nothing to reconcile: the provisional render is already final.
+                    shutil.copy2(path/"provisional.pdf", path/"book.pdf")
             save(path/"partition.json", split)
             record["partition"] = {k: v for k, v in split.items() if k not in ("anchor_owner", "first_anchors")}
         else:
             save(path/"vivliostyle.config.json", dict(title="Field instruments", entry=["book.html"], workspaceDir="."))
         record["config_sha256"] = sha(path/"vivliostyle.config.json")
         source = ["-c", "vivliostyle.config.json"]
-    measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
-            "--executable-browser", args.browser, "--timeout", "2147483", "-o", "book.pdf"])
+    if record.get("reconciliation", {}).get("final_pass", True):
+        measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
+                "--executable-browser", args.browser, "--timeout", "2147483", "-o", "book.pdf"])
     pdf = path/"book.pdf"
     record.update(pdf_sha256=sha(pdf), pdf_bytes=pdf.stat().st_size)
     if args.layout == "spine-reconciled":

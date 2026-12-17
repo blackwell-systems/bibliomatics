@@ -123,7 +123,9 @@ For each one, the item ending before it receives an explicit trailing blank
 page (a named page with the folio and no running head, like the monolithic
 `:blank` page), and the final pass renders the corrected items. The report
 records the provisional blanks, padded items, any remaining unnumbered blank
-pages and both render stages; total time includes both passes.
+pages and both render stages; total time includes both passes. When the
+provisional pass finds no inserted blank, it is already final and the second
+pass is skipped (`final_pass` is false).
 
 `units` renders every `spine-strings` item as an independent publication with
 its own directory, configuration, port and browser, through a pool of
