@@ -110,9 +110,15 @@ explicitly in PL2.
 `--split chapter` also cuts before every top-level chapter, so each part
 heading, chapter and the index become separate items; only an item that
 opens with a part heading inherits a carried string. `spine-reconciled`
-renders the `spine-strings` publication twice. The provisional pass finds the
+renders the `spine-strings` publication twice. With chapter granularity the
+index item begins inside the converter's footnotes container (the print-index
+extension inserts the index there), so that one cut crosses an element
+boundary; the renderer's HTML parser closes the elements and the gate still
+compares the result with the control. The provisional pass finds the
 pages with no extracted words: every page laid out inside an item carries a
 folio, so these are the recto blanks the renderer inserted at item starts.
+Each blank is placed between the owner of the last destination before it and
+the owner of the first destination after it, which must be adjacent items.
 For each one, the item ending before it receives an explicit trailing blank
 page (a named page with the folio and no running head, like the monolithic
 `:blank` page), and the final pass renders the corrected items. The report

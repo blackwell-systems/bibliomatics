@@ -104,6 +104,18 @@ class Pagination(unittest.TestCase):
             partition.split(HTML, "page")
         self.assertEqual(partition.first_anchor(items["part1.html"]), "_sector_1")
 
+    def test_blank_owners(self):
+        from benchmark import blank_owners
+        items = ["p0", "p1", "p2", "p3"]
+        owner = {"a": "p1", "b": "p2"}
+        # Publication start on 1, blank 2, item 1 on 3, blank 6, item 2 on 7, blank 10, unanchored item 3.
+        anchors = {logical.START: 1, "a": 3, "b": 7}
+        self.assertEqual(blank_owners([2, 6, 10], anchors, owner, items), {"p0", "p1", "p2"})
+        with self.assertRaises(ValueError):
+            blank_owners([8], {logical.START: 1, "a": 3, "b": 9}, {"a": "p1", "b": "p3"}, items)
+        with self.assertRaises(ValueError):
+            blank_owners([12], anchors, {"a": "p1", "b": "p3"}, items)
+
     def test_logical_destinations(self):
         text = ('Page  Destination                 Name\n'
                 '     3 [ XYZ   56  785 null      ] "viv-id-http:003a:002fpart1:002ehtml:0023unit-0"\n'

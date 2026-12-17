@@ -86,29 +86,46 @@ def word_counts(pdf):
     return [len(page.split()) for page in text]
 
 
+def blank_owners(blanks, anchors, owner, items):
+    """Name the item that ends before each renderer-inserted blank.
+
+    Blanks occur only at item starts. The owner of the last destination
+    before a blank is the item that ends there, and the owner of the first
+    destination after it is the item that starts there; when both exist they
+    must be adjacent. The publication start belongs to the first item.
+    """
+    owners = dict(owner)
+    owners[logical.START] = items[0]
+    placed = sorted((page, items.index(owners[a])) for a, page in anchors.items() if a in owners)
+    after = []
+    for blank in blanks:
+        before = [i for page, i in placed if page < blank]
+        later = [i for page, i in placed if page > blank]
+        ending = max(before) if before else None
+        starting = min(later) if later else None
+        if ending is None and starting is None:
+            raise ValueError(f"cannot place blank page {blank}")
+        if ending is None:
+            ending = starting - 1
+        if starting is not None and starting != ending + 1:
+            raise ValueError(f"blank page {blank} is not between adjacent items")
+        if ending < 0 or ending >= len(items) - 1:
+            raise ValueError(f"blank page {blank} has no following item")
+        after.append(items[ending])
+    if len(set(after)) != len(after):
+        raise ValueError("repeated spread blank after one item")
+    return set(after)
+
+
 def spread_blanks(pdf, split):
     """Find renderer-inserted recto blanks and the items that precede them.
 
     Every page laid out inside a spine item carries a folio, so a page with no
-    extracted words is a blank the renderer inserted at an item start. The
-    item starting after it owns the first destination on a later page.
+    extracted words is a blank the renderer inserted at an item start.
     """
     anchors, _ = logical.logical(logical.destinations(pdf))
-    owner, items = split["anchor_owner"], split["items"]
-    words = word_counts(pdf)
-    blanks = [page for page, count in enumerate(words, 1) if count == 0]
-    after = set()
-    for blank in blanks:
-        later = sorted((page, anchor) for anchor, page in anchors.items() if page > blank and anchor in owner)
-        if not later:
-            raise ValueError(f"no item starts after blank page {blank}")
-        index = items.index(owner[later[0][1]])
-        if index == 0:
-            raise ValueError(f"blank page {blank} precedes the first item")
-        after.add(items[index - 1])
-    if len(after) != len(blanks):
-        raise ValueError("ambiguous or repeated spread blank before one item")
-    return blanks, after
+    blanks = [page for page, count in enumerate(word_counts(pdf), 1) if count == 0]
+    return blanks, blank_owners(blanks, anchors, split["anchor_owner"], split["items"])
 
 
 def units(path, record, args):
