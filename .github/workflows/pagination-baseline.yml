@@ -27,9 +27,9 @@ on:
         options: ['8', '48']
         default: '8'
       variants:
-        description: Partition layouts (reconciled = monolithic, spine-strings and reconciled only)
+        description: Partition layouts (reconciled = monolithic, spine-strings and reconciled only; assembled = units assembled into one PDF)
         type: choice
-        options: ['all', 'reconciled']
+        options: ['all', 'reconciled', 'assembled']
         default: 'all'
       partition_theme:
         description: Partition theme (all layouts and the control use it)
@@ -198,6 +198,7 @@ jobs:
           if [ "$VARIANTS" = "reconciled" ]; then
             variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part spine-spliced:chapter"
           fi
+          if [ "$VARIANTS" = "assembled" ]; then variants="spine-reconciled:chapter"; fi
           if [ "$BLANKS" = "none" ]; then
             # Unnumbered blanks by design: the single pass must already match.
             variants="spine-strings:chapter spine-strings:part"
@@ -223,11 +224,26 @@ jobs:
                 layout: .render.phase_seconds.layout, tree_cpu: .render.tree_cpu_seconds}]}' \
               "build/partition/units-w$workers/report.json"
           done
+      - name: Assemble independently rendered units into one PDF
+        if: (success() || failure()) && env.VARIANTS == 'assembled'
+        run: |
+          # Each unit renders in its own browser; the report keeps the schedule timeline.
+          status=0
+          for run in pipelined:1 pipelined:2 two-pass:2; do
+            schedule=${run%%:*}; workers=${run##*:}
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/assembled-$schedule-w$workers" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 \
+              --layout units-assembled --split part --schedule "$schedule" --workers "$workers" \
+              --reference build/partition/monolithic/run0/book.pdf || status=1
+          done
+          exit "$status"
       - name: Require logical equivalence with the monolithic control
         if: always()
         run: |
           for out in build/partition/*/report.json; do
-            jq -c '{layout, split, equivalent, pages: .runs[0].pages, reconciliation: .runs[0].reconciliation,
+            jq -c '{layout, split, schedule, workers, equivalent, pages: .runs[0].pages, reconciliation: .runs[0].reconciliation,
+              units_wall: .runs[0].units_wall_seconds, assembly: .runs[0].assembly,
+              edition: [.runs[0].control.edition_findings[]?],
               render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
                 layout: .phase_seconds.layout, tree_cpu_seconds}],
               findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
@@ -239,6 +255,10 @@ jobs:
             required="build/partition/spine-strings-part/report.json build/partition/spine-strings-chapter/report.json"
           fi
           if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
+          if [ "$VARIANTS" = "assembled" ]; then
+            required="build/partition/spine-reconciled-chapter/report.json"
+            for run in pipelined-w1 pipelined-w2 two-pass-w2; do required="$required build/partition/assembled-$run/report.json"; done
+          fi
           # shellcheck disable=SC2086
           jq -e '.equivalent' $required
       - uses: actions/upload-artifact@v4

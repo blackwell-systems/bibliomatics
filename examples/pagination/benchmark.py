@@ -12,12 +12,14 @@ import statistics
 import subprocess
 import time
 
-LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "spine-spliced", "units")
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "spine-spliced", "units",
+           "units-assembled")
 
 from fixture import BLANK_FOLIOS, HERE, SCALES, SHAPES, THEMES, generate, index_terms
 import logical
 import partition
 from profile_run import measure
+import unitplan
 
 ROOT = HERE.parents[1]
 TOOL = ROOT / "build/bibliomatics"
@@ -269,7 +271,9 @@ def run(path, record, args):
         record.update(seconds=time.monotonic()-start, passed=True)
         return
     # The pinned CLI rejects zero after layout. Use its longest safe timer interval.
-    if args.layout == "monolithic":
+    if args.layout == "units-assembled":
+        unitplan.build(path, record, args, CLI)  # Writes book.pdf; verified below.
+    elif args.layout == "monolithic":
         source = ["book.html"]
     else:
         # Configured entries: one item for the control, one per part for the spine.
@@ -317,7 +321,7 @@ def run(path, record, args):
             save(path/"vivliostyle.config.json", dict(title="Field instruments", entry=["book.html"], workspaceDir="."))
         record["config_sha256"] = sha(path/"vivliostyle.config.json")
         source = ["-c", "vivliostyle.config.json"]
-    if record.get("reconciliation", {}).get("final_pass", True):
+    if args.layout != "units-assembled" and record.get("reconciliation", {}).get("final_pass", True):
         browser, on_marker, profiler = profiled(path, args)
         measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
                 "--executable-browser", browser, "--timeout", "2147483", "-o", "book.pdf"],
@@ -381,7 +385,9 @@ def main():
     parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
                         help="spine item boundary for spine and units layouts")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=1,
-                        help="concurrent unit renders for --layout units")
+                        help="concurrent unit renders for --layout units and units-assembled")
+    parser.add_argument("--schedule", choices=unitplan.POLICIES, default="pipelined",
+                        help="unit render order for --layout units-assembled")
     parser.add_argument("--reference", type=Path,
                         help="independent monolithic PDF from the same host, port and theme")
     args = parser.parse_args()
@@ -399,7 +405,7 @@ def main():
     out = args.out.resolve()
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
-                  layout=args.layout, split=args.split, chapters=args.chapters,
+                  layout=args.layout, split=args.split, chapters=args.chapters, schedule=args.schedule,
                   blank_folios=args.blank_folios, cache="disabled",
                   runs=[], passed=False)
     try:
@@ -415,7 +421,7 @@ def main():
                       range_seconds=max(durations)-min(durations))
         if args.reference:
             report["equivalent"] = all(r["control"]["passed"] for r in report["runs"])
-        if args.layout == "units":
+        if args.layout in ("units", "units-assembled"):
             report["workers"] = args.workers
     finally:
         save(out/"report.json", report)

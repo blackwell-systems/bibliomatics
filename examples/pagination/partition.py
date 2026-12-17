@@ -13,6 +13,7 @@ import re
 
 PART = re.compile(r'<h1 id="[^"]*" class="sect0">')
 CHAPTER = re.compile(r'<div class="sect1[ "]')
+INDEX = re.compile(r'<div class="sect1 tbk-print-index"')
 GRANULARITY = ("part", "chapter")
 CLOSE = "</div>\n</body>\n</html>\n"
 # Explicit recto padding with the folio but no running head, as on a :blank page.
@@ -24,7 +25,8 @@ ANCHOR = re.compile(r'\sid="([^"]+)"')
 LINK = re.compile(r'href="#([^"]+)"')
 
 
-def split(html, granularity="part"):
+def split(html, granularity="part", index=False):
+    """Cut before part headings (and chapters); ``index`` also isolates the print index."""
     if granularity not in GRANULARITY:
         raise ValueError("unsupported granularity")
     head = re.search(r"(?s)\A(.*?<body[^>]*>)", html)
@@ -34,6 +36,8 @@ def split(html, granularity="part"):
         raise ValueError("unsupported converter output: missing body, content or part headings")
     if granularity == "chapter":
         parts = sorted(parts + [m.start() for m in CHAPTER.finditer(html)])
+    elif index:
+        parts = sorted(parts + [m.start() for m in INDEX.finditer(html)])
     opening = head.group(1) + "\n"
     cuts = [len(opening), *parts, len(html)]
     bodies = [html[a:b] for a, b in zip(cuts, cuts[1:])]
