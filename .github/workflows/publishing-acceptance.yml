@@ -96,6 +96,10 @@ jobs:
           test "$status" = 1
           test ! -s build/inspection-wrong-edition.json
 
+      - name: Benchmark real cached PDF batches
+        run: |
+          bash examples/render-batch/benchmark.sh build/bibliomatics examples/acceptance/node_modules/.bin/vivliostyle build/render-batch-benchmark
+
       - name: Inspect native knowledge graph from the sealed publication
         run: |
           BIBLIOMATICS_KNOWLEDGE_ROOT="$PWD" go test -count=1 -v -run '^TestPublicKnowledgeInspection$' ./internal/service
