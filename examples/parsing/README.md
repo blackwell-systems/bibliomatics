@@ -183,3 +183,21 @@ python3 examples/parsing/parser_profile.py --tool build/bibliomatics \
 The unit tests run offline with [fake tools](fake_tools.py) and check the
 fixtures, report parsers, container flags against the production source, and
 the whole orchestration.
+
+## Recorded results
+
+[Run 50047915455](https://github.com/blackwell-systems/bibliomatics/actions/runs/50047915455) (2da85c2, scales 16 to 2,000, three variants, three repetitions) passed every required check.
+
+| Monolithic fixture | Words | `parse` (s) | `convert-html` (s) | `document` / `lint` / `references` (s) |
+| ---: | ---: | ---: | ---: | --- |
+| 500 | 16,995 | 0.772 | 0.279 | 0.025 / 0.027 / 0.034 |
+| 1,000 | 33,995 | 1.330 | 0.430 | 0.043 / 0.048 / 0.061 |
+| 2,000 | 67,995 | 2.428 | 0.695 | 0.079 / 0.088 / 0.114 |
+
+At 2,000 pages, in a fresh container:
+- load (parse with sourcemap) took 0.50 s, walk 0.77 s, convert 0.14 s, and the snapshot write 0.30 s;
+- the tagged variant with 2,000 includes raised load to 2.46 s;
+- a forked warm process took 1.74 s against 2.36 s for a fresh container;
+- `dependencies` and `check` each repeat a full parse.
+
+The [issue #52 summary](https://github.com/blackwell-systems/bibliomatics/issues/52#issuecomment-7805722184) gives the interpretation.
