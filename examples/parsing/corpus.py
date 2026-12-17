@@ -15,6 +15,9 @@ writes and exists so tests can prove the variants are line-for-line equivalent.
 import hashlib
 import importlib.util
 import json
+import os
+import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,9 +34,20 @@ CONFIG = {"schema_version": 1, "profile": "compatibility-v1", "entries": [ENTRY]
 
 
 def _pagination():
+    # The generator imports sibling modules (for example designs.py). Make its
+    # directory importable while it loads, after this directory so no harness
+    # module is shadowed.
     spec = importlib.util.spec_from_file_location("pl0_pagination_fixture", PAGINATION)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    directory = str(PAGINATION.parent)
+    added = directory not in sys.path
+    if added:
+        sys.path.append(directory)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        if added:
+            sys.path.remove(directory)
     return module
 
 
@@ -173,6 +187,19 @@ def counts(files):
         "include_directives": sum(line.startswith("include::")
                                   for t in texts for line in logical_lines(t)),
     }
+
+
+def age(root, seconds=3600):
+    """Date every fixture file in the past.
+
+    Parse snapshot reuse refuses to store a snapshot whose inputs changed
+    within two seconds of the parse, so freshly written fixtures would
+    otherwise never be stored. Contents are unchanged.
+    """
+    stamp = time.time() - seconds
+    for path in root.rglob("*"):
+        if path.is_file():
+            os.utime(path, (stamp, stamp))
 
 
 def write(root, scale, variant):

@@ -171,6 +171,44 @@ jobs:
           BOOKTOOL_PLANNED_DESTINATIONS="$root/destinations.json" BOOKTOOL_PLANNED_ENTRY=book.adoc ruby "$(ruby -rrubygems -e 'puts Gem.bin_path("asciidoctor", "asciidoctor")')" -r /tmp/bibliomatics-assets/print_index.rb -o "$root/resolved.html" "$root/book.adoc"
           grep -F 'href="#later"' "$root/resolved.html"
           if grep -F 'class="tbk-planned-reference"' "$root/resolved.html"; then exit 1; fi
+      - name: Reuse parse snapshots only for unchanged inputs
+        run: |
+          root=$(mktemp -d)
+          out=$(mktemp -d)
+          cache="$out/snapshots"
+          bin=/tmp/bibliomatics
+          printf '= Synthetic publication\n\ninclude::part.adoc[]\n\ninclude::extra.adoc[opts=optional]\n' > "$root/book.adoc"
+          printf '[#part]\n== Part\n\nSee <<part>>.\n' > "$root/part.adoc"
+          printf '%s\n' '{"schema_version":1,"profile":"compatibility-v1","entries":["book.adoc"],"parser_image":"booktool-parser:local"}' > "$root/bookcheck.json"
+          # Snapshots are not stored for inputs modified within two seconds of a parse.
+          touch -d '1 hour ago' "$root"/*
+          "$bin" check --root "$root" --report "$out/fresh.json"
+          "$bin" check --root "$root" --report "$out/fill.json" --snapshot-cache "$cache" --snapshot-policy parse-on-miss
+          "$bin" check --root "$root" --report "$out/reuse.json" --snapshot-cache "$cache" --snapshot-policy require
+          jq -e '.snapshots | length == 1 and .[0].source == "parsed" and .[0].stored' "$out/fill.json"
+          jq -e '.snapshots | length == 1 and .[0].source == "reused"' "$out/reuse.json"
+          jq -e 'has("snapshots") | not' "$out/fresh.json"
+          cmp <(jq -S . "$out/fresh.json") <(jq -S 'del(.snapshots)' "$out/fill.json")
+          cmp <(jq -S . "$out/fresh.json") <(jq -S 'del(.snapshots)' "$out/reuse.json")
+          "$bin" dependencies --root "$root" --entry book.adoc --manifest > "$out/deps-fresh.json"
+          "$bin" dependencies --root "$root" --entry book.adoc --manifest --snapshot-cache "$cache" --snapshot-policy require > "$out/deps-reuse.json"
+          cmp "$out/deps-fresh.json" "$out/deps-reuse.json"
+          jq -e '.missing_optional == ["extra.adoc"]' "$out/deps-reuse.json"
+          # A new optional include must be refused under require, then reparsed.
+          printf 'Extra.\n' > "$root/extra.adoc"
+          touch -d '1 hour ago' "$root/extra.adoc"
+          if "$bin" check --root "$root" --report "$out/stale.json" --snapshot-cache "$cache" --snapshot-policy require; then exit 1; fi
+          jq -e '.check_scope.manuscript_unavailable and .snapshots[0].source == "unavailable" and (.snapshots[0].reason | contains("extra.adoc now exists"))' "$out/stale.json"
+          "$bin" dependencies --root "$root" --entry book.adoc --manifest --snapshot-cache "$cache" --snapshot-policy parse-on-miss > "$out/deps-new.json"
+          jq -e '.required == ["book.adoc","extra.adoc","part.adoc"] and .missing_optional == []' "$out/deps-new.json"
+          # An included-file edit is refused; a release check never reuses.
+          printf '[#part]\n== Part, edited\n' > "$root/part.adoc"
+          touch -d '1 hour ago' "$root/part.adoc"
+          if "$bin" check --root "$root" --report "$out/edited.json" --snapshot-cache "$cache" --snapshot-policy require; then exit 1; fi
+          jq -e '.snapshots[0].reason | contains("input part.adoc changed")' "$out/edited.json"
+          status=0
+          "$bin" check --root "$root" --release --snapshot-cache "$cache" --snapshot-policy require || status=$?
+          test "$status" = 2
       - name: Native end-to-end manuscript, examples and indexes
         run: |
           root=$(mktemp -d)

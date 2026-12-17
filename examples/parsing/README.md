@@ -48,6 +48,8 @@ order, for each fixture and repetition.
 | `parse` | `bibliomatics parse` | The real end-to-end path: scratch extraction, Docker, decode, validation and JSON output. |
 | `document`, `lint`, `references` | `bibliomatics` on the `parse` snapshot | Native checks that consume a snapshot, without parsing. |
 | `dependencies`, `check` | `bibliomatics` with `--parser-image` | Commands that parse again internally, plus their checks. |
+| `check-fill` | `check --snapshot-cache DIR --snapshot-policy parse-on-miss` | A check that parses and stores a [reusable snapshot](../../docs/architecture/parser-validation.md#reuse-parse-snapshots) in a fresh directory. |
+| `check-reuse`, `dependencies-reuse` | same directory, `--snapshot-policy require` | The same commands reusing that snapshot without parsing. |
 
 Each repetition also runs floors: `ruby -e ''`, `require 'asciidoctor'`,
 `asciidoctor --version`, the same two Ruby commands in a fresh container, and
@@ -136,6 +138,11 @@ tools only. Output is hashed in memory, not written.
 
 ## Consistency checks
 
+Fixture files are dated one hour in the past after generation, because a
+snapshot is not stored when an input changed within two seconds of the parse.
+Contents are unchanged. The reuse stages therefore measure the best case: a
+build that regenerates inputs before every run would parse again.
+
 The run fails unless:
 
 - hooked and unhooked host extraction produce identical bytes;
@@ -148,7 +155,11 @@ The run fails unless:
   after removing the documented differences: node `path` and `line`, inline
   `source_path` and `source_line`, `includes` and `include_events`, with the
   tagged header attributes substituted into raw `prose_source` and
-  `title_source`.
+  `title_source`;
+- for every fixture and repetition, `check-fill` parsed and stored every
+  document, `check-reuse` reused every document, both reports equal the fresh
+  `check` report apart from their `snapshots` record, and
+  `dependencies-reuse` printed exactly what `dependencies` printed.
 
 API versus CLI HTML identity and host versus container snapshot identity are
 reported for information only.

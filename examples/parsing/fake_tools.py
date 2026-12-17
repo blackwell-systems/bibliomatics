@@ -14,7 +14,7 @@ import corpus
 
 STATE = Path(os.environ.get("NP0_FAKE_STATE", "."))
 # Comma-separated failures to inject: "plain" (unhooked extractor), "check"
-# (manuscript unavailable).
+# (manuscript unavailable), "noreuse" (snapshot reuse runs parse instead).
 FAIL = set(os.environ.get("NP0_FAKE_FAIL", "").split(","))
 
 
@@ -163,7 +163,11 @@ def tool(args):
         if "check" in FAIL:
             Path(opts["--report"]).write_text('{"blocking": 1, "check_scope": {"manuscript_unavailable": true}}\n')
             return 1
-        Path(opts["--report"]).write_text('{"blocking": 0}\n')
+        report = {"blocking": 0}
+        if "--snapshot-policy" in opts:
+            parsed = opts["--snapshot-policy"] == "parse-on-miss" or "noreuse" in FAIL
+            report["snapshots"] = [{"entry": "book.adoc", "source": "parsed" if parsed else "reused", "stored": True}]
+        Path(opts["--report"]).write_text(json.dumps(report) + "\n")
     else:
         return 2
     return 0

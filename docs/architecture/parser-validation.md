@@ -69,6 +69,41 @@ Multiple concept IDs can be specified as a quoted comma-separated value, e.g. `[
 
 Old `// defines:` and `// requires:` comment markers are blocking rather than silently ignored. The migration guard is deliberately conservative: it searches active included AsciiDoc files for matching raw lines, even if those particular lines are in a code block or an inactive part of that file. It is not a second structural parser.
 
+## Reuse parse snapshots
+
+`parse`, `dependencies` and `check` parse the manuscript independently by default, so a `make check` loop that runs all three parses each entry several times. Opt in to reuse with both flags on each command:
+
+```bash
+bibliomatics dependencies --root . --entry book/book.adoc --manifest \
+  --snapshot-cache build/snapshots --snapshot-policy parse-on-miss
+bibliomatics check --root . --report build/diagnostics.json \
+  --snapshot-cache build/snapshots --snapshot-policy parse-on-miss
+```
+
+There is no implicit policy. `parse-on-miss` reuses a snapshot that is proven current and otherwise parses and stores a new one; use it in ordinary build loops. `require` reuses a proven snapshot and otherwise fails without parsing, so `check` reports the manuscript as unavailable. Use `require` only to assert that reuse happened, for example in CI or a benchmark, because a snapshot is sometimes legitimately not stored (see below). Without the flags nothing changes: every command parses fresh and its report has no new fields. `check` requires `--report` when reuse is requested, so the snapshots used are always recorded, and `check --release` rejects the flags; release verification always parses fresh.
+
+Each record holds the raw extractor output, before any destination plan, and is keyed by the format version, the resolved checkout path, the root-relative entry, the exact ordered parser attribute list (configured attributes, then `--attribute` values), the parser image ID resolved from the tag at every use, the embedded extractor's SHA-256, the document schema and the toolkit build. The parse is run against the resolved image ID, so a retagged image cannot change it. Before reuse, the record must decode strictly, match the key, and match its stored snapshot digest. The inputs listed in the record must equal the set derived from the snapshot itself:
+
+- the entry, every consumed include and every `present` include event, with their SHA-256 digests;
+- every missing optional include and every missing required include event, which must still be absent;
+- every local image target, by digest or absence, because the converter can read images (for example with `data-uri` or inline SVG).
+
+Each input is resolved with the same root confinement and symlink rejection as the checks. Any difference, unreadable or damaged record, or unavailable image identity means no reuse. The snapshot is then decoded and validated exactly like a fresh one, so the commands produce the same findings. Records are written to a temporary file and renamed, so concurrent writers never expose a partial record.
+
+A fresh snapshot is not stored when its binding cannot be established:
+
+- an input mentions a time-dependent intrinsic attribute such as `{localdate}` or `{docdate}`, or an attribute value does, because the output follows the clock or a file time rather than consumed bytes;
+- an input changed state during the parse, or any input was modified less than two seconds before the parse started or after it;
+- an input is not a confined regular file.
+
+The command still uses its fresh snapshot and reports why it was not stored. Only attribute references such as `{localdate}` (any letter case) prevent storage; a conditional such as `ifdef::localdate[]` is constant and does not. Because of the modification-time guard, a run that starts within two seconds of saving or generating a file parses again, and inputs that a build rewrites before every run (generated includes, for example) never get reuse.
+
+`check` adds a `snapshots` array to its JSON report when reuse is requested. Each item records the entry, `source` (`reused`, `parsed` or `unavailable`), the record key, the image ID, the snapshot SHA-256, the binding SHA-256 (the digest of the record line that holds the key and every input digest), whether it is stored, and the reason a stored record was not used. `parse` and `dependencies` print the same facts to stderr only; their machine-readable output is unchanged and does not record the snapshot. When `check` runs inside an evidence plan, declare its report as an artifact so the receipt binds the snapshots used. Keep the snapshot directory out of the plan's declared inputs; a run that writes into its own inputs fails as changed.
+
+Expected saving: in the [NP0 profile](../../examples/parsing/README.md#recorded-results), a fresh `parse` of the 2,000-page synthetic fixture took about 2.4 s, almost all in the container, and `dependencies` and `check` each repeat it. Reuse replaces a repeat with a Docker image inspection, hashing every input and reading and decoding the stored snapshot. The NP0 `check-reuse` stage measures the actual difference; no hosted measurement is recorded yet. That harness dates its generated fixtures in the past so every snapshot is stored, which is the best case for reuse.
+
+The directory is a trusted local store with the same trust model as render-cache. Records are checked against current files, not authenticated: anyone who can write to it can forge a consistent record. Records contain the full parsed manuscript text and the absolute checkout path, and are bound to that path, so moving the checkout means parsing again. Do not share it between users, and use a fresh directory or a fresh parse when that cannot be assured. File edits made by another process while a snapshot is being validated are not detected beyond the modification-time guard; the checkout is assumed to have no concurrent writers, as for the other root confinement checks.
+
 ## Authority and limits
 
 | Check | Parser-backed authority |

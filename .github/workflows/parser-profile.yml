@@ -75,7 +75,8 @@ jobs:
       - name: Require variant equivalence and consistent outputs
         run: |
           jq -e '.checks.variant_equivalence.passed and .checks.hook_transparency.passed
-            and .checks.container_consistency.passed and .checks.repeatability.passed' build/parsing/report.json
+            and .checks.container_consistency.passed and .checks.repeatability.passed
+            and .checks.snapshot_reuse.passed' build/parsing/report.json
           for fixture in build/parsing/runs/run0/*-*; do
             name=$(basename "$fixture"); scale=${name##*-}
             base=build/parsing/runs/run0/monolithic-$scale
