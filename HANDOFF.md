@@ -4,7 +4,23 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 
 ## Current state
 
-For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/issues/51), start with the [agent handoff](docs/architecture/parallel-pagination-handoff.md). The [hosted sequential baseline](examples/pagination/results/hosted/README.md) passed all five scales through 2,013 pages. Complete the remaining PL0 controls and test explicit part boundaries with one worker before varying concurrency.
+For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/issues/51), start with the [agent handoff](docs/architecture/parallel-pagination-handoff.md) and the [measurements](examples/pagination/results/partition/README.md).
+
+- **Root cause found.** Profiling showed that renderer layout is quadratic in document length because of one offset search in Vivliostyle Core.
+- **Research patch.** The `offset-walk` patch (research only, digest-checked, AGPL ledger in the [roadmap](docs/architecture/parallel-pagination-roadmap.md#findings-to-date-and-patch-ledger)) cut a 2,021-page monolithic render from 816 s to 139 s, with output equivalent under every edition rule ([run 50061441994](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061441994)).
+- **Partitioning.** Spine partitioning with reconciliation or splicing is equivalent through 2,021 pages. Assembled independent units are equivalent at 29 pages.
+- **Open:** a full-scale assembled timing, page-label and footnote controls, PL2 stress cases, repetitions, and an upstream proposal (needs maintainer approval).
+- **Evidence:** [#51 updates](https://github.com/blackwell-systems/bibliomatics/issues/51#issuecomment-7806573480).
+- **Main commits:** the main commits carrying this work run from d168203 through a01d705, plus this documentation update. No release or production pin change.
+
+[#52](https://github.com/blackwell-systems/bibliomatics/issues/52) NP0 is measured: the [parser profile](examples/parsing/README.md) on the same fixture through 2,000 pages, [run 50047915455](https://github.com/blackwell-systems/bibliomatics/actions/runs/50047915455).
+- **Scaling.** Parsing grows about linearly, 2.43 s at 68,000 words, under 0.5% of a monolithic render.
+- **Includes** add about 1 ms each.
+- **Re-parsing.** `dependencies` and `check` each parse again. Parse-once reuse under #49 is the cheapest next step; NP1 has not started.
+
+[#49](https://github.com/blackwell-systems/bibliomatics/issues/49) draft [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) (batch render scheduling) has a continuous worker pool at 26be43e, and all 21 checks pass; merge remains a maintainer decision.
+
+[#53](https://github.com/blackwell-systems/bibliomatics/issues/53) proposes a "potentially affected" revalidation state propagated along declared concept edges, with impact provenance; it needs a scope decision.
 
 [Issue #8](https://github.com/blackwell-systems/bibliomatics/issues/8) is merged at 6b69ef491c90d07983cd2cef34c1551d856a17d2. Opt-in labelled/wrapped rows, unique source-anchor resolution, nondecreasing page labels, inspection of resolved destinations and explicit Docker doctor are implemented. Exact-head [native/parser/publishing/packaging](https://github.com/blackwell-systems/bibliomatics/actions/runs/47616462344), [MCP](https://github.com/blackwell-systems/bibliomatics/actions/runs/47616462323) and [knowledge graph](https://github.com/blackwell-systems/bibliomatics/actions/runs/47616462377) workflows passed. Required Poppler tests, real synthetic PDF fixtures, actual Docker scratch mount/cleanup and Studio browser export acceptance passed. The real consumer adoption and macOS/Colima doctor checks remain open; no release. See [PDF verification](docs/guides/pdf-verification.md) and the CLI doctor guide. Numeric verification supports contiguous decimal labels with explicit physical-page offset, not arbitrary numbering schemes or automatic index-region discovery.
 

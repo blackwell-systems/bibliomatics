@@ -1,0 +1,60 @@
+# PL1, PL2 and renderer patch measurements
+
+Recorded 2026-12-17 from the `pagination-baseline` workflow on ubuntu-24.04
+(four cores) with Chrome for Testing 152.0.7977.75, Vivliostyle CLI 11.3.3 and
+Core/Viewer 2.45.1. Each run renders its own monolithic control and every
+candidate sequentially on one runner and port. Compare timings only within a
+run, because runners differ. Each value is one sample. Artifacts are retained
+for seven days; the linked runs hold the reports.
+
+**Equivalent** means the candidate passes:
+- the native edition comparison, except destination names where noted;
+- the same physical page for every logical anchor;
+- identical text on every page;
+- identical grayscale rasters of sampled pages, including every page without text;
+- native preflight with every print-index entry.
+
+**Fixture shapes.** "8 chapters" is the hosted PL0 fixture. "48 chapters" is the opt-in shape with four chapters per part.
+
+## Renderer patch (offset-walk)
+
+| Pages | Run | Unpatched monolithic (s) | Patched monolithic (s) | Layout (s) | Equivalent |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 515 (48 ch.) | [50061415316](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061415316) | 41.2 | 15.0 | 36.9 to 10.9 | yes, every edition rule |
+| 2,021 (48 ch.) | [50061441994](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061441994) | 816 | 139 | 791 to 102 | yes, every edition rule |
+
+**Effect of the patch.** It makes the monolithic render 5.9x faster at 2,021 pages (layout 7.8x) with identical output. With it, the spliced spine (133 + 3 s at 2,021 pages) is no faster than the patched monolithic.
+
+**Source.** The [CPU profile](https://github.com/blackwell-systems/bibliomatics/actions/runs/50060113152) of the unpatched 515-page render attributed about 60% of renderer time to the offset search that the patch bounds. The patch and its checks are described in the [README](../../README.md#research-renderer-patch).
+
+## Partitioned layouts with the unpatched renderer
+
+| Pages | Run | Monolithic (s) | Single-pass spine (s) | Reconciled, 2 passes (s) | Spliced (s) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 509 (8 ch.) | [50046378077](https://github.com/blackwell-systems/bibliomatics/actions/runs/50046378077) | 71 | 28 (chapter) | 28 + 29 (chapter) | |
+| 515 (48 ch.) | [50058700782](https://github.com/blackwell-systems/bibliomatics/actions/runs/50058700782) | 44 | 16 (chapter) | 16 + 16 (chapter) | 16 + 2 |
+| 2,013 (8 ch.) | [50048461474](https://github.com/blackwell-systems/bibliomatics/actions/runs/50048461474) | 640 | 145 (chapter) | 145 + 145 (chapter) | |
+| 2,021 (48 ch.) | [50051765980](https://github.com/blackwell-systems/bibliomatics/actions/runs/50051765980) | 770 | 128 (chapter) | 130 + 131 (chapter) | |
+
+**Equivalence:**
+- Reconciled and spliced layouts are equivalent except for destination names.
+- The single-pass spine differs only in the folio of renderer-inserted recto blanks.
+- With the opt-in unnumbered-blank design (`--blank-folios none`), the single pass is equivalent in light ([50058043111](https://github.com/blackwell-systems/bibliomatics/actions/runs/50058043111)) and dark ([50058066900](https://github.com/blackwell-systems/bibliomatics/actions/runs/50058066900)) themes.
+- In the dark theme, reconciled ([50058089659](https://github.com/blackwell-systems/bibliomatics/actions/runs/50058089659)) and spliced ([50059688397](https://github.com/blackwell-systems/bibliomatics/actions/runs/50059688397)) layouts are also equivalent.
+
+## Independent units
+
+**Unassembled timing** at 2,013 pages, 8 chapters, part split ([50044739246](https://github.com/blackwell-systems/bibliomatics/actions/runs/50044739246)):
+- monolithic: 826 s;
+- one worker: 230 s;
+- two workers: 133 s;
+- three workers: 153 s (contention on four cores).
+
+**Assembled into one PDF** (`units-assembled`), 29 pages: equivalent with every edition rule, including destination names, for the pipelined schedule with one and two workers and the two-pass schedule with two workers. This held in light ([50064673802](https://github.com/blackwell-systems/bibliomatics/actions/runs/50064673802)) and dark ([50065310565](https://github.com/blackwell-systems/bibliomatics/actions/runs/50065310565)) themes. Full-scale assembled timing was in progress when this was recorded.
+
+## Open controls
+
+- Page-label resets and true paged footnotes are not yet exercised.
+- The named PL2 stress cases are not yet exercised: a changed page count, a moved target and a digit-width transition.
+- Repetitions are single samples.
+- The assembled PDF is untagged where the control is tagged.
