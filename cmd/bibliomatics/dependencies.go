@@ -33,6 +33,11 @@ func dependencies(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "dependencies: --entry required")
 		return 2
 	}
+	snapshots, e := cliOpts.snapshots.open()
+	if e != nil {
+		fmt.Fprintln(errOut, "dependencies:", e)
+		return 2
+	}
 	root, e := workspace.Open(*rootName)
 	if e != nil {
 		return fail(errOut, "dependencies", e)
@@ -55,6 +60,7 @@ func dependencies(args []string, out, errOut io.Writer) int {
 	}
 	c.Entries = []string{*entry}
 	v := validation.New(root, c, p)
+	v.Snapshots = snapshots
 	image := *parserImage
 	if image == "" {
 		image = c.ParserImage
@@ -64,6 +70,7 @@ func dependencies(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	v.Manuscript(context.Background(), image, parserAttrs)
+	reportSnapshotUses(errOut, v.SnapshotUses)
 	report, e := policy.Evaluate(p, v.Diagnostics, nil)
 	if e != nil {
 		return fail(errOut, "dependencies", e)
@@ -104,6 +111,7 @@ type cliDependenciesOptions struct {
 	parserAttrs *values
 	entry       *string
 	manifest    *bool
+	snapshots   snapshotFlags
 }
 
 func bindDependenciesFlags(f *flag.FlagSet) cliDependenciesOptions {
@@ -121,5 +129,6 @@ func bindDependenciesFlags(f *flag.FlagSet) cliDependenciesOptions {
 		parserAttrs: &parserAttrs,
 		entry:       entry,
 		manifest:    manifest,
+		snapshots:   bindSnapshotFlags(f),
 	}
 }

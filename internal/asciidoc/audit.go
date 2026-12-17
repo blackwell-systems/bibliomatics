@@ -126,33 +126,64 @@ func parserScratch() (string, error) {
 // Parse runs only the embedded parser on an already prepared, disposable,
 // trusted checkout. It does not execute example or manuscript build commands.
 func Parse(ctx context.Context, rootName, entry, image string, attributes []string) (document.Document, error) {
-	root, e := workspace.Open(rootName)
+	root, entry, e := resolveEntry(rootName, entry)
 	if e != nil {
 		return document.Document{}, e
+	}
+	raw, e := parseRaw(ctx, root, entry, image, attributes)
+	if e != nil {
+		return document.Document{}, e
+	}
+	return decodeSnapshot(raw, entry)
+}
+
+// resolveEntry opens the checkout and returns the entry as a confined,
+// root-relative regular file.
+func resolveEntry(rootName, entry string) (workspace.Root, string, error) {
+	root, e := workspace.Open(rootName)
+	if e != nil {
+		return "", "", e
 	}
 	p, e := root.Resolve("", entry)
 	if e != nil {
-		return document.Document{}, e
+		return "", "", e
 	}
 	if !workspace.Regular(p) {
-		return document.Document{}, fmt.Errorf("entry must be a regular file within the checkout")
+		return "", "", fmt.Errorf("entry must be a regular file within the checkout")
 	}
 	entry, e = root.Relative(p)
 	if e != nil {
-		return document.Document{}, e
+		return "", "", e
 	}
-	temp, e := parserScratch()
+	return root, entry, nil
+}
+
+// decodeSnapshot applies the same validation to fresh and stored parser output.
+func decodeSnapshot(raw []byte, entry string) (document.Document, error) {
+	d, e := document.Decode(raw)
 	if e != nil {
 		return document.Document{}, e
+	}
+	if d.Entry != entry {
+		return document.Document{}, fmt.Errorf("parser returned unexpected entry %q", d.Entry)
+	}
+	return d, nil
+}
+
+// parseRaw runs the extractor in Docker and returns its exact standard output.
+func parseRaw(ctx context.Context, root workspace.Root, entry, image string, attributes []string) ([]byte, error) {
+	temp, e := parserScratch()
+	if e != nil {
+		return nil, e
 	}
 	defer os.RemoveAll(temp)
 	assets := filepath.Join(temp, "assets")
 	if e = ExtractAssets(assets); e != nil {
-		return document.Document{}, e
+		return nil, e
 	}
 	argv, e := auditCommand(string(root), filepath.Join(assets, "asciidoc_ast.rb"), image, entry, attributes)
 	if e != nil {
-		return document.Document{}, e
+		return nil, e
 	}
 	// Bound even callers that omit a deadline. Killing the Docker client alone
 	// is not sufficient cleanup for a canceled container.
@@ -168,24 +199,17 @@ func Parse(ctx context.Context, rootName, entry, image string, attributes []stri
 	e = cmd.Run()
 	if e != nil || ctx.Err() != nil || stdout.overflow || stderr.overflow {
 		if err := cleanupContainer(cidfile); err != nil {
-			return document.Document{}, fmt.Errorf("parser failed; cleanup not confirmed: %w", err)
+			return nil, fmt.Errorf("parser failed; cleanup not confirmed: %w", err)
 		}
 		if stdout.overflow || stderr.overflow {
-			return document.Document{}, fmt.Errorf("parser output exceeds configured byte limit")
+			return nil, fmt.Errorf("parser output exceeds configured byte limit")
 		}
 		if ctx.Err() != nil {
-			return document.Document{}, ctx.Err()
+			return nil, ctx.Err()
 		}
-		return document.Document{}, fmt.Errorf("parser failed: %w: %s (ensure both the checkout and parser scratch are Docker-visible; set %s to a shared absolute directory)", e, stderr.buffer.String(), ParserScratchEnv)
+		return nil, fmt.Errorf("parser failed: %w: %s (ensure both the checkout and parser scratch are Docker-visible; set %s to a shared absolute directory)", e, stderr.buffer.String(), ParserScratchEnv)
 	}
-	d, e := document.Decode(stdout.buffer.Bytes())
-	if e != nil {
-		return document.Document{}, e
-	}
-	if d.Entry != entry {
-		return document.Document{}, fmt.Errorf("parser returned unexpected entry %q", d.Entry)
-	}
-	return d, nil
+	return stdout.buffer.Bytes(), nil
 }
 
 func Audit(ctx context.Context, rootName, entry, image string, attributes []string) (AuditReport, error) {

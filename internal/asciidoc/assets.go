@@ -2,7 +2,9 @@
 package asciidoc
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
@@ -28,4 +30,15 @@ func ExtractAssets(dir string) error {
 		}
 	}
 	return nil
+}
+
+// ExtractorSHA256 identifies the embedded semantic extractor script. Stored
+// parse snapshots are bound to it, so a changed extractor never reuses them.
+func ExtractorSHA256() string {
+	b, err := fs.ReadFile(resources, "assets/asciidoc_ast.rb")
+	if err != nil {
+		panic("embedded extractor missing: " + err.Error())
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }

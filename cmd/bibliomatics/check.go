@@ -38,6 +38,20 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "check: conflicting or unexpected arguments")
 		return 2
 	}
+	// Release checks and baselines are approval inputs: they always parse fresh.
+	if opts.snapshots.requested() {
+		switch {
+		case *release:
+			fmt.Fprintln(errOut, "check: --release always parses fresh; do not combine it with --snapshot-cache")
+			return 2
+		case *baseline != "" || *writeBaseline != "":
+			fmt.Fprintln(errOut, "check: baselines always parse fresh; do not combine --baseline or --write-baseline with --snapshot-cache")
+			return 2
+		case *report == "":
+			fmt.Fprintln(errOut, "check: --snapshot-cache requires --report, which records the snapshots used")
+			return 2
+		}
+	}
 	root, e := workspace.Open(*rootName)
 	if e != nil {
 		return fail(errOut, "check", e)
@@ -50,7 +64,17 @@ func checkBook(args []string, out, errOut io.Writer) int {
 	if e != nil {
 		return fail(errOut, "check", e)
 	}
+	if opts.snapshots.requested() && c.Baseline != "" {
+		fmt.Fprintln(errOut, "check: the configured baseline always parses fresh; do not combine it with --snapshot-cache")
+		return 2
+	}
+	snapshots, e := opts.snapshots.open()
+	if e != nil {
+		fmt.Fprintln(errOut, "check:", e)
+		return 2
+	}
 	v := validation.New(root, c, p)
+	v.Snapshots = snapshots
 	image := *parserImage
 	if image == "" {
 		image = c.ParserImage
@@ -59,7 +83,9 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "parser image required: set parser_image or --parser-image")
 		return 2
 	}
-	if !v.Manuscript(context.Background(), image, parserAttrs) {
+	ok := v.Manuscript(context.Background(), image, parserAttrs)
+	reportSnapshotUses(errOut, v.SnapshotUses)
+	if !ok {
 		// No complete document model exists. In particular, do not interpret
 		// absent IDs as missing anchors or existing baseline entries as stale.
 		result, e := policy.Evaluate(p, v.Diagnostics, nil)
@@ -72,7 +98,7 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		}
 		fmt.Fprintln(errOut, "check: manuscript unavailable; concept, editorial, example, affected-entry and baseline checks not evaluated; no editorial, dependency or baseline output written")
 		if *report != "" {
-			if e = writeJSON(*report, result); e != nil {
+			if e = writeJSON(*report, checkReport{result, v.SnapshotUses}); e != nil {
 				return fail(errOut, "check", e)
 			}
 		}
@@ -133,7 +159,7 @@ func checkBook(args []string, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "stale baseline entry: %s; remove fixed debt\n", s)
 	}
 	if *report != "" {
-		if e = writeJSON(*report, result); e != nil {
+		if e = writeJSON(*report, checkReport{result, v.SnapshotUses}); e != nil {
 			return fail(errOut, "check", e)
 		}
 	}
@@ -167,6 +193,7 @@ type cliCheckOptions struct {
 	baseline         *string
 	writeBaseline    *string
 	changed          *values
+	snapshots        snapshotFlags
 }
 
 func bindCheckFlags(f *flag.FlagSet) cliCheckOptions {
@@ -197,5 +224,6 @@ func bindCheckFlags(f *flag.FlagSet) cliCheckOptions {
 		baseline:         baseline,
 		writeBaseline:    writeBaseline,
 		changed:          &changed,
+		snapshots:        bindSnapshotFlags(f),
 	}
 }

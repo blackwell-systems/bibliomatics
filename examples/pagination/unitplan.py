@@ -40,6 +40,7 @@ import threading
 import time
 
 import assemble
+import designs
 import logical
 import partition
 from profile_run import measure as measured
@@ -272,14 +273,47 @@ def converge(count, workers, final, finals, known):
     raise RuntimeError("contents length did not converge; use the sequential render")
 
 
-def folios(pdf, first, kept):
-    """Require the folio (last line of each page with text) to be the global page."""
+def folios(pdf, first, kept, labels=None):
+    """Require the folio (last line of each page with text) to be the global label."""
+    labels = labels or designs.Labels()
     text = subprocess.check_output(["pdftotext", "-layout", "-l", str(kept), str(pdf), "-"], text=True)
     pages = text.split("\f")[:kept]
     for j, page in enumerate(pages):
         lines = [line.split() for line in page.splitlines() if line.strip()]
-        if lines and lines[-1][-1] != str(first + j):
-            raise RuntimeError(f"{pdf}: page {j + 1} prints {lines[-1][-1]}, expected {first + j}")
+        if lines and lines[-1][-1] != labels.label(first + j):
+            raise RuntimeError(f"{pdf}: page {j + 1} prints {lines[-1][-1]}, expected {labels.label(first + j)}")
+
+
+def body_unit(items, page_labels):
+    """Index of the unit whose first anchor restarts the numbering, or None.
+
+    Only the first unit may precede it, because a unit starting inside the
+    roman front matter would need a roman start, which is not supported.
+    """
+    if page_labels == "decimal":
+        return None
+    names = list(items)
+    found = [i for i, name in enumerate(names) if partition.first_anchor(items[name]) == designs.BODY_ANCHOR]
+    if found != [1]:
+        raise ValueError("the body must start the second unit for front-matter page labels")
+    return 1
+
+
+def labels_for(lengths, body):
+    """Labels for kept unit lengths; ``body`` is the body unit index or None."""
+    if body is None:
+        return designs.Labels()
+    return designs.Labels(starts(lengths[:body] + [1])[-1])
+
+
+def printed(pages, labels):
+    """Map global physical pages of link targets to printed body numbers."""
+    out = {}
+    for anchor, page in pages.items():
+        if labels.body is not None and page < labels.body:
+            continue  # Front-matter targets would print roman; none is referenced.
+        out[anchor] = labels.number(page)
+    return out
 
 
 def build(path, record, args, cli):
@@ -290,6 +324,7 @@ def build(path, record, args, cli):
     names = list(items)
     count, last = len(names), len(names) - 1
     users = consumers(items)
+    body = body_unit(items, getattr(args, "page_labels", "decimal"))
     targets = incoming(items)
     base = prepare(items, targets)
     css = (path / "layout.css").read_text()
@@ -331,13 +366,15 @@ def build(path, record, args, cli):
 
     def final_unit(i, known):
         first = starts([known[j]["length"] for j in range(i)] + [1])[-1]
-        text, style = start(base[names[i]], first), css
+        labels = labels_for([known[j]["length"] for j in range(body or 0)], body)
+        # The first unit starts at 1 and the body unit at label 1 by its own reset.
+        text, style = start(base[names[i]], labels.number(first)), css
         if i in users:
             pages = global_pages({j: known[j] for j in range(last)}, [known[j]["length"] for j in range(last)])
-            text, style = number(text, pages), literal
+            text, style = number(text, printed(pages, labels)), literal
         result = render(i, "final", text, style)
-        folios(result["pdf"], first, result["length"])
-        return dict(result, start=first)
+        folios(result["pdf"], first, result["length"], labels)
+        return dict(result, start=first, label=labels.label(first))
 
     begin = time.monotonic()
     finals, known, timeline = schedule(count, args.workers, measure_unit, final_unit, args.schedule)
@@ -346,7 +383,7 @@ def build(path, record, args, cli):
     units = [dict(pdf=finals[i]["pdf"], document=names[i], pages=finals[i]["length"]) for i in range(count)]
     report = assemble.assemble(units, path / "book.pdf", f"http://localhost:{args.port}/vivliostyle/book.html", path)
     done = time.monotonic()
-    keep = ("unit", "length", "pages", "start", "port", "seconds", "render")
+    keep = ("unit", "length", "pages", "start", "label", "port", "seconds", "render")
     record.update(
         partition=dict(items=names, cross_item_links=crossing, incoming_strings=carried,
                        exposed_targets={k: len(v) for k, v in targets.items()}, consumers=users),

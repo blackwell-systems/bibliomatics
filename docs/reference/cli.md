@@ -78,6 +78,8 @@ bibliomatics check --changed book/chapter.adoc --changed examples/demo.go
 
 Both `check` and `dependencies` require `parser_image` in the configuration or a `--parser-image IMAGE` override. Repeat `--attribute NAME[=VALUE]` for edition selection. This requires a trusted local Docker image containing Asciidoctor. Failure to parse is blocking; there is no fallback. See [parser-backed validation](../parser-validation.md) for the marker convention, image base and limitations.
 
+To parse each entry once across `parse`, `dependencies` and `check`, pass `--snapshot-cache DIR` with an explicit `--snapshot-policy` of `parse-on-miss` or `require`. A stored snapshot is reused only when the root, entry, attributes, resolved parser image ID, extractor, toolkit build and every consumed or absent input are unchanged. `check` then requires `--report` and records the snapshots it used there. Use `parse-on-miss` in build loops and `require` only to assert reuse. Release checks, `--baseline`, `--write-baseline` and a configured baseline reject the flags. Sealed evidence must rely on the `check` report, not on `parse` or `dependencies` output produced with reuse. See [reusing parse snapshots](../architecture/parser-validation.md#reuse-parse-snapshots).
+
 See [configuration](configuration.md) and [policies](policies.md).
 
 ## Inspect documents and dependencies
