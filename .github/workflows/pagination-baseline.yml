@@ -163,6 +163,7 @@ jobs:
       - name: Render the monolithic control
         run: |
           python3 -m unittest discover -s examples/pagination
+          mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
             --scale "$SCALE" --theme light --repetitions 1 --layout monolithic
       - name: Render one configured entry and the multi-spine publication
