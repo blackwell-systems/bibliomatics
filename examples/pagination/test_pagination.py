@@ -180,6 +180,12 @@ class Pagination(unittest.TestCase):
             self.assertEqual(len(sources), 1)
             self.assertEqual(len(set(styles)), 3)
             self.assertIn("size: A4", styles[-1])
+            generate(path, path, 16, "light", 8, "none")
+            self.assertTrue((path / "layout.css").read_text().endswith(
+                "@page :blank { @bottom-center { content: none; } }\n"))
+            self.assertEqual((path / "book.adoc").read_bytes(), sources.pop())
+            with self.assertRaises(ValueError):
+                generate(path, path, 16, "light", 8, "hidden")
             with self.assertRaises(ValueError):
                 generate(path, path, 16, "unknown")
 

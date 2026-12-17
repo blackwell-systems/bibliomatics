@@ -134,6 +134,15 @@ pages and both render stages; total time includes both passes. When the
 provisional pass finds no inserted blank, it is already final and the second
 pass is skipped (`final_pass` is false).
 
+`--blank-folios none` is an edition design choice applied to the control and
+every candidate alike: intentionally blank pages carry no folio. The renderer's
+inserted recto blanks then match the monolithic `:blank` pages in text, so the
+single-pass `spine-strings` layout can be equivalent without reconciliation.
+The pinned core also clears the page background on those inserted blanks, so
+dark themes must be checked separately; the raster comparison samples every
+page without extracted text for this reason. Reconciliation is refused with
+this option because it finds inserted blanks by their missing folio.
+
 `units` renders every `spine-strings` item as an independent publication with
 its own directory, configuration, port and browser, through a pool of
 `--workers` (one to four). Cross-unit references stay unresolved and recto

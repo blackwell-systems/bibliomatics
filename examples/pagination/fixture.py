@@ -52,9 +52,14 @@ def index_terms(chapters=8):
     return sorted((f"{x} {i}" for x in ["Channel", "Sensor"] for i in range(chapters)), key=str.lower)
 
 
-def generate(path, assets, scale, theme, chapters=8):
+BLANK_FOLIOS = ("numbered", "none")
+
+
+def generate(path, assets, scale, theme, chapters=8, blank_folios="numbered"):
     if theme not in THEMES:
         raise ValueError("unsupported theme")
+    if blank_folios not in BLANK_FOLIOS:
+        raise ValueError("unsupported blank page folio design")
     path.joinpath("book.adoc").write_text(manuscript(scale, chapters))
     path.joinpath("pulse.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="40" viewBox="0 0 180 40">'
@@ -64,4 +69,7 @@ def generate(path, assets, scale, theme, chapters=8):
     css = "\n".join(f.read_text() for f in files)
     if theme == "wide":
         css += "\n@page { size: A4; }\n"
+    if blank_folios == "none":
+        # Edition design choice: intentionally blank pages carry no folio.
+        css += "\n@page :blank { @bottom-center { content: none; } }\n"
     path.joinpath("layout.css").write_text(css)

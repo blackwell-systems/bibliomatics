@@ -14,7 +14,7 @@ import time
 
 LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "units")
 
-from fixture import HERE, SCALES, SHAPES, THEMES, generate, index_terms
+from fixture import BLANK_FOLIOS, HERE, SCALES, SHAPES, THEMES, generate, index_terms
 import logical
 import partition
 from profile_run import measure
@@ -184,7 +184,7 @@ def units(path, record, args):
 def run(path, record, args):
     start = time.monotonic()
     path.mkdir()
-    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters)
+    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios)
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
     record["source_sha256"] = sha(path/"book.adoc")
@@ -278,6 +278,8 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--blank-folios", choices=BLANK_FOLIOS, default="numbered",
+                        help="edition design for intentionally blank pages (control and candidate alike)")
     parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8,
                         help="instruments (chapters); 48 groups four per sector")
     parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
@@ -292,6 +294,8 @@ def main():
     args.browser = args.browser.resolve(strict=True)
     if args.reference:
         args.reference = args.reference.resolve(strict=True)
+    if args.layout == "spine-reconciled" and args.blank_folios == "none":
+        parser.error("reconciliation finds inserted blanks by their missing folio; use spine-strings")
     if args.layout == "units" and args.reference:
         parser.error("independent units are not assembled; compare them only after reconciliation")
     if args.port + 1 + 8 > 65535:
@@ -299,7 +303,8 @@ def main():
     out = args.out.resolve()
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
-                  layout=args.layout, split=args.split, chapters=args.chapters, cache="disabled",
+                  layout=args.layout, split=args.split, chapters=args.chapters,
+                  blank_folios=args.blank_folios, cache="disabled",
                   runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)

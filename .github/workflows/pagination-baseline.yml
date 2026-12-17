@@ -31,6 +31,16 @@ on:
         type: choice
         options: ['all', 'reconciled']
         default: 'all'
+      partition_theme:
+        description: Partition theme (all layouts and the control use it)
+        type: choice
+        options: ['light', 'dark']
+        default: 'light'
+      blank_folios:
+        description: Edition design for blank pages (none = single-pass spine-strings must match)
+        type: choice
+        options: ['numbered', 'none']
+        default: 'numbered'
 
 permissions:
   contents: read
@@ -146,6 +156,8 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       VARIANTS: ${{ inputs.variants }}
+      PTHEME: ${{ inputs.partition_theme }}
+      BLANKS: ${{ inputs.blank_folios }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -177,7 +189,7 @@ jobs:
           python3 -m unittest discover -s examples/pagination
           mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
-            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout monolithic
       - name: Render one configured entry and the multi-spine publications
         run: |
           # layout:split pairs. Reconciled layouts run two passes (provisional, final).
@@ -186,10 +198,15 @@ jobs:
           if [ "$VARIANTS" = "reconciled" ]; then
             variants="spine-strings:chapter spine-reconciled:chapter spine-reconciled:part"
           fi
+          if [ "$BLANKS" = "none" ]; then
+            # Unnumbered blanks by design: the single pass must already match.
+            variants="spine-strings:chapter spine-strings:part"
+            if [ "$VARIANTS" = "all" ]; then variants="manifest:part $variants"; fi
+          fi
           for variant in $variants; do
             layout=${variant%%:*}; split=${variant##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout-$split" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout "$layout" --split "$split" \
               --reference build/partition/monolithic/run0/book.pdf || status=1
           done
           exit "$status"
@@ -199,7 +216,7 @@ jobs:
           # Timing and length only: units are not assembled or reconciled.
           for workers in 1 2 3; do
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/units-w$workers" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout units --workers "$workers"
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout units --workers "$workers"
             jq -c '{workers, pages: .runs[0].pages, wall: .runs[0].units_wall_seconds,
               sum: .runs[0].units_render_seconds_sum, max: .runs[0].units_render_seconds_max,
               units: [.runs[0].units[] | {unit, pages, seconds: .render.seconds,
@@ -217,13 +234,16 @@ jobs:
           done
           # Unreconciled spine variants are diagnostic; these must match exactly.
           required="build/partition/spine-reconciled-part/report.json build/partition/spine-reconciled-chapter/report.json"
+          if [ "$BLANKS" = "none" ]; then
+            required="build/partition/spine-strings-part/report.json build/partition/spine-strings-chapter/report.json"
+          fi
           if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
           # shellcheck disable=SC2086
           jq -e '.equivalent' $required
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl1-partition-${{ env.SCALE }}
+          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}
           if-no-files-found: error
           retention-days: 7
           path: build/partition/
