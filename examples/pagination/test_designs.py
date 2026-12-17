@@ -1,4 +1,5 @@
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -80,20 +81,33 @@ class Labels(unittest.TestCase):
         with self.assertRaises(ValueError):
             designs.css("upper-roman")
 
-    def test_generated_stylesheet(self):
+    def test_generated_sources(self):
+        from fixture import ACCEPTANCE, HERE, manuscript
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             (path / "print_index.css").write_text("/* control */")
             generate(path, path, 16, "light")
             default = (path / "layout.css").read_text()
-            source = (path / "book.adoc").read_bytes()
-            generate(path, path, 16, "light", 8, "numbered", "decimal", "endnotes")
-            self.assertEqual((path / "layout.css").read_text(), default)
+            # Independently: the default stylesheet is exactly the concatenated sources.
+            files = [ACCEPTANCE / "layout.css", path / "print_index.css", ACCEPTANCE / "index-layout.css",
+                     ACCEPTANCE / "light.css", HERE / "pagination.css"]
+            self.assertEqual(default, "\n".join(f.read_text() for f in files))
+            self.assertEqual((path / "book.adoc").read_text(), manuscript(16))
+            generate(path, path, 16, "light", 8, "numbered", "front-roman")
+            self.assertEqual((path / "layout.css").read_text(), default + designs.LABEL_CSS)
+            self.assertEqual((path / "book.adoc").read_text(), manuscript(16))
             generate(path, path, 16, "light", 8, "none", "front-roman", "paged")
-            styled = (path / "layout.css").read_text()
-            self.assertTrue(styled.startswith(default))
-            self.assertTrue(styled.endswith(designs.LABEL_CSS + designs.FOOTNOTE_CSS))
-            self.assertEqual((path / "book.adoc").read_bytes(), source)
+            self.assertTrue((path / "layout.css").read_text().endswith(designs.LABEL_CSS + designs.FOOTNOTE_CSS))
+            noted = (path / "book.adoc").read_text()
+            self.assertEqual(noted, manuscript(16, 8, True))
+            # One note on each chapter's last station, the default otherwise unchanged.
+            self.assertEqual(noted.count("footnote:[Close the log of channel"), 8)
+            for chapter in range(8):
+                noted = noted.replace(f"footnote:[Close the log of channel {chapter}.]", "")
+            self.assertEqual(noted, manuscript(16))
+        text = manuscript(500, 8, True)
+        self.assertIn("Station 00-0060 records voltage samples in order.footnote:[Close the log of channel 0.]", text)
+        self.assertNotIn("Station 00-0059 records voltage samples in order.footnote", text)
 
     def test_numbered_blanks(self):
         anchors = {"_sector_1": 3, "unit-0": 5}
@@ -137,6 +151,43 @@ class Labels(unittest.TestCase):
         self.assertIn("counter-reset: page 6;", unitplan.start(items["part2.html"], labels.number(9)))
         self.assertEqual(unitplan.printed({"unit-0": 5, "header": 1}, labels), {"unit-0": 3})
         self.assertEqual(unitplan.printed({"unit-0": 5}, designs.Labels()), {"unit-0": 5})
+
+
+    def test_reset_never_ends_a_spine_item(self):
+        parts, _, _ = partition.split(BOOK, "part")
+        kept, _, _ = partition.split(BOOK, "part", keep="_sector_1")
+        self.assertEqual(kept, parts)  # The next cut is a part: unchanged.
+        chapters, _, _ = partition.split(BOOK, "chapter")
+        joined, owner, _ = partition.split(BOOK, "chapter", keep="_sector_1")
+        self.assertEqual(len(joined), len(chapters) - 1)
+        self.assertEqual((owner["_sector_1"], owner["unit-0"]), ("part1.html", "part1.html"))
+        self.assertEqual(owner["_sector_2"], "part2.html")
+        with self.assertRaises(ValueError):
+            partition.split(BOOK, "chapter", keep="_sector_9")
+
+    def test_contents_labels(self):
+        entries = designs.contents(BOOK)
+        self.assertEqual(entries, [("S1", "_sector_1"), ("U0", "unit-0")])
+        anchors = {"_sector_1": 3, "unit-0": 5}
+        front = ["T\nTable of Contents\n   S1 1\n      U0 3\n\n   i", ""]
+        self.assertEqual(designs.check_contents(front, entries, anchors, designs.Labels(3)),
+                         {"_sector_1": "1", "unit-0": "3"})
+        with self.assertRaisesRegex(ValueError, "prints"):
+            designs.check_contents(front, entries, anchors, designs.Labels())
+        with self.assertRaisesRegex(ValueError, "prints"):
+            designs.check_contents([front[0] + "\n   S1 1", ""], entries, anchors, designs.Labels(3))
+        with self.assertRaises(ValueError):
+            designs.contents("<p>no contents</p>")
+
+    @unittest.skipUnless(shutil.which("qpdf"), "qpdf is required")
+    def test_catalog_keys(self):
+        from test_assembly import pdf
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.pdf"
+            pdf(path, 1, {"": 0}, {})
+            keys = designs.catalog_keys(path)
+            self.assertIn("/Dests", keys)
+            self.assertNotIn("/PageLabels", keys)
 
 
 class Footnotes(unittest.TestCase):

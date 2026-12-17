@@ -13,7 +13,12 @@ THEMES = ("light", "dark", "wide")
 SHAPES = {8: 2, 48: 4}
 
 
-def manuscript(scale, chapters=8):
+def manuscript(scale, chapters=8, boundary_notes=False):
+    """The AsciiDoc source; ``boundary_notes`` adds a note to each chapter's last station.
+
+    The added notes fall on the last page of each chapter, next to a spine or
+    unit boundary, for the paged footnote design. The default is unchanged.
+    """
     if scale not in SCALES:
         raise ValueError("unsupported nominal scale")
     if chapters not in SHAPES or scale <= chapters:
@@ -37,7 +42,8 @@ def manuscript(scale, chapters=8):
             # Challenge the page breaker with one long unbreakable trace.
             trace = ([f"    record(samples[{j}])" for j in range(24)]
                      if chapter == 1 and i == 0 else ["    record(value)"])
-            lines.extend([f"Station {chapter:02}-{i:04} records voltage samples in order.", "",
+            note = f"footnote:[Close the log of channel {chapter}.]" if boundary_notes and i == count - 1 else ""
+            lines.extend([f"Station {chapter:02}-{i:04} records voltage samples in order.{note}", "",
                           "[source]", "----", "samples = read_channel()", "for value in samples:",
                           *trace, "----", "", '[cols="1,1",options="header"]',
                           "|===", "|Sample |Reading"])
@@ -63,7 +69,7 @@ def generate(path, assets, scale, theme, chapters=8, blank_folios="numbered",
         raise ValueError("unsupported theme")
     if blank_folios not in BLANK_FOLIOS:
         raise ValueError("unsupported blank page folio design")
-    path.joinpath("book.adoc").write_text(manuscript(scale, chapters))
+    path.joinpath("book.adoc").write_text(manuscript(scale, chapters, footnotes == "paged"))
     path.joinpath("pulse.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="40" viewBox="0 0 180 40">'
         '<path stroke="#658ad0" stroke-width="3" fill="none" d="M0 32H60V8H120V32H180"/></svg>')

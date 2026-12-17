@@ -44,7 +44,9 @@ in every spine item or unit; this design suppresses both and keeps the
 static numbers, so spine items and units number footnotes like the control.
 """
 import html as markup
+import json
 import re
+import subprocess
 
 PAGE_LABELS = ("decimal", "front-roman")
 FOOTNOTES = ("endnotes", "paged")
@@ -171,3 +173,45 @@ def check_folios(pages, labels):
         lines = [line.split() for line in page.splitlines() if line.strip()]
         if lines and lines[-1][-1] != labels.label(i):
             raise ValueError(f"page {i} prints {lines[-1][-1]}, expected {labels.label(i)}")
+
+
+TOC_LINK = re.compile(r'<a href="#([^"]+)">(.*?)</a>')
+
+
+def contents(html):
+    """[(entry text, anchor)] of the converter's contents, in order."""
+    start, end = html.find('<div id="toc"'), html.find('<div id="content">')
+    if start < 0 or end < start:
+        raise ValueError("no contents in the converted HTML")
+    entries = [(" ".join(markup.unescape(re.sub(r"<[^>]+>", "", text)).split()), anchor)
+               for anchor, text in TOC_LINK.findall(html[start:end])]
+    if not entries:
+        raise ValueError("empty contents")
+    return entries
+
+
+def check_contents(pages, entries, anchors, labels):
+    """Require each contents entry to print its target's label, once.
+
+    Only pages before the first target are searched, so headings and running
+    heads in the body cannot match. Returns {anchor: printed label}.
+    """
+    first = min(anchors[a] for _, a in entries)
+    printed = {}
+    for text, anchor in entries:
+        pattern = re.compile(rf"^\s*{re.escape(text)}\s+(\S+)\s*$")
+        found = [m.group(1) for page in pages[:first - 1] for line in page.splitlines()
+                 if (m := pattern.match(line))]
+        want = str(labels.number(anchors[anchor]))
+        if found != [want]:
+            raise ValueError(f"contents entry {text!r} prints {found}, expected [{want!r}]")
+        printed[anchor] = want
+    return printed
+
+
+def catalog_keys(pdf):
+    """Keys of the PDF catalog, read with qpdf (records whether /PageLabels exists)."""
+    def obj(ref):
+        out = subprocess.check_output(["qpdf", "--json=2", "--json-key=qpdf", f"--json-object={ref}", str(pdf)])
+        return next(iter(json.loads(out)["qpdf"][1].values()))["value"]
+    return sorted(obj(obj("trailer")["/Root"]))
