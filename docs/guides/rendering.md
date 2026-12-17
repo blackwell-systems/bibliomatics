@@ -41,3 +41,51 @@ Edition mode is intended for matching-pagination themes, not abridged or repagin
 Bytes mode requires identical file digests, not merely equal extracted text or pixel appearance. PDF metadata, object ordering and compression differences can therefore cause a valid repeat build to fail this strict check. No normalization or rewriting is performed. For a reproducibility test, independently render the same inputs and pinned toolchain twice with the cache disabled, ideally in fresh output directories, then compare the results. The checker cannot establish that two files were independently rendered; copied outputs are not reproducibility evidence.
 
 The quality dashboard reads edition-comparison.json (edition mode) and reproducibility.json (bytes mode). Neither is a visual baseline or a release approval. The reports contain digests rather than extracted prose, but destination names may disclose manuscript details.
+
+
+## Trusted batch plans (candidate)
+
+Use one existing render-cache invocation to prepare shared files once and render
+multiple outputs. The plan is trusted operator configuration, never manuscript
+content. Each stage produces one nonempty regular file at its output placeholder;
+dependencies automatically contribute their exact output files to the consumer's
+fingerprint. An output may be an executable, parsed document, logical index,
+diagram bundle or PDF. Use ordinary build tools to supply commands and identity.
+
+Example plan, with synthetic commands (replace the executable and arguments with
+your own):
+
+    {
+      "schema_version": 1,
+      "stages": [
+        {"id":"prepare","inputs":["book.adoc"],"output":"build/prepared",
+         "command":["cp","book.adoc","{output}"],"identity":"cp=v1"},
+        {"id":"light","depends_on":["prepare"],"output":"build/light",
+         "command":["cp","build/prepared","{output}"],"identity":"theme=light;cp=v1"},
+        {"id":"dark","depends_on":["prepare"],"output":"build/dark",
+         "command":["cp","build/prepared","{output}"],"identity":"theme=dark;cp=v1"}
+      ]
+    }
+
+Save as a root-relative JSON file, then run:
+
+    bibliomatics render-cache --root . --plan build-plan.json --workers 2
+
+The JSON report on stdout lists stages in plan order with elapsed milliseconds
+and rendered, cache-hit, failed, blocked or cancelled status. Command output goes
+to stderr and may interleave. A failed stage blocks dependents but not independent
+stages. Repeating the invocation rechecks fingerprints and output digests and
+reuses valid artifacts. Force mode reruns all stages. The default worker count
+is one; the range is 1–16. Use one writer invocation per workspace, keep the plan
+and source snapshot immutable, and isolate all command scratch files. The plan
+rejects duplicate IDs, forward dependencies, overlapping outputs/cache sidecars
+and undeclared generated-input overlaps before running any command. Broad input
+directories containing generated outputs must be split into explicit inputs.
+No new cross-process locking, process-tree supervision, automatic discovery of
+renderer dependencies, or resource admission policy is provided.
+
+This is an artifact preparation/rendering mechanism, not an evidence or release
+gate. Run all existing PDF checks, theme comparisons, index checks and independent
+review on the actual artifacts. A cache hit is not verification. Do not share
+page-bound index outputs between repaginated editions. A real consumer benchmark
+and full release integration are still required.
