@@ -175,6 +175,19 @@ jobs:
               --reference build/partition/monolithic/run0/book.pdf || status=1
           done
           exit "$status"
+      - name: Time independent unit renders with one, two and three workers
+        if: success() || failure()
+        run: |
+          # Timing and length only: units are not assembled or reconciled.
+          for workers in 1 2 3; do
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/units-w$workers" \
+              --scale "$SCALE" --theme light --repetitions 1 --layout units --workers "$workers"
+            jq -c '{workers, pages: .runs[0].pages, wall: .runs[0].units_wall_seconds,
+              sum: .runs[0].units_render_seconds_sum, max: .runs[0].units_render_seconds_max,
+              units: [.runs[0].units[] | {unit, pages, seconds: .render.seconds,
+                layout: .render.phase_seconds.layout, tree_cpu: .render.tree_cpu_seconds}]}' \
+              "build/partition/units-w$workers/report.json"
+          done
       - name: Require logical equivalence with the monolithic control
         if: always()
         run: |

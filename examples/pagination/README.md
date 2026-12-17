@@ -107,6 +107,14 @@ because a forced `break-after` on the final element of a flow is discarded
 (issue #1880). Treat such boundaries as unsupported in PL1 and reconcile them
 explicitly in PL2.
 
+`units` renders every `spine-strings` item as an independent publication with
+its own directory, configuration, port and browser, through a pool of
+`--workers` (one to four). Cross-unit references stay unresolved and recto
+blanks are not reconciled, so units are never assembled or compared: the
+report gives per-unit pages and stage timings, the sum and maximum render time
+and the pool's wall time. It measures the cost of partitioned layout and the
+available parallelism, not an equivalent edition.
+
 `--reference` names an independent monolithic PDF rendered on the same host,
 port and theme. The run records the native edition comparison unchanged in
 `control.json`. Renderer destination names embed the document URL, so a

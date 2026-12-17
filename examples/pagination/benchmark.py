@@ -1,6 +1,8 @@
 """Sequential PL0 reference. Run from a clean checkout with trusted tools."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import shutil
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,7 @@ import statistics
 import subprocess
 import time
 
-LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings")
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "units")
 
 from fixture import HERE, SCALES, THEMES, generate
 import logical
@@ -77,6 +79,46 @@ def expectations(pages, targets, port, names=None):
                     for e in entries]))
 
 
+def units(path, record, args):
+    """Render every spine item as an independent publication; no assembly.
+
+    Each unit gets its own directory, configuration, port and browser, and
+    the units run through a pool of ``--workers``. Cross-unit references stay
+    unresolved and blank-page parity is not reconciled, so the output is a
+    timing and length measurement only, never an equivalent edition.
+    """
+    split = partition.write(path, (path/"book.html").read_text(), "Field instruments", ("instrument", "h2"))
+    save(path/"partition.json", split)
+    record["partition"] = {k: v for k, v in split.items() if k != "anchor_owner"}
+    jobs = []
+    for i, item in enumerate(split["items"]):
+        unit = path/f"unit{i}"
+        unit.mkdir()
+        for name in (item, "layout.css", "pulse.svg"):
+            shutil.copy2(path/name, unit/name)
+        save(unit/"vivliostyle.config.json", dict(title="Field instruments", entry=[item], workspaceDir="."))
+        jobs.append((i, unit))
+
+    def render(job):
+        i, unit = job
+        stages = dict(stages=[])
+        measure(unit, stages, "render", [CLI, "build", "-c", "vivliostyle.config.json", "--port",
+                str(args.port + 1 + i), "--executable-browser", args.browser, "--timeout", "2147483",
+                "-o", "unit.pdf"])
+        stage, = stages["stages"]
+        pdf = unit/"unit.pdf"
+        info = output("pdfinfo", str(pdf))
+        pages = int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
+        return dict(unit=i, pages=pages, pdf_sha256=sha(pdf), render=stage)
+    begin = time.monotonic()
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        record["units"] = list(pool.map(render, jobs))
+    record.update(units_wall_seconds=time.monotonic()-begin, workers=args.workers, assembled=False,
+                  pages=sum(u["pages"] for u in record["units"]),
+                  units_render_seconds_sum=sum(u["render"]["seconds"] for u in record["units"]),
+                  units_render_seconds_max=max(u["render"]["seconds"] for u in record["units"]))
+
+
 def run(path, record, args):
     start = time.monotonic()
     path.mkdir()
@@ -89,6 +131,10 @@ def run(path, record, args):
     measure(path, record, "convert", ["asciidoctor", "--failure-level", "WARN", "-r",
             path.parent/"assets/print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
             "-a", "webfonts!", "book.adoc"], env)
+    if args.layout == "units":
+        units(path, record, args)
+        record.update(seconds=time.monotonic()-start, passed=True)
+        return
     # The pinned CLI rejects zero after layout. Use its longest safe timer interval.
     if args.layout == "monolithic":
         source = ["book.html"]
@@ -152,6 +198,8 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--workers", type=int, choices=range(1, 5), default=1,
+                        help="concurrent unit renders for --layout units")
     parser.add_argument("--reference", type=Path,
                         help="independent monolithic PDF from the same host, port and theme")
     args = parser.parse_args()
@@ -160,6 +208,10 @@ def main():
     args.browser = args.browser.resolve(strict=True)
     if args.reference:
         args.reference = args.reference.resolve(strict=True)
+    if args.layout == "units" and args.reference:
+        parser.error("independent units are not assembled; compare them only after reconciliation")
+    if args.port + 1 + 8 > 65535:
+        parser.error("units need the following ports to be free as well")
     out = args.out.resolve()
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
@@ -177,6 +229,8 @@ def main():
                       range_seconds=max(durations)-min(durations))
         if args.reference:
             report["equivalent"] = all(r["control"]["passed"] for r in report["runs"])
+        if args.layout == "units":
+            report["workers"] = args.workers
     finally:
         save(out/"report.json", report)
 
