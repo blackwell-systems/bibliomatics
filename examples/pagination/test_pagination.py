@@ -72,6 +72,20 @@ class Pagination(unittest.TestCase):
         with self.assertRaises(ValueError):
             partition.split(HTML.replace('id="unit-1"', 'id="unit-0"'))
 
+    def test_carried_strings(self):
+        items, _, _ = partition.split(HTML.replace(">U0</h2>", ">1. It&#8217;s <em>U0</em></h2>"))
+        carried, incoming = partition.carry(items, "instrument", "h2")
+        self.assertEqual(incoming, {"part2.html": "1. It\u2019s U0"})
+        self.assertEqual(carried["part0.html"], items["part0.html"])
+        self.assertEqual(carried["part1.html"], items["part1.html"])
+        self.assertIn('class="sect0" style="string-set: instrument &#x27;1. It\u2019s U0&#x27;">',
+                      carried["part2.html"])
+        quoted, _ = partition.carry({"a": '<h1 id="x" class="sect0">A</h1><h2>O\'B</h2>',
+                                     "b": '<h1 id="y" class="sect0">B</h1>'}, "instrument", "h2")
+        self.assertIn("string-set: instrument &#x27;O\\&#x27;B&#x27;", quoted["b"])
+        with self.assertRaises(ValueError):
+            partition.carry({"a": "<h2>A</h2>", "b": "<p>no heading</p>"}, "instrument", "h2")
+
     def test_logical_destinations(self):
         text = ('Page  Destination                 Name\n'
                 '     3 [ XYZ   56  785 null      ] "viv-id-http:003a:002fpart1:002ehtml:0023unit-0"\n'

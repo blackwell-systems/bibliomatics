@@ -166,10 +166,10 @@ jobs:
           mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
             --scale "$SCALE" --theme light --repetitions 1 --layout monolithic
-      - name: Render one configured entry and the multi-spine publication
+      - name: Render one configured entry and the multi-spine publications
         run: |
           status=0
-          for layout in manifest spine; do
+          for layout in manifest spine spine-strings; do
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout" \
               --scale "$SCALE" --theme light --repetitions 1 --layout "$layout" \
               --reference build/partition/monolithic/run0/book.pdf || status=1
@@ -178,12 +178,13 @@ jobs:
       - name: Require logical equivalence with the monolithic control
         if: always()
         run: |
-          for layout in manifest spine; do
+          for layout in manifest spine spine-strings; do
             jq -c --arg layout "$layout" '{layout: $layout, equivalent, pages: .runs[0].pages,
               render: (.runs[0].stages[] | select(.stage == "render") | {seconds, phase_seconds, tree_cpu_seconds}),
               findings: .runs[0].control.findings}' "build/partition/$layout/report.json"
           done
-          jq -e '.equivalent' build/partition/manifest/report.json build/partition/spine/report.json
+          jq -e '.equivalent' build/partition/manifest/report.json build/partition/spine/report.json \
+            build/partition/spine-strings/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

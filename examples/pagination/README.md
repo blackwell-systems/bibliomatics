@@ -92,6 +92,21 @@ front-matter item and one item per sector, rewriting links to anchors in
 another item. Conversion is never repeated per part, so anchors, numbering,
 contents and the single generated index stay identical.
 
+`spine-strings` additionally declares each item's incoming running string.
+The pinned renderer does not carry a named string from one spine item into the
+next, so the text of the last `h2` before the cut is applied as a literal
+`string-set: instrument` on the item's first part heading and recorded in
+`partition.json` as `incoming_strings`. This covers the fixture's one running
+string only.
+
+The blank page that the renderer inserts between spine items to start the next
+item on a recto is generated without margin boxes (Vivliostyle Core 2.45.1
+`ops.ts`, issue #666), so it cannot carry a page number that the monolithic
+`:blank` page has. Moving the break into the preceding item is not possible
+because a forced `break-after` on the final element of a flow is discarded
+(issue #1880). Treat such boundaries as unsupported in PL1 and reconcile them
+explicitly in PL2.
+
 `--reference` names an independent monolithic PDF rendered on the same host,
 port and theme. The run records the native edition comparison unchanged in
 `control.json`. Renderer destination names embed the document URL, so a

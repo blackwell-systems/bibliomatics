@@ -6,6 +6,7 @@ Each part heading (Asciidoctor ``sect0``) starts a new spine item; the front
 matter before the first part is the first item. Fragment links to an anchor
 in another item are rewritten to address that item explicitly.
 """
+import html as markup
 import json
 import re
 
@@ -56,11 +57,43 @@ def split(html):
     return dict(zip(names, rewritten)), owner, crossing
 
 
-def write(path, html, title):
+def carry(items, name, tag):
+    """Declare each item's incoming named string as a literal on its first part heading.
+
+    A named string does not cross spine items in the pinned renderer, so the
+    value last set by a ``tag`` element (via content(text)) before the cut is
+    applied with ``string-set`` to the first heading of the next item. Items
+    with no earlier value are left unchanged. This is explicit boundary state,
+    not a general solution: it covers one named string set from one element type.
+    """
+    source = re.compile(rf"<{tag}\b[^>]*>(.*?)</{tag}>", re.S)
+    last, incoming, out = None, {}, {}
+    for item, text in items.items():
+        if last is not None:
+            value = " ".join(markup.unescape(re.sub(r"<[^>]+>", "", last)).split())
+            literal = value.replace("\\", "\\\\").replace("'", "\\'")
+            style = markup.escape(f"string-set: {name} '{literal}'", quote=True)
+            heading = PART.search(text)
+            if not heading:
+                raise ValueError(f"no part heading to carry state into {item}")
+            text = text[:heading.end()-1] + f' style="{style}">' + text[heading.end():]
+            incoming[item] = value
+        found = source.findall(items[item])
+        if found:
+            last = found[-1]
+        out[item] = text
+    return out, incoming
+
+
+def write(path, html, title, strings=None):
     items, owner, crossing = split(html)
+    incoming = {}
+    if strings:
+        name, tag = strings
+        items, incoming = carry(items, name, tag)
     for name, text in items.items():
         path.joinpath(name).write_text(text)
     config = {"title": title, "entry": list(items), "workspaceDir": "."}
     path.joinpath("vivliostyle.config.json").write_text(json.dumps(config, indent=2) + "\n")
     return dict(items=list(items), anchors=len(owner), cross_item_links=crossing,
-                anchor_owner=owner)
+                incoming_strings=incoming, anchor_owner=owner)

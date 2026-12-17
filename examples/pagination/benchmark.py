@@ -9,7 +9,7 @@ import statistics
 import subprocess
 import time
 
-LAYOUTS = ("monolithic", "manifest", "spine")
+LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings")
 
 from fixture import HERE, SCALES, THEMES, generate
 import logical
@@ -94,8 +94,10 @@ def run(path, record, args):
         source = ["book.html"]
     else:
         # Configured entries: one item for the control, one per part for the spine.
-        if args.layout == "spine":
-            split = partition.write(path, (path/"book.html").read_text(), "Field instruments")
+        if args.layout.startswith("spine"):
+            # The fixture's running head is the instrument string set by each h2.
+            strings = ("instrument", "h2") if args.layout == "spine-strings" else None
+            split = partition.write(path, (path/"book.html").read_text(), "Field instruments", strings)
             save(path/"partition.json", split)
             record["partition"] = {k: v for k, v in split.items() if k != "anchor_owner"}
         else:
