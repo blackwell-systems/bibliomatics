@@ -66,7 +66,15 @@ func (c *Check) Manuscript(ctx context.Context, image string, attributes []strin
 		}
 		parseCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		d, err := asciidoc.Parse(parseCtx, string(c.Root), entry, image, args)
+		var d document.Document
+		var err error
+		if c.Snapshots != nil {
+			var use asciidoc.SnapshotUse
+			d, use, err = c.Snapshots.Parse(parseCtx, string(c.Root), entry, image, args)
+			c.SnapshotUses = append(c.SnapshotUses, use)
+		} else {
+			d, err = asciidoc.Parse(parseCtx, string(c.Root), entry, image, args)
+		}
 		if err == nil {
 			if len(d.Nodes) > maxTotalNodes-totalNodes || len(d.Inline) > maxTotalInline-totalInline || d.DecodedBytes() > maxTotalBytes-totalBytes {
 				err = fmt.Errorf("aggregate document traversal size limit exceeded")

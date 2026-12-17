@@ -3,6 +3,7 @@ package validation
 
 import (
 	"fmt"
+	"github.com/blackwell-systems/bibliomatics/internal/asciidoc"
 	"github.com/blackwell-systems/bibliomatics/internal/concepts"
 	"github.com/blackwell-systems/bibliomatics/internal/config"
 	"github.com/blackwell-systems/bibliomatics/internal/document"
@@ -42,6 +43,10 @@ type Check struct {
 	includedWhole map[string]bool
 	// sections records anchors that name section nodes, for review scope.
 	sections map[string]bool
+	// Snapshots, when set, lets Manuscript reuse proven parse snapshots under
+	// the cache's explicit policy. SnapshotUses records every lookup in order.
+	Snapshots    *asciidoc.SnapshotCache
+	SnapshotUses []asciidoc.SnapshotUse
 }
 
 func New(root workspace.Root, c config.Config, p policy.Policy) *Check {

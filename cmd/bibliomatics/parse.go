@@ -32,9 +32,21 @@ func parseBook(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "parse: --entry and --image required")
 		return 2
 	}
+	snapshots, err := opts.snapshots.open()
+	if err != nil {
+		fmt.Fprintln(errOut, "parse:", err)
+		return 2
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	d, err := asciidoc.Parse(ctx, *root, *entry, *image, attrs)
+	var d document.Document
+	if snapshots != nil {
+		var use asciidoc.SnapshotUse
+		d, use, err = snapshots.Parse(ctx, *root, *entry, *image, attrs)
+		reportSnapshotUses(errOut, []asciidoc.SnapshotUse{use})
+	} else {
+		d, err = asciidoc.Parse(ctx, *root, *entry, *image, attrs)
+	}
 	if err != nil {
 		return fail(errOut, "parse", err)
 	}
@@ -83,12 +95,13 @@ func reportParseFindings(errOut io.Writer, d document.Document) int {
 }
 
 type cliParseOptions struct {
-	root    *string
-	entry   *string
-	image   *string
-	report  *string
-	attrs   *values
-	planned *string
+	root      *string
+	entry     *string
+	image     *string
+	report    *string
+	attrs     *values
+	planned   *string
+	snapshots snapshotFlags
 }
 
 func bindParseFlags(f *flag.FlagSet) cliParseOptions {
@@ -99,11 +112,12 @@ func bindParseFlags(f *flag.FlagSet) cliParseOptions {
 	var attrs values
 	f.Var(&attrs, "attribute", "parser attribute (repeatable)")
 	return cliParseOptions{
-		root:    root,
-		entry:   entry,
-		image:   image,
-		report:  report,
-		attrs:   &attrs,
-		planned: f.String("planned-destinations", "", "root-relative planned destination JSON"),
+		root:      root,
+		entry:     entry,
+		image:     image,
+		report:    report,
+		attrs:     &attrs,
+		planned:   f.String("planned-destinations", "", "root-relative planned destination JSON"),
+		snapshots: bindSnapshotFlags(f),
 	}
 }

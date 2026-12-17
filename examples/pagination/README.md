@@ -74,9 +74,10 @@ numeric labels, links and embedded fonts. It checks repeated text, geometry and
 destinations with pdf-compare. The wide control must independently pass preflight
 and fail edition comparison with changed width.
 
-This is an initial PL0 baseline. Page numbering is continuous. Page-label resets,
-true paged footnote placement, semantic checks on all running heads, independently
-timed asset/CSS phases, and raster acceptance remain open.
+This is an initial PL0 baseline. By default page numbering is continuous and
+notes are endnotes; the opt-in designs below add a page-number reset and paged
+footnotes. Semantic checks on all running heads and independently timed
+asset/CSS phases remain open.
 The [hosted measurements](results/hosted/README.md) cover every scale through
 2,013 actual pages. Never extrapolate throughput from the smoke fixture.
 See the [research roadmap](../../docs/architecture/parallel-pagination-roadmap.md).
@@ -208,6 +209,53 @@ built from the destination names actually emitted, and each index occurrence
 must resolve to exactly one of them. The workflow's `partition` experiment runs
 all three layouts sequentially on one runner and fails unless both candidates
 are logically equivalent to the monolithic control.
+
+## Opt-in fixture designs (PL0 controls)
+
+Two options change the edition design for the control and every candidate
+alike; without them the generated sources and stylesheet are unchanged.
+`designs.py` holds the rules, their pinned Core 2.45.1 source citations, the
+transforms and the checks.
+
+`--page-labels front-roman` numbers the front matter (title and contents) in
+lower-roman on a named `front` page, leaves the blank before the body without a
+folio and counts the body from 1 with no reset at all: front pages set
+`counter-increment: page 0` and print their own `tbk-front-page` counter. The
+content wrapper and endnote container share the named page `body`, the naming
+that paginated exactly like the default in run 50070104613. Two reset designs
+failed and are documented in `designs.py`: an element reset (every body page
+printed 1, run 50070104613) and a page-context reset on a named part-heading
+page (lost recto blank and repeated folios, run 50071770244); runs with these
+labels refuse element page-counter resets. Spine layouts refuse the design,
+because Core starts each spine item's counter at the previous item's last page
+counter plus one and counts the blank inserted at an item start; monolithic,
+manifest and assembled units honour it. Neither the CLI nor Core writes
+`/PageLabels` (confirmed in the run 50070104613 PDF), so the labels are page
+text only and viewers keep physical page numbers. Everything that
+assumed folio equals physical page now uses the label of the page:
+
+- every run checks that the last text line of each page is its label;
+- the preflight manifest's `first_numbered_page` is the physical body start
+  (the page of `_sector_1`), so the index's printed numbers are body labels;
+- assembled units take the label of their start, the body unit keeps its own
+  reset, the contents and index print body labels, and every unit folio is
+  checked. A unit that would start inside the front matter is refused.
+
+`--footnotes paged` moves each converter endnote to directly after its
+reference as a `float: footnote` element, once, on the converted HTML. Core's
+generated call and marker use `counter(footnote)`, which restarts in every
+document, so they are suppressed and the converter's static numbers are kept;
+spine items and units then number notes like the control. The design also
+adds a note to each chapter's last station, so a note falls on the last page
+before every chapter boundary (a spine item or unit boundary with the chapter
+split, and at each part end with the part split). Every run requires
+each note's destination on its reference's page and the note text on that
+page. Each note now lives in its reference's spine item or unit, so fewer links
+cross items.
+
+The workflow's `fixture_design` input (`front-roman`, `paged-footnotes` or
+`both`) passes these options to every render in the `partition` and `patch`
+experiments.
 
 ## CPU profiles of layout
 

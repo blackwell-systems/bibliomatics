@@ -167,12 +167,20 @@ class Orchestration(unittest.TestCase):
             report = json.loads((out / "report.json").read_text())
             self.assertFalse(report["passed"])
             failed = {s["stage"] for s in report["stages"] if not s["ok"]}
-            self.assertEqual(failed, {"extract-host-plain", "check"})
+            self.assertEqual(failed, {"extract-host-plain", "check", "check-fill", "check-reuse"})
             self.assertTrue(all(s.get("manuscript_unavailable") for s in report["stages"] if s["stage"] == "check"))
             self.assertFalse(report["checks"]["hook_transparency"]["passed"])
             self.assertEqual(report["summary"]["stages"]["split-16"]["check"]["failed"], 2)
             self.assertIsNone(report["summary"]["stages"]["split-16"]["check"]["first_seconds"])
             self.assertIn("Failed stages:", (out / "summary.md").read_text())
+
+    def test_snapshot_reuse_check_requires_actual_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out = self.profile(Path(tmp), fail="noreuse")
+            self.assertEqual(code, 1)
+            report = json.loads((out / "report.json").read_text())
+            self.assertEqual(report["failed_stages"], [])
+            self.assertFalse(report["checks"]["snapshot_reuse"]["passed"])
 
     def test_end_to_end_with_fakes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -188,6 +196,8 @@ class Orchestration(unittest.TestCase):
             self.assertIn("read_parse", stats["convert-html"]["timings"])
             self.assertEqual(report["summary"]["reuse"]["split-16"]["reuse-fork-container"]["later_seconds"]["n"], 1)
             self.assertTrue(report["checks"]["variant_equivalence"]["fixtures"]["tagged-16"]["snapshot"])
+            self.assertEqual(set(report["checks"]["snapshot_reuse"]["runs"]),
+                             {f"{v}-16/run{o}" for v in corpus.VARIANTS for o in (0, 1)})
             self.assertNotIn(str(out.resolve()), json.dumps([s["argv"] for s in report["stages"]]))
             md = (out / "summary.md").read_text()
             self.assertIn("| tagged-16 | parse |", md)

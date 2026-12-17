@@ -46,6 +46,11 @@ on:
         type: choice
         options: ['none', 'offset-walk']
         default: 'none'
+      fixture_design:
+        description: Opt-in fixture design for partition and patch (front-roman labels, paged footnotes or both)
+        type: choice
+        options: ['default', 'front-roman', 'paged-footnotes', 'both']
+        default: 'default'
 
 permissions:
   contents: read
@@ -164,6 +169,7 @@ jobs:
       PTHEME: ${{ inputs.partition_theme }}
       BLANKS: ${{ inputs.blank_folios }}
       RPATCH: ${{ inputs.renderer_patch }}
+      DESIGN: ${{ inputs.fixture_design }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -190,8 +196,18 @@ jobs:
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
           mkdir build
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Select the fixture design
+        run: |
+          case "$DESIGN" in
+            front-roman) flags="--page-labels front-roman" ;;
+            paged-footnotes) flags="--footnotes paged" ;;
+            both) flags="--page-labels front-roman --footnotes paged" ;;
+            *) flags="" ;;
+          esac
+          echo "DESIGN_FLAGS=$flags" >> "$GITHUB_ENV"
       - name: Render the monolithic control
         run: |
+          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           python3 -m unittest discover -s examples/pagination
           if [ "$RPATCH" != "none" ]; then
             node examples/pagination/test_offset_walk.mjs
@@ -199,9 +215,10 @@ jobs:
           fi
           mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
-            --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout monolithic
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout monolithic "${design[@]}"
       - name: Render one configured entry and the multi-spine publications
         run: |
+          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           # layout:split pairs. Reconciled layouts run two passes (provisional, final).
           status=0
           variants="manifest:part spine:part spine-strings:part spine-reconciled:part spine-strings:chapter spine-reconciled:chapter spine-spliced:chapter"
@@ -214,20 +231,25 @@ jobs:
             variants="spine-strings:chapter spine-strings:part"
             if [ "$VARIANTS" = "all" ]; then variants="manifest:part $variants"; fi
           fi
+          case "$DESIGN" in
+            # Spine layouts refuse front-matter labels (benchmark.refusal).
+            front-roman|both) variants="manifest:part" ;;
+          esac
           for variant in $variants; do
             layout=${variant%%:*}; split=${variant##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout-$split" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout "$layout" --split "$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout "$layout" --split "$split" "${design[@]}" \
               --reference build/partition/monolithic/run0/book.pdf || status=1
           done
           exit "$status"
       - name: Time independent unit renders with one, two and three workers
         if: (success() || failure()) && env.VARIANTS == 'all'
         run: |
+          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           # Timing and length only: units are not assembled or reconciled.
           for workers in 1 2 3; do
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/units-w$workers" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout units --workers "$workers"
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout units --workers "$workers" "${design[@]}"
             jq -c '{workers, pages: .runs[0].pages, wall: .runs[0].units_wall_seconds,
               sum: .runs[0].units_render_seconds_sum, max: .runs[0].units_render_seconds_max,
               units: [.runs[0].units[] | {unit, pages, seconds: .render.seconds,
@@ -237,13 +259,14 @@ jobs:
       - name: Assemble independently rendered units into one PDF
         if: (success() || failure()) && env.VARIANTS == 'assembled'
         run: |
+          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           # Each unit renders in its own browser; the report keeps the schedule timeline.
           status=0
           for run in pipelined:1 pipelined:2 two-pass:2; do
             schedule=${run%%:*}; workers=${run##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/assembled-$schedule-w$workers" \
               --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 \
-              --layout units-assembled --split part --schedule "$schedule" --workers "$workers" \
+              --layout units-assembled --split part --schedule "$schedule" --workers "$workers" "${design[@]}" \
               --reference build/partition/monolithic/run0/book.pdf || status=1
           done
           exit "$status"
@@ -265,9 +288,11 @@ jobs:
             required="build/partition/spine-strings-part/report.json build/partition/spine-strings-chapter/report.json"
           fi
           if [ "$VARIANTS" = "all" ]; then required="build/partition/manifest-part/report.json $required"; fi
+          case "$DESIGN" in front-roman|both) required="build/partition/manifest-part/report.json" ;; esac
           if [ "$VARIANTS" = "assembled" ]; then
             required=""
             if [ "$BLANKS" = "numbered" ]; then required="build/partition/spine-reconciled-chapter/report.json"; fi
+            case "$DESIGN" in front-roman|both) required="build/partition/manifest-part/report.json" ;; esac
             for run in pipelined-w1 pipelined-w2 two-pass-w2; do required="$required build/partition/assembled-$run/report.json"; done
           fi
           # shellcheck disable=SC2086
@@ -275,7 +300,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}-${{ env.RPATCH }}
+          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}-${{ env.RPATCH }}-${{ env.DESIGN }}
           if-no-files-found: error
           retention-days: 7
           path: build/partition/
@@ -355,6 +380,7 @@ jobs:
     env:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
+      DESIGN: ${{ inputs.fixture_design }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -381,21 +407,34 @@ jobs:
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
           mkdir build
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Select the fixture design
+        run: |
+          case "$DESIGN" in
+            front-roman) flags="--page-labels front-roman" ;;
+            paged-footnotes) flags="--footnotes paged" ;;
+            both) flags="--page-labels front-roman --footnotes paged" ;;
+            *) flags="" ;;
+          esac
+          echo "DESIGN_FLAGS=$flags" >> "$GITHUB_ENV"
       - name: Render the unpatched monolithic reference
         run: |
+          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           python3 -m unittest discover -s examples/pagination
           node examples/pagination/test_offset_walk.mjs
           mkdir build/patch
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/patch/unpatched \
-            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic
+            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic "${design[@]}"
       - name: Apply the offset-walk patch and render against the reference
         run: |
+          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           python3 examples/pagination/renderer_patch.py offset-walk
           status=0
-          for variant in monolithic:part spine-spliced:chapter; do
+          variants="monolithic:part spine-spliced:chapter"
+          case "$DESIGN" in front-roman|both) variants="monolithic:part" ;; esac
+          for variant in $variants; do
             layout=${variant%%:*}; split=${variant##*:}
             python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/patch/patched-$layout-$split" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" \
+              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" "${design[@]}" \
               --reference build/patch/unpatched/run0/book.pdf || status=1
           done
           exit "$status"
@@ -407,11 +446,14 @@ jobs:
               render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
                 layout: .phase_seconds.layout}], findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
           done
-          jq -e '.equivalent' build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json
+          required="build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json"
+          case "$DESIGN" in front-roman|both) required="build/patch/patched-monolithic-part/report.json" ;; esac
+          # shellcheck disable=SC2086
+          jq -e '.equivalent' $required
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl-patch-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          name: pl-patch-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.DESIGN }}
           if-no-files-found: error
           retention-days: 7
           path: build/patch/
