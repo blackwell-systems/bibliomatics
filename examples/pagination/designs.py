@@ -1,0 +1,173 @@
+"""Opt-in fixture designs: page-number reset and paged footnotes (PL0 controls).
+
+Both designs apply identically to the monolithic control and every candidate
+layout. The default fixture adds nothing, so its sources stay byte-identical.
+
+Page labels (``front-roman``): the front matter (title and contents) is a
+named page ``front`` with a lower-roman folio, its trailing blank carries no
+folio, and the body restarts at 1 on the first part heading. Pinned Core
+2.45.1 support:
+
+* named pages through the ``page`` property select ``@page front`` and the
+  combined ``@page front:blank`` selector (css-page.ts lines 3213-3219 and
+  3267-3269);
+* ``lower-roman`` is a built-in counter style (assets.ts lines 1781-1785);
+* a blank page whose next element has an explicit named page takes the
+  previous page's type (ops.ts lines 1009-1021 and 3123-3134), so with the
+  body named ``body`` the blank after the front matter is a ``front`` page;
+* an element ``counter-reset: page 1`` is a document reset of the page
+  counter: the page takes the reset value and the implicit increment is
+  skipped (counters.ts lines 1150-1164 and 1182-1189). The spliced
+  layout's stand-in pages already rely on this form;
+* the reset counts only when it is recorded at the page's start element:
+  the page takes the counter change snapshot at exactly that element's
+  offset (ops.ts lines 3211-3240, css-styler.ts lines 807-817), and that
+  element is the outermost in-flow element at the page start, the first
+  child of the body at a document start (ops.ts lines 842-889). Whether the
+  first body page starts at the content wrapper or at the part heading
+  depends on break propagation, so both carry the same reset, and the
+  wrapper's reset is limited with ``:has`` (css-cascade.ts line 5918) to the
+  wrapper that begins with the body. A spine item or unit that starts with
+  the body therefore resets too, while the others do not.
+
+Neither the CLI nor Core writes ``/PageLabels`` (no occurrence in CLI 11.3.3
+or Core 2.45.1 sources), so printed labels exist only as page text and PDF
+viewers keep physical page numbers.
+
+Paged footnotes (``paged``): each converter endnote becomes an inline
+``float: footnote`` element directly after its reference, keeping the
+converter's static number in the reference and the note. Core's own call and
+marker use ``counter(footnote)`` (assets.ts lines 1358-1366), which is reset
+on every document root and incremented by each footnote float (css-cascade.ts
+lines 4029-4062) and so would restart
+in every spine item or unit; this design suppresses both and keeps the
+static numbers, so spine items and units number footnotes like the control.
+"""
+import html as markup
+import re
+
+PAGE_LABELS = ("decimal", "front-roman")
+FOOTNOTES = ("endnotes", "paged")
+# The first part heading: the body restarts its numbering here.
+BODY_ANCHOR = "_sector_1"
+LABEL_CSS = """
+/* Opt-in page labels: roman front matter, body restarting at 1. */
+#header { page: front; }
+#content, #footnotes, #footer { page: body; }
+@page front { @bottom-center { content: counter(page, lower-roman); } }
+@page front:blank { @bottom-center { content: none; } }
+#_sector_1, #content:has(> #_sector_1:first-child) { counter-reset: page 1; }
+"""
+FOOTNOTE_CSS = """
+/* Opt-in paged footnotes: static converter numbers, no generated call or marker. */
+.tbk-paged-footnote { float: footnote; font-size: 0.85em; }
+.tbk-paged-footnote::footnote-call { content: none; }
+.tbk-paged-footnote::footnote-marker { content: none; }
+"""
+DEFINITION = re.compile(r'<div class="footnote" id="(_footnotedef_(\d+))">\n(.*?)\n</div>\n', re.S)
+REFERENCE = '<a id="_footnoteref_{n}" class="footnote" href="#_footnotedef_{n}"'
+
+
+def css(page_labels="decimal", footnotes="endnotes"):
+    """The stylesheet addition for the chosen designs; empty by default."""
+    if page_labels not in PAGE_LABELS or footnotes not in FOOTNOTES:
+        raise ValueError("unsupported fixture design")
+    return (LABEL_CSS if page_labels == "front-roman" else "") + (FOOTNOTE_CSS if footnotes == "paged" else "")
+
+
+def roman(n):
+    if not 1 <= n <= 3999:
+        raise ValueError("roman numerals cover 1 to 3999")
+    out = ""
+    for value, symbol in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
+                          (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+        while n >= value:
+            out, n = out + symbol, n - value
+    return out
+
+
+class Labels:
+    """Printed page labels from physical pages.
+
+    ``body`` is the physical page of the body's first page (label 1), or None
+    when numbering is continuous. Front pages are lower-roman.
+    """
+
+    def __init__(self, body=None):
+        if body is not None and (body < 1 or body % 2 == 0):
+            raise ValueError("the body starts on an odd physical page")
+        self.body = body
+
+    def number(self, page):
+        """The page counter value printed on a physical page."""
+        if self.body is None:
+            return page
+        return page if page < self.body else page - self.body + 1
+
+    def label(self, page):
+        if self.body is not None and page < self.body:
+            return roman(page)
+        return str(self.number(page))
+
+    def numbered(self, page):
+        """Whether a blank on this physical page carries a folio by design."""
+        return self.body is None or page > self.body
+
+
+def paged_footnotes(html):
+    """Move each endnote to directly after its reference as a footnote float.
+
+    Returns the new HTML and {number: note text}. Every definition must have
+    exactly one reference and the endnote container keeps only what else it
+    holds (the print index).
+    """
+    notes = {}
+
+    def lift(match):
+        notes[int(match.group(2))] = match.group(3)
+        return ""
+    out = DEFINITION.sub(lift, html)
+    if not notes:
+        raise ValueError("no converter footnotes to page")
+    out = out.replace('<div id="footnotes">\n<hr>\n', '<div id="footnotes">\n', 1)
+    texts = {}
+    for n, body in sorted(notes.items()):
+        ref = REFERENCE.format(n=n)
+        if out.count(ref) != 1:
+            raise ValueError(f"footnote {n} has {out.count(ref)} references")
+        at = out.index("</sup>", out.index(ref)) + len("</sup>")
+        note = f'<span class="tbk-paged-footnote" id="_footnotedef_{n}">{body}</span>'
+        out = out[:at] + note + out[at:]
+        texts[n] = " ".join(markup.unescape(re.sub(r"<[^>]+>", "", body)).split())
+    if 'class="footnote" id="_footnotedef_' in out:
+        raise ValueError("unrecognized converter footnote definition")
+    return out, texts
+
+
+def footnote_placement(anchors, pages, texts):
+    """Require each note on its reference's page, with its text on that page.
+
+    ``anchors`` maps logical anchors to physical pages and ``pages`` holds the
+    extracted text of each page. Returns {number: page}.
+    """
+    placed = {}
+    for n, text in sorted(texts.items()):
+        ref, note = anchors.get(f"_footnoteref_{n}"), anchors.get(f"_footnotedef_{n}")
+        if ref is None or note is None:
+            raise ValueError(f"footnote {n} has no reference or note destination")
+        if ref != note:
+            raise ValueError(f"footnote {n}: reference on page {ref}, note on page {note}")
+        words = pages[ref - 1].split()
+        want = text.split()
+        if not any(words[i:i + len(want)] == want for i in range(len(words))):
+            raise ValueError(f"footnote {n} text is not on page {ref}")
+        placed[n] = ref
+    return placed
+
+
+def check_folios(pages, labels):
+    """Require the last line of every page with text to end in its label."""
+    for i, page in enumerate(pages, 1):
+        lines = [line.split() for line in page.splitlines() if line.strip()]
+        if lines and lines[-1][-1] != labels.label(i):
+            raise ValueError(f"page {i} prints {lines[-1][-1]}, expected {labels.label(i)}")

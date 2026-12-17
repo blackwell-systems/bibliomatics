@@ -101,7 +101,7 @@ An opt-in consumer trial must use its authorized private workspace, same pinned 
 
 | Phase | State | Decision/gate |
 | --- | --- | --- |
-| PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls open | Public fixture and instrumented baseline |
+| PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls implemented as opt-in designs, not yet measured | Public fixture and instrumented baseline |
 | PL1 | Exit met on the synthetic fixture: spine items and independent units render; [results](../../examples/pagination/results/partition/README.md) | Existing renderer first |
 | PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines) and 29 pages (assembled units); stress cases open | Bounded reconciliation and valid assembly |
 | PL3 | Planned | Dependency-correct incremental reuse |

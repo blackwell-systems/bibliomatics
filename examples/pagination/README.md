@@ -74,9 +74,10 @@ numeric labels, links and embedded fonts. It checks repeated text, geometry and
 destinations with pdf-compare. The wide control must independently pass preflight
 and fail edition comparison with changed width.
 
-This is an initial PL0 baseline. Page numbering is continuous. Page-label resets,
-true paged footnote placement, semantic checks on all running heads, independently
-timed asset/CSS phases, and raster acceptance remain open.
+This is an initial PL0 baseline. By default page numbering is continuous and
+notes are endnotes; the opt-in designs below add a page-number reset and paged
+footnotes. Semantic checks on all running heads and independently timed
+asset/CSS phases remain open.
 The [hosted measurements](results/hosted/README.md) cover every scale through
 2,013 actual pages. Never extrapolate throughput from the smoke fixture.
 See the [research roadmap](../../docs/architecture/parallel-pagination-roadmap.md).
@@ -208,6 +209,45 @@ built from the destination names actually emitted, and each index occurrence
 must resolve to exactly one of them. The workflow's `partition` experiment runs
 all three layouts sequentially on one runner and fails unless both candidates
 are logically equivalent to the monolithic control.
+
+## Opt-in fixture designs (PL0 controls)
+
+Two options change the edition design for the control and every candidate
+alike; without them the generated sources and stylesheet are unchanged.
+`designs.py` holds the rules, their pinned Core 2.45.1 source citations, the
+transforms and the checks.
+
+`--page-labels front-roman` numbers the front matter (title and contents) in
+lower-roman folios on a named `front` page, leaves the blank before the body
+without a folio (`@page front:blank`) and restarts the body at 1 on the first
+part heading. The reset is declared on both the heading and the content
+wrapper that begins with it, because Core counts an element reset only at the
+page's start element and which of the two starts the page depends on break
+propagation. Neither the CLI nor Core writes `/PageLabels`, so the labels are
+page text only and viewers keep physical page numbers. Everything that
+assumed folio equals physical page now uses the label of the page:
+
+- every run checks that the last text line of each page is its label;
+- the preflight manifest's `first_numbered_page` is the physical body start
+  (the page of `_sector_1`), so the index's printed numbers are body labels;
+- reconciliation and splicing leave the unnumbered front blank alone and
+  stand-in pages reset the counter to the printed label;
+- assembled units take the label of their start, the body unit keeps its own
+  reset, the contents and index print body labels, and every unit folio is
+  checked. A unit that would start inside the front matter is refused.
+
+`--footnotes paged` moves each converter endnote to directly after its
+reference as a `float: footnote` element, once, on the converted HTML. Core's
+generated call and marker use `counter(footnote)`, which restarts in every
+document, so they are suppressed and the converter's static numbers are kept;
+spine items and units then number notes like the control. Every run requires
+each note's destination on its reference's page and the note text on that
+page. Each note now lives in its reference's spine item or unit, so fewer links
+cross items.
+
+The workflow's `fixture_design` input (`front-roman`, `paged-footnotes` or
+`both`) passes these options to every render in the `partition` and `patch`
+experiments.
 
 ## CPU profiles of layout
 

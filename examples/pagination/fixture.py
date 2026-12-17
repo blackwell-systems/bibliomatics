@@ -1,6 +1,8 @@
 """Synthetic field instrument handbook. No external files or network resources."""
 from pathlib import Path
 
+import designs
+
 HERE = Path(__file__).resolve().parent
 ACCEPTANCE = HERE.parent / "acceptance"
 SCALES = (16, 100, 500, 1000, 2000)
@@ -55,7 +57,8 @@ def index_terms(chapters=8):
 BLANK_FOLIOS = ("numbered", "none")
 
 
-def generate(path, assets, scale, theme, chapters=8, blank_folios="numbered"):
+def generate(path, assets, scale, theme, chapters=8, blank_folios="numbered",
+             page_labels="decimal", footnotes="endnotes"):
     if theme not in THEMES:
         raise ValueError("unsupported theme")
     if blank_folios not in BLANK_FOLIOS:
@@ -72,4 +75,5 @@ def generate(path, assets, scale, theme, chapters=8, blank_folios="numbered"):
     if blank_folios == "none":
         # Edition design choice: intentionally blank pages carry no folio.
         css += "\n@page :blank { @bottom-center { content: none; } }\n"
+    css += designs.css(page_labels, footnotes)  # Empty for the default fixture.
     path.joinpath("layout.css").write_text(css)
