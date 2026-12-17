@@ -150,6 +150,23 @@ class Pagination(unittest.TestCase):
         line = "1234 (Chrome (renderer) x) S 1200 1234 1234 0 -1 4194304 0 0 0 0 150 25 7 3 20 0 1 0"
         self.assertEqual(stat_fields(line), (1200, 1234, 175))
 
+    def test_many_chapters(self):
+        from fixture import index_terms
+        self.assertEqual(index_terms(), [f"{x} {i}" for x in ["Channel", "Sensor"] for i in range(8)])
+        terms = index_terms(48)
+        self.assertEqual(terms[:3], ["Channel 0", "Channel 1", "Channel 10"])
+        self.assertEqual(len(terms), 96)
+        with self.assertRaises(ValueError):
+            manuscript(16, 48)
+        for scale in SCALES[1:]:
+            text = manuscript(scale, 48)
+            self.assertEqual(text.count("[#unit-"), 48)
+            self.assertEqual(text.count("Station "), scale - 48)
+            self.assertEqual(text.count("\n= Sector "), 12)
+            self.assertIn("<<unit-0,next>>", text)
+        with self.assertRaises(ValueError):
+            manuscript(16, 9)
+
     def test_theme_scope(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)

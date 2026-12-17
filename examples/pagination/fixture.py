@@ -5,23 +5,30 @@ HERE = Path(__file__).resolve().parent
 ACCEPTANCE = HERE.parent / "acceptance"
 SCALES = (16, 100, 500, 1000, 2000)
 THEMES = ("light", "dark", "wide")
+# Instruments (chapters) and instruments per sector (part). The default shape is
+# the hosted PL0 baseline; the larger one approximates a reference book with
+# many shorter chapters grouped into parts.
+SHAPES = {8: 2, 48: 4}
 
 
-def manuscript(scale):
+def manuscript(scale, chapters=8):
     if scale not in SCALES:
         raise ValueError("unsupported nominal scale")
+    if chapters not in SHAPES or scale <= chapters:
+        raise ValueError("unsupported chapter count for this scale")
+    per_part = SHAPES[chapters]
     lines = ["= Field instruments", ":doctype: book", ":reproducible:",
              ":sectnums:", ":toc:", ":toclevels: 1", ""]
     # Each station starts a new leaf. Keep chapter count and index size fixed.
-    for chapter in range(8):
-        if chapter % 2 == 0:
-            lines.extend([f"= Sector {chapter // 2 + 1}", ""])
+    for chapter in range(chapters):
+        if chapter % per_part == 0:
+            lines.extend([f"= Sector {chapter // per_part + 1}", ""])
         lines.extend([f"[#unit-{chapter}]", f"== Instrument {chapter}", "",
                       f"Record ((Sensor {chapter})) using ((Channel {chapter})).",
-                      f"See <<unit-{(chapter+1)%8},next>> and <<unit-{(chapter-1)%8},previous>>.",
+                      f"See <<unit-{(chapter+1)%chapters},next>> and <<unit-{(chapter-1)%chapters},previous>>.",
                       "Check the origin.footnote:[Measure the first pulse twice.]", "",
                       "image::pulse.svg[Pulse,140]", "", "image::pulse.svg[Intrinsic]", ""])
-        count = (scale - 8 + chapter) // 8
+        count = (scale - chapters + chapter) // chapters
         for i in range(count):
             if i:
                 lines.extend(["[.station]", "--"])
@@ -40,10 +47,15 @@ def manuscript(scale):
     return "\n".join(lines)
 
 
-def generate(path, assets, scale, theme):
+def index_terms(chapters=8):
+    """Index terms in the extension's order (case-insensitive by term)."""
+    return sorted((f"{x} {i}" for x in ["Channel", "Sensor"] for i in range(chapters)), key=str.lower)
+
+
+def generate(path, assets, scale, theme, chapters=8):
     if theme not in THEMES:
         raise ValueError("unsupported theme")
-    path.joinpath("book.adoc").write_text(manuscript(scale))
+    path.joinpath("book.adoc").write_text(manuscript(scale, chapters))
     path.joinpath("pulse.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="40" viewBox="0 0 180 40">'
         '<path stroke="#658ad0" stroke-width="3" fill="none" d="M0 32H60V8H120V32H180"/></svg>')

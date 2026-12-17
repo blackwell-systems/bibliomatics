@@ -83,6 +83,13 @@ See the [research roadmap](../../docs/architecture/parallel-pagination-roadmap.m
 
 ## Partitioned layout (PL1)
 
+`--chapters 48` generates 48 instruments grouped four per sector (12 parts),
+closer to a reference book with many shorter chapters; it needs a scale above
+16 and the index then has 96 terms. The default of eight instruments is the
+hosted baseline fixture and remains byte-identical to it. The workflow's
+`chapters` and `variants` inputs select the shape and either all layouts or
+only the monolithic control, `spine-strings` and the reconciled layouts.
+
 `--layout` selects how the same converted HTML reaches the renderer. The
 default `monolithic` passes `book.html` directly and is unchanged from the
 hosted baseline. `manifest` passes the same file as the only entry of a

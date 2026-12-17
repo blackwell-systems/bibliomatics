@@ -13,7 +13,7 @@ import time
 
 LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled", "units")
 
-from fixture import HERE, SCALES, THEMES, generate
+from fixture import HERE, SCALES, SHAPES, THEMES, generate, index_terms
 import logical
 import partition
 from profile_run import measure
@@ -53,7 +53,7 @@ def identity(browser):
                 go=output("go", "version"), runner_image=os.getenv("ImageVersion"))
 
 
-def expectations(pages, targets, port, names=None):
+def expectations(pages, targets, port, names=None, chapters=8):
     """Build the preflight manifest.
 
     The monolithic control keeps its predicted destination prefix. Layouts
@@ -63,7 +63,7 @@ def expectations(pages, targets, port, names=None):
     index, = [i for i, page in enumerate(pages, 1) if "Index" in map(str.strip, page.splitlines())]
     prefix = f"viv-id-http:003a:002f:002flocalhost:003a{port}:002fvivliostyle:002fbook:002ehtml:0023"
     entries = targets["entries"]
-    if [e["term"] for e in entries] != [f"{x} {i}" for x in ["Channel", "Sensor"] for i in range(8)]:
+    if [e["term"] for e in entries] != index_terms(chapters):
         raise ValueError("incomplete logical index")
 
     def name(anchor):
@@ -73,7 +73,7 @@ def expectations(pages, targets, port, names=None):
         if len(found) != 1:
             raise ValueError(f"index occurrence {anchor} has {len(found)} destinations")
         return found[0]
-    return dict(schema_version=1, embedded_fonts=True, internal_links=True, min_internal_links=16,
+    return dict(schema_version=1, embedded_fonts=True, internal_links=True, min_internal_links=2*chapters,
                 print_index=dict(first_numbered_page=1, first_label=1, entries=[
                     dict(page=index, term=e["term"], destinations=[name(d) for d in e["destinations"]])
                     for e in entries]))
@@ -172,7 +172,7 @@ def units(path, record, args):
 def run(path, record, args):
     start = time.monotonic()
     path.mkdir()
-    generate(path, path.parent/"assets", args.scale, args.theme)
+    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters)
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
     record["source_sha256"] = sha(path/"book.adoc")
@@ -232,12 +232,12 @@ def run(path, record, args):
     names = None if args.layout == "monolithic" else logical.destinations(pdf)
     if names is not None:
         record["destination_documents"] = sorted({n.rsplit(logical.FRAGMENT, 1)[0] for n in names})
-    save(path/"manifest.json", expectations(pages, targets, args.port, names))
+    save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters))
     measure(path, record, "verify", [TOOL, "pdf-verify", "--input", pdf, "--manifest",
             "manifest.json", "--report", "preflight.json"])
     result = json.loads((path/"preflight.json").read_text())
     if not (result["passed"] and result["pages"] == len(pages)
-            and result["pdf_sha256"] == sha(pdf) and len(result["print_index"]) == 16):
+            and result["pdf_sha256"] == sha(pdf) and len(result["print_index"]) == 2*args.chapters):
         raise RuntimeError("preflight identity or page count mismatch")
     if record["ordinal"]:
         measure(path, record, "compare", [TOOL, "pdf-compare", "--mode", "edition",
@@ -266,6 +266,8 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8,
+                        help="instruments (chapters); 48 groups four per sector")
     parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
                         help="spine item boundary for spine and units layouts")
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=1,
@@ -285,7 +287,8 @@ def main():
     out = args.out.resolve()
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
-                  layout=args.layout, split=args.split, cache="disabled", runs=[], passed=False)
+                  layout=args.layout, split=args.split, chapters=args.chapters, cache="disabled",
+                  runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)
         subprocess.run([TOOL, "assets", "--dir", out/"assets"], check=True)
