@@ -4,7 +4,20 @@
 
 - Candidate #49: optional trusted render-cache batch plans, dependency-ordered shared artifacts, a bounded continuous worker pool (a ready stage starts whenever a worker is free), per-stage timing and fingerprint-based restart; full consumer and release verification remain separate.
 - Add a manually dispatched [NP0 parser profile](examples/parsing/README.md) for #52: stage timing of the existing Asciidoctor conversion, extraction and `bibliomatics parse` path on the PL0 fixture and include-heavy variants, with container overhead, process-reuse baselines and variant equivalence checks. No measurements are recorded yet; production parsing is unchanged.
+- Add a manually dispatched [NP0 parser profile](examples/parsing/README.md) for #52: stage timing of the existing Asciidoctor conversion, extraction and `bibliomatics parse` path on the PL0 fixture and include-heavy variants, with container overhead, process-reuse baselines and variant equivalence checks. Measured through 2,000 nominal pages (see its README); production parsing is unchanged.
 - Add an opt-in [PL0 synthetic pagination benchmark](examples/pagination/README.md) with per-stage timing, process-tree sampling, print-index verification and repeated edition comparisons. Production rendering and acceptance remain unchanged.
+- Extend the pagination research harness (#51):
+  - progress markers timed on arrival and whole-tree CPU on Linux;
+  - spine partitioning by part or chapter, with carried running strings;
+  - two-pass and spliced recto-blank reconciliation;
+  - independent unit timing, and assembly of units into one PDF;
+  - logical-anchor and blank-page raster comparison against the monolithic control;
+  - a 48-chapter fixture shape;
+  - an unnumbered-blank design option;
+  - DevTools CPU profiling;
+  - a research-only, digest-checked `offset-walk` renderer patch, with a property test and an exact-equivalence experiment.
+
+  [Measurements](examples/pagination/results/partition/README.md) are recorded. Production rendering, pins and the core are unchanged.
 
 - Revise the README from adoption experience: lead with content-bound claim and review freshness, group the question table by stage, put the build-from-source quickstart before the post-release install options, split claims and reviews into their own adoption step (with dry runs and the revision format), add a section on writers and independent verifiers, and list freshness scope and large-registry access under known limits. Clarify in the configuration reference that `example_scope: directory` covers only files directly in an example's directories.
 - Reorganize the README around user questions: a question-to-command table, requirements, a five-step quickstart (including `doctor` and the Studio helper), staged adoption, one consolidated "what a passing result means" section and known limits. Move the publication-engineering rationale, principles and diagrams to [docs/concepts/publication-engineering.md](docs/concepts/publication-engineering.md).

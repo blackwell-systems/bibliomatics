@@ -72,8 +72,8 @@ def session_cpu(session, seen):
 class Progress:
     """Copy a child's output to its log and time each marker on arrival."""
 
-    def __init__(self, stream, log, start, watch):
-        self.marks, self.text = {}, ""
+    def __init__(self, stream, log, start, watch, on_marker=None):
+        self.marks, self.text, self.on_marker = {}, "", on_marker
         self.thread = threading.Thread(target=self.read, args=(stream, log, start, watch), daemon=True)
         self.thread.start()
 
@@ -88,10 +88,12 @@ class Progress:
                     for marker, key in MARKERS:
                         if key not in self.marks and marker in self.text:
                             self.marks[key] = arrived
+                            if self.on_marker:
+                                self.on_marker(key)
         os.close(stream)
 
 
-def measure(path, report, stage, argv, env=None):
+def measure(path, report, stage, argv, env=None, on_marker=None):
     start = time.monotonic()
     linux = PROC.is_dir()
     record = {"stage": stage, "samples": 0, "peak_tree_rss_kib": 0, "peak_work_bytes": 0,
@@ -102,7 +104,7 @@ def measure(path, report, stage, argv, env=None):
     p = subprocess.Popen(argv, cwd=path, stdout=write, stderr=write, env=env, start_new_session=True)
     os.close(write)
     render = stage.startswith("render")
-    progress = Progress(read, path / (stage + ".log"), start, render)
+    progress = Progress(read, path / (stage + ".log"), start, render, on_marker)
     ticks, done, exited = {}, threading.Event(), {}
 
     def wait():

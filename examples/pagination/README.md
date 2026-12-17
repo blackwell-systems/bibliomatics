@@ -134,6 +134,23 @@ pages and both render stages; total time includes both passes. When the
 provisional pass finds no inserted blank, it is already final and the second
 pass is skipped (`final_pass` is false).
 
+`--blank-folios none` is an edition design choice applied to the control and
+every candidate alike: intentionally blank pages carry no folio. The renderer's
+inserted recto blanks then match the monolithic `:blank` pages in text, so the
+single-pass `spine-strings` layout can be equivalent without reconciliation.
+The pinned core also clears the page background on those inserted blanks, so
+dark themes must be checked separately; the raster comparison samples every
+page without extracted text for this reason. Reconciliation is refused with
+this option because it finds inserted blanks by their missing folio.
+
+`spine-spliced` avoids the second full pass. After one `spine-strings` pass it
+renders a small stand-in document with one page per inserted blank, using the
+same stylesheet, the boundary-blank page rule and `counter-reset: page N` for
+each folio, then uses `qpdf --pages` to replace each inserted blank with the
+matching stand-in page. Pages kept from the primary PDF keep its named
+destinations and links. The report records both render stages; the gate
+requires the spliced PDF to be equivalent to the monolithic control.
+
 `units` renders every `spine-strings` item as an independent publication with
 its own directory, configuration, port and browser, through a pool of
 `--workers` (one to four). Cross-unit references stay unresolved and recto
@@ -141,6 +158,43 @@ blanks are not reconciled, so units are never assembled or compared: the
 report gives per-unit pages and stage timings, the sum and maximum render time
 and the pool's wall time. It measures the cost of partitioned layout and the
 available parallelism, not an equivalent edition.
+
+`units-assembled` (PL2 prototype) renders independent units and assembles one
+PDF that the equivalence gate compares with the control. The split isolates the
+print index, so the units are the front matter with the contents, each part (or
+chapter) and the index. Each unit:
+
+- starts its page counter with `@page :first { counter-reset: page N-1 }`. Core
+  2.45.1 documents this as equivalent to the `startPage` document option
+  (`core-viewer.ts` lines 150 to 158), which the CLI cannot pass because
+  publication manifests set `startPage: null` (`epub.ts` lines 1387 to 1392).
+  The harness checks every printed folio against its global page;
+- ends (unless it is the last) with a sentinel that forces a recto break. When
+  the unit ends on a recto the renderer inserts the same numbered `:blank`
+  page as the control, inside the document; the sentinel page is dropped;
+- gets a hidden empty link to each of its anchors that only other units link
+  to, so that the renderer emits a named destination for it. This is an
+  unverified hypothesis (the CLI relies on hidden contents links for outline
+  destinations); a missing destination fails the run;
+- prints literal global pages instead of `target-counter` when it is the
+  contents or the index (`data-tbk-page`). Any other page-dependent generated
+  content is refused.
+
+Every start is odd and depends only on the lengths of the units before it,
+because body layout does not read the page number. The contents length feeds
+every start and prints them, so its final render must keep its measured length;
+otherwise all finals are rendered again, at most three times, before the run
+fails. `--schedule pipelined` (default) measures the contents first and then
+starts the lowest unit whose predecessors' lengths are known, measuring ahead
+when no final is ready; `two-pass` measures every unit before any final.
+`assemble.py` concatenates the kept pages with qpdf and rewrites one `/Dests`
+dictionary named as the control's `book.html` on the same port, every
+cross-unit `/URI` link and renamed destination as a named destination, and
+the contents outline. The structure tree is removed (only the first file's
+tree would survive concatenation, with wrong parent keys), so the assembled
+PDF is untagged where the control is tagged. Font subsets are repeated per
+unit. The workflow's `assembled` variant runs the control, the chapter-split
+reconciled spine, and pipelined one and two workers plus two-pass two workers.
 
 `--reference` names an independent monolithic PDF rendered on the same host,
 port and theme. The run records the native edition comparison unchanged in
@@ -154,6 +208,43 @@ built from the destination names actually emitted, and each index occurrence
 must resolve to exactly one of them. The workflow's `partition` experiment runs
 all three layouts sequentially on one runner and fails unless both candidates
 are logically equivalent to the monolithic control.
+
+## CPU profiles of layout
+
+`--profile-cpu` launches the browser through a wrapper that adds a fixed
+remote debugging port, attaches `cdp_profile.mjs` to the viewer page over the
+Chrome DevTools Protocol and samples the V8 profiler every 2 ms from page
+load until the renderer reports that it is building the PDF. The profile is
+saved as `render.cpuprofile` (loadable in browser developer tools), and
+`profile_summary.py` writes self and inclusive time per function to
+`profile-summary.json`, mapping bundled frames to the original Vivliostyle
+sources through the package source maps. Time spent in browser layout that
+script triggers is attributed to the calling function. Profiling adds
+overhead, so compare where time goes, not the elapsed times. The workflow's
+`profile` experiment profiles the monolithic and chapter-split layouts at
+one scale on one runner.
+
+## Research renderer patch
+
+A CPU profile of the 515-page monolithic render attributed about 60% of
+renderer time to `getElementOffset`, `getFirstInFlowElementAtOrAfter` and the
+style checks they call (Core 2.45.1 `xml-doc.ts:80`, `ops.ts:1280`). The search
+for the first block at or after a page's start offset uses a TreeWalker whose
+filter descends into every earlier element, so each page visits everything
+before it. `renderer_patch.py offset-walk` rejects a whole subtree when the
+element after it starts at or before the target offset, which cannot change
+the element found because offsets increase in document order.
+`test_offset_walk.mjs` checks the exact patched filter against the original
+on random documents with the renderer's own DOM implementation, and fails on a
+deliberately wrong variant. The workflow's `patch` experiment renders an
+unpatched monolithic reference, applies the patch, and requires the patched
+monolithic and spliced spine renders to be exactly equivalent to it.
+
+Vivliostyle is AGPL-3.0. The patch applies only to the isolated research
+installation under `node_modules`, only when the bundle digest matches the
+pinned 2.45.1 viewer, is recorded here in full, and is not distributed or used
+by the Bibliomatics core. Any production use needs an upstream change or an
+explicit decision about a maintained patch.
 
 ## Local smoke measurement
 
