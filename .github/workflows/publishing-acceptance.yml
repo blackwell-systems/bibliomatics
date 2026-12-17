@@ -205,5 +205,6 @@ jobs:
             build/studio-impact.png
             build/studio-jobs.png
             build/agent-rehearsal/
+            build/render-batch-benchmark/reports/
             examples/acceptance/package-lock.json
           if-no-files-found: error
