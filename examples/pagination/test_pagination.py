@@ -88,6 +88,7 @@ class Pagination(unittest.TestCase):
             logical.logical({"a:0023x": 1, "b:0023x": 2})
         with self.assertRaises(ValueError):
             logical.logical({"no-fragment": 1})
+        self.assertEqual(logical.logical({"": 1})[0], {logical.START: 1})
 
     def test_expectations_from_names(self):
         targets = {"entries": [{"term": f"{x} {i}", "destinations": [f"o{x}{i}"]}

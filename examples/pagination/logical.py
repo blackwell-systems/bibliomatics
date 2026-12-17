@@ -12,6 +12,7 @@ import re
 import subprocess
 
 FRAGMENT = ":0023"
+START = "(publication start)"
 # Same row grammar as the native verifier's destination parser.
 DEST = re.compile(r'^\s*([0-9]+)\s+\[[^\]]*\]\s+"([^"]*)"\s*$')
 
@@ -41,6 +42,11 @@ def logical(names):
     """Map anchors to pages; reject ambiguous or unnamed destinations."""
     anchors, documents = {}, {}
     for name, page in names.items():
+        if name == "":
+            # The renderer names the publication start with an empty string.
+            anchors[START] = page
+            documents[START] = ""
+            continue
         if FRAGMENT not in name:
             raise ValueError(f"destination without fragment: {name}")
         document, anchor = name.rsplit(FRAGMENT, 1)
