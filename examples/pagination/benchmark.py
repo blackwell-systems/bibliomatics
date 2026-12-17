@@ -16,6 +16,7 @@ LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled
            "units-assembled")
 
 from fixture import BLANK_FOLIOS, HERE, SCALES, SHAPES, THEMES, generate, index_terms
+import designs
 import logical
 import partition
 from profile_run import measure
@@ -57,8 +58,11 @@ def identity(browser):
                 go=output("go", "version"), runner_image=os.getenv("ImageVersion"))
 
 
-def expectations(pages, targets, port, names=None, chapters=8):
+def expectations(pages, targets, port, names=None, chapters=8, first_numbered_page=1):
     """Build the preflight manifest.
+
+    ``first_numbered_page`` is the physical page printed as 1 (the body
+    start when the front matter has its own numbering).
 
     The monolithic control keeps its predicted destination prefix. Layouts
     with configured entries use the names the renderer actually emitted, and
@@ -89,7 +93,7 @@ def expectations(pages, targets, port, names=None, chapters=8):
             raise ValueError(f"index term {term} listed on {len(found)} pages")
         return found[0]
     return dict(schema_version=1, embedded_fonts=True, internal_links=True, min_internal_links=2*chapters,
-                print_index=dict(first_numbered_page=1, first_label=1, entries=[
+                print_index=dict(first_numbered_page=first_numbered_page, first_label=1, entries=[
                     dict(page=listed(e["term"]), term=e["term"], destinations=[name(d) for d in e["destinations"]])
                     for e in entries]))
 
@@ -168,29 +172,47 @@ def blank_owners(blanks, anchors, owner, items):
     return set(after)
 
 
-def spread_blanks(pdf, split):
+def numbered_blanks(blanks, anchors, page_labels="decimal"):
+    """Blank pages that carry a folio by design and so need reconciliation.
+
+    With front-matter labels the blank before the body start is unnumbered in
+    the control too (``@page front:blank``), so the renderer-inserted blank
+    already matches it and is left alone.
+    """
+    if page_labels == "decimal":
+        return list(blanks)
+    if designs.BODY_ANCHOR not in anchors:
+        raise ValueError("no body start destination for front-matter labels")
+    return [b for b in blanks if b > anchors[designs.BODY_ANCHOR]]
+
+
+def spread_blanks(pdf, split, page_labels="decimal"):
     """Find renderer-inserted recto blanks and the items that precede them.
 
     Every page laid out inside a spine item carries a folio, so a page with no
-    extracted words is a blank the renderer inserted at an item start.
+    extracted words is a blank the renderer inserted at an item start, unless
+    the design leaves that blank unnumbered.
     """
     anchors, _ = logical.logical(logical.destinations(pdf))
     blanks = [page for page, count in enumerate(word_counts(pdf), 1) if count == 0]
+    blanks = numbered_blanks(blanks, anchors, page_labels)
     return blanks, blank_owners(blanks, anchors, split["anchor_owner"], split["items"])
 
 
-def standin(path, items, blanks):
-    """Write a document whose pages are numbered blanks for the given folios.
+def standin(path, items, blanks, labels=None):
+    """Write a document whose pages are numbered blanks for the given pages.
 
     Each page uses the same stylesheet and the explicit boundary-blank page
     rule, so its paint (background, folio, empty running head) is produced by
-    the same renderer, and resets the page counter to the folio it replaces.
+    the same renderer, and resets the page counter to the folio it replaces:
+    the printed body number, not the physical page, when labels restart.
     """
+    labels = labels or designs.Labels()
     first = path.joinpath(items[0]).read_text()
     head = re.search(r"(?s)\A(.*?)<body", first)
     if not head:
         raise ValueError("cannot reuse the first item's head")
-    pages = "".join(f'<div class="tbk-boundary-blank" style="counter-reset: page {n}"></div>\n'
+    pages = "".join(f'<div class="tbk-boundary-blank" style="counter-reset: page {labels.number(n)}"></div>\n'
                     for n in blanks)
     opening = head.group(1).replace("</head>", partition.BLANK_STYLE + "\n</head>", 1)
     path.joinpath("standin.html").write_text(opening + "<body>\n" + pages + "</body>\n</html>\n")
@@ -211,6 +233,16 @@ def splice(provisional, standin, blanks, out):
         args += [str(provisional), f"{cursor}-{total}"]
     # Pages kept from the primary file keep its named destinations and links.
     subprocess.run(["qpdf", str(provisional), "--pages", *args, "--", str(out)], check=True)
+
+
+def labels(pdf, page_labels):
+    """Printed labels of a rendered PDF: the body start is its first part heading."""
+    if page_labels == "decimal":
+        return designs.Labels()
+    anchors, _ = logical.logical(logical.destinations(pdf))
+    if designs.BODY_ANCHOR not in anchors:
+        raise ValueError("no body start destination for front-matter labels")
+    return designs.Labels(anchors[designs.BODY_ANCHOR])
 
 
 def units(path, record, args):
@@ -257,7 +289,8 @@ def units(path, record, args):
 def run(path, record, args):
     start = time.monotonic()
     path.mkdir()
-    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios)
+    generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios,
+             args.page_labels, args.footnotes)
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
     record["source_sha256"] = sha(path/"book.adoc")
@@ -266,6 +299,12 @@ def run(path, record, args):
     measure(path, record, "convert", ["asciidoctor", "--failure-level", "WARN", "-r",
             path.parent/"assets/print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
             "-a", "webfonts!", "book.adoc"], env)
+    if args.footnotes == "paged":
+        # Applied once to the converted HTML, so the control and every layout share it.
+        html, notes = designs.paged_footnotes((path/"book.html").read_text())
+        (path/"book.html").write_text(html)
+        save(path/"footnotes.json", notes)
+        record["paged_footnotes"] = len(notes)
     if args.layout == "units":
         units(path, record, args)
         record.update(seconds=time.monotonic()-start, passed=True)
@@ -287,11 +326,11 @@ def run(path, record, args):
                 measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
                         "--port", str(args.port), "--executable-browser", args.browser,
                         "--timeout", "2147483", "-o", "provisional.pdf"])
-                blanks, after = spread_blanks(path/"provisional.pdf", split)
+                blanks, after = spread_blanks(path/"provisional.pdf", split, args.page_labels)
                 record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=[], final_pass=False,
                                                 spliced_pages=blanks)
                 if blanks:
-                    standin(path, split["items"], blanks)
+                    standin(path, split["items"], blanks, labels(path/"provisional.pdf", args.page_labels))
                     measure(path, record, "render-standin", [CLI, "build", "-c", "standin.config.json",
                             "--port", str(args.port), "--executable-browser", args.browser,
                             "--timeout", "2147483", "-o", "standin.pdf"])
@@ -307,7 +346,7 @@ def run(path, record, args):
                 measure(path, record, "render-provisional", [CLI, "build", "-c", "vivliostyle.config.json",
                         "--port", str(args.port), "--executable-browser", args.browser,
                         "--timeout", "2147483", "-o", "provisional.pdf"])
-                blanks, after = spread_blanks(path/"provisional.pdf", split)
+                blanks, after = spread_blanks(path/"provisional.pdf", split, args.page_labels)
                 record["reconciliation"] = dict(provisional_blank_pages=blanks, padded_items=sorted(after),
                                                 final_pass=bool(after))
                 if after:
@@ -342,7 +381,16 @@ def run(path, record, args):
     names = None if args.layout == "monolithic" else logical.destinations(pdf)
     if names is not None:
         record["destination_documents"] = sorted({n.rsplit(logical.FRAGMENT, 1)[0] for n in names})
-    save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters))
+    printed = labels(pdf, args.page_labels)
+    if args.page_labels != "decimal" or args.footnotes != "endnotes":
+        # Opt-in designs: every printed folio, and every note on its reference's page.
+        designs.check_folios(pages, printed)
+        record["first_numbered_page"] = printed.body or 1
+    if args.footnotes == "paged":
+        anchors, _ = logical.logical(logical.destinations(pdf))
+        notes = {int(n): text for n, text in json.loads((path/"footnotes.json").read_text()).items()}
+        record["footnote_pages"] = designs.footnote_placement(anchors, pages, notes)
+    save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters, printed.body or 1))
     measure(path, record, "verify", [TOOL, "pdf-verify", "--input", pdf, "--manifest",
             "manifest.json", "--report", "preflight.json"])
     result = json.loads((path/"preflight.json").read_text())
@@ -380,6 +428,10 @@ def main():
                         help="sample the renderer page's CPU profile through layout (adds overhead)")
     parser.add_argument("--blank-folios", choices=BLANK_FOLIOS, default="numbered",
                         help="edition design for intentionally blank pages (control and candidate alike)")
+    parser.add_argument("--page-labels", choices=designs.PAGE_LABELS, default="decimal",
+                        help="front-roman: roman front matter, body restarting at 1 (control and candidate alike)")
+    parser.add_argument("--footnotes", choices=designs.FOOTNOTES, default="endnotes",
+                        help="paged: each note on its reference's page (control and candidate alike)")
     parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8,
                         help="instruments (chapters); 48 groups four per sector")
     parser.add_argument("--split", choices=partition.GRANULARITY, default="part",
@@ -406,7 +458,8 @@ def main():
     out.mkdir()
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
                   layout=args.layout, split=args.split, chapters=args.chapters, schedule=args.schedule,
-                  blank_folios=args.blank_folios, cache="disabled",
+                  blank_folios=args.blank_folios, page_labels=args.page_labels, footnotes=args.footnotes,
+                  cache="disabled",
                   runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)
