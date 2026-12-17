@@ -16,12 +16,18 @@ on:
         type: choice
         options: ['1', '2', '3']
         default: '2'
+      experiment:
+        description: baseline (two themes) or partition (light layouts on one runner)
+        type: choice
+        options: ['baseline', 'partition']
+        default: 'baseline'
 
 permissions:
   contents: read
 
 jobs:
   baseline:
+    if: github.event_name != 'workflow_dispatch' || inputs.experiment == 'baseline'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -83,7 +89,7 @@ jobs:
             build/geometry.json
 
   theme-parity:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'baseline'
     needs: baseline
     runs-on: ubuntu-24.04
     steps:
@@ -120,3 +126,67 @@ jobs:
           name: pl0-parity
           path: build/parity.json
           retention-days: 7
+
+  # PL1: identical public material as one document, one configured entry and
+  # one spine item per part, rendered sequentially on one runner and port.
+  partition:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'partition'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and isolated PL0 renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Render the monolithic control
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
+            --scale "$SCALE" --theme light --repetitions 1 --layout monolithic
+      - name: Render one configured entry and the multi-spine publication
+        run: |
+          status=0
+          for layout in manifest spine; do
+            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/partition/$layout" \
+              --scale "$SCALE" --theme light --repetitions 1 --layout "$layout" \
+              --reference build/partition/monolithic/run0/book.pdf || status=1
+          done
+          exit "$status"
+      - name: Require logical equivalence with the monolithic control
+        if: always()
+        run: |
+          for layout in manifest spine; do
+            jq -c --arg layout "$layout" '{layout: $layout, equivalent, pages: .runs[0].pages,
+              render: (.runs[0].stages[] | select(.stage == "render") | {seconds, phase_seconds, tree_cpu_seconds}),
+              findings: .runs[0].control.findings}' "build/partition/$layout/report.json"
+          done
+          jq -e '.equivalent' build/partition/manifest/report.json build/partition/spine/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl1-partition-${{ env.SCALE }}
+          if-no-files-found: error
+          retention-days: 7
+          path: build/partition/

@@ -1,12 +1,15 @@
 """Measure a trusted child and its descendants on Linux or macOS."""
 import os
+from pathlib import Path
 import signal
 import subprocess
+import threading
 import time
 
 MARKERS = (("Launching PDF build environment", "browser"),
            ("Building pages", "layout"), ("Building PDF", "export"),
            ("Processing PDF", "finalize"), ("Finished building", "shutdown"))
+PROC = Path("/proc")
 
 
 def rss(root, table):
@@ -29,49 +32,120 @@ def usage(directory):
     return sum(f.stat().st_size for f in directory.rglob("*") if f.is_file())
 
 
+def stat_fields(text):
+    """Return (ppid, session, utime+stime ticks) from one /proc/PID/stat line."""
+    # The command name is parenthesized and may contain spaces or parentheses.
+    rest = text[text.rindex(")") + 2:].split()
+    return int(rest[1]), int(rest[3]), int(rest[11]) + int(rest[12])
+
+
+def session_cpu(session, seen):
+    """Record the latest CPU ticks of live processes in a session or tree.
+
+    Values are cumulative per process, so the maximum seen for each PID is a
+    lower bound on its consumption: work after the final sample of a process
+    that exits between samples is missed.
+    """
+    parents, live = {}, {}
+    for entry in PROC.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            ppid, sid, ticks = stat_fields((entry / "stat").read_text())
+        except (OSError, ValueError, IndexError):
+            continue  # The process exited while it was being read.
+        pid = int(entry.name)
+        parents.setdefault(ppid, []).append(pid)
+        live[pid] = (sid, ticks)
+    members = {pid for pid, (sid, _) in live.items() if sid == session}
+    todo = list(members) + [session]
+    while todo:
+        for child in parents.get(todo.pop(), []):
+            if child not in members:
+                members.add(child)
+                todo.append(child)
+    for pid in members & live.keys():
+        seen[pid] = max(seen.get(pid, 0), live[pid][1])
+    return len(members & live.keys())
+
+
+class Progress:
+    """Copy a child's output to its log and time each marker on arrival."""
+
+    def __init__(self, stream, log, start, watch):
+        self.marks, self.text = {}, ""
+        self.thread = threading.Thread(target=self.read, args=(stream, log, start, watch), daemon=True)
+        self.thread.start()
+
+    def read(self, stream, log, start, watch):
+        with log.open("wb") as out:
+            for chunk in iter(lambda: os.read(stream, 65536), b""):
+                arrived = time.monotonic() - start
+                out.write(chunk)
+                out.flush()
+                self.text += chunk.decode(errors="replace")
+                if watch:
+                    for marker, key in MARKERS:
+                        if key not in self.marks and marker in self.text:
+                            self.marks[key] = arrived
+        os.close(stream)
+
+
 def measure(path, report, stage, argv, env=None):
     start = time.monotonic()
-    record = {"stage": stage, "samples": 0, "peak_tree_rss_kib": 0,
-              "peak_work_bytes": 0, "progress_seconds": {}}
+    linux = PROC.is_dir()
+    record = {"stage": stage, "samples": 0, "peak_tree_rss_kib": 0, "peak_work_bytes": 0,
+              "progress_seconds": {}, "cpu_accounting": "proc-session-sampled" if linux else "unavailable",
+              "tree_cpu_seconds": None, "peak_tree_processes": 0}
     report["stages"].append(record)
-    log = path / (stage + ".log")
-    with log.open("wb") as out:
-        p = subprocess.Popen(argv, cwd=path, stdout=out, stderr=subprocess.STDOUT,
-                             env=env, start_new_session=True)
-        try:
-            while True:
-                pid, status, ru = os.wait4(p.pid, os.WNOHANG)
-                if pid:
-                    p.returncode = os.waitstatus_to_exitcode(status)
-                elapsed = time.monotonic() - start
-                if stage == "render":
-                    content = log.read_text(errors="replace")
-                    for marker, key in MARKERS:
-                        if marker in content:
-                            record["progress_seconds"].setdefault(key, elapsed)
-                if pid:
-                    break
-                table = subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss="], text=True)
-                record["samples"] += 1
-                record["peak_tree_rss_kib"] = max(record["peak_tree_rss_kib"], rss(p.pid, table))
-                try:
-                    record["peak_work_bytes"] = max(record["peak_work_bytes"], usage(path))
-                except FileNotFoundError:
-                    pass  # Renderer scratch files can disappear between directory reads.
-                time.sleep(0.2)
-        finally:
-            if p.returncode is None:
-                try:
-                    os.killpg(p.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                p.wait()
+    read, write = os.pipe()
+    p = subprocess.Popen(argv, cwd=path, stdout=write, stderr=write, env=env, start_new_session=True)
+    os.close(write)
+    progress = Progress(read, path / (stage + ".log"), start, stage == "render")
+    ticks, done, exited = {}, threading.Event(), {}
+
+    def wait():
+        # Block in wait4 so the exit time is exact rather than a sampling tick.
+        _, status, usage_ = os.wait4(p.pid, 0)
+        exited.update(at=time.monotonic() - start, status=status, usage=usage_)
+        done.set()
+    threading.Thread(target=wait, daemon=True).start()
+    try:
+        while not done.is_set():
+            table = subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss="], text=True)
+            record["samples"] += 1
+            record["peak_tree_rss_kib"] = max(record["peak_tree_rss_kib"], rss(p.pid, table))
+            if linux:
+                record["peak_tree_processes"] = max(record["peak_tree_processes"], session_cpu(p.pid, ticks))
+            try:
+                record["peak_work_bytes"] = max(record["peak_work_bytes"], usage(path))
+            except FileNotFoundError:
+                pass  # Renderer scratch files can disappear between directory reads.
+            done.wait(0.2)
+        p.returncode = os.waitstatus_to_exitcode(exited["status"])
+        elapsed, ru = exited["at"], exited["usage"]
+    finally:
+        if p.returncode is None:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            done.wait(30)  # The waiter thread owns reaping; never wait twice.
+        # Inherited pipes can outlive the direct child; stop waiting after a bound.
+        progress.thread.join(timeout=30)
+    content = progress.text
     record.update(seconds=elapsed, cpu_user=ru.ru_utime, cpu_system=ru.ru_stime,
                   cpu_percent=100*(ru.ru_utime + ru.ru_stime)/elapsed,
-                  returncode=p.returncode, final_work_bytes=usage(path))
+                  returncode=p.returncode, final_work_bytes=usage(path),
+                  progress_seconds=dict(progress.marks), output_closed=not progress.thread.is_alive())
+    if linux:
+        # The direct child's own wait4 total covers work missed between samples.
+        tree = sum(ticks.values()) / os.sysconf("SC_CLK_TCK")
+        record["tree_cpu_seconds"] = max(tree, ru.ru_utime + ru.ru_stime)
+        record["tree_cpu_percent"] = 100*record["tree_cpu_seconds"]/elapsed
     print(stage, round(elapsed, 2), "seconds", flush=True)
     if p.returncode:
-        raise RuntimeError(f"{stage} failed, see {log.name}")
+        raise RuntimeError(f"{stage} failed, see {stage}.log")
     if stage == "render":
         marks = record["progress_seconds"]
         if set(marks) != {key for _, key in MARKERS}:

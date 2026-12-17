@@ -47,15 +47,21 @@ hashes, individual samples and elapsed variation. Total run time includes
 verification and repeats additionally include edition comparison. Compare stage
 times separately. A missing report or false passed flag is incomplete evidence.
 
-The harness samples CLI progress lines, process descendants and output-directory
-size at roughly 200 ms intervals. Layout includes asset loading, CSS processing
-and reflow. Export includes browser shutdown before PDF processing. Shutdown
-after the success marker can include inherited pipes. These wall-clock boundaries
-are approximate. User and system CPU are from wait4 for each command and its
-waited children. RSS sums can double-count shared pages and miss short peaks or
-detached descendants. The disk sample covers generated files inside each run
-directory and excludes system temp, browser cache and dependency installation.
-Zero samples means unavailable. Sampling overhead is material on short commands.
+A reader thread copies renderer output to the log and timestamps each progress
+marker when its bytes arrive, so adjacent markers no longer share one sample.
+A blocking wait records the exact exit time. Layout still includes asset loading,
+CSS processing and reflow; the pinned CLI prints no finer markers. Export includes
+browser shutdown before PDF processing. Shutdown after the success marker can
+include inherited pipes. User and system CPU from wait4 cover the command and its
+waited children only. On Linux the harness also samples /proc every 200 ms for
+every process in the command's session or process tree and reports
+`tree_cpu_seconds`, the larger of that sampled total and wait4. It is a lower
+bound: work after the last sample of a short-lived process is missed. macOS
+reports it as unavailable (null), not zero. Process-tree RSS and the
+output-directory size are sampled at the same interval. RSS sums can double-count
+shared pages and miss short peaks or detached descendants. The disk sample covers
+generated files inside each run directory and excludes system temp, browser
+cache and dependency installation. Sampling overhead is material on short commands.
 The machine-readable report retains all runs, including failed stages where
 possible. Inspect logs and preserve artifacts before removing the workspace.
 
@@ -74,6 +80,30 @@ timed asset/CSS phases, and raster acceptance remain open.
 The [hosted measurements](results/hosted/README.md) cover every scale through
 2,013 actual pages. Never extrapolate throughput from the smoke fixture.
 See the [research roadmap](../../docs/architecture/parallel-pagination-roadmap.md).
+
+## Partitioned layout (PL1)
+
+`--layout` selects how the same converted HTML reaches the renderer. The
+default `monolithic` passes `book.html` directly and is unchanged from the
+hosted baseline. `manifest` passes the same file as the only entry of a
+configuration file, isolating any effect of the configured publication path.
+`spine` converts once, then splits the HTML before each part heading into a
+front-matter item and one item per sector, rewriting links to anchors in
+another item. Conversion is never repeated per part, so anchors, numbering,
+contents and the single generated index stay identical.
+
+`--reference` names an independent monolithic PDF rendered on the same host,
+port and theme. The run records the native edition comparison unchanged in
+`control.json`. Renderer destination names embed the document URL, so a
+multi-item publication is expected to fail only its `named-destinations` rule.
+`logical.json` maps each destination to its logical anchor and requires the
+same physical page for every anchor. It also requires every other edition rule
+to pass and compares grayscale renders of the first, second, middle and last
+pages and every anchor page. The preflight manifest for configured layouts is
+built from the destination names actually emitted, and each index occurrence
+must resolve to exactly one of them. The workflow's `partition` experiment runs
+all three layouts sequentially on one runner and fails unless both candidates
+are logically equivalent to the monolithic control.
 
 ## Local smoke measurement
 

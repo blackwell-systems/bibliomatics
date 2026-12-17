@@ -1,10 +1,34 @@
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from benchmark import expectations
-from fixture import manuscript, generate, SCALES
-from profile_run import rss
+from fixture import HERE, manuscript, generate, SCALES
+import logical
+import partition
+from profile_run import rss, stat_fields
+
+# Minimal shape of the converter's book output: header with contents, two
+# parts, a footnote and an index that link across part boundaries.
+HTML = """<!DOCTYPE html>
+<html lang="en">
+<head><title>T</title><link rel="stylesheet" href="layout.css"></head>
+<body class="book toc2">
+<div id="header"><h1>T</h1><div id="toc"><a href="#unit-0">U0</a> <a href="#unit-1">U1</a></div></div>
+<div id="content">
+<h1 id="_sector_1" class="sect0">Sector 1</h1>
+<div class="sect1"><h2 id="unit-0">U0</h2><p>See <a href="#unit-1">next</a>.<a id="_footnoteref_1" href="#_footnotedef_1">1</a></p></div>
+<h1 id="_sector_2" class="sect0">Sector 2</h1>
+<div class="sect1"><h2 id="unit-1">U1</h2><p><span id="tbk-index-occurrence-1"></span>See <a href="#unit-0">previous</a>.</p></div>
+<div class="sect1 tbk-print-index"><h2 id="tbk-print-index">Index</h2><a href="#tbk-index-occurrence-1"></a></div>
+</div>
+<div id="footnotes"><div class="footnote" id="_footnotedef_1"><a href="#_footnoteref_1">1</a>. Note.</div></div>
+<div id="footer"></div>
+</body>
+</html>
+"""
 
 
 class Pagination(unittest.TestCase):
@@ -18,6 +42,68 @@ class Pagination(unittest.TestCase):
             self.assertIn("record(samples[23])", text)
         with self.assertRaises(ValueError):
             manuscript(2001)
+
+    def test_hosted_sources_unchanged(self):
+        # The default fixture must stay byte-identical to the hosted baseline.
+        for scale in (16, 100, 500, 1000, 2000):
+            report = json.loads((HERE / f"results/hosted/{scale}-light.json").read_text())
+            digest = hashlib.sha256(manuscript(scale).encode()).hexdigest()
+            self.assertEqual(digest, report["runs"][0]["source_sha256"])
+
+    def test_spine_split(self):
+        items, owner, crossing = partition.split(HTML)
+        self.assertEqual(list(items), ["part0.html", "part1.html", "part2.html"])
+        self.assertIn('href="part1.html#unit-0"', items["part0.html"])
+        self.assertIn('href="part2.html#unit-1"', items["part1.html"])
+        self.assertIn('href="part2.html#_footnotedef_1"', items["part1.html"])
+        self.assertIn('href="part1.html#_footnoteref_1"', items["part2.html"])
+        self.assertIn('href="#tbk-index-occurrence-1"', items["part2.html"])
+        self.assertEqual(owner["_footnotedef_1"], "part2.html")
+        self.assertEqual(crossing, 6)
+        for text in items.values():
+            self.assertTrue(text.startswith("<!DOCTYPE html>"))
+            self.assertEqual(text.count("<body"), 1)
+            self.assertEqual(text.count('<div id="content">'), 1)
+            self.assertTrue(text.rstrip().endswith("</html>"))
+        with self.assertRaises(ValueError):
+            partition.split(HTML.replace('class="sect0"', 'class="other"'))
+        with self.assertRaises(ValueError):
+            partition.split(HTML.replace('href="#unit-1">next', 'href="#missing">next'))
+        with self.assertRaises(ValueError):
+            partition.split(HTML.replace('id="unit-1"', 'id="unit-0"'))
+
+    def test_logical_destinations(self):
+        text = ('Page  Destination                 Name\n'
+                '     3 [ XYZ   56  785 null      ] "viv-id-http:003a:002fpart1:002ehtml:0023unit-0"\n'
+                '     5 [ XYZ   56  785 null      ] "viv-id-http:003a:002fpart2:002ehtml:0023unit-1"\n')
+        names = logical.parse(text)
+        anchors, documents = logical.logical(names)
+        self.assertEqual(anchors, {"unit-0": 3, "unit-1": 5})
+        self.assertEqual(documents["unit-1"], "viv-id-http:003a:002fpart2:002ehtml")
+        with self.assertRaises(ValueError):
+            logical.parse("unexpected")
+        with self.assertRaises(ValueError):
+            logical.parse(text + text.splitlines()[1] + "\n")
+        with self.assertRaises(ValueError):
+            logical.logical({"a:0023x": 1, "b:0023x": 2})
+        with self.assertRaises(ValueError):
+            logical.logical({"no-fragment": 1})
+
+    def test_expectations_from_names(self):
+        targets = {"entries": [{"term": f"{x} {i}", "destinations": [f"o{x}{i}"]}
+                               for x in ["Channel", "Sensor"] for i in range(8)]}
+        names = {f"doc:0023o{x}{i}": 2 for x in ["Channel", "Sensor"] for i in range(8)}
+        made = expectations(["a", "Index"], targets, 14571, names)
+        self.assertEqual(made["print_index"]["entries"][0]["destinations"], ["doc:0023oChannel0"])
+        with self.assertRaises(ValueError):
+            expectations(["a", "Index"], targets, 14571, {})
+        names["other:0023oChannel0"] = 2
+        with self.assertRaises(ValueError):
+            expectations(["a", "Index"], targets, 14571, names)
+
+    def test_proc_stat(self):
+        line = "1234 (Chrome (renderer) x) S 1200 1234 1234 0 -1 4194304 0 0 0 0 150 25 7 3 20 0 1 0"
+        self.assertEqual(stat_fields(line), (1200, 1234, 175))
 
     def test_theme_scope(self):
         with tempfile.TemporaryDirectory() as tmp:
