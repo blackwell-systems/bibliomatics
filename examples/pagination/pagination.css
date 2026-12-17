@@ -1,0 +1,14 @@
+@page {
+  @top-center { content: string(instrument); font: 9pt sans-serif; }
+}
+@page :blank { @top-center { content: none; } }
+#toc { display: block; }
+#toc a::after { content: " " target-counter(attr(href url), page); }
+.sect1, #content > h1 { break-before: right; }
+.sect1 { counter-reset: station; }
+h2 { string-set: instrument content(text); }
+.station { break-before: page; counter-increment: station; }
+.station::before { content: "Observation " counter(station); }
+table { width: 100%; border-collapse: collapse; }
+td, th { border: 1px solid; padding: 2pt; }
+td p { margin: 0; }
