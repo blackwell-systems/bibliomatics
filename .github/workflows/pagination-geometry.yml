@@ -28,6 +28,11 @@ on:
         type: choice
         options: ['40', '72', '100']
         default: '40'
+      samples:
+        description: Timing samples of the three renders in rotated order (the first is verified)
+        type: choice
+        options: ['1', '2', '3']
+        default: '1'
       inventory:
         description: Dump the laid-out DOM paint inventory (scale 16 only)
         type: boolean
@@ -50,6 +55,7 @@ jobs:
       THEMED: ${{ inputs.themed_images }}
       INVENTORY: ${{ inputs.inventory }}
       DPI: ${{ inputs.dpi }}
+      SAMPLES: ${{ inputs.samples }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -87,7 +93,7 @@ jobs:
           if [ "$THEMED" = "true" ]; then flags+=(--themed-images); fi
           if [ "$INVENTORY" = "true" ]; then flags+=(--inventory); fi
           python3 examples/pagination/geometry.py --browser "$CHROME" --out build/geometry \
-            --scale "$SCALE" --chapters "$CHAPTERS" --primary "$PRIMARY" --dpi "$DPI" "${flags[@]}"
+            --scale "$SCALE" --chapters "$CHAPTERS" --primary "$PRIMARY" --dpi "$DPI" --samples "$SAMPLES" "${flags[@]}"
       - name: Summary
         if: always()
         run: |

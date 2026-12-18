@@ -20,8 +20,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import statistics
 import subprocess
-import time
 
 import benchmark
 import designs
@@ -472,6 +472,8 @@ def main():
                         help="dump the laid-out DOM paint inventory (small scales only)")
     parser.add_argument("--dpi", type=int, default=40, help="full-page raster comparison resolution")
     parser.add_argument("--port", type=int, default=14571)
+    parser.add_argument("--samples", type=int, choices=range(1, 4), default=1,
+                        help="timing samples of the three renders (the first is verified)")
     args = parser.parse_args()
     benchmark.use_renderer(RENDERER)
     args.browser = args.browser.resolve(strict=True)
@@ -511,6 +513,20 @@ def main():
         except Refused as e:
             report["contract"] = dict(accepted=False, reason=str(e))
             transform = None
+        # A small untimed warm-up render, so the first measured render is not
+        # the only one that pays for a cold browser and module cache.
+        warm = dict(stages=[])
+        prepare(out / "warmup", assets, 16, args.primary, 8, warm, False)
+        render(out / "warmup", warm, args)
+        report["warmup_seconds"] = stage(warm)["seconds"]
+
+        def derived_spec(path):
+            return dict(chunk=CHUNK[0], sha256=CHUNK[1], paint=PAINT_PATTERN, fingerprint=True,
+                        report=str(path / "pl4-run.json"),
+                        inventory=dict(path=str(path / "inventory.json"), html_pages=4) if args.inventory else None,
+                        derived=([] if transform is None else
+                                 [dict(theme=other, output=str(path / f"{other}.pdf"), transform=transform)])
+                        + [PROBE])
         # Independent controls, then one layout with derived prints.
         controls = {}
         order = [args.primary, "derived", other]
@@ -518,12 +534,7 @@ def main():
             if item == "derived":
                 path = out / "derived"
                 record = report.setdefault("derived_run", dict(stages=[]))
-                spec = dict(chunk=CHUNK[0], sha256=CHUNK[1], paint=PAINT_PATTERN, fingerprint=True,
-                            report=str(path / "pl4-run.json"),
-                            inventory=dict(path=str(path / "inventory.json"), html_pages=4) if args.inventory else None,
-                            derived=([] if transform is None else
-                                     [dict(theme=other, output=str(path / f"{other}.pdf"), transform=transform)])
-                            + [PROBE])
+                spec = derived_spec(path)
                 render(path, record, args, spec)
                 record["hook"] = hook = json.loads((path / "pl4-run.json").read_text())
                 geometry_pages = (hook["primary"]["geometry"] or {}).get("pages")
@@ -558,6 +569,29 @@ def main():
         if produced.exists():
             preflight(derived_dir, produced, report["derived_run"], args)
             report["equivalence"][other] = equivalence(controls[other], produced, out / "compare" / other, args.dpi)
+        # Further timing samples in rotated order; sources are copied, outputs
+        # are not verified again but every derived print must still happen.
+        report["samples"] = []
+        for i in range(1, args.samples):
+            sample = {}
+            for item in order[i % 3:] + order[:i % 3]:
+                source = out / ("derived" if item == "derived" else f"control-{item}")
+                path = out / f"sample{i}" / item
+                path.mkdir(parents=True)
+                names = list(report["prepare"]["derived" if item == "derived" else f"control-{item}"]["sources"])
+                names += list(images.values()) if item == "derived" else []
+                for name in names:
+                    shutil.copy2(source / name, path / name)
+                record = dict(stages=[])
+                render(path, record, args, derived_spec(path) if item == "derived" else None)
+                if item == "derived":
+                    hook = json.loads((path / "pl4-run.json").read_text())
+                    if transform is not None and not (path / f"{other}.pdf").exists():
+                        raise RuntimeError(f"sample {i} did not print the derived appearance")
+                    record["hook_events"] = hook["events"]
+                sample[item] = dict(seconds=stage(record)["seconds"], phases=stage(record).get("phase_seconds"))
+            report["samples"].append(sample)
+            benchmark.save(out / "report.json", report)
         report["timing"] = timing(report, args.primary, other)
         report["passed"] = (report["contract"]["accepted"] and produced.exists()
                             and all(e["passed"] for e in report["equivalence"].values()))
@@ -576,7 +610,13 @@ def timing(report, primary, other):
     separate = {t: stage(report["controls"][t]) for t in (primary, other)}
     derived = stage(report["derived_run"])
     events = {e["name"]: e["ms"] / 1000 for e in report["derived_run"]["hook"]["events"]}
-    return dict(
+    runs = [dict(separate={t: separate[t]["seconds"] for t in separate}, derived=derived["seconds"])]
+    runs += [dict(separate={t: s[t]["seconds"] for t in (primary, other)}, derived=s["derived"]["seconds"])
+             for s in report.get("samples", [])]
+    medians = dict(separate_total_seconds=statistics.median(sum(r["separate"].values()) for r in runs),
+                   derived_seconds=statistics.median(r["derived"] for r in runs))
+    medians["saving_seconds"] = medians["separate_total_seconds"] - medians["derived_seconds"]
+    return dict(samples=len(runs), per_sample=runs, median=medians,
         separate_seconds={t: s["seconds"] for t, s in separate.items()},
         separate_total_seconds=sum(s["seconds"] for s in separate.values()),
         separate_phases={t: s.get("phase_seconds") for t, s in separate.items()},
