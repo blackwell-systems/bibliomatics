@@ -8,8 +8,10 @@ import "math"
 // on its own in the current media with nothing injected (as the viewer shows
 // one page at a time), every element with a viv-id- id as
 // [id, page index, top, left], top and left in CSS px relative to the page
-// container at full precision. The display of every page container is
-// restored afterwards.
+// container at full precision. Each page container's style attribute is
+// saved first and put back afterwards exactly as it was (removed if it was
+// absent), so the attribute text, and with it every value and priority, is
+// byte-identical after the measurement.
 //
 // Measuring under injected print rules instead gives different tops: in
 // screen media the viewer's spread container stays a flex box and page
@@ -20,7 +22,7 @@ import "math"
 // "Destination tops" in docs/architecture/renderer-driver-design.md).
 const ShownTargetsScript = `(() => {
   const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
-  const displays = pages.map((p) => p.style.display);
+  const saved = pages.map((p) => p.getAttribute("style"));
   const out = [];
   pages.forEach((p) => { p.style.display = "none"; });
   pages.forEach((p, i) => {
@@ -32,7 +34,7 @@ const ShownTargetsScript = `(() => {
     }
     p.style.display = "none";
   });
-  pages.forEach((p, i) => { p.style.display = displays[i]; });
+  pages.forEach((p, i) => { if (saved[i] === null) p.removeAttribute("style"); else p.setAttribute("style", saved[i]); });
   return out;
 })()`
 

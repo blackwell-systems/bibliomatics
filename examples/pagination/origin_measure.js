@@ -70,7 +70,7 @@
   // viewer shows one page at a time on screen: every target's top relative
   // to its page container, with no rules injected.
   const shown = { targets: [], pages: [] };
-  const displays = pages.map((p) => p.style.display);
+  const saved = pages.map((p) => p.getAttribute("style"));
   pages.forEach((p) => { p.style.display = "none"; });
   pages.forEach((p, i) => {
     p.style.display = "block";
@@ -82,7 +82,7 @@
     }
     p.style.display = "none";
   });
-  pages.forEach((p, i) => { p.style.display = displays[i]; });
+  pages.forEach((p, i) => { if (saved[i] === null) p.removeAttribute("style"); else p.setAttribute("style", saved[i]); });
   const rules = document.createElement("style");
   rules.textContent = "[data-vivliostyle-outer-zoom-box],[data-vivliostyle-spread-container]{width:100%!important;height:100%!important}" +
     "[data-vivliostyle-spread-container]{--viv-outputScale:1!important;--viv-devicePixelRatio:1!important;zoom:normal!important;transform:none!important}" +

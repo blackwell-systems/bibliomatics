@@ -72,7 +72,7 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
       - name: Unit tests
-        run: go test ./internal/driver/
+        run: BIBLIOMATICS_TEST_CHROME="$CHROME" go test ./internal/driver/
       - name: Origin probe
         if: ${{ inputs.origin_probe }}
         run: |
@@ -173,7 +173,7 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
       - name: Unit tests
-        run: go test ./internal/driver/
+        run: BIBLIOMATICS_TEST_CHROME="$CHROME" go test ./internal/driver/
       - name: CLI and driver renders and comparisons on macOS
         run: |
           python3 examples/pagination/driver_spike.py --browser "$CHROME" --out build/driver \
