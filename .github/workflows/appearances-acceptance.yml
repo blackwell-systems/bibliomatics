@@ -9,6 +9,8 @@ on:
     paths:
       - 'internal/appearance/**'
       - 'internal/driver/**'
+      - 'internal/admit/**'
+      - 'internal/visual/**'
       - 'cmd/bibliomatics/appearances.go'
       - 'examples/pagination/appearances_acceptance.py'
       - '.github/workflows/appearances-acceptance.yml'

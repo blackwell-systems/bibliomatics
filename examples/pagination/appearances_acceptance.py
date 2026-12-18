@@ -400,9 +400,9 @@ def main():
         # Concurrent gates (the default, 2 at once) must record the same gate
         # results and failures as gates run one at a time: the five
         # appearances (preflight of each, edition comparison of each derived
-        # output), and a small pair whose preflight fails on both outputs
-        # (the main fixture's manifest), where every gate is still recorded
-        # and the outputs are kept.
+        # output), and a small pair whose preflight fails on both outputs (a
+        # manifest expecting one page more), where every gate is still
+        # recorded and the outputs are kept.
         def gate_view(manifest, out_dir=None):
             view = dict(passed=manifest["passed"], failures=manifest["failures"],
                         appearances=[{k: a.get(k) for k in ("name", "method", "refused", "gates")}
@@ -412,13 +412,18 @@ def main():
             text = json.dumps(view)
             return json.loads(text.replace(str(out_dir), "OUT")) if out_dir else view
         report["gates"] = {}
-        cases = {"five": ([(t, out / t) for t in THEMES], 0),
-                 "failing": ([("light", small["light"]), ("dark", small["dark"])], 1)}
-        for name, (pairs_, expect) in cases.items():
+        small_pages = int(subprocess.check_output(["pdfinfo", str(out / "unsupported-out" / "book-light.pdf")],
+                                                  text=True).split("Pages:")[1].split()[0])
+        failing_preflight = json.loads((out / "preflight.json").read_text())
+        failing_preflight["pages"] = small_pages + 1
+        benchmark.save(out / "preflight-failing.json", failing_preflight)
+        cases = {"five": ([(t, out / t) for t in THEMES], 0, out / "preflight.json"),
+                 "failing": ([("light", small["light"]), ("dark", small["dark"])], 1, out / "preflight-failing.json")}
+        for name, (pairs_, expect, preflight) in cases.items():
             views = {}
             for workers in (1, 2):
                 cfg = config(out / f"gates-{name}-{workers}.json", renderer, args.browser, args.port, pairs_,
-                             out / f"gates-{name}-{workers}-out", out / "preflight.json")
+                             out / f"gates-{name}-{workers}-out", preflight)
                 manifest, seconds = run([tool, "appearances", "render", "--config", cfg, "--manifest",
                                          out / f"gates-{name}-{workers}-manifest.json", "--gate-workers", str(workers)],
                                         expect, log)

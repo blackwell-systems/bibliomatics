@@ -1,8 +1,12 @@
 # Verification performance: faster, reusable, parallel checks (design)
 
-**Status:** design for review; no behavior has changed. Measurements come
-from `examples/pagination/verifyprobe` on hosted runners (synthetic
-fixture only).
+**Status:** approved; items 1 to 5 are implemented (`visual --method
+ranges`, `--receipts`, `--reference-cache`, `visual --workers` and
+`appearances render --gate-workers`), with their acceptance tracked in
+issue #54; item 6 is not started. The admission of items 4 and 5 is shared
+(`internal/admit`). Measurements come from
+`examples/pagination/verifyprobe` on hosted runners (synthetic fixture
+only).
 
 ## Problem
 
