@@ -1,0 +1,338 @@
+package driver
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Options select one render of a single HTML entry (the CLI's webbook mode).
+type Options struct {
+	Entry     string // the entry HTML file
+	Port      int    // the CLI's --port; destination names embed it
+	ViewerLib string // the installed @vivliostyle/viewer/lib directory
+	Timeout   time.Duration
+	// Inspect, if set, is a JavaScript expression evaluated in the page
+	// after layout (before the TOC is shown); its JSON value is returned.
+	Inspect string
+}
+
+// Result is a render: the post-processed PDF and what was read from the viewer.
+type Result struct {
+	PDF            []byte          `json:"-"`
+	RawPDF         []byte          `json:"-"`
+	Metadata       json.RawMessage `json:"metadata"`
+	TOC            json.RawMessage `json:"toc"`
+	PageSizes      []PageSize      `json:"page_sizes"`
+	Progression    string          `json:"page_progression"`
+	CoreVersion    string          `json:"viewer_core_version"`
+	BrowserVersion string          `json:"browser_version"`
+	Inspect        json.RawMessage `json:"inspect,omitempty"`
+	Seconds        map[string]float64
+}
+
+// PageSize is one page container's size data, as the CLI reads it.
+type PageSize struct {
+	MediaWidth  float64  `json:"mediaWidth"`
+	MediaHeight float64  `json:"mediaHeight"`
+	BleedOffset *float64 `json:"bleedOffset"`
+	BleedSize   *float64 `json:"bleedSize"`
+	Orientation string   `json:"orientation,omitempty"`
+}
+
+type page struct {
+	b       *Browser
+	session string
+	mu      sync.Mutex
+	errors  []string
+}
+
+func (p *page) call(method string, params, result any) error {
+	return p.b.conn.call(p.session, method, params, result)
+}
+
+// evaluate runs an expression in the page's main world and decodes its value.
+func (p *page) evaluate(expr string, await bool, result any) error {
+	var r struct {
+		Result struct {
+			Value json.RawMessage `json:"value"`
+		} `json:"result"`
+		ExceptionDetails *struct {
+			Text      string `json:"text"`
+			Exception *struct {
+				Description string `json:"description"`
+			} `json:"exception"`
+		} `json:"exceptionDetails"`
+	}
+	err := p.call("Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true, "awaitPromise": await}, &r)
+	if err != nil {
+		return err
+	}
+	if r.ExceptionDetails != nil {
+		d := r.ExceptionDetails.Text
+		if r.ExceptionDetails.Exception != nil {
+			d = r.ExceptionDetails.Exception.Description
+		}
+		return fmt.Errorf("page script failed: %s", d)
+	}
+	if result != nil {
+		raw := r.Result.Value
+		if len(raw) == 0 {
+			raw = json.RawMessage("null")
+		}
+		return json.Unmarshal(raw, result)
+	}
+	return nil
+}
+
+// ViewerURL is the CLI's viewer URL for a single entry served on port.
+func ViewerURL(port int, entry string) string {
+	root := fmt.Sprintf("http://localhost:%d", port)
+	src := root + DocumentBase + "/" + url.PathEscape(filepath.Base(entry))
+	return root + ViewerBase + "/index.html#src=" + strings.ReplaceAll(src, "&", "%26") +
+		"&bookMode=true&renderAllPages=true"
+}
+
+// The table of contents and page size scripts are not available in this
+// revision; evaluating them fails the render.
+const tocScript = `Promise.reject(new Error("the table of contents script is not available in this revision"))`
+
+const pageSizeScript = `(() => { throw new Error("the page size script is not available in this revision"); })()`
+
+var versionText = regexp.MustCompile(`^.*?: (\d[-+.\w]+).*$`)
+
+// Render lays the entry out in a new tab of b and prints it.
+func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
+	if o.Timeout == 0 {
+		o.Timeout = 30 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	defer cancel()
+	abs, err := filepath.Abs(o.Entry)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := startServer(o.Port, filepath.Dir(abs), o.ViewerLib)
+	if err != nil {
+		return nil, err
+	}
+	defer srv.close()
+	res := &Result{Seconds: map[string]float64{}}
+	mark := time.Now()
+	lap := func(name string) {
+		res.Seconds[name] = time.Since(mark).Seconds()
+		mark = time.Now()
+	}
+	var target struct {
+		TargetID string `json:"targetId"`
+	}
+	if err := b.conn.call("", "Target.createTarget", map[string]any{"url": "about:blank"}, &target); err != nil {
+		return nil, err
+	}
+	defer func() { _ = b.conn.call("", "Target.closeTarget", map[string]any{"targetId": target.TargetID}, nil) }()
+	var attached struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := b.conn.call("", "Target.attachToTarget", map[string]any{"targetId": target.TargetID, "flatten": true}, &attached); err != nil {
+		return nil, err
+	}
+	p := &page{b: b, session: attached.SessionID}
+	b.conn.onEvent(func(m message) {
+		if m.SessionID != p.session {
+			return
+		}
+		switch m.Method {
+		case "Runtime.exceptionThrown":
+			var e struct {
+				ExceptionDetails struct {
+					Text string `json:"text"`
+					URL  string `json:"url"`
+				} `json:"exceptionDetails"`
+			}
+			_ = json.Unmarshal(m.Params, &e)
+			p.add("exception: " + e.ExceptionDetails.Text + " " + e.ExceptionDetails.URL)
+		case "Runtime.consoleAPICalled":
+			var e struct {
+				Type string `json:"type"`
+				Args []struct {
+					Value       any    `json:"value"`
+					Description string `json:"description"`
+				} `json:"args"`
+				StackTrace struct {
+					CallFrames []struct {
+						URL string `json:"url"`
+					} `json:"callFrames"`
+				} `json:"stackTrace"`
+			}
+			_ = json.Unmarshal(m.Params, &e)
+			if e.Type == "error" && len(e.StackTrace.CallFrames) > 0 &&
+				strings.HasSuffix(e.StackTrace.CallFrames[0].URL, "/vivliostyle-viewer.js") {
+				text := ""
+				for _, a := range e.Args {
+					text += fmt.Sprint(a.Value) + a.Description + " "
+				}
+				p.add("viewer error: " + text)
+			}
+		case "Network.responseReceived":
+			var e struct {
+				Response struct {
+					URL    string `json:"url"`
+					Status int    `json:"status"`
+				} `json:"response"`
+			}
+			_ = json.Unmarshal(m.Params, &e)
+			if e.Response.Status >= 400 || e.Response.Status < 200 {
+				p.add(fmt.Sprintf("HTTP %d %s", e.Response.Status, e.Response.URL))
+			}
+		}
+	})
+	defer b.conn.onEvent(nil)
+	for _, step := range []struct {
+		method string
+		params any
+	}{
+		{"Page.enable", nil},
+		{"Runtime.enable", nil},
+		{"Network.enable", nil},
+		{"Page.setLifecycleEventsEnabled", map[string]any{"enabled": true}},
+		// puppeteer's page.setViewport({width: 800, height: 600}).
+		{"Emulation.setDeviceMetricsOverride", map[string]any{"mobile": false, "width": 800, "height": 600,
+			"deviceScaleFactor": 1, "screenOrientation": map[string]any{"angle": 0, "type": "portraitPrimary"}}},
+		{"Emulation.setTouchEmulationEnabled", map[string]any{"enabled": false}},
+		{"Page.navigate", map[string]any{"url": ViewerURL(o.Port, abs)}},
+	} {
+		if err := p.call(step.method, step.params, nil); err != nil {
+			return nil, err
+		}
+	}
+	lap("navigate")
+	for {
+		var state string
+		_ = p.evaluate(`window.coreViewer ? String(window.coreViewer.readyState) : ""`, false, &state)
+		if state == "complete" {
+			break
+		}
+		if e := p.firstError(); e != "" {
+			return nil, fmt.Errorf("layout: %s", e)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("layout did not complete: %w", ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	lap("layout")
+	if e := p.firstError(); e != "" {
+		return nil, fmt.Errorf("layout: %s", e)
+	}
+	if o.Inspect != "" {
+		if err := p.evaluate(o.Inspect, true, &res.Inspect); err != nil {
+			return nil, err
+		}
+	}
+	if err := p.evaluate(`document.querySelector("#vivliostyle-viewer-viewport")?.dataset.vivliostylePageProgression === "rtl" ? "rtl" : "ltr"`, false, &res.Progression); err != nil {
+		return nil, err
+	}
+	var versionLine string
+	if err := p.evaluate(`document.querySelector("#vivliostyle-menu_settings .version")?.textContent ?? ""`, false, &versionLine); err != nil {
+		return nil, err
+	}
+	if m := versionText.FindStringSubmatch(versionLine); m != nil {
+		res.CoreVersion = m[1]
+	}
+	if err := p.evaluate(`window.coreViewer.getMetadata()`, false, &res.Metadata); err != nil {
+		return nil, err
+	}
+	if err := p.evaluate(tocScript, true, &res.TOC); err != nil {
+		return nil, err
+	}
+	if err := p.evaluate(pageSizeScript, false, &res.PageSizes); err != nil {
+		return nil, err
+	}
+	if res.BrowserVersion, err = b.Version(); err != nil {
+		return nil, err
+	}
+	lap("extract")
+	if err := p.evaluate(`document.fonts.ready.then(() => true)`, true, nil); err != nil {
+		return nil, err
+	}
+	// puppeteer's page.pdf as the CLI calls it.
+	var printed struct {
+		Stream string `json:"stream"`
+	}
+	if err := p.call("Page.printToPDF", map[string]any{
+		"transferMode": "ReturnAsStream", "landscape": false, "displayHeaderFooter": false,
+		"headerTemplate": "", "footerTemplate": "", "printBackground": true, "scale": 1,
+		"paperWidth": 8.5, "paperHeight": 11, "marginTop": 0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0,
+		"pageRanges": "", "preferCSSPageSize": true, "generateTaggedPDF": true, "generateDocumentOutline": false,
+	}, &printed); err != nil {
+		return nil, err
+	}
+	var pdf []byte
+	for {
+		var chunk struct {
+			Data          string `json:"data"`
+			Base64Encoded bool   `json:"base64Encoded"`
+			EOF           bool   `json:"eof"`
+		}
+		if err := p.call("IO.read", map[string]any{"handle": printed.Stream}, &chunk); err != nil {
+			return nil, err
+		}
+		if chunk.Base64Encoded {
+			d, err := base64.StdEncoding.DecodeString(chunk.Data)
+			if err != nil {
+				return nil, err
+			}
+			pdf = append(pdf, d...)
+		} else {
+			pdf = append(pdf, chunk.Data...)
+		}
+		if chunk.EOF {
+			_ = p.call("IO.close", map[string]any{"handle": printed.Stream}, nil)
+			break
+		}
+	}
+	lap("print")
+	if e := p.firstError(); e != "" {
+		return nil, fmt.Errorf("print: %s", e)
+	}
+	res.RawPDF = pdf
+	res.PDF, err = PostProcess(pdf, res)
+	if err != nil {
+		return nil, fmt.Errorf("post-process: %w", err)
+	}
+	lap("postprocess")
+	return res, nil
+}
+
+func (p *page) add(e string) {
+	p.mu.Lock()
+	p.errors = append(p.errors, e)
+	p.mu.Unlock()
+}
+
+func (p *page) firstError() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.errors) == 0 {
+		return ""
+	}
+	return p.errors[0]
+}
+
+// WriteFile writes a PDF atomically next to its destination.
+func WriteFile(name string, data []byte) error {
+	tmp := name + ".partial"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, name)
+}

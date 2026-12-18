@@ -1,0 +1,152 @@
+// Package driver renders a publication with the unmodified Vivliostyle
+// viewer in a pinned Chromium browser, without the Vivliostyle CLI. It
+// serves the document and the viewer with a static HTTP server, drives the
+// browser over the Chrome DevTools Protocol on --remote-debugging-pipe,
+// talks to the viewer only through its URL parameters, its coreViewer
+// global and the DOM, prints with Page.printToPDF and applies the CLI's
+// page box, metadata and outline post-processing as an incremental update.
+//
+// Research preview (D0 of docs/architecture/renderer-driver-design.md): it
+// is used only when a configuration opts in.
+package driver
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+)
+
+// conn is a CDP connection over the browser's debugging pipe: NUL-delimited
+// JSON messages, commands on one pipe and responses and events on the other.
+type conn struct {
+	w      io.Writer
+	mu     sync.Mutex
+	nextID int64
+
+	pmu     sync.Mutex
+	pending map[int64]chan message
+	err     error
+	done    chan struct{}
+
+	hmu     sync.Mutex
+	handler func(message)
+}
+
+type message struct {
+	ID        int64           `json:"id,omitempty"`
+	Method    string          `json:"method,omitempty"`
+	Params    json.RawMessage `json:"params,omitempty"`
+	Result    json.RawMessage `json:"result,omitempty"`
+	Error     *cdpError       `json:"error,omitempty"`
+	SessionID string          `json:"sessionId,omitempty"`
+}
+
+type cdpError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *cdpError) Error() string { return fmt.Sprintf("cdp error %d: %s", e.Code, e.Message) }
+
+func newConn(r io.Reader, w io.Writer) *conn {
+	c := &conn{w: w, pending: map[int64]chan message{}, done: make(chan struct{})}
+	go c.read(r)
+	return c
+}
+
+func (c *conn) read(r io.Reader) {
+	br := bufio.NewReaderSize(r, 1<<20)
+	var err error
+	for {
+		var raw []byte
+		raw, err = br.ReadBytes(0)
+		if err != nil {
+			break
+		}
+		var m message
+		if err = json.Unmarshal(raw[:len(raw)-1], &m); err != nil {
+			break
+		}
+		if m.ID != 0 {
+			c.pmu.Lock()
+			ch := c.pending[m.ID]
+			delete(c.pending, m.ID)
+			c.pmu.Unlock()
+			if ch != nil {
+				ch <- m
+			}
+			continue
+		}
+		c.hmu.Lock()
+		h := c.handler
+		c.hmu.Unlock()
+		if h != nil {
+			h(m)
+		}
+	}
+	c.pmu.Lock()
+	c.err = fmt.Errorf("browser connection closed: %w", err)
+	for id, ch := range c.pending {
+		close(ch)
+		delete(c.pending, id)
+	}
+	c.pmu.Unlock()
+	close(c.done)
+}
+
+// onEvent installs the function that receives every event (or nil).
+func (c *conn) onEvent(h func(message)) {
+	c.hmu.Lock()
+	c.handler = h
+	c.hmu.Unlock()
+}
+
+// call sends one command and waits for its response.
+func (c *conn) call(session, method string, params, result any) error {
+	c.mu.Lock()
+	c.nextID++
+	id := c.nextID
+	ch := make(chan message, 1)
+	c.pmu.Lock()
+	if c.err != nil {
+		c.pmu.Unlock()
+		c.mu.Unlock()
+		return c.err
+	}
+	c.pending[id] = ch
+	c.pmu.Unlock()
+	payload := map[string]any{"id": id, "method": method}
+	if params != nil {
+		payload["params"] = params
+	}
+	if session != "" {
+		payload["sessionId"] = session
+	}
+	b, err := json.Marshal(payload)
+	if err == nil {
+		_, err = c.w.Write(append(b, 0))
+	}
+	c.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	m, ok := <-ch
+	if !ok {
+		c.pmu.Lock()
+		defer c.pmu.Unlock()
+		if c.err != nil {
+			return c.err
+		}
+		return errors.New("browser connection closed")
+	}
+	if m.Error != nil {
+		return fmt.Errorf("%s: %w", method, m.Error)
+	}
+	if result != nil && len(m.Result) > 0 {
+		return json.Unmarshal(m.Result, result)
+	}
+	return nil
+}
