@@ -104,8 +104,8 @@ An opt-in consumer trial must use its authorized private workspace, same pinned 
 | PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls measured in light and dark | Public fixture and instrumented baseline |
 | PL1 | Exit met on the synthetic fixture: spine items and independent units render; [results](../../examples/pagination/results/partition/README.md) | Existing renderer first |
 | PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines, assembled units); stress cases open | Bounded reconciliation and valid assembly |
-| PL3 | Measured on the synthetic fixture: exact-key unit reuse, folio overlay and stable index anchors, equivalent through 2,021 pages; [results](../../examples/pagination/results/partition/README.md#incremental-units-pl3) | Dependency-correct incremental reuse |
-| PL4 | Measured on the synthetic fixture: one layout printed per appearance, equivalent per theme through 2,021 pages, 30% saving for two themes; [results](../../examples/pagination/results/partition/README.md#one-layout-several-appearances-pl4) | Geometry/appearance equivalence or separate render |
+| PL3 | Measured on the synthetic fixture: exact-key unit reuse, folio overlay and stable index anchors, equivalent through 2,021 pages; tagged assembly; every local edit 1.6 to 2.5x faster than monolithic at 515 pages; [results](../../examples/pagination/results/partition/README.md#incremental-units-pl3) | Dependency-correct incremental reuse |
+| PL4 | Measured on the synthetic fixture: one layout printed per appearance, equivalent per theme through 2,021 pages, 30% saving for two themes at 2,021 pages and 59 to 66% for five at 509 pages; [results](../../examples/pagination/results/partition/README.md#one-layout-several-appearances-pl4) | Geometry/appearance equivalence or separate render |
 | PL5 | Root cause fixed upstream in Core 2.46.0; the research patch is superseded by upgrading (see below) | Smallest justified upstream change/fork; explicit decision |
 | PL6 | Planned | Independent correctness, benchmark and opt-in adoption |
 
@@ -131,9 +131,10 @@ Patch ledger:
 
 ## Next steps
 
-1. **PL3 at full scale with the fixes.** Folio overlay and stable index anchors at 2,021 pages; validate tagged assembly; reduce the per-unit startup floor.
-2. **PL4 with five appearances at full scale,** and cheaper printing, which is now the largest per-appearance cost.
+1. **PL3 at full scale with the fixes.** Folio overlay, stable index anchors and tagged assembly at 2,021 pages; reduce the per-unit fixed cost (about 2.6 s) and assembly time.
+2. **PL4 with five appearances at full scale,** with lanes, and cheaper printing (about half of each print is a fixed whole-document relayout and paint).
 3. **PL2 stress cases.** A changed page count, a moved target and a digit-width transition.
 4. **Upgrade consumers.** A consumer moving to CLI 11.5.0 or later re-proves its editions, then adopts parse reuse, batch themes, PL4 and PL3 as each is proven.
+5. **Memory-aware worker admission (#49).** Keep multiple render workers as an option, admitted by available memory, with a stable port per output so destination names stay comparable.
 
 The existing sequential renderer and accepted publication pipeline remain available throughout. No release or production pin change is implied.

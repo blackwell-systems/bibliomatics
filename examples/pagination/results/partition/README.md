@@ -119,9 +119,22 @@ At 2,021 pages, 48 chapters, CLI 11.6.1, part split, before the fixes below ([50
 - **Stable index anchors** (`--stable-index-ids`, section plus ordinal): an added term re-renders its own unit and the index only, 7 units in 27.1 s before, 2 units in 9.9 s after.
 - **Shared browser** (`--unit-browser shared`): no gain; the browser connects in about 0.15 s. The per-unit floor is about 2.2 s of tool startup plus slightly slower layout per page in small documents.
 - **Chapter split** (62 units): equivalent, but local edits barely change (9 to 10 s) because of the per-unit floor, and an empty cache doubles to 115 s.
-- **Tagging:** assembly rebuilds one structure tree, with page, annotation and parent-tree references remapped and folios marked as artifacts; it fails closed on mixed tagged and untagged units. Validation is in progress.
+- **Tagging:** assembly rebuilds one structure tree, with page, annotation and parent-tree references remapped, and fails closed on mixed tagged and untagged units. A gate requires every page's marked content and every annotation to resolve to a reachable element, and the same element counts as the control for headings, tables, figures, lists, code and asides. In overlay mode the folios are artifacts, so the assembled PDF has exactly one /Aside per page fewer than the control (whose renderer tags margin boxes as /Aside); the gate expects exactly that difference. Passes at 29 and 515 pages ([50220682210](https://github.com/blackwell-systems/bibliomatics/actions/runs/50220682210), [50222435388](https://github.com/blackwell-systems/bibliomatics/actions/runs/50222435388)).
+- **Process ownership:** a run owns its whole process tree and stops it by ancestry; interrupt and timeout runs are gated to leave no process behind.
 
-At 515 pages every local edit now takes about 7 to 11 s against about 20 s monolithic; an empty cache (57 to 60 s) still loses at that size, while at 2,021 pages it already wins.
+With folio overlay, stable anchors, the folio sheet and contents probe overlapping the bodies, and two unit workers, at 515 pages ([50222435388](https://github.com/blackwell-systems/bibliomatics/actions/runs/50222435388); tagged and equivalent in every case):
+
+| Edit | Units (s) | Monolithic (s) |
+| --- | ---: | ---: |
+| same-length word change | 6.1 | 15.1 |
+| one extra page | 6.0 | 14.8 |
+| index occurrence moved | 8.2 | 13.9 |
+| two extra pages | 8.7 | 13.8 |
+| one added index term | 8.2 | 14.9 |
+| shared style rule | 34.2 | 14.9 |
+| empty cache | 36.3 | 18.5 |
+
+Every local edit is now 1.6 to 2.5x faster than monolithic at this size; an empty cache and a shared style change still take about twice as long, because each unit render has a fixed cost of about 2.6 s (0.74 s process start, 0.6 s CLI setup, about 1 s viewer). Three workers were only marginally faster than two ([50222447491](https://github.com/blackwell-systems/bibliomatics/actions/runs/50222447491)). Chapter split with three workers is equivalent and tagged but slower than part split (local edits 6.8 to 9.8 s, empty cache 93.8 s with 62 units; [50222459864](https://github.com/blackwell-systems/bibliomatics/actions/runs/50222459864)), so units should stay large enough that the fixed cost is small. A local edit spends about 2.7 s rendering and 3.4 s assembling; assembly speedups are being measured.
 
 ## One layout, several appearances (PL4)
 
@@ -132,7 +145,20 @@ At 515 pages every local edit now takes about 7 to 11 s against about 20 s monol
 | 509 | [50211466889](https://github.com/blackwell-systems/bibliomatics/actions/runs/50211466889) (median of 3) | 24.8 | 16.9 | 32% | 0 of 509 |
 | 2,021 (48 ch., theme images) | [50212215638](https://github.com/blackwell-systems/bibliomatics/actions/runs/50212215638) (median of 2) | 221.9 | 154.6 | 30% | 0 of 2,021 |
 
-At 2,021 pages one print takes about 21.5 s, and the transform and fingerprints about 4 s per derived appearance, against roughly 100 s of layout paid once. In object-by-object comparison only dates, the file identifier and the browser's structure node IDs differ, and these also differ between two independent renders of one theme. Five appearances, custom-property themes and PNG or JPEG theme images pass at 29 pages ([50216575246](https://github.com/blackwell-systems/bibliomatics/actions/runs/50216575246), [50216578494](https://github.com/blackwell-systems/bibliomatics/actions/runs/50216578494)); larger runs and cheaper printing are in progress.
+**Five appearances** (light, dark and three synthetic color-only themes; production mode without the deliberate geometry probe; median of 3; every derived PDF equivalent in both directions):
+
+| Pages | Run | Five separate renders (s) | One layout, five prints (s) | Saving |
+| ---: | --- | ---: | ---: | ---: |
+| 509 | [50221392208](https://github.com/blackwell-systems/bibliomatics/actions/runs/50221392208), light primary | 57.5 | 23.3 | 59% |
+| 509 | same, dark primary | 62.5 | 25.2 | 60% |
+| 509 | [50222999949](https://github.com/blackwell-systems/bibliomatics/actions/runs/50222999949), light primary, 2 lanes | 63.1 | 21.5 | 66% |
+| 509 | same, dark primary, 2 lanes | 62.4 | 21.1 | 66% |
+
+Custom-property themes with PNG theme images pass in both directions ([50221401242](https://github.com/blackwell-systems/bibliomatics/actions/runs/50221401242)). A **lane** (`--lanes N`) is an extra tab that lays the same publication out again from the CLI's URL; it prints a share of the appearances only if its geometry fingerprint equals the primary layout's exactly, which held in every sample. The lane rows come from a different runner than the one-lane rows; a same-run comparison is in progress.
+
+**Printing** ([50221397142](https://github.com/blackwell-systems/bibliomatics/actions/runs/50221397142), [50223003206](https://github.com/blackwell-systems/bibliomatics/actions/runs/50223003206), 509 pages): a full print takes about 2.1 s and a one-page range about 1.0 to 1.1 s, so about half of each print is a fixed whole-document print relayout and paint. Tagging adds about 0.56 s (27%) per print; untagged output is acceptable only for drafts. Concurrent page ranges in one tab do not overlap, while two tabs print concurrently at the cost of one. A serialized clone of the laid-out DOM is never exact: the browser rounds fractional inline lengths when it serializes styles, which moves boxes by 1/64 px, so lanes lay out instead of cloning.
+
+At 2,021 pages one print takes about 21.5 s, and the transform and fingerprints about 4 s per derived appearance, against roughly 100 s of layout paid once. In object-by-object comparison only dates, the file identifier and the browser's structure node IDs differ, and these also differ between two independent renders of one theme. Five appearances, custom-property themes and PNG or JPEG theme images pass at 29 pages ([50216575246](https://github.com/blackwell-systems/bibliomatics/actions/runs/50216575246), [50216578494](https://github.com/blackwell-systems/bibliomatics/actions/runs/50216578494)); five appearances at 509 pages follow.
 
 ## Open controls
 
