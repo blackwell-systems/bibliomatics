@@ -21,6 +21,10 @@ on:
         type: choice
         options: ['152.0.7977.75', '159.0.8154.112']
         default: '152.0.7977.75'
+      macos:
+        description: Also run the spike on macOS (macos-latest), capturing the CLI's browser command line with ps
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -91,6 +95,73 @@ jobs:
         with:
           name: driver-spike-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.CHROME_VERSION }}
           if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/driver/report.json
+            build/driver/*.pdf
+            build/driver/*.json
+            build/driver/compare/
+
+  spike-macos:
+    if: ${{ inputs.macos }}
+    runs-on: macos-latest
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      CHROME_VERSION: ${{ inputs.chrome || '152.0.7977.75' }}
+      TZ: UTC
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Install public publishing tools and the CLI 11.6.1 reference
+        run: |
+          brew install poppler qpdf fontconfig jq
+          brew install --cask font-dejavu
+          fc-cache -f >/dev/null
+          fc-match -f '%{file}\n' 'DejaVu Sans' | grep -i dejavu
+          gem install asciidoctor -v 2.0.23 --no-document
+          npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
+          installed=$(examples/pagination/renderers/11.6.1/node_modules/.bin/browsers install "chrome@$CHROME_VERSION" --path "$RUNNER_TEMP/pl0")
+          chrome="${installed#* }"
+          test -x "$chrome"
+          "$chrome" --version | grep -F "$CHROME_VERSION"
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+          CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
+      - name: Unit tests
+        run: go test ./internal/driver/
+      - name: CLI and driver renders and comparisons on macOS
+        run: |
+          python3 examples/pagination/driver_spike.py --browser "$CHROME" --out build/driver \
+            --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
+            --scale "$SCALE" --chapters "$CHAPTERS"
+      - name: Summary
+        if: always()
+        run: |
+          test -f build/driver/report.json || exit 0
+          jq '{passed, cli_seconds, driver_wall_seconds, driver, identity: (.identity | {platform, browser}),
+               browser_args: (.browser_args // {} | {same_order, only_cli, only_driver, cli}),
+               equivalence: (.equivalence // {} | {passed, edition_exit, logical: .logical.passed,
+                 raster_differing: (.raster.differing | length), raster_pages: .raster.pages}),
+               semantic: (.semantic // {} | {unexplained, masks_needed: (.masks_needed | keys)})}' build/driver/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: driver-spike-macos-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.CHROME_VERSION }}
+          if-no-files-found: warn
           retention-days: 7
           path: |
             build/driver/report.json

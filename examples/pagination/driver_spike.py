@@ -76,19 +76,35 @@ INSPECT = r"""
 """
 
 
-def chrome_cmdline(stop, found):
-    """Record the command line of the browser the CLI launches (Linux /proc)."""
+def chrome_cmdline(stop, found, browser=None):
+    """Record the command line of the browser the CLI launches.
+
+    Linux reads /proc/*/cmdline (exact argv). Elsewhere (macOS) ps prints the
+    command line joined by spaces; the known executable path (which may hold
+    spaces) is split off and the rest is split at spaces, which is exact for
+    the CLI's arguments (none contains a space).
+    """
+    proc = Path("/proc")
     while not stop.is_set():
-        for entry in Path("/proc").iterdir():
-            if not entry.name.isdigit():
-                continue
-            try:
-                args = (entry / "cmdline").read_bytes().split(b"\0")
-            except OSError:
-                continue
-            if any(a.startswith(b"--remote-debugging-port") for a in args) and b"--headless=new" in args:
-                found.append([a.decode() for a in args if a])
-                return
+        if proc.is_dir():
+            for entry in proc.iterdir():
+                if not entry.name.isdigit():
+                    continue
+                try:
+                    args = (entry / "cmdline").read_bytes().split(b"\0")
+                except OSError:
+                    continue
+                if any(a.startswith(b"--remote-debugging-port") for a in args) and b"--headless=new" in args:
+                    found.append([a.decode() for a in args if a])
+                    return
+        else:
+            table = subprocess.run(["ps", "-axww", "-o", "command="], capture_output=True, text=True).stdout
+            for line in table.splitlines():
+                line = line.strip()
+                if browser and line.startswith(str(browser) + " ") and "--remote-debugging-port" in line \
+                        and " --headless=new " in line:
+                    found.append([str(browser), *line[len(str(browser)) + 1:].split()])
+                    return
         time.sleep(0.02)
 
 
@@ -216,7 +232,7 @@ def main():
 
         # The CLI reference, with its browser command line captured.
         stop, found = threading.Event(), []
-        watcher = threading.Thread(target=chrome_cmdline, args=(stop, found), daemon=True)
+        watcher = threading.Thread(target=chrome_cmdline, args=(stop, found, args.browser), daemon=True)
         watcher.start()
         begin = time.monotonic()
         subprocess.run(["node", str(renderer / "@vivliostyle/cli/dist/cli.js"), "build", "book.html", "--port",
