@@ -391,14 +391,16 @@ but not byte for byte).
 With the driver, `derive: "roles"` (research preview) derives appearances
 whose stylesheets have the same rules and differ only in paint values,
 including root and scoped custom properties, colors inside
-`-webkit-text-stroke`, shadows and `color-mix(in srgb ...)`, `color-scheme`
-and numeric custom properties used only by `opacity` or SVG `stroke-width`.
+`-webkit-text-stroke`, shadows and `color-mix(in srgb ...)` (also of other
+color custom properties through `var()`), `@page` and margin-box paint,
+`color-scheme` and numeric custom properties used only by `opacity` or SVG
+`stroke-width`.
 It lays the publication out once with a sentinel value in every paint role
 (served in place of the primary's stylesheets, never written to disk) and
 prints every appearance, the primary included, after replacing each
 sentinel with that appearance's value. It refuses system colors,
 `light-dark()`, color spaces other than sRGB, relative colors, `var()` inside
-color functions, form controls and any difference that is not a paint
+`rgb()` or `hsl()`, form controls and any difference that is not a paint
 value; each print needs no sentinel left, every theme image swapped and
 the sentinel layout's geometry. Refused appearances are rendered separately
 by the driver (or fail with `--no-fallback`).

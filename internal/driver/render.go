@@ -33,6 +33,11 @@ type Options struct {
 	// Set, if given, prints every listed appearance from the one layout
 	// instead of printing the document once.
 	Set *Set
+	// Server, if given, serves the render instead of a server of its own:
+	// the entry must be a file directly in the server's document directory,
+	// and Port and ViewerLib must be zero or the server's. Renders may share
+	// one server concurrently.
+	Server *Server
 }
 
 // Result is a render: the post-processed PDF and what was read from the viewer.
@@ -140,11 +145,23 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv, err := startServer(o.Port, filepath.Dir(abs), o.ViewerLib, o.Overlay)
-	if err != nil {
+	srv := o.Server
+	if srv == nil {
+		if srv, err = StartServer(o.Port, filepath.Dir(abs), o.ViewerLib); err != nil {
+			return nil, err
+		}
+		defer srv.Close()
+	} else if err := srv.accepts(abs, o.Port, o.ViewerLib); err != nil {
 		return nil, err
 	}
-	defer srv.close()
+	if len(o.Overlay) > 0 {
+		release, err := srv.addOverlay(o.Overlay)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
+	o.Port = srv.Port()
 	res := &Result{Seconds: map[string]float64{}}
 	mark := time.Now()
 	lap := func(name string) {
@@ -165,10 +182,7 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		return nil, err
 	}
 	p := &page{b: b, session: attached.SessionID}
-	b.conn.onEvent(func(m message) {
-		if m.SessionID != p.session {
-			return
-		}
+	unsubscribe := b.conn.subscribe(p.session, func(m message) {
 		switch m.Method {
 		case "Runtime.exceptionThrown":
 			var e struct {
@@ -214,7 +228,7 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 			}
 		}
 	})
-	defer b.conn.onEvent(nil)
+	defer unsubscribe()
 	for _, step := range []struct {
 		method string
 		params any

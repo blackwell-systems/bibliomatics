@@ -9,7 +9,7 @@ import (
 )
 
 // A minimal PDF object model: enough to read the browser's classic
-// cross-reference PDFs and append an incremental update. Anything outside
+// cross-reference PDFs and write them anew. Anything outside
 // that shape (cross-reference streams, object streams, encryption) is
 // refused.
 

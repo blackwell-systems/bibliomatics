@@ -4,7 +4,9 @@
 // browser over the Chrome DevTools Protocol on --remote-debugging-pipe,
 // talks to the viewer only through its URL parameters, its coreViewer
 // global and the DOM, prints with Page.printToPDF and applies the CLI's
-// page box, metadata and outline post-processing as an incremental update.
+// page box, metadata and outline post-processing, writing the whole file as
+// the CLI's mupdf save does. One Browser may run several renders at once,
+// each in its own tab, and renders may share one Server.
 //
 // Research preview (D0 of docs/architecture/renderer-driver-design.md): it
 // is used only when a configuration opts in.
@@ -31,8 +33,8 @@ type conn struct {
 	err     error
 	done    chan struct{}
 
-	hmu     sync.Mutex
-	handler func(message)
+	hmu      sync.Mutex
+	handlers map[string]func(message) // by CDP session ID; "" is the browser
 }
 
 type message struct {
@@ -52,7 +54,7 @@ type cdpError struct {
 func (e *cdpError) Error() string { return fmt.Sprintf("cdp error %d: %s", e.Code, e.Message) }
 
 func newConn(r io.Reader, w io.Writer) *conn {
-	c := &conn{w: w, pending: map[int64]chan message{}, done: make(chan struct{})}
+	c := &conn{w: w, pending: map[int64]chan message{}, done: make(chan struct{}), handlers: map[string]func(message){}}
 	go c.read(r)
 	return c
 }
@@ -81,7 +83,7 @@ func (c *conn) read(r io.Reader) {
 			continue
 		}
 		c.hmu.Lock()
-		h := c.handler
+		h := c.handlers[m.SessionID]
 		c.hmu.Unlock()
 		if h != nil {
 			h(m)
@@ -97,11 +99,19 @@ func (c *conn) read(r io.Reader) {
 	close(c.done)
 }
 
-// onEvent installs the function that receives every event (or nil).
-func (c *conn) onEvent(h func(message)) {
+// subscribe installs the function that receives the events of one session
+// and returns the function that removes it. Each tab has its own session,
+// so concurrent renders on one browser never see each other's events. A
+// handler runs on the reading goroutine and must not block.
+func (c *conn) subscribe(session string, h func(message)) func() {
 	c.hmu.Lock()
-	c.handler = h
+	c.handlers[session] = h
 	c.hmu.Unlock()
+	return func() {
+		c.hmu.Lock()
+		delete(c.handlers, session)
+		c.hmu.Unlock()
+	}
 }
 
 // call sends one command and waits for its response.

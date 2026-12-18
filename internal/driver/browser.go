@@ -55,12 +55,16 @@ func Arguments(userDataDir string) []string {
 	return append(args, "--no-startup-window", "--remote-debugging-pipe", "--user-data-dir="+userDataDir)
 }
 
+// closeTimeout is how long Close waits for the browser to exit.
+var closeTimeout = 10 * time.Second
+
 // Browser is one running browser and its CDP connection.
 type Browser struct {
 	cmd     *exec.Cmd
 	conn    *conn
 	profile string
 	Args    []string
+	exited  chan struct{} // closed once the browser process has been reaped
 }
 
 // Launch starts the browser executable with Arguments and a fresh profile.
@@ -84,13 +88,15 @@ func Launch(ctx context.Context, executable string) (*Browser, error) {
 	cmd.ExtraFiles = []*os.File{toBrowser, fromBrowser} // File descriptors 3 and 4.
 	cmd.Env = append(os.Environ(), "LANG=en.UTF-8")
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	ownProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(profile)
 		return nil, err
 	}
 	toBrowser.Close()
 	fromBrowser.Close()
-	b := &Browser{cmd: cmd, conn: newConn(responses, commands), profile: profile, Args: args}
+	b := &Browser{cmd: cmd, conn: newConn(responses, commands), profile: profile, Args: args, exited: make(chan struct{})}
+	go func() { _ = cmd.Wait(); close(b.exited) }()
 	var v struct{}
 	deadline := time.Now().Add(60 * time.Second)
 	for {
@@ -114,16 +120,37 @@ func (b *Browser) Version() (string, error) {
 	return v.Product, err
 }
 
-// Close stops the browser and removes its profile.
+// PID is the browser's process ID. On linux and darwin (ProcessGroup) it is
+// also the ID of the browser's own process group, which holds its helper
+// processes.
+func (b *Browser) PID() int { return b.cmd.Process.Pid }
+
+// Close asks the browser to close and waits up to 10 seconds for it to
+// exit; if it has not exited by then, or does not answer, it kills the
+// browser's process group (the browser alone on other platforms). It
+// removes the profile.
 func (b *Browser) Close() {
-	_ = b.conn.call("", "Browser.close", nil, nil)
-	done := make(chan struct{})
-	go func() { _ = b.cmd.Wait(); close(done) }()
+	answered := make(chan struct{})
+	go func() { _ = b.conn.call("", "Browser.close", nil, nil); close(answered) }()
+	deadline := time.NewTimer(closeTimeout)
+	defer deadline.Stop()
+	exited := false
 	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		_ = b.cmd.Process.Kill()
-		<-done
+	case <-answered:
+		select {
+		case <-b.exited:
+			exited = true
+		case <-deadline.C:
+		}
+	case <-b.exited:
+		exited = true
+	case <-deadline.C:
+	}
+	if !exited {
+		// The leader had not exited a moment ago, so its group ID is still
+		// its own.
+		_ = killGroup(b.cmd)
+		<-b.exited
 	}
 	os.RemoveAll(b.profile)
 }
