@@ -146,6 +146,22 @@ Every local edit is now 1.6 to 2.5x faster than monolithic at this size; an empt
 | shared style rule | all | 38.9 | 16.2 |
 | empty cache | all plus folio sheet | 41.6 | 17.3 |
 
+**Full scale with every fix** (2,021 pages, 48 chapters, part split, folio overlay, stable index anchors, two workers; [50224504873](https://github.com/blackwell-systems/bibliomatics/actions/runs/50224504873)). Every case is equivalent, tagged and without fallback; every edit beats a monolithic render, and so do an empty cache and a shared style change:
+
+| Edit | Units re-rendered | Units (s) | Monolithic (s) |
+| --- | --- | ---: | ---: |
+| none | 0 of 14 | under 1 | 158 |
+| same-length word change | 1 | 8 | 155 |
+| one extra page | 1 | 8 | 148 |
+| index occurrence moved | 2 | 11 | 153 |
+| two extra pages | 3 | 12 | 149 |
+| one added index term | 2 | 11 | 150 |
+| shared style rule | 14 | 105 | 155 |
+| empty cache | 14 | 110 | 158 |
+| four damaged cache entries | exactly those 4 | 20 | |
+
+**PL2 stress cases** (`stress` experiment): chapters print the pages of neighbouring chapters across unit boundaries, and digit probes wrap when a page number gains a digit. Overlay reconciliation re-renders every page-printing unit until no unit changes its own length or anchors, bounded by `--max-iterations` (default 4); a repeated state refuses at once and an unconverged run falls back to a recorded monolithic render. A first run found a sub-pixel glyph shift after generated page references ("(p. 9)"), because the renderer shapes a `target-counter` inside its own span while the units printed literal text; units now reproduce that span structure ([50228938506](https://github.com/blackwell-systems/bibliomatics/actions/runs/50228938506) passes at 29 pages, including a digit transition refused at one iteration and correctly falling back). Larger runs follow.
+
 **Remaining limits.** Running several unit builds in one long-lived process could save up to about 1.3 s per unit, but the CLI's process-wide logger and cleanup state make concurrent builds in one process unsafe, so it was not attempted. Stable index anchors require the consumer's converter to name occurrence anchors from an edit-stable section ID plus a section-local ordinal. Recto/verso parity never crosses a unit boundary in the fixture (every unit starts recto); per-side unit identity would be needed otherwise. A shared style change still invalidates every unit; a color-only change could route to the PL4 path.
 
 ## One layout, several appearances (PL4)
@@ -168,11 +184,15 @@ Every local edit is now 1.6 to 2.5x faster than monolithic at this size; an empt
 
 Custom-property themes with PNG theme images pass in both directions ([50221401242](https://github.com/blackwell-systems/bibliomatics/actions/runs/50221401242)). A **lane** (`--lanes N`) is an extra tab that lays the same publication out again from the CLI's URL; it prints a share of the appearances only if its geometry fingerprint equals the primary layout's exactly, which held in every sample. The lane rows come from a different runner than the one-lane rows. A separate one-lane run ([50223881669](https://github.com/blackwell-systems/bibliomatics/actions/runs/50223881669)) saved 63% but landed on a slower runner (18.4 s per separate render against 12.6 s), so `--compare-lanes` now renders and verifies both lane counts inside one job; that comparison is in progress.
 
+**Five appearances at full scale** ([50227158079](https://github.com/blackwell-systems/bibliomatics/actions/runs/50227158079), 2,021 pages, 48 chapters, theme images, production, median of 2): five separate renders take 726.7 s; one layout with five prints takes 264.3 s with one lane (64% saving) and 249.6 s with two lanes (66%). All five derived PDFs in both lane variants are equivalent to their separate renders (0 of 10,105 raster pages differ). Layout (about 115 s) is paid once; five prints take about 130 s, so printing is now the larger share. A second lane adds only 2 points for twice the layout memory, so one lane is the default.
+
+**With units** (`geometry_units.py`): each unit's final render prints every appearance, and each appearance is assembled from its own unit PDFs. At 109 pages both appearances are equivalent to their monolithic controls and to plain-unit assembly ([50228294271](https://github.com/blackwell-systems/bibliomatics/actions/runs/50228294271)); re-rendering one changed unit for two appearances costs 3.2 s against 5.8 s for one plain render per appearance, and each extra appearance adds only its print (under 0.1 s per unit) plus one whole-book assembly. Caching derived unit PDFs needs multi-output cache entries; see the [productization design](../../../../docs/architecture/geometry-reuse-design.md).
+
 **Printing** ([50221397142](https://github.com/blackwell-systems/bibliomatics/actions/runs/50221397142), [50223003206](https://github.com/blackwell-systems/bibliomatics/actions/runs/50223003206), 509 pages): a full print takes about 2.1 s and a one-page range about 1.0 to 1.1 s, so about half of each print is a fixed whole-document print relayout and paint. Tagging adds about 0.56 s (27%) per print; untagged output is acceptable only for drafts. Concurrent page ranges in one tab do not overlap, while two tabs print concurrently at the cost of one. A serialized clone of the laid-out DOM is never exact: the browser rounds fractional inline lengths when it serializes styles, which moves boxes by 1/64 px, so lanes lay out instead of cloning. Printing with print media already emulated gives identical output but is no faster (2.3 to 2.5 s against 2.1 s; [50223886318](https://github.com/blackwell-systems/bibliomatics/actions/runs/50223886318)). A draft-only untagged mode (`--untagged-draft`) exists and is labeled as such in its reports; release output stays tagged.
 
 At 2,021 pages one print takes about 21.5 s, and the transform and fingerprints about 4 s per derived appearance, against roughly 100 s of layout paid once. In object-by-object comparison only dates, the file identifier and the browser's structure node IDs differ, and these also differ between two independent renders of one theme. Five appearances, custom-property themes and PNG or JPEG theme images pass at 29 pages ([50216575246](https://github.com/blackwell-systems/bibliomatics/actions/runs/50216575246), [50216578494](https://github.com/blackwell-systems/bibliomatics/actions/runs/50216578494)); five appearances at 509 pages follow.
 
 ## Open controls
 
-- The named PL2 stress cases are not yet exercised: a changed page count, a moved target and a digit-width transition.
+- PL2 stress cases pass at 29 pages; the 515-page stress run is pending.
 - Most repetitions are single samples (PL4 timings use medians).
