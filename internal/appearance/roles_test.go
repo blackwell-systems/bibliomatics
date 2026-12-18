@@ -153,6 +153,7 @@ func TestRolesRealThemePatterns(t *testing.T) {
   @top-left { content: "T"; color: var(--ink-soft); }
   @bottom-center { color: ` + folio + `; }
   @bottom-right { content: "R"; color: var(--link); } }
+@page :left { @bottom-left { content: counter(page); color: var(--link); border-top: 0.5pt solid ` + folio + `; } }
 html, body { color: var(--ink-soft); background: var(--canvas); }
 td { border-bottom: 0.5pt solid var(--table-hair); }
 `
@@ -180,7 +181,7 @@ probe := ` + "`" + `data="ready\n"` + "`" + `
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(set.Roles) != 4 {
+	if len(set.Roles) != 5 {
 		t.Fatalf("roles %+v", set.Roles)
 	}
 	sentinel := set.Sheets["./theme.css"]
