@@ -30,7 +30,7 @@ on:
         type: boolean
         default: false
       origin_probe:
-        description: Run only the origin probe (page origins, written styles and destination views, CLI against driver variants)
+        description: Run only the origin probe (page origins, written styles and destination views with knife-edge targets, CLI against driver)
         type: boolean
         default: false
 

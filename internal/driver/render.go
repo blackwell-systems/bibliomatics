@@ -39,12 +39,6 @@ type Options struct {
 	// concurrent renders never share a renderer process or storage. Its
 	// equivalence with the CLI must be proved before it is relied on.
 	IsolatedContext bool
-	// PrintMediaDuringLayout (research, off by default) emulates print
-	// media as soon as the viewer exists, before layout completes, as the
-	// CLI does (page.emulateMediaType("print") after network idle); by
-	// default the driver lays out in screen media and only printing
-	// switches to print.
-	PrintMediaDuringLayout bool
 	// Server, if given, serves the render instead of a server of its own:
 	// the entry must be a file directly in the server's document directory,
 	// and Port and ViewerLib must be zero or the server's. Renders may share
@@ -365,16 +359,9 @@ func Render(ctx context.Context, b *Browser, o Options) (_ *Result, err error) {
 	}
 	lap("navigate")
 	setStage("layout")
-	printMedia := false
 	for {
 		var state string
 		_ = p.evaluate(`window.coreViewer ? String(window.coreViewer.readyState) : ""`, false, &state)
-		if o.PrintMediaDuringLayout && !printMedia && state != "" {
-			if err := p.call("Emulation.setEmulatedMedia", map[string]any{"media": "print"}, nil); err != nil {
-				return nil, err
-			}
-			printMedia = true
-		}
 		if state == "complete" {
 			break
 		}

@@ -1,14 +1,15 @@
-"""Origin probe (research): where the driver's and the CLI's page origins differ.
+"""Origin probe (research): do the driver's and the CLI's page origins and destinations agree?
 
-Renders the synthetic fixture with the Vivliostyle CLI 11.6.1 (hooked to
-measure the laid-out viewer just before it prints, origin_hook.mjs), with the
-driver as it is, and with the driver emulating print media during layout as
-the CLI does. Records, at full precision, the media state, the computed zoom,
-transform and margins of everything that holds the page containers, the
-viewer's @page rule, every page container's top and every destination
-target's top (origin_measure.js), and compares each driver variant with the
-CLI: measurements, the inline styles the viewer wrote in every page, and
-every PDF destination's /XYZ view. Reports only; never fails on a difference.
+Renders the synthetic fixture, optionally with knife-edge targets, with the
+Vivliostyle CLI 11.6.1 (hooked to measure the laid-out viewer just before it
+prints, origin_hook.mjs) and with the driver. Records, at full precision, the
+media state, the computed zoom, transform and margins of everything that
+holds the page containers, the viewer's @page rule, every page container's
+top and every destination target's top (origin_measure.js), and compares the
+driver with the CLI: measurements, the inline styles the viewer wrote in
+every page, and every PDF destination's /XYZ view. Reports only; never fails
+on a difference. Used to check CLI-against-driver destination parity after a
+Chrome or viewer upgrade (docs/guides/renderer-maintenance.md).
 
 Run on a hosted runner only (see .github/workflows/driver-spike.yml).
 """
@@ -190,7 +191,7 @@ def main():
         cli_dests = destinations(out / "cli.pdf")
         report["cli_destinations"] = len(cli_dests)
 
-        variants = {"driver": [], "driver-print-media": ["--print-media-during-layout"]}
+        variants = {"driver": []}
         report["variants"] = {}
         for name, extra in variants.items():
             subprocess.run([str(probe), "--browser", str(browser), "--viewer-lib", str(viewer_lib),

@@ -64,6 +64,9 @@ Prove the new version (this runbook), then add the row.
    * `browser_args.same_order` is true, with `only_cli` and `only_driver`
      empty;
    * `driver.browser_version` is the new browser.
+   Then run the spike again with `origin_probe` set, at the same three
+   scales, to check destination parity (see
+   [Destination parity](#destination-parity-on-knife-edge-targets)).
 4. **If the argument lists differ,** the CLI (through puppeteer or Chrome
    defaults) launches the new browser differently. Make the list per table
    entry. Today `Arguments` is global, and the version is read only after
@@ -112,7 +115,8 @@ while the hook path is still offered, re-derive the hook.
    supported Chrome. Check the report as in step 3 above. Also check that
    `driver.viewer_core_version` is the new Core. A failure here usually
    means the CLI now does something around the viewer the driver does not
-   reproduce. See [When equivalence fails](#when-equivalence-fails). On
+   reproduce. See [When equivalence fails](#when-equivalence-fails). Check
+   destination parity with `origin_probe` as for a new browser. On
    success add a `SupportedViewers` row (viewer, Core, both digests, the
    browser, `Reference` set to the new CLI version), then run the appearances
    acceptance at the three scales.
@@ -130,6 +134,37 @@ while the hook path is still offered, re-derive the hook.
 5. **Units preview.** `units render` runs on the driver and records the
    viewer and browser digests in its manifest. Re-run its acceptance on the
    new pair with its owner.
+
+## Destination parity on knife-edge targets
+
+The spike's semantic comparison already requires every destination to be
+equal, but the fixture has few destinations, and Chrome floors a
+destination's top: a target a few thousandths of a pixel below a whole pixel
+lands on a different pixel if the page origin moves by that much. The origin
+probe (`driver-spike.yml` with `origin_probe` set, which runs
+`examples/pagination/origin_probe.py` instead of the spike) checks this
+directly. It adds 2,000 linked knife-edge targets to the fixture (empty
+blocks 20 px plus a varying number of 1/512 px tall, the viewer's layout
+unit at its 8x zoom, so their tops fall on most sub-pixel phases), renders
+it with the CLI and with the driver, and reports:
+
+* `variants.driver.destinations`: every destination's `/XYZ` view compared
+  exactly; `differ` and `knife_differ` must be 0 and `only_cli` and
+  `only_other` empty;
+* `variants.driver.measure`: the media state, the computed zoom, transform
+  and margins around the page containers, the viewer's `@page` rule, every
+  page container's top and every target's top at full precision, each
+  measured in the CLI just before it prints (through `origin_hook.mjs`) and
+  in the driver after layout (`origin_measure.js`); `env` must be empty and
+  `written.differing_pages` (per-page digests of the inline styles the
+  viewer wrote) 0;
+* `knife_phases`: how many sub-pixel phases the targets cover.
+
+With CLI 11.6.1 the probe finds the CLI still in screen media when it
+prints, as the driver is; a release that changes that shows up here as
+`env.print`. Proved for Chrome for Testing 159 and viewer 2.47.2
+at 16, 100 and 500 pages (runs 50367034743, 50367050534, 50367065303):
+every destination identical, 0 of 2,000 knife-edge targets differing.
 
 ## When equivalence fails
 
