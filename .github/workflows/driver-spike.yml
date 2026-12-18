@@ -25,6 +25,10 @@ on:
         description: Also run the spike on macOS (macos-latest), capturing the CLI's browser command line with ps
         type: boolean
         default: false
+      verify_probe:
+        description: Also time the verification steps (visual, edition, extraction tools) on the CLI and driver PDFs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,6 +74,14 @@ jobs:
           python3 examples/pagination/driver_spike.py --browser "$CHROME" --out build/driver \
             --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
             --scale "$SCALE" --chapters "$CHAPTERS"
+      - name: Verification timing probe
+        if: ${{ inputs.verify_probe }}
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o build/verifyprobe ./examples/pagination/verifyprobe
+          build/verifyprobe --reference build/driver/cli.pdf --candidate build/driver/driver.pdf --dpi 96 \
+            --workers 1,2,4 --work "$RUNNER_TEMP/verify" --report build/driver/verify-probe.json
+          jq '{dpi, cpus, pages, steps, parallel}' build/driver/verify-probe.json
+          rm -rf "$RUNNER_TEMP/verify"
       - name: Concurrent tabs in one browser, shared and isolated contexts
         run: |
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
