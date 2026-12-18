@@ -58,6 +58,8 @@ def main():
     parser.add_argument("--previous-manifest", type=Path,
                         help="the manifest of an earlier passing build of the same workspace (its units.pdf beside it): "
                              "check targeted verification (#54 item 6) of this build against it")
+    parser.add_argument("--expect-targeted", type=int,
+                        help="with --previous-manifest: require exactly this many targeted pages (0 for an unchanged rebuild)")
     args = parser.parse_args()
     run, out, ws = args.control.resolve(), args.out.resolve(), args.workspace.resolve()
     out.mkdir(parents=True)
@@ -124,8 +126,11 @@ def main():
                                     manifest=manifest).items():
             result["gates"][name] = g
         if args.previous_manifest:
-            result["gates"]["targeted"] = targeted_gate(tool, out / "manifest.json", args.previous_manifest.resolve(),
-                                                        pdf, control, out)
+            g = targeted_gate(tool, out / "manifest.json", args.previous_manifest.resolve(), pdf, control, out)
+            if args.expect_targeted is not None:
+                g["expected_targeted"] = args.expect_targeted
+                g["passed"] = g["passed"] and g.get("targeted") == args.expect_targeted
+            result["gates"]["targeted"] = g
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result
     finally:

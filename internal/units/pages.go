@@ -43,7 +43,7 @@ const (
 	ReasonUnitPrint  = "unit print changed"
 	ReasonMoved      = "different unit page"
 	ReasonFolioStamp = "folio shown or suppressed differently"
-	ReasonBlank      = "blank in one build only"
+	ReasonUncovered  = "no unit holds the page"
 )
 
 // pageIdentity is what determines an output page's raster in a units
@@ -52,7 +52,7 @@ const (
 // it. The folio sheet itself is compared once for the whole build.
 type pageIdentity struct {
 	unit    string // unit name, for the reason only
-	print   string // SHA-256 of the unit's print ("" for a blank page no unit holds)
+	print   string // SHA-256 of the unit's print ("" for a page no unit holds)
 	index   int    // 1-based among the unit's kept pages
 	stamped bool
 }
@@ -136,9 +136,11 @@ func TargetedPages(cur, prev *Manifest, appearance string) (PageSet, error) {
 				reasons[i] = ReasonFolioSheet
 			case i >= len(before):
 				reasons[i] = ReasonBeyond
-			case id == before[i]:
 			case id.print == "" || before[i].print == "":
-				reasons[i] = ReasonBlank
+				// Units leave no gaps (a recto break's blank verso is a kept
+				// page of the unit before); a page no unit holds is checked.
+				reasons[i] = ReasonUncovered
+			case id == before[i]:
 			case id.unit == before[i].unit && id.index == before[i].index && id.print != before[i].print:
 				reasons[i] = ReasonUnitPrint
 			case id.print != before[i].print || id.index != before[i].index:

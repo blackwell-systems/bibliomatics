@@ -1120,9 +1120,11 @@ jobs:
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1
-          accept --control build/units/control/run0 --out build/units/noop || status=1
+          accept --control build/units/control/run0 --out build/units/noop \
+            --previous-manifest build/units/cold/manifest.json --expect-targeted 0 || status=1
           bench --out build/units/grow-control --edit grow
-          accept --control build/units/grow-control/run0 --out build/units/grow --edit grow || status=1
+          accept --control build/units/grow-control/run0 --out build/units/grow --edit grow \
+            --previous-manifest build/units/cold/manifest.json || status=1
           if [ "$PROFILE" = 1 ]; then exit "$status"; fi
           # Page-number cross-references: reconciliation rounds that change units, and a forced fallback.
           bench --out build/units/x-control --xrefs pages
@@ -1139,7 +1141,7 @@ jobs:
             bench --out "build/units/$edit-control" --xrefs pages --edit "$edit" --digit-pages "$digits" || { status=1; continue; }
             cp -a build/units/ws-x "build/units/ws-$edit"
             accept --control "build/units/$edit-control/run0" --xrefs pages --workspace "build/units/ws-$edit" --out "build/units/$edit" \
-              --edit "$edit" || status=1
+              --edit "$edit" --previous-manifest build/units/x-cold/manifest.json || status=1
           done
           # With one round allowed, a fixture whose first round changes a unit cannot be settled:
           # the units render must fall back to the monolithic render (from the warm cache too).
@@ -1162,7 +1164,8 @@ jobs:
               bench --out "build/units/d-$design-$edit-control" --units-design "$design" --edit "$edit" || { status=1; continue; }
               cp -a "build/units/ws-d-$design" "build/units/ws-d-$design-$edit"
               accept --control "build/units/d-$design-$edit-control/run0" --units-design "$design" \
-                --workspace "build/units/ws-d-$design-$edit" --out "build/units/d-$design-$edit" --edit "$edit" || status=1
+                --workspace "build/units/ws-d-$design-$edit" --out "build/units/d-$design-$edit" --edit "$edit" \
+                --previous-manifest "build/units/d-$design/manifest.json" || status=1
             done
           done
           exit "$status"

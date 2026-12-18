@@ -6,8 +6,9 @@ import (
 )
 
 // build is a synthetic passing manifest: units of the given kept page
-// counts and prints, each starting on a recto (a blank page between when
-// needed), with one folio sheet and an appearance "dark".
+// counts and prints, one after another (a recto break's blank verso is a
+// kept page of the unit before), with one folio sheet and an appearance
+// "dark".
 func build(sheet string, units ...UnitRecord) *Manifest {
 	m := &Manifest{Passed: true, FolioSheet: &UnitRecord{Name: "folios", PDFSHA256: sheet}}
 	page := 1
@@ -18,9 +19,6 @@ func build(sheet string, units ...UnitRecord) *Manifest {
 		}
 		m.Units = append(m.Units, u)
 		page += u.Pages
-		if page%2 == 0 {
-			page++ // a blank verso before the next recto start
-		}
 	}
 	m.Pages = page - 1
 	m.Appearances = []AppearanceRecord{{Name: "dark", Pages: m.Pages, FolioSheetSHA256: "dark-" + sheet}}
@@ -32,8 +30,8 @@ func unit(name, sha string, pages int, unnumbered ...int) UnitRecord {
 }
 
 func TestTargetedPages(t *testing.T) {
-	base := build("s1", unit("a", "a1", 3, 1), unit("b", "b1", 4), unit("c", "c1", 2))
-	// a: 1-3, blank 4, b: 5-8, c: 9-10 (10 pages).
+	base := build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4), unit("c", "c1", 2))
+	// a: 1-4, b: 5-8, c: 9-10 (10 pages).
 	for _, c := range []struct {
 		name       string
 		cur        *Manifest
@@ -42,25 +40,31 @@ func TestTargetedPages(t *testing.T) {
 		pages      []int
 		reasons    []string
 	}{
-		{"unchanged rebuild", build("s1", unit("a", "a1", 3, 1), unit("b", "b1", 4), unit("c", "c1", 2)), base, "", []int{}, nil},
+		{"unchanged rebuild", build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4), unit("c", "c1", 2)), base, "", []int{}, nil},
 		{"no previous build", base, nil, "", []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, []string{ReasonNoPrevious}},
-		{"one unit re-rendered", build("s1", unit("a", "a1", 3, 1), unit("b", "b2", 4), unit("c", "c1", 2)), base, "",
+		{"one unit re-rendered", build("s1", unit("a", "a1", 4, 1), unit("b", "b2", 4), unit("c", "c1", 2)), base, "",
 			[]int{5, 6, 7, 8}, []string{ReasonUnitPrint}},
-		{"a unit grows by a page: every later page", build("s1", unit("a", "a1", 3, 1), unit("b", "b2", 5), unit("c", "c1", 2)), base, "",
-			// a 1-3, blank 4, b 5-9, blank 10, c 11-12.
-			[]int{5, 6, 7, 8, 9, 10, 11, 12}, []string{ReasonUnitPrint, ReasonMoved, ReasonBlank, ReasonBeyond}},
-		{"the folio sheet changed", build("s2", unit("a", "a1", 3, 1), unit("b", "b1", 4), unit("c", "c1", 2)), base, "",
+		{"a unit grows by two pages: every later page", build("s1", unit("a", "a1", 4, 1), unit("b", "b2", 6), unit("c", "c1", 2)), base, "",
+			// a 1-4, b 5-10, c 11-12.
+			[]int{5, 6, 7, 8, 9, 10, 11, 12}, []string{ReasonUnitPrint, ReasonMoved, ReasonBeyond}},
+		{"a page no unit holds is targeted", func() *Manifest {
+			m := build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4), unit("c", "c1", 2))
+			m.Units[2].Start, m.Pages = 10, 11 // page 9 held by no unit
+			m.Appearances[0].Pages = 11
+			return m
+		}(), base, "", []int{9, 10, 11}, []string{ReasonUncovered, ReasonMoved, ReasonBeyond}},
+		{"the folio sheet changed", build("s2", unit("a", "a1", 4, 1), unit("b", "b1", 4), unit("c", "c1", 2)), base, "",
 			[]int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, []string{ReasonFolioSheet}},
-		{"a folio suppressed", build("s1", unit("a", "a1", 3, 1), unit("b", "b1", 4, 2), unit("c", "c1", 2)), base, "",
+		{"a folio suppressed", build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4, 2), unit("c", "c1", 2)), base, "",
 			[]int{6}, []string{ReasonFolioStamp}},
-		{"a shorter build", build("s1", unit("a", "a1", 3, 1), unit("b", "b1", 4)), base, "", []int{}, nil},
+		{"a shorter build", build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4)), base, "", []int{}, nil},
 		{"appearance print changed", func() *Manifest {
-			m := build("s1", unit("a", "a1", 3, 1), unit("b", "b1", 4), unit("c", "c1", 2))
+			m := build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4), unit("c", "c1", 2))
 			m.Units[2].Prints["dark"] = "dark-c2"
 			return m
 		}(), base, "dark", []int{9, 10}, []string{ReasonUnitPrint}},
 		{"primary unchanged when only the appearance changed", func() *Manifest {
-			m := build("s1", unit("a", "a1", 3, 1), unit("b", "b1", 4), unit("c", "c1", 2))
+			m := build("s1", unit("a", "a1", 4, 1), unit("b", "b1", 4), unit("c", "c1", 2))
 			m.Units[2].Prints["dark"] = "dark-c2"
 			return m
 		}(), base, "", []int{}, nil},
