@@ -505,7 +505,10 @@ unit's title heading. That extra element is also why a derived theme's
 concatenated prints have one object fewer than the primary's, so assembly
 reuse falls back to the first derived theme's full assembly. The acceptance
 requires every role but `/NonStruct` to equal the control's and reports the
-groupings.
+groupings. Materializing contents and index page numbers in the renderer's
+own shape (a wrapper for the `::after` text with a span for the number,
+checked in the browser for selector impact) removes the first difference;
+the first-print grouping is still under investigation.
 
 **Expected cost.** An edit lays out each changed unit once and prints it
 once per appearance (about a fifth of a layout each, by the PL4

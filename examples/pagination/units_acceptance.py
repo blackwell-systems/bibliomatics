@@ -50,6 +50,7 @@ def main():
     parser.add_argument("--max-iterations", type=int, default=4)
     parser.add_argument("--expect-fallback", action="store_true",
                         help="require a recorded monolithic fallback instead of a units build")
+    parser.add_argument("--expect-refusal", help="require units render to refuse with this message")
     parser.add_argument("--min-changed-rounds", type=int, default=0,
                         help="require at least this many reconciliation rounds that changed a unit")
     args = parser.parse_args()
@@ -83,6 +84,11 @@ def main():
                                 capture_output=True, text=True)
         result["render_seconds"] = time.monotonic() - begin
         (out / "render.log").write_text(render.stdout + render.stderr)
+        if args.expect_refusal:
+            refused = render.returncode != 0 and args.expect_refusal in (render.stdout + render.stderr)
+            gate("refusal", refused, exit=render.returncode, expected=args.expect_refusal)
+            result["passed"] = refused
+            return result
         gate("render", render.returncode == 0, exit=render.returncode)
         if render.returncode != 0:
             return result
@@ -113,7 +119,7 @@ def main():
         (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 
-def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None):
+def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None, nonstruct=True):
     """The PL3 gates of one assembled output against its monolithic control.
 
     ``folios`` is the number of pages whose folio is an overlaid artifact
@@ -146,6 +152,15 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     # Overlaid folios are artifacts; a monolithic fallback keeps the renderer's tagged folios.
     tags.update(tagging.compare(tags, tagging.check(control), len(text) if folios is None else folios))
     gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
+    # Every structure role, /NonStruct groupings included (unless nonstruct
+    # is False), must equal the control's, with one /Aside fewer per page
+    # whose folio is an overlaid artifact.
+    got = dict(tags.get("roles", {}))
+    want = dict(tagging.check(control).get("roles", {}))
+    want["/Aside"] = want.get("/Aside", 0) - (len(text) if folios is None else folios)
+    differ = {r: [got.get(r, 0), want.get(r, 0)] for r in sorted(set(got) | set(want))
+              if got.get(r, 0) != want.get(r, 0) and (nonstruct or r != "/NonStruct")}
+    gate("roles-all", not differ, differences=differ, nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
     return gates
 
 

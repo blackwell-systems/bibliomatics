@@ -185,6 +185,24 @@ func references(c *Config, sheets []sheetRules) ([]Reference, string) {
 	var refs []Reference
 	var overrides strings.Builder
 	selector := regexp.MustCompile(`^\.([A-Za-z_][A-Za-z0-9_-]*) a::after$`)
+	seen := map[string]bool{}
+	// The other declarations of a materialized ::after apply to its markup.
+	rest := func(sel string) string {
+		var b strings.Builder
+		for _, sh := range sheets {
+			for _, rule := range sh.rules {
+				if len(rule.Context) != 1 || strings.TrimSpace(rule.Context[0]) != sel {
+					continue
+				}
+				for _, d := range rule.Decls {
+					if strings.ToLower(d.Property) != "content" {
+						fmt.Fprintf(&b, " %s: %s;", d.Property, d.Value)
+					}
+				}
+			}
+		}
+		return b.String()
+	}
 	for _, sh := range sheets {
 		for _, rule := range sh.rules {
 			if len(rule.Context) != 1 {
@@ -196,13 +214,28 @@ func references(c *Config, sheets []sheetRules) ([]Reference, string) {
 				}
 				before, after, _ := strings.Cut(d.Value, pageRef)
 				sel := strings.TrimSpace(rule.Context[0])
-				literal := strings.ReplaceAll(d.Value, pageRef, "attr(data-tbk-page)")
-				if m := selector.FindStringSubmatch(sel); m != nil && strings.TrimSpace(after) != "" {
-					refs = append(refs, Reference{Span: m[1], Before: unquote(before), After: unquote(after)})
-					fmt.Fprintf(&overrides, "%s { content: none; }\n", sel)
+				ref := Reference{Before: unquote(before), After: unquote(after)}
+				switch m := selector.FindStringSubmatch(sel); {
+				case m != nil:
+					ref.Kind, ref.Span = "span", m[1]
+				case sel == "#toc a::after":
+					ref.Kind = "toc"
+				case sel == ".tbk-index-page::after":
+					ref.Kind = "index"
+				default:
+					literal := strings.ReplaceAll(d.Value, pageRef, "attr(data-tbk-page)")
+					fmt.Fprintf(&overrides, "%s { content: %s; }\n", sel, literal)
 					continue
 				}
-				fmt.Fprintf(&overrides, "%s { content: %s; }\n", sel, literal)
+				if seen[sel] {
+					continue
+				}
+				seen[sel] = true
+				refs = append(refs, ref)
+				fmt.Fprintf(&overrides, "%s { content: none; }\n", sel)
+				if decls := rest(sel); decls != "" {
+					fmt.Fprintf(&overrides, "%s > .tbk-ref-after {%s }\n", strings.TrimSuffix(sel, "::after"), decls)
+				}
 			}
 		}
 	}
@@ -499,7 +532,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// intermediate reconciliation round does not evict a unit's final render.
 	// Each render also records which pages print the folio box (see
 	// pageMap), beside its cache entry; a cache entry without it renders again.
-	inspectFolios := fmt.Sprintf(folioScript, box)
+	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript)
 	var batch func(jobs []job, force bool) (map[string]unitResult, error)
 	// complete reads a cached render's page map and, for a Set render, the
 	// set record and every appearance's PDF; anything missing is an error.

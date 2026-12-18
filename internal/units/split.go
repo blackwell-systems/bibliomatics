@@ -287,16 +287,26 @@ func pageOf(pages map[string]int, anchor string) (int, bool) {
 }
 
 var (
-	printSpan = regexp.MustCompile(`(?s)<span class="(pageref|tbk-digit-box)">.*?</span>`)
-	divTag    = regexp.MustCompile(`<div\b|</div>`)
+	// A whole link to a fragment, start tag to end tag (links do not nest).
+	wholeLink = regexp.MustCompile(`(?s)<a\b[^>]*\shref="[^"#]*#([^"]+)"[^>]*>.*?</a>`)
+	// The start tag of a print index page link (its ::after prints the page).
+	indexClass = regexp.MustCompile(`\sclass="([^"]*\s)?tbk-index-page(\s[^"]*)?"`)
+	printSpan  = regexp.MustCompile(`(?s)<span class="(pageref|tbk-digit-box)">.*?</span>`)
+	divTag     = regexp.MustCompile(`<div\b|</div>`)
 )
 
 // pseudoPage mirrors the renderer's structure for a generated page reference:
 // a pseudo-element span holding the text and a span for the number.
 const pseudoPage = `<span class="tbk-ref-after">%s<span class="tbk-ref-page">%d</span>%s</span>`
 
-// Reference is a declared page-reference form whose text is materialized.
+// Reference is a declared page-reference form whose text is materialized:
+// the generated ::after content becomes real markup of the renderer's own
+// shape (pseudoPage) at the end of each printing link.
 type Reference struct {
+	// Kind is "span" (links inside a span of class Span, `.Span a::after`),
+	// "toc" (links in the contents, `#toc a::after`) or "index" (print index
+	// page links, `.tbk-index-page::after`).
+	Kind   string
 	Span   string // the class of the span holding the link
 	Before string // generated text before the number
 	After  string // generated text after the number
@@ -310,7 +320,46 @@ type Reference struct {
 func NumberPrinted(text string, pages map[string]int, materialized []Reference) (string, map[string]int, error) {
 	shown := map[string]int{}
 	var err error
+	var toc, index *Reference
+	for k := range materialized {
+		switch materialized[k].Kind {
+		case "toc":
+			toc = &materialized[k]
+		case "index":
+			index = &materialized[k]
+		}
+	}
+	// insert puts a materialized reference's markup before a link's end tag.
+	insert := func(link string, ref *Reference, target string) string {
+		p, ok := pageOf(pages, target)
+		if !ok {
+			err = fmt.Errorf("no page for link target %s", target)
+			return link
+		}
+		shown[target] = p
+		end := strings.LastIndex(link, "</a>")
+		return link[:end] + fmt.Sprintf(pseudoPage, html.EscapeString(ref.Before), p, html.EscapeString(ref.After)) + link[end:]
+	}
+	if toc != nil {
+		if r := tocRegion(text); r[1] > r[0] {
+			region := wholeLink.ReplaceAllStringFunc(text[r[0]:r[1]], func(m string) string {
+				return insert(m, toc, wholeLink.FindStringSubmatch(m)[1])
+			})
+			text = text[:r[0]] + region + text[r[1]:]
+		}
+	}
+	if index != nil {
+		text = wholeLink.ReplaceAllStringFunc(text, func(m string) string {
+			if !indexClass.MatchString(m[:strings.Index(m, ">")+1]) {
+				return m
+			}
+			return insert(m, index, wholeLink.FindStringSubmatch(m)[1])
+		})
+	}
 	for _, ref := range materialized {
+		if ref.Kind != "span" && ref.Kind != "" {
+			continue
+		}
 		span := regexp.MustCompile(`(?s)(<span class="` + regexp.QuoteMeta(ref.Span) + `">)(<a\b[^>]*\shref="[^"#]*#([^"]+)"[^>]*>.*?)(</a>)(</span>)`)
 		text = span.ReplaceAllStringFunc(text, func(m string) string {
 			g := span.FindStringSubmatch(m)
@@ -328,7 +377,7 @@ func NumberPrinted(text string, pages map[string]int, materialized []Reference) 
 	}
 	regions := printingRegions(text, materialized)
 	text = replaceIndexed(anyLink, text, func(start int, g []string) string {
-		inside := strings.Contains(g[1], "tbk-index-page")
+		inside := strings.Contains(g[1], "tbk-index-page") && index == nil
 		for _, r := range regions {
 			if r[0] <= start && start < r[1] {
 				inside = true
@@ -354,29 +403,43 @@ func NumberPrinted(text string, pages map[string]int, materialized []Reference) 
 func printingRegions(text string, materialized []Reference) [][2]int {
 	var out [][2]int
 	skip := map[string]bool{}
+	tocDone := false
 	for _, r := range materialized {
-		skip[r.Span] = true
+		if r.Kind == "toc" {
+			tocDone = true
+		} else if r.Kind == "span" || r.Kind == "" {
+			skip[r.Span] = true
+		}
 	}
 	for _, m := range printSpan.FindAllStringSubmatchIndex(text, -1) {
 		if !skip[text[m[2]:m[3]]] {
 			out = append(out, [2]int{m[0], m[1]})
 		}
 	}
-	if toc := strings.Index(text, `<div id="toc"`); toc >= 0 {
-		depth := 0
-		for _, m := range divTag.FindAllStringIndex(text[toc:], -1) {
-			if text[toc+m[0]:toc+m[1]] == "<div" {
-				depth++
-			} else {
-				depth--
-			}
-			if depth == 0 {
-				out = append(out, [2]int{toc, toc + m[1]})
-				break
-			}
-		}
+	if r := tocRegion(text); r[1] > r[0] && !tocDone {
+		out = append(out, r)
 	}
 	return out
+}
+
+// tocRegion is the extent of the contents (<div id="toc">), or empty.
+func tocRegion(text string) [2]int {
+	toc := strings.Index(text, `<div id="toc"`)
+	if toc < 0 {
+		return [2]int{}
+	}
+	depth := 0
+	for _, m := range divTag.FindAllStringIndex(text[toc:], -1) {
+		if text[toc+m[0]:toc+m[1]] == "<div" {
+			depth++
+		} else {
+			depth--
+		}
+		if depth == 0 {
+			return [2]int{toc, toc + m[1]}
+		}
+	}
+	return [2]int{}
 }
 
 // replaceIndexed is ReplaceAllStringFunc with the match offset and groups.

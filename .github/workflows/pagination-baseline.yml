@@ -1126,6 +1126,10 @@ jobs:
             --max-iterations 1 "${bounded[@]}" || status=1
           # PL3 contract designs, each cold and after edits from its cache (tail flips
           # the start side of an index after a page break).
+          # A rule whose match materialized page numbers would change: units render must refuse it.
+          bench --out build/units/impact-control --units-design impact || status=1
+          accept --control build/units/impact-control/run0 --units-design impact --workspace build/units/ws-impact \
+            --out build/units/impact --expect-refusal "change selector matches" || status=1
           for design in $UNIT_DESIGNS; do
             bench --out "build/units/d-$design-control" --units-design "$design" || { status=1; continue; }
             accept --control "build/units/d-$design-control/run0" --units-design "$design" --workspace "build/units/ws-d-$design" \
@@ -1143,7 +1147,7 @@ jobs:
         if: always()
         run: |
           cd build/units
-          cases="cold noop grow x-cold xref-move digits x-bounded"
+          cases="cold noop grow x-cold xref-move digits x-bounded impact"
           for f in d-*/result.json; do test -f "$f" && cases="$cases ${f%/result.json}"; done
           for out in $cases; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused, folio_pages: .manifest.folio_pages,

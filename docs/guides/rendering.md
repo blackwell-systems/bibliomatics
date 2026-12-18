@@ -296,7 +296,12 @@ for every unit it renders again, the reasons against that record (`no
 previous build`, `new unit`, `toolchain`, `shared inputs`, `content` or
 `page numbers`) and reports any rendered unit nothing explains as
 `unexplained`. The record is advisory: the render cache alone decides what
-renders. Every rendered document has its own cache entry named by its
+renders. Page numbers that the contents, the print index or a declared
+page reference print are materialized in the renderer's own shape (the
+`::after` text and a span for the number) so that the tag tree matches a
+monolithic render; a unit whose stylesheets would match that markup
+differently (for example `a > :last-child`) is refused at render time.
+Every rendered document has its own cache entry named by its
 digest, so an intermediate reconciliation round does not evict a unit's final
 render; a passing build then removes the unit, probe and folio entries it did
 not use (`cache_pruned`), so the cache holds one build. When nothing the

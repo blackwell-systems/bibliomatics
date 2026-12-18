@@ -70,7 +70,7 @@ func TestSplitEdition(t *testing.T) {
 
 func TestNumberPrinted(t *testing.T) {
 	docs := splitFixture(t)
-	refs := []Reference{{Span: "pageref", Before: " (p. ", After: ")"}}
+	refs := []Reference{{Kind: "span", Span: "pageref", Before: " (p. ", After: ")"}}
 	pages := map[string]int{"unit-0": 3, "unit-1": 7, "tbk-ix-unit-1-1": 8}
 	text, shown, err := NumberPrinted(docs[1].HTML, pages, refs)
 	if err != nil {
@@ -98,6 +98,25 @@ func TestNumberPrinted(t *testing.T) {
 	}
 	if _, _, err := NumberPrinted(docs[0].HTML, map[string]int{"unit-0": 3}, refs); err == nil {
 		t.Fatal("accepted a missing page")
+	}
+}
+
+func TestNumberPrintedMaterializesContentsAndIndex(t *testing.T) {
+	docs := splitFixture(t)
+	refs := []Reference{{Kind: "toc", Before: " "}, {Kind: "index"}}
+	pages := map[string]int{"unit-0": 3, "unit-1": 7, "tbk-ix-unit-1-1": 8}
+	front, shown, err := NumberPrinted(docs[0].HTML, pages, refs)
+	if err != nil || len(shown) != 2 {
+		t.Fatal(shown, err)
+	}
+	want := `<a href="unit-2.html#unit-1">U1<span class="tbk-ref-after"> <span class="tbk-ref-page">7</span></span></a>`
+	if !strings.Contains(front, want) || strings.Contains(front, "data-tbk-page") {
+		t.Fatal(front)
+	}
+	index, _, err := NumberPrinted(docs[3].HTML, pages, refs)
+	want = `href="unit-2.html#tbk-ix-unit-1-1"><span class="tbk-ref-after"><span class="tbk-ref-page">8</span></span></a>`
+	if err != nil || !strings.Contains(index, want) || strings.Contains(index, "data-tbk-page") {
+		t.Fatal(index, err)
 	}
 }
 

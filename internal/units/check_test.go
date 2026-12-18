@@ -251,11 +251,19 @@ func TestRenderHelpers(t *testing.T) {
 	}
 	sheets := []sheetRules{{href: "layout.css", rules: rules}}
 	refs, overrides := references(&Config{}, sheets)
-	if len(refs) != 1 || refs[0] != (Reference{Span: "pageref", Before: " (p. ", After: ")"}) {
+	// Every page reference form is materialized in the renderer's shape.
+	want := map[string]Reference{"span": {Kind: "span", Span: "pageref", Before: " (p. ", After: ")"},
+		"toc": {Kind: "toc", Before: " "}, "index": {Kind: "index"}}
+	if len(refs) != 3 {
 		t.Fatal(refs)
 	}
-	for _, want := range []string{".pageref a::after { content: none; }", "#toc a::after { content: \" \" attr(data-tbk-page); }",
-		".tbk-index-page::after { content: attr(data-tbk-page); }"} {
+	for _, r := range refs {
+		if r != want[r.Kind] {
+			t.Fatal(refs)
+		}
+	}
+	for _, want := range []string{".pageref a::after { content: none; }", "#toc a::after { content: none; }",
+		".tbk-index-page::after { content: none; }"} {
 		if !strings.Contains(overrides, want) {
 			t.Fatal(overrides)
 		}

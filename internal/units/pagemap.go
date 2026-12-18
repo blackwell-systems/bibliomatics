@@ -18,12 +18,64 @@ type pageMap struct {
 
 func pageMapPath(render string) string { return render + ".pages.json" }
 
-// writePageMap stores the folio map a render's inspection returned.
+// inspectScript runs after layout: the folio map (folioScript) and the
+// selector impact of materialized page references (impactScript).
+const inspectScript = `(async () => ({folios: %s, impact: await (%s)()}))()`
+
+// impactScript checks that materialized page-reference markup changes no
+// selector match beyond its own generated rules: it parses the unit's
+// source document and every stylesheet it links (and its style elements),
+// records which rules (pseudo-elements stripped) match each link holding the
+// markup and every element inside it, removes the markup, and records again.
+// Any change on a remaining element, or any rule other than a generated one
+// (or one written for ::after) matching the inserted markup, is reported.
+const impactScript = `async () => {
+  const src = new URLSearchParams(location.hash.slice(1)).get("src");
+  const doc = new DOMParser().parseFromString(await (await fetch(src)).text(), "text/html");
+  const inserted = [...doc.querySelectorAll(".tbk-ref-after")];
+  if (!inserted.length) return [];
+  const rules = [];
+  const collect = (list) => { for (const r of list) {
+    if (r.selectorText !== undefined) rules.push(r.selectorText); else if (r.cssRules) collect(r.cssRules); } };
+  for (const link of doc.querySelectorAll('link[rel~="stylesheet"]')) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(await (await fetch(new URL(link.getAttribute("href"), src))).text());
+    collect(sheet.cssRules);
+  }
+  for (const style of doc.querySelectorAll("style")) {
+    const sheet = new CSSStyleSheet(); sheet.replaceSync(style.textContent); collect(sheet.cssRules);
+  }
+  const generated = (sel) => /tbk-ref-(after|page)/.test(sel);
+  const strip = (sel) => sel.replace(/::?(before|after|marker|first-line|first-letter)\b/g, "");
+  const hosts = [...new Set(inserted.map((n) => n.parentElement))];
+  const snapshot = () => { const m = new Map(); for (const h of hosts) for (const el of [h, ...h.querySelectorAll("*")])
+    m.set(el, rules.map((sel) => { if (generated(sel)) return false; try { return el.matches(strip(sel)); } catch { return null; } }));
+    return m; };
+  const problems = [];
+  const after = snapshot();
+  for (const [el, row] of after) if (el.closest(".tbk-ref-after")) row.forEach((hit, i) => {
+    if (hit && !/::?after\b/.test(rules[i])) problems.push("rule " + rules[i] + " matches inserted " + el.className); });
+  for (const n of inserted) n.remove();
+  for (const [el, row] of snapshot()) row.forEach((hit, i) => {
+    if (after.get(el)[i] !== hit) problems.push("rule " + rules[i] + " changes on " + el.tagName.toLowerCase() + "." + el.className); });
+  return [...new Set(problems)].slice(0, 5);
+}`
+
+// writePageMap stores the folio map a render's inspection returned, and
+// refuses the render when materialized page references change a selector
+// match (the inspection's impact list).
 func writePageMap(render string, inspected json.RawMessage) error {
-	var folios []bool
-	if err := json.Unmarshal(inspected, &folios); err != nil || len(folios) == 0 {
+	var result struct {
+		Folios []bool   `json:"folios"`
+		Impact []string `json:"impact"`
+	}
+	if err := json.Unmarshal(inspected, &result); err != nil || len(result.Folios) == 0 {
 		return fmt.Errorf("page map: unexpected inspection result %.80s", inspected)
 	}
+	if len(result.Impact) > 0 {
+		return fmt.Errorf("materialized page references change selector matches: %s", strings.Join(result.Impact, "; "))
+	}
+	folios := result.Folios
 	b, err := json.Marshal(pageMap{SchemaVersion: 1, Folios: folios})
 	if err != nil {
 		return err

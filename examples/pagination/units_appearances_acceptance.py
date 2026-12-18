@@ -25,7 +25,6 @@ import benchmark
 import edits
 import geometry
 import stableids
-import tagging
 import units_acceptance
 
 THEMES = appearances_acceptance.THEMES
@@ -132,23 +131,11 @@ def main():
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
         for theme in THEMES:
             pdf = ws / f"{theme}.pdf"
+            # /NonStruct is reported, not required, until the first print of
+            # a Set layout matches the later ones (design: structure observations).
             g = units_acceptance.output_gates(tool, pdf, out / "control" / f"{theme}.pdf", ws / theme / "targets.json",
-                                              args.chapters, args.edit, args.port, out / "gates" / theme, folios)
-            # Every structure role, not only the semantic ones the PL3 gate
-            # compares: each theme's output must have its own control's
-            # structure, with one /Aside fewer per page whose folio is an
-            # overlaid artifact. /NonStruct groupings are reported, not
-            # required: units print materialized page numbers as plain text
-            # where the control generates them (one grouping fewer per printed
-            # page reference), and the first print of a layout carries extra
-            # groupings (run 50277377831).
-            got = tagging.check(pdf).get("roles", {})
-            want = dict(tagging.check(out / "control" / f"{theme}.pdf").get("roles", {}))
-            want["/Aside"] = want.get("/Aside", 0) - (folios if folios is not None else 0)
-            differ = {r: [got.get(r, 0), want.get(r, 0)] for r in sorted(set(got) | set(want))
-                      if r != "/NonStruct" and got.get(r, 0) != want.get(r, 0)}
-            g["roles-all"] = dict(passed=not differ, differences=differ, roles=got,
-                                  nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
+                                              args.chapters, args.edit, args.port, out / "gates" / theme, folios,
+                                              nonstruct=False)
             result["appearances"][theme] = g
             for name, v in g.items():
                 gate(f"{theme}:{name}", v["passed"], **{k: x for k, x in v.items() if k != "passed"})

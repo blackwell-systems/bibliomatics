@@ -17,9 +17,12 @@ alike, after the cross-reference design and before an edit.
   incremented by chapter and part headings and printed before them.
 * ``index-page``: the print index starts after a page break, not a recto
   break, so it starts on either side (the ``tail`` edit flips it).
+* ``impact``: a rule whose match the materialized contents page numbers
+  would change (the last child of a contents link); units render must
+  refuse it.
 """
 
-DESIGNS = ("folios", "first", "strings", "counters", "index-page")
+DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -59,6 +62,11 @@ INDEX_PAGE_CSS = """
 div.sect1.tbk-print-index { break-before: page; }
 """
 
+IMPACT_CSS = """
+/* PL3 design: a rule that would match materialized page reference markup */
+#toc li a > :last-child { font-style: italic; }
+"""
+
 
 def parse(text):
     """The designs named in a comma-separated list, validated."""
@@ -85,6 +93,8 @@ def apply(path, names):
         css += COUNTERS_CSS
     if "index-page" in names:
         css += INDEX_PAGE_CSS
+    if "impact" in names:
+        css += IMPACT_CSS
     style.write_text(css)
 
 
