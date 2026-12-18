@@ -79,7 +79,9 @@ func renderWithDriver(ctx context.Context, c *Config, o Options, m *Manifest, re
 	if err != nil {
 		return false, err
 	}
+	mark := time.Now()
 	session, err := o.NewDriver(ctx, c, inst)
+	m.time("browser", &mark)
 	if errors.As(err, &refusal) {
 		return refuse(refusal.Reason)
 	}
@@ -126,6 +128,7 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 			order = append(order, a)
 		}
 	}
+	mark := time.Now()
 	var docs []*Document
 	var names []string
 	for _, a := range order {
@@ -135,7 +138,9 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		}
 		docs, names = append(docs, d), append(names, a.Name)
 	}
+	m.time("load", &mark)
 	set, err := CheckRoles(docs, names)
+	m.time("roles", &mark)
 	var refusal *Refusal
 	if errors.As(err, &refusal) {
 		m.RolesRefused = refusal.Reason
@@ -155,6 +160,7 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 	if err != nil {
 		return err
 	}
+	m.time("driver_set", &mark)
 	res, err := session.RenderSet(ctx, c.Path(order[0].Entry), prepared.Overlay, prepared.For(docs[0].HTML))
 	if err != nil {
 		m.RolesRefused = "sentinel layout failed: " + err.Error()
@@ -167,9 +173,27 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		return nil
 	}
 	m.Geometry = res.Geometry
+	if m.Timings == nil {
+		m.Timings = map[string]float64{}
+	}
+	for k, v := range res.Seconds {
+		m.Timings["driver."+k] = v
+	}
+	mark = time.Now()
 	targets := set.SentinelColors()
 	for _, a := range order {
 		r, d := results[a.Name], res.Appearances[a.Name]
+		if d != nil {
+			for k, v := range d.Phases {
+				m.Timings[a.Name+"."+k] = v
+			}
+			if d.Checks != nil {
+				for k, v := range d.Checks.Milliseconds {
+					m.Timings[a.Name+".page."+k] = v / 1000
+				}
+			}
+		}
+		mark = time.Now()
 		if d != nil && len(d.Refused) == 0 && d.PDF != nil {
 			// Fail closed: no sentinel color may reach a printed page, even
 			// one the in-page residue check could not see.
@@ -177,6 +201,7 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 				d.Refused = append(d.Refused, leak)
 			}
 		}
+		m.time(a.Name+".scan", &mark)
 		if d == nil || len(d.Refused) > 0 || d.PDF == nil {
 			reason := "not printed"
 			if d != nil && len(d.Refused) > 0 {
@@ -191,6 +216,7 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		if err := os.WriteFile(partialPath(r.Output), d.PDF, 0o644); err != nil {
 			return err
 		}
+		m.time(a.Name+".write", &mark)
 		if r.Gates == nil {
 			r.Gates = map[string]Gate{}
 		}

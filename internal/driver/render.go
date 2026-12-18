@@ -383,10 +383,15 @@ func WriteFile(name string, data []byte) error {
 
 // printPDF waits for fonts and prints with puppeteer's page.pdf parameters
 // as the CLI calls it.
-func printPDF(p *page) ([]byte, error) {
+func printPDF(p *page) ([]byte, error) { return printPDFTimed(p, func(string) {}) }
+
+// printPDFTimed is printPDF reporting the end of each step (fonts, print,
+// read) to phase.
+func printPDFTimed(p *page, phase func(string)) ([]byte, error) {
 	if err := p.evaluate(`document.fonts.ready.then(() => true)`, true, nil); err != nil {
 		return nil, err
 	}
+	phase("fonts")
 	// puppeteer's page.pdf as the CLI calls it.
 	var printed struct {
 		Stream string `json:"stream"`
@@ -399,6 +404,7 @@ func printPDF(p *page) ([]byte, error) {
 	}, &printed); err != nil {
 		return nil, err
 	}
+	phase("print")
 	var pdf []byte
 	for {
 		var chunk struct {
@@ -423,5 +429,6 @@ func printPDF(p *page) ([]byte, error) {
 			break
 		}
 	}
+	phase("read")
 	return pdf, nil
 }

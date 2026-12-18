@@ -101,6 +101,7 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
   };
   // Detection ignores alpha: a sentinel's channels at any opacity remain.
   const anyColor = /rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)|#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])/g;
+  const t0 = performance.now();
   const has = (v) => {
     if (sentinels.some((s) => v.includes(s))) return true;
     for (const m of v.matchAll(anyColor)) {
@@ -159,6 +160,7 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
       replacedRules++;
     }
   }
+  const t1 = performance.now();
   const keys = Object.keys(images || {}).sort((a, b) => b.length - a.length);
   const loads = [];
   let swapped = 0;
@@ -172,6 +174,7 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
     swapped++;
   }
   const errors = (await Promise.all(loads)).filter(Boolean);
+  const t2 = performance.now();
   const residue = [];
   let count = 0;
   const report = (text) => { count++; if (residue.length < 20) residue.push(text); };
@@ -207,7 +210,9 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
       }
     }
   }
-  return { replaced, replaced_rules: replacedRules, images: swapped, image_errors: errors, residue, residue_count: count };
+  const t3 = performance.now();
+  return { replaced, replaced_rules: replacedRules, images: swapped, image_errors: errors, residue, residue_count: count,
+    ms: { swap: t1 - t0, images: t2 - t1, residue: t3 - t2 } };
 })`
 
 // restoreScript undoes the last transform.

@@ -253,6 +253,7 @@ def main():
         manifest, seconds = run([tool, "appearances", "render", "--config", roles, "--manifest",
                                  out / "roles-manifest.json"], 0, log)
         report["roles_render_seconds"] = seconds
+        report["roles_timings"] = manifest.get("timings")
         report["roles_geometry"] = manifest.get("geometry")
         run([tool, "appearances", "verify", "--config", roles, "--manifest", out / "roles-manifest.json",
              "--release"], 0, log)

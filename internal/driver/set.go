@@ -36,6 +36,11 @@ type Derived struct {
 	Geometry *Fingerprint `json:"geometry"`
 	Refused  []string     `json:"refused,omitempty"`
 	Seconds  float64      `json:"seconds"`
+	// Phases times each step of this print in seconds: transform (with
+	// its residue check), fingerprint, fonts, print (the browser's
+	// printToPDF), read (streaming the PDF out), postprocess, restore and
+	// restore_fingerprint.
+	Phases map[string]float64 `json:"phases"`
 }
 
 // Checks is what the in-page transform reports.
@@ -46,6 +51,9 @@ type Checks struct {
 	ImageErrors   []string `json:"image_errors"`
 	Residue       []string `json:"residue"`
 	ResidueCount  int      `json:"residue_count"`
+	// Milliseconds times the in-page steps: swap (inline values and style
+	// rules), images (swap and decode) and residue.
+	Milliseconds map[string]float64 `json:"ms"`
 }
 
 // Fingerprint identifies the laid-out geometry.
@@ -104,13 +112,19 @@ func renderSet(p *page, o Options, res *Result, lap func(string)) error {
 	lap("fingerprint")
 	for _, a := range o.Set.Appearances {
 		began := time.Now()
-		d := &Derived{Checks: &Checks{}}
+		d := &Derived{Checks: &Checks{}, Phases: map[string]float64{}}
+		mark := time.Now()
+		phase := func(name string) {
+			d.Phases[name] += time.Since(mark).Seconds()
+			mark = time.Now()
+		}
 		res.Appearances[a.Name] = d
 		arg := map[string]any{"selector": pageSelector, "replace": a.Replace, "images": a.Images,
 			"sentinels": o.Set.Sentinels}
 		if err := p.evaluate(callScript(transformScript, arg), true, d.Checks); err != nil {
 			return fmt.Errorf("%s: transform: %w", a.Name, err)
 		}
+		phase("transform")
 		if d.Checks.ResidueCount > 0 {
 			sample := d.Checks.Residue
 			if len(sample) > 5 {
@@ -127,25 +141,29 @@ func renderSet(p *page, o Options, res *Result, lap func(string)) error {
 		if d.Geometry, err = p.fingerprint(); err != nil {
 			return err
 		}
+		phase("fingerprint")
 		if d.Geometry.SHA256 != base.SHA256 {
 			d.Refused = append(d.Refused, "geometry changed")
 		}
 		if len(d.Refused) == 0 {
-			raw, err := printPDF(p)
+			raw, err := printPDFTimed(p, phase)
 			if err != nil {
 				return fmt.Errorf("%s: print: %w", a.Name, err)
 			}
 			if d.PDF, err = PostProcess(raw, res); err != nil {
 				return fmt.Errorf("%s: post-process: %w", a.Name, err)
 			}
+			phase("postprocess")
 		}
 		if err := p.evaluate(restoreScript, true, nil); err != nil {
 			return fmt.Errorf("%s: restore: %w", a.Name, err)
 		}
+		phase("restore")
 		restored, err := p.fingerprint()
 		if err != nil {
 			return err
 		}
+		phase("restore_fingerprint")
 		if restored.SHA256 != base.SHA256 {
 			return fmt.Errorf("%s: restoring the sentinel layout changed its geometry", a.Name)
 		}

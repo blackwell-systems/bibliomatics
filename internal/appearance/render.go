@@ -92,8 +92,25 @@ type Manifest struct {
 	Layout       *Layout             `json:"layout,omitempty"`
 	Appearances  []Result            `json:"appearances"`
 	Seconds      float64             `json:"seconds"`
-	Failures     []string            `json:"failures"`
-	Passed       bool                `json:"passed"`
+	// Timings breaks Seconds down by step (driver renders): check,
+	// browser, load, roles, driver_set, driver.<step> (navigate, layout,
+	// extract, fingerprint, appearances), <appearance>.<step> per print
+	// (transform, fingerprint, fonts, print, read, postprocess, restore,
+	// restore_fingerprint, scan, write, preflight, edition), with the
+	// in-page parts of the transform as <appearance>.page.<step>, and
+	// publish.
+	Timings  map[string]float64 `json:"timings,omitempty"`
+	Failures []string           `json:"failures"`
+	Passed   bool               `json:"passed"`
+}
+
+// time adds the seconds since *mark to the named timing and resets mark.
+func (m *Manifest) time(name string, mark *time.Time) {
+	if m.Timings == nil {
+		m.Timings = map[string]float64{}
+	}
+	m.Timings[name] += time.Since(*mark).Seconds()
+	*mark = time.Now()
 }
 
 // Layout records the one shared layout render.
@@ -303,6 +320,8 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 	}
 	m := &Manifest{SchemaVersion: 1, ConfigSHA256: c.digest, Mode: c.Mode, Lanes: c.Lanes, Port: c.Port,
 		Renderer: check.Renderer, RendererRefused: check.RendererRefused, Assets: AssetDigests(), Failures: []string{}}
+	mark := began
+	m.time("check", &mark)
 	results := map[string]*Result{}
 	for _, a := range c.Appearances {
 		results[a.Name] = &Result{Name: a.Name, Output: c.Path(a.Output), Method: "none",
@@ -317,7 +336,10 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 		}
 		if used {
 			gates(ctx, c, o, m, results)
-			return finish(c, m, results, began), nil
+			mark := time.Now()
+			out := finish(c, m, results, began)
+			m.time("publish", &mark)
+			return out, nil
 		}
 		if o.NoFallback {
 			m.Failures = append(m.Failures, "driver: refused: "+m.DriverRefused)
@@ -529,6 +551,7 @@ func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[s
 			continue
 		}
 		file := partialPath(r.Output)
+		mark := time.Now()
 		if manifest != nil {
 			rep, err := o.Preflight(ctx, file, *manifest)
 			switch {
@@ -542,6 +565,7 @@ func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[s
 		} else {
 			r.Gates["preflight"] = Gate{Status: "not-run", Detail: "no preflight manifest configured"}
 		}
+		m.time(a.Name+".preflight", &mark)
 		if r.Method != "derived" {
 			continue
 		}
@@ -550,6 +574,7 @@ func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[s
 			continue
 		}
 		cmp, err := o.Compare(ctx, partialPath(primary.Output), file)
+		m.time(a.Name+".edition", &mark)
 		switch {
 		case err != nil:
 			r.Gates["edition"] = Gate{Status: "failed", Detail: err.Error()}
