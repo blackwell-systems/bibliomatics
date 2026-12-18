@@ -8,8 +8,10 @@ For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/
 
 - **Root cause found.** Profiling showed that renderer layout is quadratic in document length because of one offset search in Vivliostyle Core.
 - **Research patch.** The `offset-walk` patch (research only, digest-checked, AGPL ledger in the [roadmap](docs/architecture/parallel-pagination-roadmap.md#findings-to-date-and-patch-ledger)) cut a 2,021-page monolithic render from 816 s to 139 s, with output equivalent under every edition rule ([run 50061441994](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061441994)).
-- **Partitioning.** Spine partitioning with reconciliation or splicing is equivalent through 2,021 pages. Assembled independent units are equivalent at 29 pages.
-- **Open:** a full-scale assembled timing, page-label and footnote controls, PL2 stress cases, repetitions, and an upstream proposal (needs maintainer approval).
+- **Partitioning.** Spine partitioning with reconciliation or splicing is equivalent through 2,021 pages.
+- **Assembled units.** Equivalent at 2,013 pages: 223 s against 872 s unpatched, and 59 s against 96 s with the patch.
+- **PL0 controls.** Front-matter roman labels and paged footnotes pass in light and dark. Spine layouts refuse uncounted front matter.
+- **Open:** PL2 stress cases, repetitions, and tagging of assembled PDFs. The maintainer declined an upstream submission; use in real builds means carrying the patch.
 - **Evidence:** [#51 updates](https://github.com/blackwell-systems/bibliomatics/issues/51#issuecomment-7806573480).
 - **Main commits:** the main commits carrying this work run from d168203 through a01d705, plus this documentation update. No release or production pin change.
 

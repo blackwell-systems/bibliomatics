@@ -77,7 +77,6 @@ The control passes, and the reconciled and spliced spines are equivalent, in lig
 
 ## Open controls
 
-- Page-label resets and true paged footnotes are implemented as opt-in fixture designs (`fixture_design`) but not yet measured.
 - The named PL2 stress cases are not yet exercised: a changed page count, a moved target and a digit-width transition.
 - Repetitions are single samples.
 - The assembled PDF is untagged where the control is tagged.
