@@ -20,8 +20,8 @@ type pageMap struct {
 	ImpactMillis float64 `json:"impact_ms,omitempty"`
 	// Targets records, for every element the renderer can name as a
 	// destination (an id in its viv-id- form), its page (0-based) and its
-	// top and left relative to its page, in CSS px at full precision: a
-	// diagnostic for destination views (see positionsScript).
+	// top and left relative to its page, in CSS px at full precision: what
+	// assembly writes the edition's destination views from (views.go).
 	Targets json.RawMessage `json:"targets,omitempty"`
 }
 

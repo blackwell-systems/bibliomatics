@@ -59,9 +59,6 @@ type RenderConfig struct {
 	// sensitive render or extra assembly starts: normal (the default) or
 	// warning (critical still waits).
 	MemoryAdmitAt string `json:"memory_admit_at,omitempty"`
-	// MeasureTargets (diagnostic, off by default) records every destination
-	// target's position on its page in the page maps.
-	MeasureTargets bool `json:"measure_targets,omitempty"`
 }
 
 // defaults fills and checks the render settings; with appearances, each
@@ -198,6 +195,8 @@ type unitResult struct {
 	pdfs   map[string]string
 	// toc is the renderer's table of contents (the outline probe).
 	toc json.RawMessage
+	// targets is the render's measured destination targets (page map).
+	targets json.RawMessage
 	// factsReused: inspection read the render's facts record, not the PDF.
 	factsReused bool
 }
@@ -674,13 +673,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// intermediate reconciliation round does not evict a unit's final render.
 	// Each render also records which pages print the folio box (see
 	// pageMap), beside its cache entry; a cache entry without it renders again.
-	// The destination-target measurement is a diagnostic, off by default: it
-	// applies the viewer's print rules to page containers before the print.
-	measure := "() => null"
-	if rc.MeasureTargets {
-		measure = positionsScript
-	}
-	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, measure)
+	// It also records every destination target's top on its page (measured
+	// under the viewer's print rules for page containers, removed before the
+	// print), from which assembly writes the edition's destination views.
+	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, positionsScript)
 	var batch func(jobs []job, force bool) (map[string]unitResult, error)
 	// complete reads a cached render's page map and, for a Set render, the
 	// set record and every appearance's PDF; anything missing is an error.
@@ -691,7 +687,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		if err != nil {
 			return r, err
 		}
-		r.folios, r.impactMs, r.impactLinks = pm.Folios, pm.ImpactMillis, pm.ImpactLinks
+		r.folios, r.impactMs, r.impactLinks, r.targets = pm.Folios, pm.ImpactMillis, pm.ImpactLinks, pm.Targets
+		if len(pm.Targets) == 0 || string(pm.Targets) == "null" {
+			// Rendered before every render measured its targets: render again.
+			return r, fmt.Errorf("%s: no measured destination targets", filepath.Base(r.pdf))
+		}
 		used[filepath.Base(pageMapPath(r.pdf))] = true
 		if j.toc {
 			if r.toc, err = os.ReadFile(tocPath(r.pdf)); err != nil {
@@ -1232,8 +1232,12 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		var parts []AssemblyUnit
 		for i := 0; i < count; i++ {
+			targets, err := parseTargets(finals[i].targets)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", docs[i].Name, err)
+			}
 			parts = append(parts, AssemblyUnit{PDF: pick(finals[i], name).pdf, Document: docs[i].Name, Pages: lengths[i],
-				Skip: finals[i].skip, FreeStart: docs[i].FreeStart})
+				Skip: finals[i].skip, FreeStart: docs[i].FreeStart, Targets: targets})
 		}
 		// The folio overlay is applied in the same qpdf pass as the
 		// assembly rewrite, straight into the partial output.

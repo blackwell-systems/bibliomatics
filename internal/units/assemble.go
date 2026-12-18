@@ -24,6 +24,11 @@ type AssemblyUnit struct {
 	// FreeStart lets the unit start on either side (a page break, not a
 	// recto break, before it).
 	FreeStart bool
+	// Targets, when set, holds the measured position of every destination's
+	// target (by destination name) in this render; assembly then rewrites
+	// each destination's top to the monolithic print's (see views.go). Set
+	// for every unit or for none.
+	Targets map[string]TargetPosition
 }
 
 // AssemblyReport records what assembly rewrote.
@@ -35,6 +40,7 @@ type AssemblyReport struct {
 	OutlineItems int            `json:"outline_items"`
 	Tagged       bool           `json:"tagged"`
 	Structure    *MergeReport   `json:"structure,omitempty"`
+	Views        *ViewReport    `json:"views,omitempty"`
 	// Seconds records when each step ended, since the assembly started:
 	// unit graphs read, pages concatenated, stage read, structure merged,
 	// rewrite prepared, rewrite applied (with any overlay) and checked.
@@ -182,11 +188,35 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 		return nil, fmt.Errorf("some units are tagged and some are not")
 	}
 
+	measured := 0
+	for _, u := range units {
+		if u.Targets != nil {
+			measured++
+		}
+	}
+	if measured != 0 && measured != len(units) {
+		return nil, fmt.Errorf("some units have measured destination targets and some do not")
+	}
+	var views *ViewReport
+	if measured > 0 {
+		views = &ViewReport{Rule: viewRule}
+	}
 	anchors, names := map[string]string{}, map[string]destination{}
 	for i, u := range units {
 		dests, err := unitDestinations(graphs[i])
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", u.Document, err)
+		}
+		var base float32
+		if views != nil {
+			text, b, err := documentBase(dests)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", u.Document, err)
+			}
+			if i > 0 && string(text) != views.Base {
+				return nil, fmt.Errorf("%s: document destination top %s differs from the first unit's %s", u.Document, text, views.Base)
+			}
+			views.Base, base = string(text), b
 		}
 		keys := make([]string, 0, len(dests))
 		for k := range dests {
@@ -216,7 +246,13 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 			}
 			target := encodeDest(documentURL + "#" + anchor)
 			anchors[anchor] = target
-			names[target] = destination{page: first[i] - 1 + d.page - u.Skip, view: d.view}
+			page := first[i] - 1 + d.page - u.Skip
+			if views != nil {
+				if d.view, err = monolithicView(graphs[i], u, name, d, page, base, views); err != nil {
+					return nil, fmt.Errorf("%s: destination %s: %w", u.Document, anchor, err)
+				}
+			}
+			names[target] = destination{page: page, view: d.view}
 		}
 	}
 	resolve := func(link string) (string, bool, error) {
@@ -255,7 +291,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 	if len(merged.pages) != total {
 		return nil, fmt.Errorf("concatenated page count differs from the kept pages")
 	}
-	report := &AssemblyReport{Pages: total, Starts: first, Destinations: len(names),
+	report := &AssemblyReport{Pages: total, Starts: first, Destinations: len(names), Views: views,
 		Links: map[string]int{"renamed": 0, "cross_unit": 0, "external": 0}, Tagged: tagged > 0, Seconds: seconds}
 	changed := map[string]any{}
 	next := merged.maxObject() + 1

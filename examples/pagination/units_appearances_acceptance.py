@@ -77,7 +77,6 @@ def main():
     parser.add_argument("--chapters", type=int, default=8)
     parser.add_argument("--edit", choices=edits.CASES)
     parser.add_argument("--units-design", default="", help="PL3 unit designs (comma-separated) applied to every theme")
-    parser.add_argument("--measure-targets", action="store_true", help="diagnostic: record destination target positions")
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--unit-timeout", type=int, default=300, help="seconds before one unit render fails")
@@ -110,8 +109,7 @@ def main():
         config = dict(schema_version=1, entry=f"{THEMES[0]}/book.html", split=dict(by="part", isolate_index=True),
                       running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                       render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
-                                  cache="cache", port=args.port, workers=args.workers, timeout_seconds=args.unit_timeout,
-                                  measure_targets=args.measure_targets),
+                                  cache="cache", port=args.port, workers=args.workers, timeout_seconds=args.unit_timeout),
                       appearances=dict(derive="roles", primary=THEMES[0], appearances=[
                           dict(name=t, entry=f"{t}/book.html", output=f"{t}.pdf") for t in THEMES]))
         config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
@@ -143,7 +141,8 @@ def main():
             g = units_acceptance.output_gates(tool, pdf, out / "control" / f"{theme}.pdf", ws / theme / "targets.json",
                                               args.chapters, args.edit, args.port, out / "gates" / theme, folios,
                                               printed=printed,
-                                              extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design)))
+                                              extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design)),
+                                              manifest=manifest)
             result["appearances"][theme] = g
             for name, v in g.items():
                 gate(f"{theme}:{name}", v["passed"], **{k: x for k, x in v.items() if k != "passed"})

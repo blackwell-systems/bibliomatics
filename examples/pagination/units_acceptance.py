@@ -30,6 +30,7 @@ import edits
 import logical
 import tagging
 import unitdesigns
+import viewlaw
 
 
 def main():
@@ -49,7 +50,6 @@ def main():
                         help="the control uses the page-number cross-reference design (declares its page references)")
     parser.add_argument("--units-design", default="", help="the control's PL3 unit designs (comma-separated)")
     parser.add_argument("--max-iterations", type=int, default=4)
-    parser.add_argument("--measure-targets", action="store_true", help="diagnostic: record destination target positions")
     parser.add_argument("--expect-fallback", action="store_true",
                         help="require a recorded monolithic fallback instead of a units build")
     parser.add_argument("--expect-refusal", help="require units render to refuse with this message")
@@ -66,8 +66,7 @@ def main():
                   running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                   render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
                               output="units.pdf", cache="cache", port=args.port,
-                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations,
-                              measure_targets=args.measure_targets))
+                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations))
     if args.xrefs == "pages":
         config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
     config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
@@ -118,7 +117,8 @@ def main():
         printed = {} if manifest.get("fallback") else overlaid_folios(manifest)
         for name, g in output_gates(tool, pdf, control, run / "targets.json", args.chapters, args.edit, args.port,
                                     out, folios, printed=printed,
-                                    extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design))).items():
+                                    extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design)),
+                                    manifest=manifest).items():
             result["gates"][name] = g
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result
@@ -142,7 +142,7 @@ def overlaid_folios(manifest):
 
 
 def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None, nonstruct=True,
-                 printed=None, extra_terms=()):
+                 printed=None, extra_terms=(), manifest=None):
     """The PL3 gates of one assembled output against its monolithic control.
 
     ``folios`` is the number of pages whose folio is an overlaid artifact
@@ -206,7 +206,40 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
          first_difference=next(([a, b] for a, b in zip(mine + [None] * len(theirs), theirs + [None] * len(mine)) if a != b), None))
     keys = [catalog_keys(pdf), catalog_keys(control)]
     gate("catalog", keys[0] == keys[1], keys=keys)
+    # The view law (viewlaw.py) applied to the control's own destinations,
+    # from the tops the units build measured, must give the control's tops
+    # exactly: the renderer still snaps as assembly assumes. Every /XYZ
+    # destination but the document's own must have a measured top.
+    if manifest is not None and not manifest.get("fallback"):
+        measured = viewlaw.unit_targets(manifest)
+        base = theirs_d[""][1][2]
+        heights = page_heights(control)
+        missing, wrong, checked = [], [], 0
+        for anchor, (page, view) in sorted(theirs_d.items()):
+            if anchor == "" or view[0] != "/XYZ":
+                continue
+            if anchor not in measured:
+                missing.append(anchor)
+                continue
+            checked += 1
+            want = viewlaw.top(float(base), measured[anchor], page - 1, heights[page - 1])
+            if want != view[2]:
+                wrong.append([anchor, page, view[2], want])
+        gate("view-law", not missing and not wrong, checked=checked, missing=missing[:5], wrong=len(wrong), sample=wrong[:5])
     return gates
+
+
+def page_heights(pdf):
+    """Each page's media box height in points."""
+    get, _, pages = _graph(pdf)
+    out = []
+    for ref in sorted(pages, key=pages.get):
+        node = get(ref)
+        while "/MediaBox" not in node and "/Parent" in node:
+            node = get(node["/Parent"])
+        box = get(node["/MediaBox"])
+        out.append(float(box[3]) - float(box[1]))
+    return out
 
 
 def _graph(pdf):

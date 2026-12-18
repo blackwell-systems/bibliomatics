@@ -66,11 +66,6 @@ on:
         type: choice
         options: ['1', '2', '3', '4']
         default: '2'
-      measure_targets:
-        description: units experiments - diagnostic, record every destination target's position on its page
-        type: choice
-        options: ['0', '1']
-        default: '0'
       units_profile:
         description: units-driver only - run just the cold, unchanged and grow builds (a timing profile, not the acceptance)
         type: choice
@@ -990,7 +985,6 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
-      MEASURE: ${{ inputs.measure_targets == '1' && '1' || '' }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -1024,7 +1018,7 @@ jobs:
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
           accept() { python3 examples/pagination/units_appearances_acceptance.py --browser "$CHROME" --viewer-lib "$viewer" \
             --renderer examples/pagination/renderers/11.6.1/node_modules --workspace build/ua/ws --scale "$SCALE" \
-            --chapters "$CHAPTERS" --workers "$WORKERS" ${MEASURE:+--measure-targets} "$@"; }
+            --chapters "$CHAPTERS" --workers "$WORKERS" "$@"; }
           status=0
           accept --out build/ua/cold || status=1
           accept --out build/ua/grow --edit grow || status=1
@@ -1038,12 +1032,14 @@ jobs:
           # Destinations of exposed targets keep the control's exact view and page.
           accept --out build/ua/d-heading-view --workspace build/ua/ws-heading-view --units-design heading-view || status=1
           accept --out build/ua/d-anchor-break --workspace build/ua/ws-anchor-break --units-design anchor-break || status=1
+          # Destination views on a second page geometry.
+          accept --out build/ua/d-trim-trade --workspace build/ua/ws-trim-trade --units-design trim-trade || status=1
           exit "$status"
       - name: Summarize and require every gate
         if: always()
         run: |
           cd build/ua
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested d-heading-view d-anchor-break; do
+          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested d-heading-view d-anchor-break d-trim-trade; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
               assembly: [.manifest.appearances[]? | "\(.name): \(.assembly)"],
@@ -1052,7 +1048,7 @@ jobs:
               failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
           done
           failed=0
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested d-heading-view d-anchor-break; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
+          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested d-heading-view d-anchor-break d-trim-trade; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -1076,9 +1072,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
-      UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested heading-view anchor-break trim trim-inch trim-tall
+      UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested heading-view anchor-break trim trim-inch trim-tall trim-trade
       PROFILE: ${{ inputs.units_profile }}
-      MEASURE: ${{ inputs.measure_targets == '1' && '1' || '' }}
       BROWSERS: ${{ inputs.unit_browsers }}
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
@@ -1121,7 +1116,7 @@ jobs:
             local s=$?; echo "$(date -u +%T) bench exit $s"; return $s; }
           accept() { echo "$(date -u +%T) accept $*"; python3 examples/pagination/units_acceptance.py --viewer-lib "$viewer" \
             --browser "$CHROME" --workspace build/units/ws --chapters "$CHAPTERS" --workers "$WORKERS" --browsers "$BROWSERS" \
-            --unit-timeout 300 ${MEASURE:+--measure-targets} "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
+            --unit-timeout 300 "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1
@@ -1171,6 +1166,28 @@ jobs:
             done
           done
           exit "$status"
+      - name: The destination target measurement leaves the print unchanged
+        if: always()
+        run: |
+          # Units renders measure every destination target before printing
+          # (positionsScript, internal/units/pagemap.go). Print the cold
+          # control's edition with the driver with and without that
+          # measurement: the PDFs must be identical but for /ID and dates.
+          test -f build/units/control/run0/book.html || { echo "::error::no control edition"; exit 1; }
+          CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
+          viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
+          awk '/^const positionsScript = `/ {f = 1; sub(/^const positionsScript = `/, ""); print; next}
+               f && /^}`$/ {print "}"; exit} f {print}' internal/units/pagemap.go > build/positions.js
+          { printf '('; cat build/positions.js; printf ')()'; } > build/measure.js
+          for v in plain measured; do
+            extra=(); [ "$v" = measured ] && extra=(--inspect build/measure.js)
+            build/driverprobe --browser "$CHROME" --viewer-lib "$viewer" --entry build/units/control/run0/book.html \
+              --out "build/equiv-$v.pdf" --report "build/equiv-$v.json" "${extra[@]}"
+            qpdf --qdf --static-id --object-streams=disable "build/equiv-$v.pdf" "build/equiv-$v.qdf"
+            sed -E -i '/\/(CreationDate|ModDate) \(D:/d; /\/ID \[</d' "build/equiv-$v.qdf"
+          done
+          jq -e '.result.inspect | length > 0' build/equiv-measured.json > /dev/null || { echo "::error::the measurement returned nothing"; exit 1; }
+          cmp build/equiv-plain.qdf build/equiv-measured.qdf && echo "print identical with and without the target measurement"
       - name: Summarize and require every gate
         if: always()
         run: |

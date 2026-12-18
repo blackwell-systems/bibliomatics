@@ -65,13 +65,14 @@ alike, after the cross-reference design and before an edit.
   second page geometry.
 * ``trim-inch`` and ``trim-tall``: two more page geometries (6 in by 9 in,
   a whole number of CSS px, and 189 mm by 246 mm), with other margins.
+* ``trim-trade``: 7.5 in by 9.25 in, with other margins.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
            "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule", "href-nested",
-           "heading-view", "anchor-break", "trim", "trim-inch", "trim-tall")
+           "heading-view", "anchor-break", "trim", "trim-inch", "trim-tall", "trim-trade")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -210,6 +211,11 @@ TRIM_TALL_CSS = """
 @page { size: 189mm 246mm; margin: 12mm 25mm; }
 """
 
+TRIM_TRADE_CSS = """
+/* PL3 design: a 7.5 in by 9.25 in page */
+@page { size: 7.5in 9.25in; margin: 0.7in 0.65in 0.85in 0.8in; }
+"""
+
 ANCHOR_BREAK_SENTENCES = 400
 
 
@@ -311,6 +317,8 @@ def apply(path, names):
         css += TRIM_INCH_CSS
     if "trim-tall" in names:
         css += TRIM_TALL_CSS
+    if "trim-trade" in names:
+        css += TRIM_TRADE_CSS
     style.write_text(css)
 
 

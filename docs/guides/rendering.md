@@ -373,7 +373,16 @@ edition's own text (`placeholders`, also in `units verify`).
 Every rendered document has its own cache entry named by its
 digest, so an intermediate reconciliation round does not evict a unit's final
 render; a passing build then removes the unit, probe and folio entries it did
-not use (`cache_pruned`), so the cache holds one build. Beside each unit
+not use (`cache_pruned`), so the cache holds one build. Each unit render
+also records the top of every destination target on its page; assembly
+writes each named destination's view top as the edition prints it (the
+renderer's per-page offset depends on the page's index in the printed
+document, so a unit printed alone can snap a target one CSS px higher),
+after checking that the same rule reproduces the unit render's own top,
+and fails closed on a destination without a measured target (see
+[destination views](../architecture/incremental-units-design.md#destination-views-the-renderers-page-offset)).
+The manifest's assembly report records the destinations checked and
+adjusted. Beside each unit
 render, a facts record (`.facts.json`: page count and named-destination
 pages) is keyed by the PDF's SHA-256, the qpdf version and its schema;
 reconciliation reads an unchanged unit from it instead of from the PDF, and

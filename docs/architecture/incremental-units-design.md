@@ -613,110 +613,76 @@ measurements), then runs assembly once per appearance. Assembly does not
 share work across appearances in version 1; reusing one assembled structure
 and swapping only page content streams per appearance is a later option.
 
-## Destination views: the one-pixel snap (open, author decision)
+## Destination views: the renderer's page offset
 
-**Status:** not fixed. The units acceptance compares every named
-destination's page and view exactly, and a few destination tops differ from
-the monolithic control by exactly one CSS px.
+**Status:** implemented in `units render` assembly, with a fidelity gate in
+the units acceptance; proof runs are recorded on #51.
 
-**Symptom.** Every difference seen so far is the same: same page, same left,
-and a top 0.75 pt (one CSS px) higher in the units output than in the
-control. Nothing else in a destination differs. Census on the synthetic
-fixture, destinations compared over all cases of each run (measured runs
-of 2026-12-18):
+**Symptom.** Before the fix, a few destination tops in the units output were
+exactly 0.75 pt (one CSS px) higher than in the monolithic control: same
+page, same left, nothing else different (on the synthetic fixture, 13 of
+2,907 destinations at 16 pages, 444 of 11,583 at 500, 72 of 759 at 2,021).
+The outline, logical and edition comparisons read the same destinations.
 
-| Run | Destinations compared | Tops one CSS px higher |
-| --- | ---: | ---: |
-| units-driver 16 (all designs, three page geometries) | 2,907 | 13 (anchor-break design only) |
-| units-driver 100 | 11,077 | 109 |
-| units-driver 500 (incl. 170 x 240 mm design) | 11,583 | 444 (88 in the 170 x 240 mm design) |
-| units-driver 2,021 pages (cold, noop, grow) | 759 | 72 |
-| units-appearances 16, grow, five themes | 225 | 5 |
-| units-appearances 100, grow, five themes | 1,265 | 10 |
+**Law.** The pinned Chrome writes a named destination's top as
 
-The outline, logical and edition comparisons read the same destinations,
-so at 2,021 pages they fail with it.
+    top = B - 0.75 * floor(t + o(k))   (points)
 
-**Cause, as far as it is established.** The renderer records a
-destination's top as a whole CSS px, and where that snap falls depends on
-the page's index in the printed document as well as on the target's place
-on its page: the same page content printed as the edition's page K and as a
-unit render's page k < K can snap to adjacent pixels. A unit render's own
-snap therefore cannot be copied when the target lies close to a pixel edge.
+* t is the target's top below its page container's top, in CSS px; on the
+  fixture it is always a whole multiple of 1/512 px;
+* k is the page's 0-based index in the printed document, counting every
+  page the document prints;
+* B is the top of the document's own destination (the empty name), which
+  every render carries on its first page;
+* o(k) = 2^(floor(log2(k * P)) - 21) px when k * P >= 4096, and below
+  1/512 px otherwise, where P is the page pitch in CSS px. It is a power of
+  two that grows with the page's origin in the printed document and does
+  not depend on t (a staircase: 0 up to page 5 of an A5 document, 1/512 px
+  to page 10, 1/256 to page 20, and so on, 1/2 px near page 2,000).
 
-**What was tried.** With the diagnostic `render.measure_targets` (the
-target's top t on its page, under the viewer's print rules), a rule of the
-form top = B - 0.75 * floor(t + (K + 11) / 4096) reproduced every A5
-control destination at 16 pages (every design) and 2,021 pages (cold and
-grow builds), and every case at 100 and 500 pages except those below, with B
-the top of the render's own document destination (the empty name) and the
-text written by `driver.FormatReal` (the CLI's real formatter) from single
-precision arithmetic; the appearances experiment matched at 16 and 100
-pages. B and the text held in every case, including three other page
-geometries. The per-page term did not:
+The driver's snap probe measured o(k) directly (the CLI and the driver
+agree on every page). A unit render prints the edition's page K as its own
+page k < K, so its offset can be one power of two smaller, and a target
+just under a pixel edge snaps one pixel higher. The text is the CLI's real
+format of the single precision value (`driver.FormatReal`).
 
-* the `digits` control (station pages inserted early) has destinations at
-  page indexes 201, 202 and 524, where the linear term is off: it needs a
-  larger drift at 201 and a smaller one at 524;
-* the 170 x 240 mm geometry at 500 pages needs a different per-page drift
-  altogether (60 of its 504 tops mispredicted with the A5 constants).
+Investigation record: a linear drift (t + (K + 11)/4096, or a container
+height of 793.701 px against a 793.70079 px paper) fitted most documents
+but failed where a document had destinations just past a step of the
+staircase (the `digits` edit at 100 and 500 pages) and on a second page
+geometry; taking unit renders at their own page index and controls at the
+global one, 76,732 rows admitted one function of the page index, the
+staircase above. The same law with t from the units' measurement then
+reproduced all 56,732 checked destinations, units and controls, at four
+page geometries, for either reading of P below.
 
-**One function of the printed page index fits.** Each destination allows
-a drift d in [n - t, n + 1 - t) at its page index, where n is its snapped
-pixel. Taking every A5 control at its global page index and every unit
-render at its own page index (counting every page the unit prints,
-leading, blank and sentinel pages included), 76,732 rows over 332 indexes
-admit one function d(index): no two rows conflict, controls and unit
-renders alike. Where the rows pin it, d moves in steps of 1/64 px (64 of
-the 1/4096 px steps): 0 up to index 20, then one or two steps at indexes
-21 to 132, four or five at 169 to 272, seven or eight at 510 to 524,
-thirty-two or thirty-three near 2,015. The linear term follows that
-staircase on average, which is why it fits most documents and misses
-where a document has destinations just past a step. So the snap depends on
-the page's index in the printed document (and on the page geometry), not
-on the document's content: the driver's monolithic render equals the
-CLI's in every target top and destination, including 2,000 targets at
-about 280 sub-pixel phases (origin probe, 16 to 500 pages). The fits
-assume a target's top in a unit render equals its top in the monolithic
-print; the probe has yet to confirm it on the `digits` control.
+**Assembly.** Every unit render measures its destination targets' tops
+(page map, `positionsScript`: the viewer's print rules for page containers
+applied for the measurement and removed before the print, which leaves the
+printed PDF unchanged; the units-driver workflow checks that on every run).
+Assembly reads B from each unit's document destination, and for every named
+destination:
 
-**Options.**
+1. checks that the law reproduces the unit render's own top at its own page
+   index (on every build: the measurement and the law still hold for the
+   renderer in use);
+2. writes the top the law gives at the edition page index.
 
-1. Destination probe print (recommended). After assembly, lay out a
-   synthetic document with the edition's page geometry: one empty page
-   container per edition page and, on each page K holding a destination,
-   one empty marker per destination at its measured top. Print it once
-   with the same print parameters, read the destination views Chrome
-   writes and copy their tops into the assembly. It reproduces whatever
-   function of the page index Chrome applies, without a formula. Cost: one
-   print of empty pages per build. Fidelity check in the acceptance: on
-   every control, the probe's tops equal the monolithic tops. Requires the
-   target measurement in every unit render (it does not change printed
-   output) and fails closed for a destination without a measured target.
-2. Print each unit at its edition index: the unit render places its pages
-   after K0 empty page containers and prints only its own pages. Cost: a
-   unit's start page enters its print, so any edit that changes a unit's
-   length re-renders every later unit (today only units whose page numbers
-   change do); the driver prints in the session that lays out, so a
-   re-print is a full unit render.
-3. A tabulated or closed form for d(index): needs the staircase for every
-   page geometry, which the data does not yet pin down; not recommended.
-4. A gated tolerance: allow a destination top exactly 0.75 pt (one CSS px)
-   higher than the monolithic one, same page and left, nothing else; the
-   destinations, outline and logical gates record every such destination,
-   and the edition comparison (driver work) needs the same allowance.
-   Author decision; not implemented.
-5. Keep the exact gate and today's output: units stay unadopted for
-   editions with destinations near pixel edges.
+The outline points to the same named destinations. Assembly fails instead
+of guessing when a destination has no measured target or one measured on
+another page, a top is off the 1/512 px lattice, units disagree on B, the
+law misses a unit's own top, or the two readings of the pitch (the
+viewer's paper, its @page height rounded up to a whole point, and its page
+container height; they first disagree near 2^17 px) give different tops.
+The manifest's assembly report records the rule, B, the pitches, the
+destinations checked and those adjusted.
 
-Whether the current diagnostic (the viewer's print rules injected) and the
-origin probe's measurement (screen media, right before the print, nothing
-injected) give the same tops is not yet checked. The first hypothesis, a
-per-page term of 793.701 px (the page container) less 793.70079 px (the
-paper), is ruled out: no offset fits it at 2,021 pages. Synthetic repro:
-the `anchor-break` units design at 16 pages (4 tops cold, 9 after the grow
-edit). The measurement stays a diagnostic option (off by
-default); nothing in assembly rewrites destination views yet.
+**Fidelity gate.** The units acceptance applies an independent copy of the
+law (`examples/pagination/viewlaw.py`) to every destination of each
+monolithic control, from the tops the units build measured and the
+control's page indexes, and requires the control's tops exactly
+(`view-law`), next to the exact destinations gate. A renderer change that
+moves the staircase fails it.
 
 ## Research only
 
