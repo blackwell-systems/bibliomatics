@@ -1,8 +1,8 @@
 name: Appearances acceptance
 # `bibliomatics appearances` on the synthetic fixture: five color-only
 # appearances with theme images, each compared with an independent separate
-# render on the same runner and port; a page-size refusal and an unsupported
-# renderer refusal.
+# render on the same runner and port; manifest verification, two lanes, the
+# draft mode, a page-size refusal and an unsupported renderer refusal.
 on:
   push:
     branches: [main]
@@ -74,7 +74,8 @@ jobs:
         if: always()
         run: |
           test -f build/appearances/report.json || exit 0
-          jq '{passed, checks, render_seconds, separate_total_seconds, wide_reason, unsupported_reason,
+          jq '{passed, checks, render_seconds, lanes_render_seconds, separate_total_seconds, wide_reason, unsupported_reason,
+               lanes, lanes_equivalence, draft_equivalence,
                appearances: [.appearances[]? | {name, method, refused, gates}],
                equivalence: (.equivalence // {} | map_values({passed, edition_exit, logical: .logical.passed,
                  raster_differing: (.raster.differing | length), raster_pages: .raster.pages,
@@ -91,4 +92,6 @@ jobs:
             build/appearances/commands.log
             build/appearances/derived/*.pdf
             build/appearances/separate/*.pdf
-            build/appearances/compare/
+            build/appearances/lanes-out/*.pdf
+            build/appearances/draft-out/*.pdf
+            build/appearances/compare*/

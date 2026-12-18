@@ -5,9 +5,13 @@ Prepares five color-only appearances with theme-specific SVG images, runs
 separately with the same CLI invocation on the same port, and requires each
 render output to be equivalent to its separate render: edition comparison,
 logical anchor comparison, a full-page raster of every page and the masked
-object-by-object comparison. Also requires a refusal for a page-size change
-(rendered separately by fallback, a failure with --no-fallback) and a
-refusal of an unsupported renderer installation.
+object-by-object comparison. Also requires `appearances verify` to accept the
+manifest and reject a changed output, two lanes to produce the same
+equivalent outputs, the draft mode to be refused under --release and
+without the -draft name and to produce labeled untagged outputs whose pages
+match the separate renders, a refusal for a page-size change (rendered
+separately by fallback, a failure with --no-fallback) and a refusal of an
+unsupported renderer installation.
 
 Run on a hosted runner only (see .github/workflows/appearances-acceptance.yml).
 """
@@ -24,19 +28,20 @@ THEMES = ("light", "dark", "sepia", "ember", "frost")
 
 
 def run(argv, expect, log):
-    """Run a bibliomatics command, require its exit status, return its JSON output."""
+    """Run a bibliomatics command, require its exit status, return its JSON output (None if none)."""
     begin = time.monotonic()
     p = subprocess.run([str(a) for a in argv], capture_output=True, text=True)
     log.write(f"$ {' '.join(map(str, argv))}\n{p.stderr}\n")
     if p.returncode != expect:
         raise RuntimeError(f"{argv[1:3]} exited {p.returncode}, expected {expect}: {p.stderr[-2000:]}")
-    return json.loads(p.stdout), time.monotonic() - begin
+    return (json.loads(p.stdout) if p.stdout.strip() else None), time.monotonic() - begin
 
 
-def config(path, renderer, browser, port, appearances, out, preflight=None):
+def config(path, renderer, browser, port, appearances, out, preflight=None, lanes=1, mode="release", suffix=".pdf"):
+    out.mkdir(exist_ok=True)
     data = dict(schema_version=1, renderer=dict(dir=str(renderer), browser=str(browser), node="node"),
-                port=port, primary=appearances[0][0],
-                appearances=[dict(name=n, entry=str(e / "book.html"), output=str(out / f"book-{n}.pdf"))
+                port=port, primary=appearances[0][0], lanes=lanes, mode=mode,
+                appearances=[dict(name=n, entry=str(e / "book.html"), output=str(out / f"book-{n}{suffix}"))
                              for n, e in appearances])
     if preflight:
         data["verify"] = dict(preflight_manifest=str(preflight))
@@ -127,10 +132,68 @@ def main():
                                                   for e in report["equivalence"].values())
         report["separate_total_seconds"] = sum(report["separate_seconds"].values())
 
+        # The manifest re-checks; a changed output must fail it.
+        run([tool, "appearances", "verify", "--config", five, "--manifest", out / "five-manifest.json",
+             "--release"], 0, log)
+        manifest_text = (out / "five-manifest.json").read_text()
+        copy = derived_out / "book-dark.pdf"
+        original = copy.read_bytes()
+        copy.write_bytes(original + b"\n%tampered\n")
+        verify, _ = run([tool, "appearances", "verify", "--config", five, "--manifest", out / "five-manifest.json"],
+                        1, log)
+        copy.write_bytes(original)
+        report["checks"]["verify"] = (any("changed since the render" in f for f in verify["findings"])
+                                      and json.loads(manifest_text)["passed"])
+
+        # Two lanes: the second tab must lay out the same geometry and share the prints.
+        lanes = config(out / "lanes.json", renderer, args.browser, args.port, [(t, out / t) for t in THEMES],
+                       out / "lanes-out", out / "preflight.json", lanes=2)
+        manifest, seconds = run([tool, "appearances", "render", "--config", lanes, "--manifest",
+                                 out / "lanes-manifest.json"], 0, log)
+        report["lanes_render_seconds"] = seconds
+        report["lanes"] = dict(lanes=manifest["layout"].get("lanes"),
+                               printed_in=[method(manifest, t).get("lane") for t in THEMES[1:]])
+        report["lanes_equivalence"] = {}
+        for theme in THEMES:
+            e = geometry.equivalence(separate_out / f"book-{theme}.pdf", out / "lanes-out" / f"book-{theme}.pdf",
+                                     out / "compare-lanes" / theme, args.dpi)
+            e["masked_zero"] = e["structure"]["masked_differing_lines"] == 0
+            report["lanes_equivalence"][theme] = {k: e[k] for k in ("passed", "masked_zero", "edition_exit")}
+        report["checks"]["lanes"] = (manifest["passed"] and all(
+            l.get("equal") for l in manifest["layout"].get("lanes") or [{}])
+            and "lane-1" in report["lanes"]["printed_in"]
+            and all(e["passed"] and e["masked_zero"] for e in report["lanes_equivalence"].values()))
+
+        # Draft: refused under --release, refused without the -draft name, accepted and labeled otherwise.
+        unlabeled = config(out / "draft-unlabeled.json", renderer, args.browser, args.port,
+                           [(t, out / t) for t in THEMES[:2]], out / "draft-out", mode="draft-untagged")
+        run([tool, "appearances", "check", "--config", unlabeled], 2, log)
+        draft = config(out / "draft.json", renderer, args.browser, args.port, [(t, out / t) for t in THEMES[:2]],
+                       out / "draft-out", mode="draft-untagged", suffix="-draft.pdf")
+        run([tool, "appearances", "render", "--config", draft, "--manifest", out / "draft-release.json",
+             "--release"], 2, log)
+        manifest, _ = run([tool, "appearances", "render", "--config", draft, "--manifest",
+                           out / "draft-manifest.json"], 0, log)
+        run([tool, "appearances", "verify", "--config", draft, "--manifest", out / "draft-manifest.json"], 0, log)
+        run([tool, "appearances", "verify", "--config", draft, "--manifest", out / "draft-manifest.json",
+             "--release"], 1, log)
+        report["draft_equivalence"] = {}
+        for theme in THEMES[:2]:
+            e = geometry.equivalence(separate_out / f"book-{theme}.pdf", out / "draft-out" / f"book-{theme}-draft.pdf",
+                                     out / "compare-draft" / theme, args.dpi)
+            report["draft_equivalence"][theme] = dict(
+                raster_differing=len(e["raster"]["differing"]), logical=e["logical"]["passed"],
+                edition_exit=e["edition_exit"], tagged=e["candidate"]["tagged"],
+                bytes=[e["reference"]["bytes"], e["candidate"]["bytes"]])
+        report["checks"]["draft"] = (manifest["passed"] and manifest["mode"] == "draft-untagged"
+                                     and all(a["draft"] for a in manifest["appearances"])
+                                     and method(manifest, "dark")["method"] == "derived"
+                                     and all(not d["tagged"] and d["raster_differing"] == 0 and d["logical"]
+                                             for d in report["draft_equivalence"].values()))
+
         # 2. A page-size change is refused and rendered separately, or fails without fallback.
         wide = config(out / "wide.json", renderer, args.browser, args.port,
                       [("light", out / "light"), ("wide", out / "wide")], out / "wide-out")
-        (out / "wide-out").mkdir()
         check, _ = run([tool, "appearances", "check", "--config", wide], 1, log)
         reason = next(a for a in check["appearances"] if a["name"] == "wide").get("reason", "")
         report["wide_reason"] = reason
@@ -145,7 +208,6 @@ def main():
         # 3. An unsupported renderer installation derives nothing and renders separately.
         old = config(out / "unsupported.json", unsupported, args.browser, args.port,
                      [("light", out / "light"), ("dark", out / "dark")], out / "unsupported-out")
-        (out / "unsupported-out").mkdir()
         check, _ = run([tool, "appearances", "check", "--config", old], 1, log)
         report["unsupported_reason"] = check.get("renderer_refused")
         manifest, _ = run([tool, "appearances", "render", "--config", old, "--manifest",
