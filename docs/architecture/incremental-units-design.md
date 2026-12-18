@@ -341,14 +341,83 @@ others prove internal consistency.
 A refusal is never silent and never produces an assembled PDF that skipped a
 gate.
 
+## Option: fixed-width page-number slots (author design choice, not a default)
+
+**Status:** an option for consumers whose body text prints cross-unit page
+numbers. Not measured, not part of version 1, never applied by the tool on
+its own.
+
+**The problem it addresses.** When body units print other units' page numbers
+("see page 93"), a page shift changes the printed text of every unit that
+refers past the edit, so those units render again whatever the layout
+design. A digit-width transition is worse: a wider number can change line
+breaking, so the printing unit's own length changes, which moves later
+targets and can change their numbers again. The stress fixture measured the
+cost: an edit that pushed eight references from two to three digits
+re-rendered all 14 units over three reconciliation rounds, 48.5 s against a
+14.9 s monolithic render at 515 pages ([50239154038](https://github.com/blackwell-systems/bibliomatics/actions/runs/50239154038)).
+
+**What a slot is.** The author gives every printed page reference a box of
+fixed width that holds the largest page number the edition can have, for
+example:
+
+```css
+.pageref a::after { content: " (p. " target-counter(attr(href url), page) ")"; }
+.pageref .tbk-page-slot { display: inline-block; width: 4ch; white-space: nowrap;
+                          text-align: right; font-variant-numeric: tabular-nums; }
+```
+
+with the number placed in the slot (in the renderer's own span structure, as
+units already reproduce it). The slot's width, not the number's, takes part
+in line breaking, so no printed value can change a line break, a page break
+or a unit's length.
+
+**How it bounds digit-width transitions.** With slots, a changed number
+changes only the text inside a box of constant size:
+
+* reconciliation needs one round: lengths and anchors cannot change, so the
+  provisional lengths are final and no cycle is possible;
+* only the units that print a changed number render again; units that merely
+  follow them keep their cache entries, and the contents and index keep their
+  lengths;
+* a number with more digits than the slot is a contract violation detected
+  before assembly (refusal, or the recorded monolithic fallback), never a
+  silent overflow.
+
+A further step, not designed here, would leave the slot empty in the unit
+render and draw the numbers afterwards like the folios, so that a changed
+number re-renders nothing; that needs the slot positions from the rendered
+units and its own equivalence evidence.
+
+**Why it must be an explicit author choice.** A slot is a visible
+typographic change: short numbers sit in a padded box, references no longer
+flow like ordinary text, and the reserved width must suit the largest page
+the edition will ever have. Only the author can decide that this is
+acceptable in their book's design, and it must be the same in the monolithic
+edition so the two stay equivalent. The tool therefore never inserts, widens
+or narrows slots; it only verifies them:
+
+* the configuration declares each slotted reference with its digit count
+  (for example `{"selector": ".pageref a::after", "slot_digits": 4}`);
+* `units check` requires the declared rule to give the slot a width of at
+  least that many `ch`, `white-space: nowrap`, an inline-block box and
+  tabular digits (or a font whose digits share one advance), and refuses
+  otherwise;
+* `units render` refuses (or falls back) when a printed number has more
+  digits than its slot, and records the widest number per slot in the
+  manifest so the author can see the margin left.
+
+Consumers who print references as labels ("see Instrument 9") need none of
+this: label references do not depend on pages and never limit reuse.
+
 ## Research only
 
 * Shared browser (`--browser-url`); no measured gain.
 * Chapter split and finer units, until the per-unit fixed cost falls (for
   example several unit builds in one long-lived renderer process, which the
   CLI's process-wide logger and cleanup state currently make unsafe).
-* The PL2 stress fixture (digit probes, wrapping page references) and
-  fixed-width page-number slots as an explicit design constraint.
+* The PL2 stress fixture (digit probes, wrapping page references), and
+  fixed-width page-number slots until measured (see the option above).
 * Page-label resets, unnumbered blanks and parity crossing unit boundaries
   with the overlay.
 * Derived unit PDFs for several appearances, and color-only style changes
