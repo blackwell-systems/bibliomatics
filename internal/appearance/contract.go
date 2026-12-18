@@ -160,33 +160,9 @@ func localPath(dir, ref string) (string, error) {
 // are I/O.
 func CheckDocuments(primary, derived *Document) (Transform, error) {
 	var t Transform
-	images, err := imageMap(primary.HTML, derived.HTML)
+	images, err := documentContract(primary, derived)
 	if err != nil {
 		return t, err
-	}
-	if refusedAttr.MatchString(primary.HTML) {
-		return t, refuse("srcset, poster, xlink:href and data attributes are not supported")
-	}
-	// Equal sources must name byte-identical files; differing sources are theme images.
-	for _, m := range srcAttr.FindAllStringSubmatch(primary.HTML, -1) {
-		src := m[2]
-		if strings.HasPrefix(src, "data:") {
-			continue
-		}
-		if _, themed := images[src]; themed {
-			continue
-		}
-		if err := sameFile(primary.Dir, derived.Dir, src); err != nil {
-			return t, err
-		}
-	}
-	for old, new := range images {
-		if err := sameSize(primary.Dir, old, derived.Dir, new); err != nil {
-			return t, err
-		}
-	}
-	if len(primary.Sheets) != len(derived.Sheets) {
-		return t, refuse("the appearances link different stylesheets")
 	}
 	var a, b []Rule
 	for i := range primary.Sheets {
@@ -252,6 +228,46 @@ func CheckDocuments(primary, derived *Document) (Transform, error) {
 		}
 	}
 	return t, nil
+}
+
+// documentContract checks everything but the stylesheet paint: the HTML is
+// equal except consistently mapped theme image sources of equal intrinsic
+// size, equal sources name byte-identical files, and the same stylesheets
+// are linked. It returns the image map.
+func documentContract(primary, derived *Document) (map[string]string, error) {
+	images, err := imageMap(primary.HTML, derived.HTML)
+	if err != nil {
+		return nil, err
+	}
+	if refusedAttr.MatchString(primary.HTML) {
+		return nil, refuse("srcset, poster, xlink:href and data attributes are not supported")
+	}
+	for _, m := range srcAttr.FindAllStringSubmatch(primary.HTML, -1) {
+		src := m[2]
+		if strings.HasPrefix(src, "data:") {
+			continue
+		}
+		if _, themed := images[src]; themed {
+			continue
+		}
+		if err := sameFile(primary.Dir, derived.Dir, src); err != nil {
+			return nil, err
+		}
+	}
+	for old, new := range images {
+		if err := sameSize(primary.Dir, old, derived.Dir, new); err != nil {
+			return nil, err
+		}
+	}
+	if len(primary.Sheets) != len(derived.Sheets) {
+		return nil, refuse("the appearances link different stylesheets")
+	}
+	for i := range primary.Sheets {
+		if primary.Sheets[i].Href != derived.Sheets[i].Href {
+			return nil, refuse("the appearances link different stylesheets")
+		}
+	}
+	return images, nil
 }
 
 func sheetRules(s Sheet, dir string) ([]Rule, error) {
