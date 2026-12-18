@@ -75,11 +75,12 @@ def destinations(pdf):
 
 
 def knife(html, n):
-    """Append n empty linked targets, each 20 + 511/512 px tall, so their
-    tops step through every 1/512 px phase, including 1/512 below a whole
-    pixel, where a destination's floored top is most sensitive to the page
-    origin."""
-    blocks = "".join(f'<div id="knife-{i}" style="height:20.998046875px;margin:0;padding:0;border:0"></div>'
+    """Append n empty linked targets whose heights are 20 px plus a varying
+    number of 1/512 px (the layout unit at the viewer's 8x zoom), so their
+    tops fall on every 1/512 px phase within a page, including 1/512 below a
+    whole pixel, where a destination's floored top is most sensitive to the
+    page origin."""
+    blocks = "".join(f'<div id="knife-{i}" style="height:{20 + (i * 331 % 512) / 512!r}px;margin:0;padding:0;border:0"></div>'
                      for i in range(n))
     links = " ".join(f'<a href="#knife-{i}">{i}</a>' for i in range(n))
     text = html.read_text()
@@ -180,6 +181,10 @@ def main():
                         "--executable-browser", str(browser), "--timeout", "2147483", "-o", str(out / "cli.pdf")],
                        cwd=out / "light", check=True, env={**os.environ, "ORIGIN_SPEC": str(spec)})
         cli = json.loads((out / "cli-measure.json").read_text())
+        phases = [round((t[2] % 1) * 512) % 512 for t in cli["print_rules"]["targets"]
+                  if "knife-" in t[0]]
+        report["knife_phases"] = dict(distinct=len(set(phases)), below_whole=phases.count(511),
+                                      two_below_whole=phases.count(510))
         report["cli_env"] = cli["env"]
         report["cli_pdf_options"] = cli.get("pdf_options")
         cli_dests = destinations(out / "cli.pdf")
