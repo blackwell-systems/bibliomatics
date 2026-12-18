@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/blackwell-systems/bibliomatics/internal/appearance"
 )
 
 // Shaped like Asciidoctor output with the bundled print index and
@@ -160,6 +162,34 @@ func TestContractSuppressedFoliosPass(t *testing.T) {
 	if r := run(t, book, css, ""); !r.Passed {
 		t.Fatal(r.Refusals)
 	}
+}
+
+func TestContractFirstPageSuppressionPasses(t *testing.T) {
+	css := layout + "@page :right { @top-left { content: \"Field notes\"; } }\n" +
+		"@page :first { @top-left { content: none; } @top-right { content: none; } }\n"
+	if r := run(t, book, css, ""); !r.Passed {
+		t.Fatal(r.Refusals)
+	}
+	for _, bad := range []string{"@page :first { @top-left { content: \"x\"; } }\n", "@page cover:first { @top-left { content: none; } }\n"} {
+		if r := run(t, book, layout+bad, ""); r.Passed {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	sheets := []sheetRules{{href: "a.css", rules: mustRules(t, css)}}
+	got := restoreCSS(firstRestore(sheets))
+	want := "@page :first { @top-left { content: \"Field notes\"; } @top-right { content: none; } }\n"
+	if got != want {
+		t.Fatalf("%q\n%q", got, want)
+	}
+}
+
+func mustRules(t *testing.T, css string) []appearance.Rule {
+	t.Helper()
+	rules, err := appearance.ParseCSS(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rules
 }
 
 func TestReadConfigRefusals(t *testing.T) {

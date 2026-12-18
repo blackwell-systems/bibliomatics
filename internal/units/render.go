@@ -251,7 +251,7 @@ type job struct {
 const sheetChunk = 128
 
 // pageSelectors finds page rules that a chunk's first page would match.
-var pageSelectors = regexp.MustCompile(`@page[^{]*:(first|nth\()`)
+var pageSelectors = regexp.MustCompile(`@page[^{]*:nth\(`)
 
 // joinSheet concatenates the rendered folio chunks into one sheet in the
 // cache directory (named by the chunk digests, so an unchanged sheet is
@@ -346,8 +346,18 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	// Unit stylesheets: the edition's own, then the folio removal and, for
 	// page-printing units, the literal page-number forms.
-	bodyCSS := fmt.Sprintf(folioOff, box)
+	// Unit 0 holds the edition's first page; every other unit restores what
+	// @page :first suppresses on its own first page.
+	restore := firstRestore(sheets)
+	frontCSS := fmt.Sprintf(folioOff, box) + overrides
+	bodyCSS := fmt.Sprintf(folioOff, box) + restoreCSS(restore)
 	literalCSS := bodyCSS + overrides
+	literal := func(i int) string {
+		if i == 0 {
+			return prefix + "-front.css"
+		}
+		return prefix + "-literal.css"
+	}
 	writeHidden := func(name, text string) (string, error) {
 		path := filepath.Join(dir, name)
 		return path, os.WriteFile(path, []byte(text), 0o644)
@@ -356,6 +366,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return nil, err
 	}
 	if _, err := writeHidden(prefix+"-literal.css", literalCSS); err != nil {
+		return nil, err
+	}
+	if _, err := writeHidden(prefix+"-front.css", frontCSS); err != nil {
 		return nil, err
 	}
 	defer func() {
@@ -583,7 +596,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return nil, err
 		}
 		first = append(first, job{id: fmt.Sprintf("probe-%d", i), name: strings.TrimSuffix(docs[i].Name, ".html") + "-probe.html",
-			html: withSheet(text, prefix+"-literal.css"), extra: []string{cssRel(prefix + "-literal.css")}})
+			html: withSheet(text, literal(i)), extra: []string{cssRel(literal(i))}})
 	}
 	results, err := run(first)
 	if err != nil {
@@ -620,8 +633,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// The folio sheet: the edition's head and stylesheets, one empty page per
 	// folio, in chunks of sheetChunk pages that each start their page counter
 	// at the chunk's first folio, so that the chunks render concurrently and
-	// stay cached as the edition grows. An edition with :first or :nth() page
-	// rules gets one sheet, since a chunk's first page would match them.
+	// stay cached as the edition grows (a chunk's first page restores a folio
+	// that @page :first suppresses). An edition with :nth() page rules gets
+	// one sheet, since a chunk's pages would match them differently.
 	head := doc.HTML[:strings.Index(doc.HTML, "<body")]
 	if _, err := writeHidden(prefix+"-sheet.css", sheetStyle(box)); err != nil {
 		return nil, err
@@ -645,7 +659,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 			text := withSheet(head, prefix+"-sheet.css")
 			if k > 0 {
-				text = strings.Replace(text, "</head>", fmt.Sprintf("<style>@page :first { counter-reset: page %d; }</style>\n</head>", k*size), 1)
+				first := fmt.Sprintf("counter-reset: page %d;", k*size)
+				if _, ok := restore[box]; ok {
+					first += fmt.Sprintf(" @%s { content: counter(page); }", box)
+				}
+				text = strings.Replace(text, "</head>", "<style>@page :first { "+first+" }</style>\n</head>", 1)
 			}
 			jobs[k] = job{id: fmt.Sprintf("folios-%d-%d", size, k), name: fmt.Sprintf("%s-folios-%d.html", prefix, k),
 				html: text + "<body>\n" + b.String() + "</body>\n</html>\n", extra: []string{cssRel(prefix + "-sheet.css")}}
@@ -666,9 +684,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return nil, err
 			}
-			printed[i] = withSheet(text, prefix+"-literal.css")
+			printed[i] = withSheet(text, literal(i))
 			jobs = append(jobs, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
-				html: printed[i], extra: []string{cssRel(prefix + "-literal.css")}})
+				html: printed[i], extra: []string{cssRel(literal(i))}})
 		}
 		if round == 1 {
 			// The folio chunks the probed lengths already need (the index

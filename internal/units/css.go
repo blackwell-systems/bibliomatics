@@ -1,7 +1,9 @@
 package units
 
 import (
+	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/blackwell-systems/bibliomatics/internal/appearance"
@@ -343,7 +345,14 @@ func checkFolios(sheets []sheetRules, refuse func(string, string, ...any)) {
 			}
 			page := strings.TrimSpace(strings.TrimPrefix(strings.ToLower(rule.Context[0]), "@page"))
 			if strings.Contains(page, ":first") {
-				refuse("folios", "%s: @page %s rules are not supported (every unit has a first page)", sh.href, page)
+				// Every unit has a first page: units render restores the
+				// suppressed boxes on every unit's first page but the edition's.
+				if page != ":first" {
+					refuse("folios", "%s: @page %s rules are not supported (every unit has a first page)", sh.href, page)
+				} else if len(rule.Decls) > 0 && !suppressesMarginBox(rule) {
+					refuse("folios", "%s: @page :first may only suppress margin boxes (content: none), found %s",
+						sh.href, strings.Join(rule.Context, " "))
+				}
 				continue
 			}
 			if len(rule.Context) < 2 || !marginBox.MatchString(rule.Context[len(rule.Context)-1]) {
@@ -388,6 +397,84 @@ func checkFolios(sheets []sheetRules, refuse func(string, string, ...any)) {
 				o.href, o.page, box, o.value)
 		}
 	}
+}
+
+// suppressesMarginBox reports whether a rule only sets a margin box's
+// content to none.
+func suppressesMarginBox(rule appearance.Rule) bool {
+	if len(rule.Context) != 2 || !marginBox.MatchString(rule.Context[1]) {
+		return false
+	}
+	for _, d := range rule.Decls {
+		value := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(d.Value), "!important"))
+		if strings.ToLower(d.Property) != "content" || value != "none" {
+			return false
+		}
+	}
+	return true
+}
+
+// firstRestore returns, for every margin box that an @page :first rule
+// suppresses, the content the box has on a right page without that rule
+// (from the last @page :right rule that sets it, else the last @page rule,
+// else none). Units after the first apply it to their own first page, which
+// in the monolithic edition is an ordinary right page.
+func firstRestore(sheets []sheetRules) map[string]string {
+	suppressed, right, base := map[string]bool{}, map[string]string{}, map[string]string{}
+	for _, sh := range sheets {
+		for _, rule := range sh.rules {
+			if len(rule.Context) != 2 || !strings.HasPrefix(strings.ToLower(rule.Context[0]), "@page") || !marginBox.MatchString(rule.Context[1]) {
+				continue
+			}
+			page := strings.TrimSpace(strings.TrimPrefix(strings.ToLower(rule.Context[0]), "@page"))
+			name := strings.TrimPrefix(rule.Context[1], "@")
+			for _, d := range rule.Decls {
+				if strings.ToLower(d.Property) != "content" {
+					continue
+				}
+				switch page {
+				case ":first":
+					suppressed[name] = true
+				case ":right", ":recto":
+					right[name] = d.Value
+				case "":
+					base[name] = d.Value
+				}
+			}
+		}
+	}
+	out := map[string]string{}
+	for name := range suppressed {
+		switch {
+		case right[name] != "":
+			out[name] = right[name]
+		case base[name] != "":
+			out[name] = base[name]
+		default:
+			out[name] = "none"
+		}
+	}
+	return out
+}
+
+// restoreCSS is the stylesheet that undoes @page :first suppressions on a
+// unit's first page.
+func restoreCSS(restore map[string]string) string {
+	if len(restore) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(restore))
+	for name := range restore {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	b.WriteString("@page :first {")
+	for _, name := range names {
+		fmt.Fprintf(&b, " @%s { content: %s; }", name, restore[name])
+	}
+	b.WriteString(" }\n")
+	return b.String()
 }
 
 func appearanceRules(css string) ([]appearance.Rule, error) { return appearance.ParseCSS(css) }

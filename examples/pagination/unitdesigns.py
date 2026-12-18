@@ -7,9 +7,11 @@ alike, after the cross-reference design and before an edit.
 
 * ``folios``: blank pages and named cover and opener pages print no folio
   (they still advance the page counter).
+* ``first``: ``@page :first`` suppresses the running head on the edition's
+  first page only.
 """
 
-DESIGNS = ("folios",)
+DESIGNS = ("folios", "first")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -18,6 +20,11 @@ FOLIOS_CSS = """
 #content > h1.sect0 { page: opener; }
 @page cover { @top-center { content: none; } @bottom-center { content: none; } }
 @page opener { @bottom-center { content: none; } }
+"""
+
+FIRST_CSS = """
+/* PL3 design: no running head on the edition's first page */
+@page :first { @top-center { content: none; } }
 """
 
 
@@ -36,6 +43,8 @@ def apply(path, names):
     css = style.read_text()
     if "folios" in names:
         css += FOLIOS_CSS
+    if "first" in names:
+        css += FIRST_CSS
     style.write_text(css)
 
 

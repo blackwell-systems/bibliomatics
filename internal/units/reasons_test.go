@@ -77,7 +77,7 @@ func TestFolioChunkPageSelectors(t *testing.T) {
 	for css, want := range map[string]bool{
 		"@page { @bottom-center { content: counter(page); } }":    false,
 		"@page :left { margin: 1in; } @page :blank { }":           false,
-		"@page :first { @bottom-center { content: none; } }":      true,
+		"@page :first { @bottom-center { content: none; } }":      false,
 		"@page chapter:nth(1) { @top-center { content: none; } }": true,
 	} {
 		if got := pageSelectors.MatchString(css); got != want {

@@ -230,9 +230,13 @@ browser, and refuses anything it cannot verify:
   opener; those pages still advance the page counter. `units render` lets the
   renderer evaluate that cascade in every unit, records which pages carry the
   folio box and stamps folios on exactly those pages. Any other folio value
-  on a page selector, `:nth()` selectors that suppress it, `@page :first`
-  rules and any `counter-reset`, `counter-increment` or `counter-set` of the
-  page counter are refused, so page-label resets are not supported.
+  on a page selector, `:nth()` selectors that suppress it and any
+  `counter-reset`, `counter-increment` or `counter-set` of the page counter
+  are refused, so page-label resets are not supported. A bare `@page :first`
+  rule may only suppress margin boxes (`content: none`, for example no
+  running head on the edition's first page); every unit but the first
+  restores those boxes on its own first page to the value of the last
+  `@page :right` (else `@page`) rule, as on that page in the whole edition.
 - **Cross-unit state.** Every named string (`string-set`, `string()`) must be
   declared in `running_strings` and set only by its declared element; margin
   boxes may print no counter but the folio; body counters must be declared in
