@@ -19,17 +19,33 @@ on:
         type: choice
         options: ['both', 'light', 'dark']
         default: 'both'
+      themes:
+        description: two = light and dark; five = light, dark, sepia, ember and frost
+        type: choice
+        options: ['two', 'five']
+        default: 'two'
+      theme_style:
+        description: fixture stylesheets, or themes that only declare root custom properties
+        type: choice
+        options: ['fixture', 'custom']
+        default: 'fixture'
       themed_images:
         description: Give each theme its own pulse image of equal size
-        type: boolean
-        default: false
+        type: choice
+        options: ['none', 'svg', 'png']
+        default: 'none'
+      mode:
+        description: research (geometry-change probe), production (no probe) or profile (probe plus print profile)
+        type: choice
+        options: ['research', 'production', 'profile']
+        default: 'research'
       dpi:
         description: Resolution of the full-page color raster comparison of every page
         type: choice
         options: ['40', '72', '100']
         default: '40'
       samples:
-        description: Timing samples of the three renders in rotated order (the first is verified)
+        description: Timing samples of every render in rotated order (the first is verified)
         type: choice
         options: ['1', '2', '3']
         default: '1'
@@ -52,7 +68,10 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       PRIMARY: ${{ matrix.primary }}
+      THEMES: ${{ inputs.themes }}
+      STYLE: ${{ inputs.theme_style }}
       THEMED: ${{ inputs.themed_images }}
+      MODE: ${{ inputs.mode }}
       INVENTORY: ${{ inputs.inventory }}
       DPI: ${{ inputs.dpi }}
       SAMPLES: ${{ inputs.samples }}
@@ -90,23 +109,31 @@ jobs:
       - name: Separate renders, one layout with derived prints, and equivalence
         run: |
           flags=()
-          if [ "$THEMED" = "true" ]; then flags+=(--themed-images); fi
           if [ "$INVENTORY" = "true" ]; then flags+=(--inventory); fi
+          if [ "$MODE" = "production" ]; then flags+=(--no-probe); fi
+          if [ "$MODE" = "profile" ]; then flags+=(--print-profile); fi
+          others="sepia,ember,frost"
+          if [ "$THEMES" = "two" ]; then others=""; fi
+          if [ "$PRIMARY" = "light" ]; then themes="light,dark"; else themes="dark,light"; fi
+          if [ -n "$others" ]; then themes="$themes,$others"; fi
           python3 examples/pagination/geometry.py --browser "$CHROME" --out build/geometry \
-            --scale "$SCALE" --chapters "$CHAPTERS" --primary "$PRIMARY" --dpi "$DPI" --samples "$SAMPLES" "${flags[@]}"
+            --scale "$SCALE" --chapters "$CHAPTERS" --themes "$themes" --theme-style "$STYLE" \
+            --themed-images "$THEMED" --dpi "$DPI" --samples "$SAMPLES" "${flags[@]}"
       - name: Summary
         if: always()
         run: |
           test -f build/geometry/report.json || exit 0
-          jq '{passed, contract: .contract.accepted, refused: .contract.reason, wide_refused,
-               timing, derived: [.derived_run.hook.derived[]? | {theme, printed, refused, transform: (.transform | {mapped, set, images, unmapped, residue, image_errors})}],
+          jq '{passed, contracts: (.contracts // {} | map_values({accepted, reason})), wide_refused,
+               timing: (.timing // {} | {median, refused}),
+               profile: (.print_profile // {} | {hook, comparisons: (.comparisons // {} | map_values(.structure.masked_differing_lines))}),
+               derived: [.derived_run.hook.derived[]? | {theme, printed, refused, transform: (.transform | {mapped, set, images, residue, image_errors})}],
                equivalence: (.equivalence // {} | map_values({passed, edition_exit, logical: .logical.passed,
                  raster_differing: (.raster.differing | length), raster_pages: .raster.pages,
                  structure_masked: .structure.masked_differing_lines}))}' build/geometry/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl4-geometry-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ matrix.primary }}${{ inputs.themed_images && '-themed' || '' }}
+          name: pl4-geometry-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ matrix.primary }}-${{ inputs.themes }}-${{ inputs.theme_style }}-${{ inputs.themed_images }}-${{ inputs.mode }}
           if-no-files-found: error
           retention-days: 7
           path: |
@@ -118,3 +145,4 @@ jobs:
             build/geometry/*/*.log
             build/geometry/*/*.preflight.json
             build/geometry/compare/
+            build/geometry/derived/print-profile/*.pdf

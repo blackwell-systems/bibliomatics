@@ -1,20 +1,18 @@
 """PL4: lay a multi-theme edition out once and print it once per appearance.
 
-Two themes share geometry when their stylesheets are equal after removing
-paint declarations (colors and color-only backgrounds) and their converted
-HTML is equal after mapping theme-variant image names. Their page geometry is
-then expected to be identical, so one layout in the viewer can be printed
-once per appearance: the primary theme as laid out, each derived theme after
-a paint-only transform of the laid-out DOM (geometry_hook.mjs). The contract
-is checked statically before rendering and the geometry is fingerprinted in
-the browser before every print; a theme that fails either is refused and
-rendered separately. Each derived PDF is compared with an independent render
-of its own theme on the same renderer and port.
+Themes share geometry when appearance.contract accepts them: stylesheets equal
+without paint, converted HTML equal except theme image sources of equal
+intrinsic size. One layout in the viewer is then printed once per appearance:
+the primary theme as laid out, each derived theme after a paint-only
+transform of the laid-out DOM (geometry_hook.mjs). The contract is checked
+before rendering and the geometry is fingerprinted in the browser before
+every print; a theme that fails either is refused and rendered separately.
+Each derived PDF is compared with an independent render of its own theme on
+the same renderer and port.
 
 Run on a hosted runner only (see .github/workflows/pagination-geometry.yml).
 """
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,267 +21,76 @@ import shutil
 import statistics
 import subprocess
 
+from appearance import EXTRA_THEMES, PAINT_PATTERN, THEME_STROKE, Refused, contract, custom_theme, pulse_png
 import benchmark
 import designs
-from fixture import HERE, SCALES, SHAPES, generate
+from fixture import ACCEPTANCE, HERE, SCALES, SHAPES, generate
 import logical
 from profile_run import measure
 
 RENDERER = "11.6.1"
 # The CLI 11.6.1 build chunk rewritten in memory by geometry_loader.mjs.
 CHUNK = ("build-DWlNHY1h.js", "a4f86995784c3e0ff0262ab7cbe493d7f3a80a20eea27a094e09b47f935034bb")
-# Paint longhands that cannot change geometry. ``background`` is accepted only
-# with a single color value and is treated as background-color.
-PAINT_PROPERTIES = frozenset((
-    "color", "background-color", "border-color", "border-top-color", "border-right-color",
-    "border-bottom-color", "border-left-color", "outline-color", "text-decoration-color",
-    "column-rule-color", "fill", "stroke", "caret-color", "text-emphasis-color"))
-# The same set as matched against inline longhands in the laid-out DOM.
-PAINT_PATTERN = ("^(color|background-color|border-(top|right|bottom|left)-color|outline-color|"
-                 "text-decoration-color|column-rule-color|fill|stroke|caret-color|text-emphasis-color)$")
-NAMED = {"white": (255, 255, 255), "black": (0, 0, 0)}
-# Where Core 2.47.2 writes @page paint in the laid-out DOM (inventory of run
-# 50208476839): the background on the bleed box, the color on the page box and
-# on every margin box.
-PAGE_TARGETS = {"background-color": "[data-vivliostyle-bleed-box]",
-                "color": "[data-vivliostyle-page-box], [data-vivliostyle-page-margin-box]"}
-SVG_SIZE = re.compile(r'<svg\b[^>]*>')
+THEMES = ("light", "dark", *EXTRA_THEMES)
+STYLES = ("fixture", "custom")
+IMAGES = ("none", "svg", "png")
 # Negative control for the in-browser gate: a transform that moves text must be
-# refused as a geometry change and never printed.
+# refused as a geometry change and never printed. On by default for research
+# runs; --no-probe measures the production path without it.
 PROBE = dict(theme="probe-geometry-change", output="/nonexistent/probe.pdf",
              transform=dict(palette=[], pageSet=[dict(target="p", property="padding-top", value="3px")],
                             images={}, residue=[], require_mapped=False))
 
 
-class Refused(Exception):
-    """The themes do not share geometry, or the transform cannot be derived."""
+def prepare(path, assets, scale, theme, chapters, record, images="none", style="fixture"):
+    """Generate and convert one theme's sources exactly as the benchmark does.
 
-
-def color(value):
-    """Normalize a CSS color literal to 'rgb(r, g, b)', or None if it is not one."""
-    v = value.strip().lower()
-    if v in NAMED:
-        return "rgb({}, {}, {})".format(*NAMED[v])
-    m = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", v)
-    if m:
-        h = m.group(1)
-        if len(h) == 3:
-            h = "".join(c * 2 for c in h)
-        return "rgb({}, {}, {})".format(*(int(h[i:i + 2], 16) for i in (0, 2, 4)))
-    m = re.fullmatch(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)", v)
-    if m:
-        return "rgb({}, {}, {})".format(*map(int, m.groups()))
-    return None
-
-
-def _strip(css):
-    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-
-
-def parse(css):
-    """Flatten a stylesheet into [(context, [(property, value)])].
-
-    ``context`` is the tuple of enclosing preludes (at-rules and selectors),
-    whitespace-normalized. Quoted strings are kept intact.
+    Fixture light, dark and wide are generated unchanged. Other themes, and
+    every theme in the custom-property style, start from the light fixture and
+    replace its theme stylesheet only.
     """
-    text = _strip(css)
-    n = len(text)
-    rules = []
-
-    def norm(s):
-        return " ".join(s.split())
-
-    def block(i, context):
-        decls, buf = [], ""
-        while i < n:
-            c = text[i]
-            if c in "\"'":
-                j = text.index(c, i + 1) + 1
-                buf += text[i:j]
-                i = j
-                continue
-            if c == "{":
-                head, _, prelude = buf.rpartition(";")
-                decls.extend(declarations(head))
-                i = block(i + 1, context + (norm(prelude),))
-                buf = ""
-                continue
-            if c == "}":
-                decls.extend(declarations(buf))
-                rules.append((context, decls))
-                return i + 1
-            buf += c
-            i += 1
-        if context:
-            raise ValueError("unterminated block")
-        decls.extend(declarations(buf))
-        if decls:
-            raise ValueError("declarations outside any rule")
-        return i
-
-    def declarations(s):
-        out = []
-        for part in re.findall(r'(?:"[^"]*"|\'[^\']*\'|[^;"\'])+', s):
-            if part.strip():
-                prop, sep, value = part.partition(":")
-                if not sep:
-                    raise ValueError(f"malformed declaration: {part.strip()!r}")
-                out.append((prop.strip().lower(), norm(value)))
-        return out
-
-    block(0, ())
-    # A rule is recorded when it closes, so a nested rule precedes its parent.
-    # Contexts differ, so this order is the same for every theme.
-    return [(ctx, decls) for ctx, decls in rules if decls]
-
-
-def paint(prop, value):
-    """The paint longhand a declaration sets, or None if it is not paint-only."""
-    if prop in PAINT_PROPERTIES:
-        return prop
-    if prop == "background" and color(value) is not None:
-        return "background-color"
-    return None
-
-
-def projection(rules):
-    """Rules with every paint declaration removed (empty rules dropped)."""
-    out = []
-    for ctx, decls in rules:
-        kept = [(p, v) for p, v in decls if paint(p, v) is None]
-        if kept:
-            out.append((ctx, kept))
-    return out
-
-
-def slots(rules):
-    """{(context, paint longhand): value} in cascade order (later wins)."""
-    out = {}
-    for ctx, decls in rules:
-        for p, v in decls:
-            longhand = paint(p, v)
-            if longhand is not None:
-                out[(ctx, longhand)] = v
-    return out
-
-
-def root_color(theme_slots):
-    """The color a theme sets on the root element (last html or :root rule)."""
-    found = [v for (ctx, prop), v in theme_slots.items() if prop == "color" and len(ctx) == 1
-             and {"html", ":root"} & {sel.strip() for sel in ctx[0].split(",")}]
-    return found[-1] if found else None
-
-
-def page_context(ctx):
-    return bool(ctx) and ctx[0].startswith("@page")
-
-
-def svg_size(text):
-    """width, height and viewBox attributes of an SVG's root element."""
-    m = SVG_SIZE.search(text)
-    if not m:
-        raise Refused("theme image is not an SVG document")
-    attrs = dict(re.findall(r'\b(width|height|viewBox)="([^"]*)"', m.group(0)))
-    if set(attrs) != {"width", "height", "viewBox"}:
-        raise Refused("theme image lacks explicit width, height and viewBox")
-    return attrs
-
-
-def contract(primary, derived, images=None):
-    """Check that two prepared theme directories share geometry; derive the transform.
-
-    ``images`` maps a primary image name to the derived theme's image name.
-    Returns the transform for geometry_hook.mjs and a description. Raises
-    Refused with the reason otherwise.
-    """
-    images = images or {}
-    a = parse((primary / "layout.css").read_text())
-    b = parse((derived / "layout.css").read_text())
-    pa, pb = projection(a), projection(b)
-    if pa != pb:
-        diff = next((x, y) for x, y in zip(pa + [None], pb + [None]) if x != y)
-        raise Refused(f"layout-affecting styles differ: {diff[0]!r} != {diff[1]!r}")
-    html = (primary / "book.html").read_text()
-    mapped = html
-    for old, new in images.items():
-        mapped = mapped.replace(f'src="{old}"', f'src="{new}"')
-    if mapped != (derived / "book.html").read_text():
-        raise Refused("converted HTML differs beyond theme image names")
-    for old, new in images.items():
-        if svg_size((primary / old).read_text()) != svg_size((derived / new).read_text()):
-            raise Refused(f"theme images {old} and {new} differ in declared size")
-    if (primary / "targets.json").read_bytes() != (derived / "targets.json").read_bytes():
-        raise Refused("print index targets differ")
-    sa, sb = slots(a), slots(b)
-    palette, page_set, residue = {}, [], set()
-    for key in sorted(set(sa) | set(sb)):
-        ctx, prop = key
-        va, vb = sa.get(key), sb.get(key)
-        if page_context(ctx) and prop == "color":
-            # The page context inherits color from the root element: without an
-            # @page color, Core writes the root color on the page and margin
-            # boxes (run 50208476839 inventory, light theme).
-            va, vb = va or root_color(sa), vb or root_color(sb)
-        if va == vb:
-            continue
-        if page_context(ctx):
-            if ctx != ("@page",) or prop not in PAGE_TARGETS:
-                raise Refused(f"unsupported page-context paint {ctx} {prop}")
-            target = None if vb is None else color(vb)
-            if vb is not None and target is None:
-                raise Refused(f"page paint {prop}: {vb!r} is not a color literal")
-            page_set.append(dict(target=PAGE_TARGETS[prop], property=prop, value=target))
-            if va is not None:
-                residue.add(color(va))
-            continue
-        if va is None or vb is None:
-            raise Refused(f"paint {prop} on {' '.join(ctx)} is set by one theme only")
-        ca, cb = color(va), color(vb)
-        if ca is None or cb is None:
-            raise Refused(f"paint {prop} on {' '.join(ctx)} is not a color literal")
-        if palette.get(ca, cb) != cb:
-            raise Refused(f"primary color {ca} maps to both {palette[ca]} and {cb}")
-        palette[ca] = cb
-    # A palette color also used by paint that does not change would be recolored.
-    for key, va in sa.items():
-        if sb.get(key) == va and color(va) in palette:
-            raise Refused(f"color {color(va)} is shared by an unchanged slot {key}")
-    # Primary colors that the derived theme never uses must not survive.
-    residue |= set(palette)
-    residue -= set(palette.values()) | {color(v) for v in sb.values()}
-    transform = dict(palette=sorted(palette.items()), pageSet=page_set, images=images,
-                     residue=sorted(c for c in residue if c), require_mapped=bool(palette))
-    return transform
-
-
-def prepare(path, assets, scale, theme, chapters, record, themed_images):
-    """Generate and convert one theme's sources exactly as the benchmark does."""
     path.mkdir()
-    generate(path, assets, scale, theme, chapters)
+    sources(path, assets, scale, theme, chapters, style)
     env = dict(os.environ, BOOKTOOL_PRINT_INDEX_TARGETS=str(path / "targets.json"))
     measure(path, record, "convert", ["asciidoctor", "--failure-level", "WARN", "-r",
             assets / "print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
             "-a", "webfonts!", "book.adoc"], env)
-    if themed_images:
-        themed(path, theme)
+    if images != "none":
+        themed(path, theme, images)
     record["sources"] = {name: benchmark.sha(path / name) for name in sorted(os.listdir(path))
                          if (path / name).is_file() and not name.endswith(".log")}
 
 
-THEME_STROKE = {"light": "#1f5fbf", "dark": "#f0c050", "wide": "#1f5fbf"}
+def sources(path, assets, scale, theme, chapters, style="fixture"):
+    """Write the AsciiDoc source, stylesheet and image for one theme."""
+    native = style == "fixture" and theme in ("light", "dark", "wide")
+    generate(path, assets, scale, theme if native or theme == "wide" else "light", chapters)
+    if not native:
+        css = (path / "layout.css").read_text()
+        light = (ACCEPTANCE / "light.css").read_text()
+        if css.count(light) != 1:
+            raise ValueError("cannot locate the light theme stylesheet")
+        replacement = custom_theme("light" if theme == "wide" else theme) if style == "custom" else EXTRA_THEMES[theme]
+        (path / "layout.css").write_text(css.replace(light, replacement))
 
 
-def themed(path, theme):
+def themed(path, theme, kind="svg"):
     """Replace the shared pulse image with a theme-specific one of equal size."""
-    svg = (path / "pulse.svg").read_text().replace('stroke="#658ad0"', f'stroke="{THEME_STROKE[theme]}"')
-    if svg == (path / "pulse.svg").read_text():
-        raise ValueError("pulse image has no stroke to vary")
-    (path / f"pulse-{theme}.svg").write_text(svg)
+    name = f"pulse-{theme}.{kind}"
+    if kind == "svg":
+        svg = (path / "pulse.svg").read_text().replace('stroke="#658ad0"', f'stroke="{THEME_STROKE[theme]}"')
+        if svg == (path / "pulse.svg").read_text():
+            raise ValueError("pulse image has no stroke to vary")
+        (path / name).write_text(svg)
+    elif kind == "png":
+        (path / name).write_bytes(pulse_png(THEME_STROKE[theme]))
+    else:
+        raise ValueError("unsupported theme image kind")
     (path / "pulse.svg").unlink()
     html = (path / "book.html").read_text()
     if html.count('src="pulse.svg"') < 1:
         raise ValueError("no pulse image references")
-    (path / "book.html").write_text(html.replace('src="pulse.svg"', f'src="pulse-{theme}.svg"'))
+    (path / "book.html").write_text(html.replace('src="pulse.svg"', f'src="{name}"'))
 
 
 def cli(args, out, spec=None):
@@ -458,92 +265,127 @@ def equivalence(reference, candidate, out, dpi):
     return result
 
 
+def print_profile(directory, hook):
+    """Compare every profile print with the reprint of the same appearance.
+
+    Equal masked structure means the same content streams, fonts, images,
+    links and destinations; raw prints carry no outline or metadata yet.
+    """
+    profile = hook.get("print_profile") or {}
+    record = dict(hook={k: v for k, v in profile.items() if k != "pairs"}, comparisons={})
+    for candidate, reference in profile.get("pairs", []):
+        a, b = directory / f"{reference}.pdf", directory / f"{candidate}.pdf"
+        if a.exists() and b.exists():
+            record["comparisons"][f"{candidate} vs {reference}"] = dict(
+                structure=structure_diff(a, b, directory / "qdf"), pages=[pages_of(a), pages_of(b)])
+    record["sizes"] = {f.stem: f.stat().st_size for f in sorted(directory.glob("*.pdf"))}
+    return record
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--scale", type=int, choices=SCALES, default=16)
     parser.add_argument("--chapters", type=int, choices=sorted(SHAPES), default=8)
-    parser.add_argument("--primary", choices=("light", "dark"), default="light",
-                        help="theme laid out; the other one is derived")
-    parser.add_argument("--themed-images", action="store_true",
+    parser.add_argument("--themes", default="light,dark",
+                        help="comma-separated themes; the first is laid out, the others are derived "
+                             f"(available: {', '.join(THEMES)})")
+    parser.add_argument("--theme-style", choices=STYLES, default="fixture",
+                        help="custom: every theme only declares root custom properties")
+    parser.add_argument("--themed-images", choices=IMAGES, default="none",
                         help="give each theme its own pulse image of equal size")
+    parser.add_argument("--no-probe", dest="probe", action="store_false",
+                        help="production path: skip the deliberate geometry-change control")
+    parser.add_argument("--print-profile", action="store_true",
+                        help="time and compare extra print variants after the derived prints")
     parser.add_argument("--inventory", action="store_true",
                         help="dump the laid-out DOM paint inventory (small scales only)")
     parser.add_argument("--dpi", type=int, default=40, help="full-page raster comparison resolution")
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--samples", type=int, choices=range(1, 4), default=1,
-                        help="timing samples of the three renders (the first is verified)")
+                        help="timing samples of every render (the first is verified)")
     args = parser.parse_args()
+    themes = args.themes.split(",")
+    if len(set(themes)) != len(themes) or len(themes) < 2 or not set(themes) <= set(THEMES):
+        parser.error(f"choose two or more distinct themes from {', '.join(THEMES)}")
     benchmark.use_renderer(RENDERER)
     args.browser = args.browser.resolve(strict=True)
-    other = "dark" if args.primary == "light" else "light"
+    primary, others = themes[0], themes[1:]
     out = args.out.resolve()
     out.mkdir()
-    report = dict(schema_version=1, scale=args.scale, chapters=args.chapters, renderer=RENDERER,
-                  primary=args.primary, derived=[other], themed_images=args.themed_images, port=args.port,
+    report = dict(schema_version=2, scale=args.scale, chapters=args.chapters, renderer=RENDERER,
+                  themes=themes, primary=primary, derived=others, theme_style=args.theme_style,
+                  themed_images=args.themed_images, probe=args.probe, port=args.port,
                   chunk=CHUNK[0], chunk_sha256=CHUNK[1], dpi=args.dpi, stages=[], passed=False)
     try:
         report["identity"] = benchmark.identity(args.browser)
         assets = out / "assets"
         subprocess.run([str(benchmark.TOOL), "assets", "--dir", str(assets)], check=True)
         # Sources: the primary run, every control and the deliberately incompatible wide theme.
-        sources = {}
-        for name, theme in (("derived", args.primary), (f"control-{args.primary}", args.primary),
-                            (f"control-{other}", other), ("source-wide", "wide")):
-            record = report.setdefault("prepare", {}).setdefault(name, dict(stages=[]))
-            prepare(out / name, assets, args.scale, theme, args.chapters, record, args.themed_images)
-            sources[name] = out / name
-        images = {f"pulse-{args.primary}.svg": f"pulse-{other}.svg"} if args.themed_images else {}
-        if report["prepare"]["derived"]["sources"] != report["prepare"][f"control-{args.primary}"]["sources"]:
+        report["prepare"] = {}
+        for name, theme in [("derived", primary), *((f"control-{t}", t) for t in themes), ("source-wide", "wide")]:
+            record = report["prepare"].setdefault(name, dict(stages=[]))
+            prepare(out / name, assets, args.scale, theme, args.chapters, record, args.themed_images,
+                    args.theme_style)
+        if report["prepare"]["derived"]["sources"] != report["prepare"][f"control-{primary}"]["sources"]:
             raise RuntimeError("the derived run and the primary control have different sources")
-        for name in images.values():
-            # The derived theme's images must be served next to the laid-out document.
-            shutil.copy2(out / f"control-{other}" / name, out / "derived" / name)
         # Required refusal: a page size change must never be derived.
         try:
-            contract(out / "derived", out / "source-wide", {f"pulse-{args.primary}.svg": "pulse-wide.svg"}
-                     if args.themed_images else {})
+            contract(out / "derived", out / "source-wide")
             raise RuntimeError("the wide theme was accepted as sharing geometry")
         except Refused as e:
             report["wide_refused"] = str(e)
-        try:
-            transform = contract(out / "derived", out / f"control-{other}", images)
-            report["contract"] = dict(accepted=True, transform=transform)
-        except Refused as e:
-            report["contract"] = dict(accepted=False, reason=str(e))
-            transform = None
+        transforms, report["contracts"] = {}, {}
+        for theme in others:
+            try:
+                transform = contract(out / "derived", out / f"control-{theme}")
+                for name in transform["images"].values():
+                    # The derived theme's images are served next to the laid-out document.
+                    source, target = out / f"control-{theme}" / name, out / "derived" / name
+                    if target.exists() and target.read_bytes() != source.read_bytes():
+                        raise Refused(f"image path {name} has different content in another theme")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, target)
+                transforms[theme] = transform
+                report["contracts"][theme] = dict(accepted=True, transform=transform)
+            except Refused as e:
+                report["contracts"][theme] = dict(accepted=False, reason=str(e))
         # A small untimed warm-up render, so the first measured render is not
         # the only one that pays for a cold browser and module cache.
         warm = dict(stages=[])
-        prepare(out / "warmup", assets, 16, args.primary, 8, warm, False)
+        prepare(out / "warmup", assets, 16, primary, 8, warm, "none", args.theme_style)
         render(out / "warmup", warm, args)
         report["warmup_seconds"] = stage(warm)["seconds"]
 
-        def derived_spec(path):
+        def derived_spec(path, profile=False):
             return dict(chunk=CHUNK[0], sha256=CHUNK[1], paint=PAINT_PATTERN, fingerprint=True,
                         report=str(path / "pl4-run.json"),
                         inventory=dict(path=str(path / "inventory.json"), html_pages=4) if args.inventory else None,
-                        derived=([] if transform is None else
-                                 [dict(theme=other, output=str(path / f"{other}.pdf"), transform=transform)])
-                        + [PROBE])
+                        derived=[dict(theme=t, output=str(path / f"{t}.pdf"), transform=transforms[t])
+                                 for t in others if t in transforms] + ([PROBE] if args.probe else []),
+                        print_profile=dict(dir=str(path / "print-profile")) if profile else None)
+
+        def check_hook(path, hook):
+            geometry_pages = (hook["primary"]["geometry"] or {}).get("pages")
+            if geometry_pages != pages_of(path / "book.pdf"):
+                raise RuntimeError(f"fingerprint covers {geometry_pages} pages of {pages_of(path / 'book.pdf')}")
+            if args.probe:
+                probe = next(d for d in hook["derived"] if d["theme"] == PROBE["theme"])
+                if probe["printed"] or probe.get("refused") != ["geometry changed"]:
+                    raise RuntimeError("the geometry gate accepted a deliberate geometry change")
+                return probe.get("refused")
+            return None
         # Independent controls, then one layout with derived prints.
         controls = {}
-        order = [args.primary, "derived", other]
+        order = [primary, "derived", *others]
         for item in order:
             if item == "derived":
                 path = out / "derived"
                 record = report.setdefault("derived_run", dict(stages=[]))
-                spec = derived_spec(path)
-                render(path, record, args, spec)
+                render(path, record, args, derived_spec(path, args.print_profile))
                 record["hook"] = hook = json.loads((path / "pl4-run.json").read_text())
-                geometry_pages = (hook["primary"]["geometry"] or {}).get("pages")
-                if geometry_pages != pages_of(path / "book.pdf"):
-                    raise RuntimeError(f"fingerprint covers {geometry_pages} pages of {pages_of(path / 'book.pdf')}")
-                probe = next(d for d in hook["derived"] if d["theme"] == PROBE["theme"])
-                report["probe_refused"] = probe.get("refused")
-                if probe["printed"] or probe.get("refused") != ["geometry changed"]:
-                    raise RuntimeError("the geometry gate accepted a deliberate geometry change")
+                report["probe_refused"] = check_hook(path, hook)
                 benchmark.save(out / "report.json", report)
                 continue
             path = out / f"control-{item}"
@@ -562,38 +404,48 @@ def main():
             preflight(pdf.parent, pdf, report["controls"][item], args)
         derived_dir = out / "derived"
         preflight(derived_dir, derived_dir / "book.pdf", report["derived_run"], args)
-        report["equivalence"] = {}
-        report["equivalence"][args.primary] = equivalence(controls[args.primary], derived_dir / "book.pdf",
-                                                          out / "compare" / args.primary, args.dpi)
-        produced = derived_dir / f"{other}.pdf"
-        if produced.exists():
-            preflight(derived_dir, produced, report["derived_run"], args)
-            report["equivalence"][other] = equivalence(controls[other], produced, out / "compare" / other, args.dpi)
+        report["equivalence"] = {primary: equivalence(controls[primary], derived_dir / "book.pdf",
+                                                      out / "compare" / primary, args.dpi)}
+        for theme in others:
+            produced = derived_dir / f"{theme}.pdf"
+            if produced.exists():
+                preflight(derived_dir, produced, report["derived_run"], args)
+                report["equivalence"][theme] = equivalence(controls[theme], produced, out / "compare" / theme,
+                                                           args.dpi)
+            benchmark.save(out / "report.json", report)
+        if args.print_profile:
+            report["print_profile"] = print_profile(derived_dir / "print-profile", report["derived_run"]["hook"])
         # Further timing samples in rotated order; sources are copied, outputs
         # are not verified again but every derived print must still happen.
         report["samples"] = []
         for i in range(1, args.samples):
             sample = {}
-            for item in order[i % 3:] + order[:i % 3]:
-                source = out / ("derived" if item == "derived" else f"control-{item}")
+            for item in order[i % len(order):] + order[:i % len(order)]:
+                name = "derived" if item == "derived" else f"control-{item}"
                 path = out / f"sample{i}" / item
                 path.mkdir(parents=True)
-                names = list(report["prepare"]["derived" if item == "derived" else f"control-{item}"]["sources"])
-                names += list(images.values()) if item == "derived" else []
-                for name in names:
-                    shutil.copy2(source / name, path / name)
+                names = list(report["prepare"][name]["sources"])
+                if item == "derived":
+                    names += [n for t in transforms.values() for n in t["images"].values()]
+                for file in names:
+                    (path / file).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(out / name / file, path / file)
                 record = dict(stages=[])
                 render(path, record, args, derived_spec(path) if item == "derived" else None)
                 if item == "derived":
                     hook = json.loads((path / "pl4-run.json").read_text())
-                    if transform is not None and not (path / f"{other}.pdf").exists():
-                        raise RuntimeError(f"sample {i} did not print the derived appearance")
+                    check_hook(path, hook)
+                    missing = [t for t in transforms if not (path / f"{t}.pdf").exists()]
+                    if missing:
+                        raise RuntimeError(f"sample {i} did not print {missing}")
                     record["hook_events"] = hook["events"]
-                sample[item] = dict(seconds=stage(record)["seconds"], phases=stage(record).get("phase_seconds"))
+                sample[item] = dict(seconds=stage(record)["seconds"], phases=stage(record).get("phase_seconds"),
+                                    hook_events=record.get("hook_events"))
             report["samples"].append(sample)
             benchmark.save(out / "report.json", report)
-        report["timing"] = timing(report, args.primary, other)
-        report["passed"] = (report["contract"]["accepted"] and produced.exists()
+        report["timing"] = timing(report, themes, transforms)
+        report["passed"] = (all(c["accepted"] for c in report["contracts"].values())
+                            and set(report["equivalence"]) == set(themes)
                             and all(e["passed"] for e in report["equivalence"].values()))
     finally:
         benchmark.save(out / "report.json", report)
@@ -605,24 +457,37 @@ def stage(record, name="render"):
     return next(s for s in record["stages"] if s["stage"] == name)
 
 
-def timing(report, primary, other):
-    """Separate renders against one layout with derived prints."""
-    separate = {t: stage(report["controls"][t]) for t in (primary, other)}
-    derived = stage(report["derived_run"])
-    events = {e["name"]: e["ms"] / 1000 for e in report["derived_run"]["hook"]["events"]}
-    runs = [dict(separate={t: separate[t]["seconds"] for t in separate}, derived=derived["seconds"])]
-    runs += [dict(separate={t: s[t]["seconds"] for t in (primary, other)}, derived=s["derived"]["seconds"])
-             for s in report.get("samples", [])]
-    medians = dict(separate_total_seconds=statistics.median(sum(r["separate"].values()) for r in runs),
-                   derived_seconds=statistics.median(r["derived"] for r in runs))
-    medians["saving_seconds"] = medians["separate_total_seconds"] - medians["derived_seconds"]
-    return dict(samples=len(runs), per_sample=runs, median=medians,
-        separate_seconds={t: s["seconds"] for t, s in separate.items()},
-        separate_total_seconds=sum(s["seconds"] for s in separate.values()),
-        separate_phases={t: s.get("phase_seconds") for t, s in separate.items()},
-        derived_seconds=derived["seconds"], derived_phases=derived.get("phase_seconds"),
-        hook_seconds=events,
-        saving_seconds=sum(s["seconds"] for s in separate.values()) - derived["seconds"])
+def hook_totals(events):
+    """Seconds per hook activity (print, fingerprint, transform, ...), probe separate."""
+    totals = {}
+    for e in events:
+        kind, _, what = e["name"].partition(":")
+        key = "probe" if "probe" in what else kind
+        totals[key] = totals.get(key, 0) + e["ms"] / 1000
+    return totals
+
+
+def timing(report, themes, transforms):
+    """Separate renders of every theme against one layout with derived prints.
+
+    Refused themes still need their separate render: ``pipeline`` adds them.
+    """
+    refused = [t for t in themes[1:] if t not in transforms]
+    first = dict(separate={t: stage(report["controls"][t])["seconds"] for t in themes},
+                 derived=stage(report["derived_run"])["seconds"],
+                 hook=hook_totals(report["derived_run"]["hook"]["events"]))
+    runs = [first] + [dict(separate={t: s[t]["seconds"] for t in themes}, derived=s["derived"]["seconds"],
+                           hook=hook_totals(s["derived"]["hook_events"]))
+                      for s in report.get("samples", [])]
+    for r in runs:
+        r["separate_total"] = sum(r["separate"].values())
+        r["pipeline"] = r["derived"] + sum(r["separate"][t] for t in refused)
+    median = {k: statistics.median(r[k] for r in runs) for k in ("separate_total", "derived", "pipeline")}
+    median["saving"] = median["separate_total"] - median["pipeline"]
+    median["saving_fraction"] = median["saving"] / median["separate_total"]
+    return dict(samples=len(runs), per_sample=runs, median=median, refused=refused,
+                separate_phases={t: stage(report["controls"][t]).get("phase_seconds") for t in themes},
+                derived_phases=stage(report["derived_run"]).get("phase_seconds"))
 
 
 if __name__ == "__main__":
