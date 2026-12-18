@@ -2,9 +2,9 @@ Third-party software in the bibliomatics CLI image
 ==================================================
 
 The bibliomatics binary (/usr/local/bin/bibliomatics) is licensed under the
-Apache License 2.0; see LICENSE.txt in this directory. The Go toolchain
-notices for the code compiled into it are in GO-LICENSE.txt and
-GO-SOURCE-NOTICES.txt.
+Apache License 2.0; see LICENSE.txt and NOTICE.txt in this directory. The
+Go toolchain notices for the code compiled into it are in GO-LICENSE.txt
+and GO-SOURCE-NOTICES.txt.
 
 The image also contains unmodified Debian 12 (bookworm) packages from the
 Debian archive snapshot named below. bibliomatics runs the Poppler

@@ -1,0 +1,20 @@
+Bibliomatics
+Copyright 2026 Dayna Blackwell / Blackwell Systems
+
+This product is licensed under the Apache License, Version 2.0 (LICENSE).
+
+It includes material derived from the following third-party work:
+
+puppeteer-core 25.10.0
+  Copyright 2017 Google Inc.
+  Licensed under the Apache License, Version 2.0
+  https://github.com/puppeteer/puppeteer
+  The renderer driver's default Chrome command-line switches and disabled
+  features (internal/driver/browser.go: puppeteerSwitches and
+  puppeteerDisabledFeatures), and its rule for adding about:blank, follow
+  the defaults puppeteer-core's ChromeLauncher applies to a headless
+  launch.
+
+Bibliomatics does not include or distribute Vivliostyle (CLI, Core or
+Viewer), mupdf, Node.js or any browser. Its rendering commands drive copies
+that the user installs.

@@ -37,7 +37,7 @@ jobs:
           "dist/bibliomatics-$version-linux-amd64" --help
           # License, notice, dependency and identity files shared with every channel.
           bash scripts/release-notices.sh dist "$version"
-          (cd dist && sha256sum bibliomatics-* LICENSE.txt GO-*.txt BUILD-INFO.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum bibliomatics-* LICENSE.txt NOTICE.txt GO-*.txt BUILD-INFO.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
           test "$(find dist -maxdepth 1 -type f -name 'bibliomatics-*' | wc -l)" -eq 6
       - uses: actions/upload-artifact@v4
         with:

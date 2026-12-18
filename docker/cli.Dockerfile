@@ -26,7 +26,7 @@ RUN printf '%s\n' \
       poppler-utils=22.12.0-2+deb12u3 qpdf=11.3.0-1+deb12u1 ca-certificates=20250419~deb12u2 \
  && rm -rf /var/lib/apt/lists/*
 COPY dist/bibliomatics-${VERSION}-${TARGETOS}-${TARGETARCH} /usr/local/bin/bibliomatics
-COPY dist/LICENSE.txt dist/GO-LICENSE.txt dist/GO-SOURCE-NOTICES.txt dist/BUILD-INFO.txt /usr/share/doc/bibliomatics/
+COPY dist/LICENSE.txt dist/NOTICE.txt dist/GO-LICENSE.txt dist/GO-SOURCE-NOTICES.txt dist/BUILD-INFO.txt /usr/share/doc/bibliomatics/
 COPY docker/cli-third-party.txt /usr/share/doc/bibliomatics/THIRD-PARTY-NOTICES.txt
 COPY docker/package-licenses.sh /tmp/package-licenses.sh
 RUN sh /tmp/package-licenses.sh /usr/share/doc/bibliomatics/THIRD-PARTY-NOTICES.txt "$DEBIAN_SNAPSHOT" \

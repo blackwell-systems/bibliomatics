@@ -11,12 +11,18 @@ import (
 	"time"
 )
 
-// cliDisabledFeatures and the argument lists below reproduce the browser
-// command line the Vivliostyle CLI 11.6.1 (launchBrowser) produces through
-// puppeteer-core 25.10.0 (ChromeLauncher.defaultArgs) for a headless build,
-// in the same order, with --remote-debugging-pipe in place of
-// --remote-debugging-port=0.
-var puppeteerDefaults = []string{
+// The browser command line equals the one the reference renderer (the
+// Vivliostyle CLI 11.6.1 on puppeteer-core 25.10.0) was observed to launch
+// headless Chrome with: captured by the driver spike from
+// /proc/<pid>/cmdline on Linux (run 50413672958) and with ps on macOS (run
+// 50268629611), in the same order, with --remote-debugging-pipe in place of
+// --remote-debugging-port=0. The spike compares the two on every run
+// (browser_args in its report).
+//
+// puppeteerSwitches and puppeteerDisabledFeatures are puppeteer-core
+// 25.10.0's defaults for a headless Chrome launch (ChromeLauncher;
+// Apache-2.0, Copyright 2017 Google Inc.; see NOTICE).
+var puppeteerSwitches = []string{
 	"--allow-pre-commit-input", "--disable-background-networking", "--disable-background-timer-throttling",
 	"--disable-backgrounding-occluded-windows", "--disable-breakpad", "--disable-client-side-phishing-detection",
 	"--disable-component-extensions-with-background-pages", "--disable-crash-reporter", "--disable-default-apps",
@@ -27,30 +33,33 @@ var puppeteerDefaults = []string{
 	"--password-store=basic", "--use-mock-keychain",
 }
 
-var puppeteerDisabled = []string{"Translate", "AcceptCHFrame", "MediaRouter", "OptimizationHints",
+var puppeteerDisabledFeatures = []string{"Translate", "AcceptCHFrame", "MediaRouter", "OptimizationHints",
 	"WebUIReloadButton", "WebUIOmniboxPopup", "WebUIOmniboxAimPopup", "ProcessPerSiteUpToMainFrameThreshold",
 	"IsolateSandboxedIframes"}
 
-var cliDisabled = []string{"AcceptCHFrame", "AvoidUnnecessaryBeforeUnloadCheckSync", "DestroyProfileOnBrowserClose",
+// referenceDisabledFeatures are the features the observed command line
+// disables after puppeteer's, in its single --disable-features switch.
+var referenceDisabledFeatures = []string{"AcceptCHFrame", "AvoidUnnecessaryBeforeUnloadCheckSync", "DestroyProfileOnBrowserClose",
 	"DialMediaRouteProvider", "GlobalMediaControls", "HttpsUpgrades", "LensOverlay", "MediaRouter", "PaintHolding",
 	"ThirdPartyStoragePartitioning", "Translate", "AutoDeElevate", "RenderDocument"}
 
-// Arguments returns the browser arguments for a headless build: puppeteer's
-// defaults, then the arguments the CLI passes. As puppeteer-core 25.10.0's
-// ChromeLauncher.defaultArgs does, about:blank is added between them only
-// when every CLI argument starts with "-". On darwin the CLI passes
-// "-AppleLanguages" "(en)", so there is no about:blank; adding one there
-// gives the headless browser two initial targets, which it refuses.
+// Arguments returns the browser arguments for a headless launch:
+// puppeteer's defaults, then the reference renderer's own switches. Like
+// puppeteer-core's launcher, it puts about:blank between them only when
+// every one of those switches starts with "-". On darwin the observed
+// switches include "-AppleLanguages" "(en)", so there is no about:blank;
+// adding one there gives the headless browser two initial targets, which it
+// refuses.
 func Arguments(userDataDir string) []string { return argumentsFor(runtime.GOOS, userDataDir) }
 
 func argumentsFor(goos, userDataDir string) []string {
-	args := append([]string{}, puppeteerDefaults...)
-	args = append(args, "--disable-features="+strings.Join(append(append([]string{}, puppeteerDisabled...), cliDisabled...), ","),
+	args := append([]string{}, puppeteerSwitches...)
+	args = append(args, "--disable-features="+strings.Join(append(append([]string{}, puppeteerDisabledFeatures...), referenceDisabledFeatures...), ","),
 		"--enable-features=PdfOopif,CDPScreenshotNewSurface",
 		"--headless=new", "--hide-scrollbars", "--mute-audio", "--disable-extensions")
-	cli := cliArguments(goos)
+	own := referenceSwitches(goos)
 	every := true
-	for _, a := range cli {
+	for _, a := range own {
 		if !strings.HasPrefix(a, "-") {
 			every = false
 		}
@@ -58,13 +67,13 @@ func argumentsFor(goos, userDataDir string) []string {
 	if every {
 		args = append(args, "about:blank")
 	}
-	args = append(args, cli...)
+	args = append(args, own...)
 	return append(args, "--remote-debugging-pipe", "--user-data-dir="+userDataDir)
 }
 
-// cliArguments are the browser arguments the Vivliostyle CLI 11.6.1 passes
-// to puppeteer on goos.
-func cliArguments(goos string) []string {
+// referenceSwitches are the switches the observed command line has after
+// puppeteer's defaults on goos (Linux, and macOS with two more).
+func referenceSwitches(goos string) []string {
 	args := []string{"--disable-field-trial-config", "--disable-back-forward-cache", "--disable-component-update",
 		"--no-default-browser-check", "--no-service-autorun", "--unsafely-disable-devtools-self-xss-warnings",
 		"--edge-skip-compat-layer-relaunch"}
@@ -173,7 +182,7 @@ func Launch(ctx context.Context, executable string) (*Browser, error) {
 	}
 }
 
-// Version is the browser's product string, as the CLI records it.
+// Version is the browser's product string (Browser.getVersion product).
 func (b *Browser) Version() (string, error) {
 	var v struct {
 		Product string `json:"product"`

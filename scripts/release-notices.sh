@@ -20,6 +20,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
   CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -deps -f '{{.Dir}}' ./cmd/bibliomatics >> "$dirs"
 done
 cp LICENSE "$out/LICENSE.txt"
+cp NOTICE "$out/NOTICE.txt"
 cp "$goroot/LICENSE" "$out/GO-LICENSE.txt"
 if [ -f "$goroot/PATENTS" ]; then
   cp "$goroot/PATENTS" "$out/GO-PATENTS.txt"
