@@ -63,13 +63,15 @@ alike, after the cross-reference design and before an edit.
 * ``trim``: a different page size and margins (170 mm by 240 mm, unequal
   margins), so that every destination's exact position is checked under a
   second page geometry.
+* ``trim-inch`` and ``trim-tall``: two more page geometries (6 in by 9 in,
+  a whole number of CSS px, and 189 mm by 246 mm), with other margins.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
            "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule", "href-nested",
-           "heading-view", "anchor-break", "trim")
+           "heading-view", "anchor-break", "trim", "trim-inch", "trim-tall")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -198,6 +200,16 @@ TRIM_CSS = """
 @page { size: 170mm 240mm; margin: 21mm 17mm 24mm; }
 """
 
+TRIM_INCH_CSS = """
+/* PL3 design: a page geometry in whole CSS px */
+@page { size: 6in 9in; margin: 0.75in 0.6in 0.9in 0.8in; }
+"""
+
+TRIM_TALL_CSS = """
+/* PL3 design: a third page geometry */
+@page { size: 189mm 246mm; margin: 12mm 25mm; }
+"""
+
 ANCHOR_BREAK_SENTENCES = 400
 
 
@@ -295,6 +307,10 @@ def apply(path, names):
         css += AFTER_CASCADE_CSS
     if "trim" in names:
         css += TRIM_CSS
+    if "trim-inch" in names:
+        css += TRIM_INCH_CSS
+    if "trim-tall" in names:
+        css += TRIM_TALL_CSS
     style.write_text(css)
 
 
