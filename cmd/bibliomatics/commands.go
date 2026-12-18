@@ -89,6 +89,14 @@ func commandRegistry() []commandEntry {
 		{description: commandDescription{Name: "quality", Summary: "summarize supplied reports", Group: "verification", Authority: "local-read-write"}, run: summarizeQuality, bind: func(f *flag.FlagSet, _ string) { bindQualityFlags(f) }},
 		{description: commandDescription{Name: "check", Summary: "validate manuscript and trusted examples", Group: "verification", Authority: "trusted-execution"}, run: checkBook, bind: func(f *flag.FlagSet, _ string) { bindCheckFlags(f) }},
 		{description: commandDescription{Name: "render-cache", Summary: "run cached trusted rendering", Group: "rendering", Authority: "trusted-execution"}, run: renderCache, bind: func(f *flag.FlagSet, _ string) { bindRenderCacheFlags(f) }},
+		{description: commandDescription{Name: "appearances", Summary: "derive several appearances of one edition from one layout, with verification", Group: "rendering", Authority: "trusted-execution", Children: []commandDescription{
+			{Name: "check", Summary: "check which appearances share the primary layout (no browser)", Group: "rendering", Authority: "local-read-write"},
+			{Name: "render", Summary: "lay out once, print every derivable appearance, render the rest separately", Group: "rendering", Authority: "trusted-execution"},
+		}}, run: appearancesCommand, bind: func(f *flag.FlagSet, action string) {
+			if action != "" {
+				bindAppearancesFlags(f, action)
+			}
+		}},
 		{description: commandDescription{Name: "pdf-verify", Summary: "preflight PDF pages, text, fonts and named destinations", Group: "rendering", Authority: "trusted-toolchain"}, run: verifyPDF, bind: func(f *flag.FlagSet, _ string) { bindPdfVerifyFlags(f) }},
 		{description: commandDescription{Name: "pdf-review", Summary: "review one entry rendered in several themes: parity, links, raw IDs, expected text and index pages", Group: "rendering", Authority: "trusted-toolchain"}, run: reviewPDF, bind: func(f *flag.FlagSet, _ string) { bindPdfReviewFlags(f) }},
 		{description: commandDescription{Name: "pdf-compare", Summary: "compare edition content or exact PDF bytes", Group: "rendering", Authority: "trusted-toolchain"}, run: comparePDF, bind: func(f *flag.FlagSet, _ string) { bindPdfCompareFlags(f) }},

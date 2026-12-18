@@ -1,0 +1,118 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+
+	"github.com/blackwell-systems/bibliomatics/internal/appearance"
+)
+
+const appearancesUsage = `Usage: bibliomatics appearances check --config PATH [--report PATH]
+       bibliomatics appearances render --config PATH --manifest PATH [--no-fallback] [--release]`
+
+func appearancesCommand(args []string, out, errOut io.Writer) int {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		fmt.Fprintln(out, appearancesUsage)
+		if len(args) == 0 {
+			return 2
+		}
+		return 0
+	}
+	action := args[0]
+	if action != "check" && action != "render" {
+		fmt.Fprintln(errOut, "appearances: expected check or render")
+		return 2
+	}
+	f := flag.NewFlagSet("appearances "+action, flag.ContinueOnError)
+	f.SetOutput(errOut)
+	opts := bindAppearancesFlags(f, action)
+	if err := f.Parse(args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if *opts.config == "" || f.NArg() != 0 || (action == "render" && *opts.manifest == "") {
+		fmt.Fprintln(errOut, "appearances: --config required (and --manifest for render)")
+		return 2
+	}
+	config, err := appearance.ReadConfig(*opts.config)
+	if err != nil {
+		fmt.Fprintf(errOut, "appearances: %v\n", err)
+		return 2
+	}
+	if action == "check" {
+		report, err := appearance.Check(config)
+		if err != nil {
+			fmt.Fprintf(errOut, "appearances: %v\n", err)
+			return 2
+		}
+		if *opts.report != "" {
+			if err := writeJSON(*opts.report, report); err != nil {
+				fmt.Fprintf(errOut, "appearances: %v\n", err)
+				return 2
+			}
+		}
+		if code := encodeIndented(out, errOut, report); code != 0 {
+			return code
+		}
+		if !report.Passed {
+			return 1
+		}
+		return 0
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	manifest, err := appearance.Render(ctx, config, appearance.Options{
+		NoFallback: *opts.noFallback, Release: *opts.release, Log: errOut})
+	if err != nil {
+		fmt.Fprintf(errOut, "appearances: %v\n", err)
+		return 2
+	}
+	if err := writeJSON(*opts.manifest, manifest); err != nil {
+		fmt.Fprintf(errOut, "appearances: %v\n", err)
+		return 2
+	}
+	if code := encodeIndented(out, errOut, manifest); code != 0 {
+		return code
+	}
+	if !manifest.Passed {
+		return 1
+	}
+	return 0
+}
+
+func encodeIndented(out, errOut io.Writer, v any) int {
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		fmt.Fprintf(errOut, "appearances: %v\n", err)
+		return 2
+	}
+	return 0
+}
+
+type cliAppearancesOptions struct {
+	config     *string
+	report     *string
+	manifest   *string
+	noFallback *bool
+	release    *bool
+}
+
+func bindAppearancesFlags(f *flag.FlagSet, action string) cliAppearancesOptions {
+	o := cliAppearancesOptions{config: f.String("config", "", "trusted appearances configuration (JSON)")}
+	if action == "check" {
+		o.report = f.String("report", "", "also write the contract report to this file")
+		return o
+	}
+	o.manifest = f.String("manifest", "", "write the render manifest to this file")
+	o.noFallback = f.Bool("no-fallback", false, "fail instead of rendering refused appearances separately")
+	o.release = f.Bool("release", false, "release profile: refuse draft-untagged output")
+	return o
+}

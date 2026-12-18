@@ -25,6 +25,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `evidence` | Trusted verification plan, workspace and fresh run directory | Completed receipt and current/stale/failed/incomplete result |
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
+| `appearances` | Trusted appearances configuration naming each appearance's converted entry HTML and output; a supported renderer installation for `render` | Static contract report, or one PDF per appearance with a verification manifest |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
 | `pdf-review` | Review manifest naming one entry's PDF in each reading theme | Advisory review JSON with per-check states and findings merged across themes; exit 1 only with `--gate` |
 | `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |
@@ -375,6 +376,15 @@ bibliomatics visual --reference approved.pdf --candidate build/chapter.pdf \
 For trusted multi-output batch plans, use `render-cache --plan PATH --workers N` (default one worker); see [batch plans](../guides/rendering.md#trusted-batch-plans-candidate). The batch emits stage-status JSON, not verification evidence.
 
 Use repeated `--optional-input PATH` to fingerprint absent or present optional files. Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](../rendering.md) and [PDF preflight](../pdf-verification.md).
+
+### Render several appearances from one layout
+
+```bash
+bibliomatics appearances check --config appearances.json --report build/appearances-contract.json
+bibliomatics appearances render --config appearances.json --manifest build/appearances.json
+```
+
+`check` runs the static appearance contract without a browser and exits 0 when every appearance can be derived from the primary layout, 1 when at least one must be rendered separately (the report says which and why) and 2 on a usage or input error. `render` lays the primary appearance out once, prints every derivable appearance from that layout, renders refused appearances separately unless `--no-fallback` is given, runs the production gates and writes the manifest. It exits 0 when every appearance was produced and every gate passed, 1 otherwise, and 2 on a usage or configuration error. `--release` refuses the draft-untagged mode. See [several appearances from one layout](../guides/rendering.md#several-appearances-from-one-layout-preview) for the configuration, gates and limits.
 
 ### Review one entry across reading themes
 

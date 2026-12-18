@@ -1,0 +1,359 @@
+package appearance
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
+)
+
+// fakeRenderer installs a test-only renderer whose chunk digest is listed.
+func fakeRenderer(t *testing.T, version string) string {
+	t.Helper()
+	dir := t.TempDir()
+	chunk := "// test build chunk\n"
+	for name, text := range map[string]string{
+		"@vivliostyle/cli/package.json":       `{"version": "` + version + `"}`,
+		"@vivliostyle/core/package.json":      `{"version": "0.0.0-test"}`,
+		"@vivliostyle/cli/dist/build-test.js": chunk,
+		"@vivliostyle/cli/dist/cli.js":        "// cli\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum := sha256.Sum256([]byte(chunk))
+	saved := Supported
+	Supported = append(append([]Renderer{}, saved...), Renderer{CLI: "0.0.0-test", Core: "0.0.0-test",
+		Chunk: "build-test.js", SHA256: hex.EncodeToString(sum[:])})
+	t.Cleanup(func() { Supported = saved })
+	return dir
+}
+
+// project writes light and dark appearances and a configuration.
+func project(t *testing.T, renderer string, mutate func(*Config)) *Config {
+	t.Helper()
+	root := t.TempDir()
+	for _, theme := range []string{"light", "dark"} {
+		d := appearanceDir(t, theme, nil)
+		if err := os.CopyFS(filepath.Join(root, theme), os.DirFS(d.Dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := Config{SchemaVersion: 1, Renderer: RendererSpec{Dir: renderer, Browser: "/bin/chrome"}, Port: 14571,
+		Primary: "light", Appearances: []Spec{
+			{Name: "light", Entry: "light/book.html", Output: "out/book-light.pdf"},
+			{Name: "dark", Entry: "dark/book.html", Output: "out/book-dark.pdf"}}}
+	if mutate != nil {
+		mutate(&c)
+	}
+	b, _ := json.Marshal(c)
+	name := filepath.Join(root, "appearances.json")
+	if err := os.WriteFile(name, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "out"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ReadConfig(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// fakeRunner plays the CLI and the hook: a layout run writes the primary
+// PDF, every derived PDF (unless refused) and the hook report.
+type fakeRunner struct {
+	refuse    map[string]string
+	failRun   bool
+	layouts   int
+	separates []string
+}
+
+func (f *fakeRunner) Run(_ context.Context, dir string, env, argv []string, _ io.Writer) error {
+	output := argv[len(argv)-1]
+	if f.failRun {
+		return os.ErrInvalid
+	}
+	if err := os.WriteFile(output, []byte("%PDF-fake "+dir), 0o644); err != nil {
+		return err
+	}
+	if argv[1] != "--import" {
+		f.separates = append(f.separates, filepath.Base(dir))
+		return nil
+	}
+	f.layouts++
+	var specPath string
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, "BIBLIOMATICS_APPEARANCES_SPEC="); ok {
+			specPath = v
+		}
+	}
+	var spec struct {
+		Report  string `json:"report"`
+		Derived []struct {
+			Theme     string    `json:"theme"`
+			Output    string    `json:"output"`
+			Transform Transform `json:"transform"`
+		} `json:"derived"`
+	}
+	b, err := os.ReadFile(specPath)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &spec); err != nil {
+		return err
+	}
+	type rec struct {
+		Theme   string   `json:"theme"`
+		Printed bool     `json:"printed"`
+		Written bool     `json:"written"`
+		Refused []string `json:"refused,omitempty"`
+		Lane    string   `json:"lane"`
+	}
+	report := map[string]any{"primary": map[string]any{"geometry": map[string]any{"pages": 3}}}
+	var derived []rec
+	for _, d := range spec.Derived {
+		for _, v := range d.Transform.Images {
+			if !strings.HasPrefix(v, "data:image/svg+xml;base64,") {
+				return os.ErrInvalid
+			}
+		}
+		if why, ok := f.refuse[d.Theme]; ok {
+			derived = append(derived, rec{Theme: d.Theme, Refused: []string{why}, Lane: "primary"})
+			continue
+		}
+		if err := os.WriteFile(d.Output, []byte("%PDF-derived "+d.Theme), 0o644); err != nil {
+			return err
+		}
+		derived = append(derived, rec{Theme: d.Theme, Printed: true, Written: true, Lane: "primary"})
+	}
+	report["derived"] = derived
+	out, _ := json.Marshal(report)
+	return os.WriteFile(spec.Report, out, 0o600)
+}
+
+func passingGates(o *Options) {
+	o.Compare = func(context.Context, string, string) (pdfverify.Comparison, error) {
+		return pdfverify.Comparison{Passed: true}, nil
+	}
+	o.Preflight = func(context.Context, string, pdfverify.Manifest) (pdfverify.Report, error) {
+		return pdfverify.Report{Passed: true}, nil
+	}
+}
+
+func method(m *Manifest, name string) Result {
+	for _, r := range m.Appearances {
+		if r.Name == name {
+			return r
+		}
+	}
+	return Result{}
+}
+
+func TestRenderDerivesEveryAppearance(t *testing.T) {
+	c := project(t, fakeRenderer(t, "0.0.0-test"), nil)
+	f := &fakeRunner{}
+	o := Options{Runner: f}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Passed || f.layouts != 1 || len(f.separates) != 0 {
+		t.Fatalf("%+v %+v", m, f)
+	}
+	if method(m, "light").Method != "primary" || method(m, "dark").Method != "derived" {
+		t.Fatalf("%+v", m.Appearances)
+	}
+	if g := method(m, "dark").Gates["edition"]; g.Status != "passed" {
+		t.Fatal(g)
+	}
+	for _, r := range m.Appearances {
+		if _, err := os.Stat(r.Output); err != nil || r.SHA256 == "" {
+			t.Fatalf("%s not published: %v", r.Name, err)
+		}
+		if _, err := os.Stat(partialPath(r.Output)); err == nil {
+			t.Fatal("partial output left behind")
+		}
+	}
+	if m.Assets["hook.mjs"] == "" || m.Renderer == nil {
+		t.Fatal("identity missing")
+	}
+}
+
+func TestRenderFallsBackForRefusals(t *testing.T) {
+	c := project(t, fakeRenderer(t, "0.0.0-test"), nil)
+	f := &fakeRunner{refuse: map[string]string{"dark": "geometry changed"}}
+	o := Options{Runner: f}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dark := method(m, "dark")
+	if !m.Passed || dark.Method != "separate" || dark.Refused != "geometry changed" || len(f.separates) != 1 {
+		t.Fatalf("%+v %+v", m, f)
+	}
+	// Without fallback the refusal fails the build and produces nothing for dark.
+	c = project(t, fakeRenderer(t, "0.0.0-test"), nil)
+	o.Runner = &fakeRunner{refuse: map[string]string{"dark": "geometry changed"}}
+	o.NoFallback = true
+	m, err = Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Passed || method(m, "dark").Method != "none" {
+		t.Fatalf("%+v", m)
+	}
+	if _, err := os.Stat(method(m, "dark").Output); err == nil {
+		t.Fatal("refused appearance was published")
+	}
+}
+
+func TestRenderUnknownRenderer(t *testing.T) {
+	c := project(t, fakeRenderer(t, "11.3.3"), nil)
+	f := &fakeRunner{}
+	o := Options{Runner: f}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Passed || f.layouts != 0 || len(f.separates) != 2 || !strings.Contains(m.RendererRefused, "11.3.3") {
+		t.Fatalf("%+v %+v", m, f)
+	}
+	o.NoFallback = true
+	o.Runner = &fakeRunner{}
+	m, err = Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Passed || len(o.Runner.(*fakeRunner).separates) != 0 {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestRenderLayoutFailureAndGates(t *testing.T) {
+	c := project(t, fakeRenderer(t, "0.0.0-test"), nil)
+	o := Options{Runner: &fakeRunner{failRun: true}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Passed || m.Layout == nil || m.Layout.Error == "" {
+		t.Fatalf("%+v", m)
+	}
+	// A failed edition comparison fails the render but keeps the outputs.
+	c = project(t, fakeRenderer(t, "0.0.0-test"), nil)
+	o = Options{Runner: &fakeRunner{}}
+	passingGates(&o)
+	o.Compare = func(context.Context, string, string) (pdfverify.Comparison, error) {
+		return pdfverify.Comparison{Findings: []pdfverify.Finding{{Rule: "page-text"}}}, nil
+	}
+	m, err = Render(context.Background(), c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Passed || method(m, "dark").Gates["edition"].Status != "failed" {
+		t.Fatalf("%+v", m)
+	}
+	if _, err := os.Stat(method(m, "dark").Output); err != nil {
+		t.Fatal("output not kept after a failed gate")
+	}
+}
+
+func TestDraftMode(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	c := project(t, r, func(c *Config) {
+		c.Mode = ModeDraftUntagged
+		c.Appearances[0].Output = "out/book-light-draft.pdf"
+		c.Appearances[1].Output = "out/book-dark-draft.pdf"
+	})
+	if _, err := Render(context.Background(), c, Options{Release: true, Runner: &fakeRunner{}}); err == nil {
+		t.Fatal("release profile accepted draft output")
+	}
+	o := Options{Runner: &fakeRunner{}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed || !method(m, "dark").Draft {
+		t.Fatalf("%+v %v", m, err)
+	}
+}
+
+func TestConfigValidation(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	for name, mutate := range map[string]func(*Config){
+		"draft suffix": func(c *Config) { c.Mode = ModeDraftUntagged },
+		"primary":      func(c *Config) { c.Primary = "sepia" },
+		"lanes":        func(c *Config) { c.Lanes = 9 },
+		"names":        func(c *Config) { c.Appearances[1].Name = "Dark" },
+		"duplicate":    func(c *Config) { c.Appearances[1].Output = c.Appearances[0].Output },
+		"cli args":     func(c *Config) { c.CLIArgs = []string{"-o", "x.pdf"} },
+		"port":         func(c *Config) { c.Port = 80 },
+	} {
+		root := t.TempDir()
+		c := Config{SchemaVersion: 1, Renderer: RendererSpec{Dir: r, Browser: "/bin/chrome"}, Port: 14571,
+			Primary: "light", Appearances: []Spec{
+				{Name: "light", Entry: "light/book.html", Output: "out/book-light.pdf"},
+				{Name: "dark", Entry: "dark/book.html", Output: "out/book-dark.pdf"}}}
+		mutate(&c)
+		b, _ := json.Marshal(c)
+		file := filepath.Join(root, "c.json")
+		if err := os.WriteFile(file, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReadConfig(file); err == nil {
+			t.Errorf("%s: invalid config accepted", name)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "c.json")
+	if err := os.WriteFile(file, []byte(`{"schema_version": 1, "unknown": true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadConfig(file); err == nil {
+		t.Error("unknown field accepted")
+	}
+}
+
+func TestSupportedRendererTable(t *testing.T) {
+	if len(Supported) != 1 || Supported[0].CLI != "11.6.1" || Supported[0].Chunk != "build-DWlNHY1h.js" {
+		t.Fatalf("%+v", Supported)
+	}
+	dir := extractTestAssets(t)
+	for _, name := range []string{"hook.mjs", "loader.mjs"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Fatalf("%s: %v %v", name, info, err)
+		}
+	}
+	loader, _ := os.ReadFile(filepath.Join(dir, "loader.mjs"))
+	for _, anchor := range []string{"pdf: await page.pdf({", "await postProcessPDF({", "await page.waitForNetworkIdle({ signal });"} {
+		if !strings.Contains(string(loader), anchor) {
+			t.Fatalf("loader lost anchor %q", anchor)
+		}
+	}
+}
+
+func extractTestAssets(t *testing.T) string {
+	t.Helper()
+	dir, err := extractAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
