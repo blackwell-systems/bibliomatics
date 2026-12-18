@@ -293,7 +293,7 @@ func TestJoinGroupingKeepsReadingOrderAndParents(t *testing.T) {
 		"32 0 R": dict{"/S": "/P", "/P": "3 0 R"}, "41 0 R": dict{"/S": "/P", "/P": "4 0 R"},
 		"51 0 R": dict{"/S": "/P", "/P": "5 0 R"},
 	}
-	if !joinGrouping(objects, "1 0 R", "2 0 R") || !joinGrouping(objects, "1 0 R", "3 0 R") {
+	if joinGrouping(objects, "1 0 R", "2 0 R") != "" || joinGrouping(objects, "1 0 R", "3 0 R") != "" {
 		t.Fatal("did not join plain groupings")
 	}
 	if got := fmt.Sprint(objects["1 0 R"].(dict)["/K"]); got != "[11 0 R 12 0 R 21 0 R 31 0 R 32 0 R]" {
@@ -308,7 +308,7 @@ func TestJoinGroupingKeepsReadingOrderAndParents(t *testing.T) {
 		t.Fatal("joined grouping kept")
 	}
 	// Marked content or an ID of its own keeps a grouping.
-	if joinGrouping(objects, "1 0 R", "4 0 R") || joinGrouping(objects, "1 0 R", "5 0 R") {
+	if joinGrouping(objects, "1 0 R", "4 0 R") == "" || joinGrouping(objects, "1 0 R", "5 0 R") == "" {
 		t.Fatal("joined a grouping with its own content or ID")
 	}
 }

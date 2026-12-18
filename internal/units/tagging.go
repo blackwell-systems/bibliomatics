@@ -21,6 +21,8 @@ type MergeReport struct {
 	// JoinedWrappers counts units whose top-level grouping was joined into
 	// the first unit's, as one document has one.
 	JoinedWrappers int `json:"joined_wrappers"`
+	// JoinSkipped says, per unit, why its top level was not joined.
+	JoinSkipped []string `json:"join_skipped,omitempty"`
 }
 
 var structRootKeys = map[string]bool{"/Type": true, "/K": true, "/ParentTree": true, "/ParentTreeNextKey": true,
@@ -259,14 +261,23 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 		// (its body), where the whole edition has one: join every later
 		// unit's into the first unit's when they are plain groupings whose
 		// kids are all elements.
-		if added := top[before:]; len(added) == 1 {
-			if u == 0 {
-				if el, ok := objects[added[0]].(dict); ok && el["/S"] == "/NonStruct" {
-					firstGroup = added[0]
-				}
-			} else if firstGroup != "" && joinGrouping(objects, firstGroup, added[0]) {
+		added := top[before:]
+		switch {
+		case len(added) != 1:
+			report.JoinSkipped = append(report.JoinSkipped, fmt.Sprintf("%s: %d top-level elements", unit.Document, len(added)))
+		case u == 0:
+			if el, ok := objects[added[0]].(dict); ok && el["/S"] == "/NonStruct" {
+				firstGroup = added[0]
+			} else {
+				report.JoinSkipped = append(report.JoinSkipped, fmt.Sprintf("%s: top-level element is not a grouping", unit.Document))
+			}
+		case firstGroup == "":
+		default:
+			if why := joinGrouping(objects, firstGroup, added[0]); why == "" {
 				top = top[:before]
 				report.JoinedWrappers++
+			} else {
+				report.JoinSkipped = append(report.JoinSkipped, unit.Document+": "+why)
 			}
 		}
 		keys := treeItems(g, tree["/ParentTree"], "/Nums")
@@ -683,18 +694,21 @@ func overlayArgs(sheet string, pages []int) []string {
 
 // joinGrouping moves the kids of the plain /NonStruct grouping ref into the
 // grouping into, and removes ref, when ref has no attributes, IDs or marked
-// content of its own; it reports whether it did.
-func joinGrouping(objects map[string]any, into, ref string) bool {
+// content of its own; it returns why it did not ("" when it did).
+func joinGrouping(objects map[string]any, into, ref string) string {
 	el, ok := objects[ref].(dict)
 	target, ok2 := objects[into].(dict)
-	if !ok || !ok2 || el["/S"] != "/NonStruct" {
-		return false
+	if !ok || !ok2 {
+		return "not elements"
+	}
+	if el["/S"] != "/NonStruct" {
+		return fmt.Sprintf("top-level element is %v", el["/S"])
 	}
 	for k := range el {
 		switch k {
 		case "/Type", "/S", "/P", "/K", "/Pg":
 		default:
-			return false
+			return "grouping has " + k
 		}
 	}
 	asList := func(v any) []any {
@@ -711,10 +725,10 @@ func joinGrouping(objects map[string]any, into, ref string) bool {
 	for _, k := range kids {
 		r, ok := k.(string)
 		if !ok || !isRef(r) {
-			return false
+			return fmt.Sprintf("grouping has marked content or a direct kid (%T)", k)
 		}
 		if _, ok := objects[r].(dict); !ok {
-			return false
+			return "grouping has a kid that is not an element"
 		}
 	}
 	for _, k := range kids {
@@ -722,5 +736,5 @@ func joinGrouping(objects map[string]any, into, ref string) bool {
 	}
 	target["/K"] = append(asList(target["/K"]), kids...)
 	delete(objects, ref)
-	return true
+	return ""
 }
