@@ -98,6 +98,13 @@ func commandRegistry() []commandEntry {
 				bindAppearancesFlags(f, action)
 			}
 		}},
+		{description: commandDescription{Name: "units", Summary: "check whether an edition can be built from incremental layout units", Group: "rendering", Authority: "local-read-write", Children: []commandDescription{
+			{Name: "check", Summary: "check the static unit contract of a converted edition (no browser)", Group: "rendering", Authority: "local-read-write"},
+		}}, run: unitsCommand, bind: func(f *flag.FlagSet, action string) {
+			if action != "" {
+				bindUnitsFlags(f, action)
+			}
+		}},
 		{description: commandDescription{Name: "pdf-verify", Summary: "preflight PDF pages, text, fonts and named destinations", Group: "rendering", Authority: "trusted-toolchain"}, run: verifyPDF, bind: func(f *flag.FlagSet, _ string) { bindPdfVerifyFlags(f) }},
 		{description: commandDescription{Name: "pdf-review", Summary: "review one entry rendered in several themes: parity, links, raw IDs, expected text and index pages", Group: "rendering", Authority: "trusted-toolchain"}, run: reviewPDF, bind: func(f *flag.FlagSet, _ string) { bindPdfReviewFlags(f) }},
 		{description: commandDescription{Name: "pdf-compare", Summary: "compare edition content or exact PDF bytes", Group: "rendering", Authority: "trusted-toolchain"}, run: comparePDF, bind: func(f *flag.FlagSet, _ string) { bindPdfCompareFlags(f) }},

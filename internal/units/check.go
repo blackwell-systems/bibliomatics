@@ -1,0 +1,306 @@
+// Package units checks whether one converted edition can be built from
+// separately rendered layout units and assembled into one PDF. Only the
+// static contract exists so far: no browser, no rendering. See
+// docs/architecture/incremental-units-design.md.
+//
+// Everything here is conservative: a construct the contract does not
+// understand is a refusal, never an assumption.
+package units
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/blackwell-systems/bibliomatics/internal/appearance"
+)
+
+// Config is trusted operator input describing one edition's units. Relative
+// paths are resolved against the configuration file's directory.
+type Config struct {
+	SchemaVersion int `json:"schema_version"`
+	// Entry is the converted HTML of the whole edition.
+	Entry string `json:"entry"`
+	Split Split  `json:"split"`
+	// RunningStrings are named strings that the renderer does not carry from
+	// one document to the next; the value current at each cut is applied to
+	// the next unit as a literal.
+	RunningStrings []RunningString `json:"running_strings,omitempty"`
+	// PageReferences are selectors (with their pseudo-element) whose
+	// generated content may print the page of a link target, besides the
+	// contents (#toc a::after) and the print index (.tbk-index-page::after).
+	PageReferences []string `json:"page_references,omitempty"`
+	// LocalCounters are CSS counters used in body content that the consumer
+	// asserts are reset inside every unit, so no value crosses a boundary.
+	LocalCounters []string `json:"local_counters,omitempty"`
+
+	base string
+}
+
+// Split declares unit boundaries. Version 1 supports parts only.
+type Split struct {
+	By           string `json:"by"`
+	IsolateIndex bool   `json:"isolate_index,omitempty"`
+}
+
+// RunningString is a named string and the element type that sets it.
+type RunningString struct {
+	Name string `json:"name"`
+	From string `json:"from"`
+}
+
+// ReadConfig parses and validates a configuration file.
+func ReadConfig(name string) (*Config, error) {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	var c Config
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("units config: %w", err)
+	}
+	abs, err := filepath.Abs(name)
+	if err != nil {
+		return nil, err
+	}
+	c.base = filepath.Dir(abs)
+	if c.SchemaVersion != 1 {
+		return nil, fmt.Errorf("units config: schema_version must be 1")
+	}
+	if c.Entry == "" {
+		return nil, fmt.Errorf("units config: entry is required")
+	}
+	if c.Split.By != "part" {
+		return nil, fmt.Errorf("units config: split.by must be \"part\"")
+	}
+	for _, s := range c.RunningStrings {
+		if !identifier.MatchString(s.Name) || !identifier.MatchString(s.From) {
+			return nil, fmt.Errorf("units config: running string %q from %q is not a plain name and element", s.Name, s.From)
+		}
+	}
+	for _, n := range c.LocalCounters {
+		if !identifier.MatchString(n) || n == "page" || n == "pages" {
+			return nil, fmt.Errorf("units config: local counter %q is not allowed", n)
+		}
+	}
+	return &c, nil
+}
+
+// Path resolves a configured path against the configuration's directory.
+func (c *Config) Path(p string) string {
+	if p == "" || filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(c.base, filepath.FromSlash(p))
+}
+
+// Refusal is one reason the edition cannot be built from units.
+type Refusal struct {
+	Rule   string `json:"rule"`
+	Detail string `json:"detail"`
+}
+
+// Unit is one planned unit: where it starts.
+type Unit struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	FirstAnchor string `json:"first_anchor,omitempty"`
+}
+
+// Report is the static contract result.
+type Report struct {
+	SchemaVersion int       `json:"schema_version"`
+	Entry         string    `json:"entry"`
+	Passed        bool      `json:"passed"`
+	Units         []Unit    `json:"units"`
+	Refusals      []Refusal `json:"refusals"`
+	Stylesheets   []string  `json:"stylesheets"`
+}
+
+var (
+	identifier  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+	tagPattern  = regexp.MustCompile(`(?s)<!--.*?-->|<(/?)([A-Za-z][A-Za-z0-9]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>`)
+	attrPattern = regexp.MustCompile(`(?s)([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	hrefPattern = regexp.MustCompile(`\shref\s*=\s*"#([^"]+)"`)
+	inlineStyle = regexp.MustCompile(`\sstyle\s*=\s*"([^"]*)"`)
+	inlineRisk  = regexp.MustCompile(`content\s*:|counter-|string-set|target-|break-(?:before|after)\s*:\s*(?:left|right|recto|verso)|page\s*:`)
+	voidTags    = map[string]bool{"area": true, "base": true, "br": true, "col": true, "embed": true, "hr": true,
+		"img": true, "input": true, "link": true, "meta": true, "param": true, "source": true, "track": true, "wbr": true}
+)
+
+// element is one start tag of the converted HTML with its ancestors.
+type element struct {
+	tag     string
+	id      string
+	classes []string
+	offset  int
+}
+
+func parseAttrs(s string) map[string]string {
+	out := map[string]string{}
+	for _, m := range attrPattern.FindAllStringSubmatch(s, -1) {
+		out[strings.ToLower(m[1])] = m[2] + m[3]
+	}
+	return out
+}
+
+// scan walks the start and end tags of the document, calling visit with
+// every start tag and its ancestor chain (outermost first, the element last).
+func scan(html string, visit func(chain []element)) {
+	var stack []element
+	for _, m := range tagPattern.FindAllStringSubmatchIndex(html, -1) {
+		if m[4] < 0 {
+			continue // A comment.
+		}
+		closing, tag := html[m[2]:m[3]] == "/", strings.ToLower(html[m[4]:m[5]])
+		if closing {
+			for i := len(stack) - 1; i >= 0; i-- {
+				if stack[i].tag == tag {
+					stack = stack[:i]
+					break
+				}
+			}
+			continue
+		}
+		attrs := parseAttrs(html[m[6]:m[7]])
+		e := element{tag: tag, id: attrs["id"], classes: strings.Fields(attrs["class"]), offset: m[0]}
+		chain := append(append([]element{}, stack...), e)
+		visit(chain)
+		if !voidTags[tag] && !strings.HasSuffix(strings.TrimSpace(html[m[6]:m[7]]), "/") {
+			stack = append(stack, e)
+		}
+	}
+}
+
+func hasClass(e element, name string) bool {
+	for _, c := range e.classes {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Check runs the static contract on the configured edition.
+func Check(c *Config) (*Report, error) {
+	doc, err := appearance.Load(c.Path(c.Entry))
+	if err != nil {
+		return nil, err
+	}
+	r := &Report{SchemaVersion: 1, Entry: c.Entry, Units: []Unit{}, Refusals: []Refusal{}, Stylesheets: []string{}}
+	refuse := func(rule, format string, args ...any) {
+		r.Refusals = append(r.Refusals, Refusal{Rule: rule, Detail: fmt.Sprintf(format, args...)})
+	}
+	var sheets []sheetRules
+	for _, s := range doc.Sheets {
+		r.Stylesheets = append(r.Stylesheets, s.Href)
+		rules, err := appearance.ParseCSS(s.Text)
+		if err != nil {
+			refuse("stylesheet", "%s: %v", s.Href, err)
+			continue
+		}
+		sheets = append(sheets, sheetRules{href: s.Href, rules: rules})
+	}
+	if strings.Contains(strings.ToLower(doc.HTML), "<style") {
+		refuse("stylesheet", "style elements are not checked; convert with linked stylesheets (linkcss)")
+	}
+	for _, m := range inlineStyle.FindAllStringSubmatch(doc.HTML, -1) {
+		if inlineRisk.MatchString(strings.ToLower(m[1])) {
+			refuse("stylesheet", "inline style %q sets generated content, counters, strings or page breaks to the side; not checked", m[1])
+		}
+	}
+	checkStructure(c, doc.HTML, sheets, r, refuse)
+	checkGeneratedContent(c, sheets, refuse)
+	checkFolios(sheets, refuse)
+	r.Passed = len(r.Refusals) == 0
+	return r, nil
+}
+
+func checkStructure(c *Config, html string, sheets []sheetRules, r *Report, refuse func(string, string, ...any)) {
+	ids := map[string]string{}
+	var parts, indexes [][]element
+	content := -1
+	scan(html, func(chain []element) {
+		e := chain[len(chain)-1]
+		if e.id != "" {
+			if _, dup := ids[e.id]; dup {
+				refuse("anchors", "duplicate id %q", e.id)
+			}
+			ids[e.id] = e.tag
+		}
+		if e.tag == "div" && e.id == "content" && content < 0 {
+			content = e.offset
+		}
+		if e.tag == "h1" && hasClass(e, "sect0") {
+			parts = append(parts, chain)
+		}
+		if e.tag == "div" && hasClass(e, "sect1") && hasClass(e, "tbk-print-index") {
+			indexes = append(indexes, chain)
+		}
+	})
+	if content < 0 || len(parts) == 0 || content > parts[0][len(parts[0])-1].offset {
+		refuse("boundaries", "no part headings (h1.sect0) inside the content wrapper to cut at")
+		return
+	}
+	r.Units = append(r.Units, Unit{Name: "unit-0", Kind: "front"})
+	for i, chain := range parts {
+		r.Units = append(r.Units, Unit{Name: fmt.Sprintf("unit-%d", i+1), Kind: "part", FirstAnchor: chain[len(chain)-1].id})
+		requireRecto(chain, sheets, "part heading", refuse)
+	}
+	if c.Split.IsolateIndex {
+		switch {
+		case len(indexes) != 1:
+			refuse("boundaries", "isolate_index needs exactly one print index section, found %d", len(indexes))
+		case indexes[0][len(indexes[0])-1].offset < parts[len(parts)-1][len(parts[len(parts)-1])-1].offset:
+			refuse("boundaries", "the print index must follow the last part")
+		default:
+			r.Units = append(r.Units, Unit{Name: fmt.Sprintf("unit-%d", len(parts)+1), Kind: "index",
+				FirstAnchor: indexes[0][len(indexes[0])-1].id})
+			requireRecto(indexes[0], sheets, "print index", refuse)
+		}
+	}
+	// Every fragment link resolves to an element that can hold a hidden link.
+	missing, void := map[string]bool{}, map[string]bool{}
+	for _, m := range hrefPattern.FindAllStringSubmatch(html, -1) {
+		tag, ok := ids[m[1]]
+		switch {
+		case !ok:
+			missing[m[1]] = true
+		case voidTags[tag]:
+			void[m[1]] = true
+		}
+	}
+	for _, list := range []struct {
+		set  map[string]bool
+		text string
+	}{{missing, "links to missing anchors"}, {void, "link targets on void elements"}} {
+		if len(list.set) > 0 {
+			refuse("link-targets", "%s: %s", list.text, sample(list.set))
+		}
+	}
+	// Index occurrence anchors must be section-local, so an edit renames only its section's.
+	for id := range ids {
+		if strings.HasPrefix(id, "tbk-index-occurrence-") {
+			refuse("index-anchors", "index occurrence anchors are numbered document-wide (%s); convert with :tbk-index-anchors: section", id)
+			break
+		}
+	}
+}
+
+func sample(set map[string]bool) string {
+	var keys []string
+	for k := range set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if len(keys) > 5 {
+		keys = append(keys[:5], fmt.Sprintf("and %d more", len(keys)-5))
+	}
+	return strings.Join(keys, ", ")
+}

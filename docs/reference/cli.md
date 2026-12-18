@@ -26,6 +26,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `appearances` | Trusted appearances configuration naming each appearance's converted entry HTML and output; a supported renderer installation for `render` | Static contract report, or one PDF per appearance with a verification manifest |
+| `units` | Trusted units configuration naming the converted edition, its boundaries, running strings, declared page references and local counters | Static unit contract report (`check`; rendering is not available yet) |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
 | `pdf-review` | Review manifest naming one entry's PDF in each reading theme | Advisory review JSON with per-check states and findings merged across themes; exit 1 only with `--gate` |
 | `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |
@@ -386,6 +387,14 @@ bibliomatics appearances verify --config appearances.json --manifest build/appea
 ```
 
 `check` runs the static appearance contract without a browser and exits 0 when every appearance can be derived from the primary layout, 1 when at least one must be rendered separately (the report says which and why) and 2 on a usage or input error. `render` lays the primary appearance out once, prints every derivable appearance from that layout, renders refused appearances separately unless `--no-fallback` is given, runs the production gates and writes the manifest. It exits 0 when every appearance was produced and every gate passed, 1 otherwise, and 2 on a usage or configuration error. `--release` refuses the draft-untagged mode. `verify` re-checks a manifest without rendering, for example after a render-cache hit: every output must exist with its recorded SHA-256 and size, every gate must have passed (a `not-run` preflight is accepted only when no preflight manifest is configured), every derived output needs a passed edition comparison, and the manifest must name the current configuration, renderer and embedded hook and loader. It exits 0 when everything matches, 1 with findings otherwise and 2 on a usage error; `--release` also refuses a draft manifest. See [several appearances from one layout](../guides/rendering.md#several-appearances-from-one-layout-preview) for the configuration, gates and limits.
+
+### Check an edition for incremental layout units
+
+```bash
+bibliomatics units check --config units.json --report build/units-contract.json
+```
+
+`check` runs the static contract for [incremental layout units](../architecture/incremental-units-design.md) on a converted edition, without a browser: part boundaries and the print index must be forced recto breaks, page-number generated content must use declared forms, the folio must be one continuous decimal margin box on every page, running strings and body counters must be declared, index occurrence anchors must be section-local, and every fragment link must reach a non-void element. It exits 0 when the edition can be built from units, 1 when it cannot (the report lists every refusal and the planned units) and 2 on a usage or input error. Building and assembling units is not available yet. See [incremental layout units](../guides/rendering.md#incremental-layout-units-contract-preview).
 
 ### Review one entry across reading themes
 

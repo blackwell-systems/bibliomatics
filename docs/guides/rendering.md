@@ -182,6 +182,62 @@ review on the actual artifacts. A cache hit is not verification. Do not share
 page-bound index outputs between repaginated editions. A real consumer benchmark
 and full release integration are still required.
 
+## Incremental layout units (contract preview)
+
+[Incremental layout units](../architecture/incremental-units-design.md)
+rebuild one edition from separately rendered parts, so an edit renders only
+the parts it changes. Only the static contract is available so far:
+
+    bibliomatics units check --config units.json --report build/units-contract.json
+
+with a trusted configuration (relative paths resolve against its directory):
+
+    {
+      "schema_version": 1,
+      "entry": "build/book.html",
+      "split": {"by": "part", "isolate_index": true},
+      "running_strings": [{"name": "chapter", "from": "h2"}],
+      "page_references": [".pageref a::after"],
+      "local_counters": ["station"]
+    }
+
+`check` reads the converted edition and every stylesheet it links, without a
+browser, and refuses anything it cannot verify:
+
+- **Boundaries.** Units start at every part heading (`h1.sect0`), after
+  front matter; with `isolate_index` the print index is the last unit. Each
+  boundary element's cascaded `break-before` must be `right` (or `recto`). The
+  cascade is evaluated for type, ID and class selectors joined by descendant or
+  child combinators, with specificity, `!important`, order and `@media print`,
+  `all` or `screen`; any other selector or at-rule that sets `break-before` is
+  refused.
+- **Page references.** Generated content that prints a link target's page
+  must be exactly `target-counter(attr(href url), page)` on the contents
+  (`#toc a::after`), the print index (`.tbk-index-page::after`) or a declared
+  `page_references` selector. `target-counters`, `target-text` and
+  `counter(page)` outside a margin box are refused.
+- **Folios.** One margin box of the base `@page` rule prints exactly
+  `counter(page)`; no page selector (for example `:blank`) may change it.
+  `@page :first` rules and any `counter-reset`, `counter-increment` or
+  `counter-set` of the page counter are refused, so page-label resets and
+  unnumbered blanks are not supported.
+- **Cross-unit state.** Every named string (`string-set`, `string()`) must be
+  declared in `running_strings` and set only by its declared element; margin
+  boxes may print no counter but the folio; body counters must be declared in
+  `local_counters`, asserting that each is reset inside every unit; running
+  elements are refused.
+- **Anchors.** Index occurrence anchors must be section-local (convert with
+  `:tbk-index-anchors: section`, see [print index](print-index.md)); every
+  fragment link must reach an element with that ID that is not a void element;
+  IDs must be unique.
+- **Styles.** Style elements are refused (convert with linked stylesheets);
+  inline style attributes that set generated content, counters, strings,
+  named pages or left/right breaks are refused.
+
+It exits 0 when the edition can be built from units, 1 when it cannot (the
+report lists every refusal and the planned units) and 2 on a usage or input
+error. Rendering and assembling units are not available yet.
+
 ## Several appearances from one layout (preview)
 
 `bibliomatics appearances` renders N appearances of one edition, for example

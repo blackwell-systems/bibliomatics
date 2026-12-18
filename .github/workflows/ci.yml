@@ -52,6 +52,11 @@ jobs:
           path: build/cli-discovery/
           if-no-files-found: error
       - run: gem install asciidoctor -v 2.0.23 --no-document --user-install
+      - name: Test the print-index extension and the units contract through Asciidoctor
+        run: |
+          gems=$(ruby -r rubygems -e 'print Gem.user_dir')
+          export PATH="$gems/bin:$PATH"
+          BOOKTOOL_REQUIRE_ASCIIDOCTOR=1 go test ./internal/asciidoc ./internal/units -run 'PrintIndex|ConvertedEdition' -v
       - name: Extract bundled parser and validate real document
         run: |
           /tmp/bibliomatics assets --dir /tmp/bibliomatics-assets

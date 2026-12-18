@@ -45,6 +45,8 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `appearances check` | rendering | local-read-write | check which appearances share the primary layout (no browser) |
 | `appearances render` | rendering | trusted-execution | lay out once, print every derivable appearance, render the rest separately |
 | `appearances verify` | rendering | local-read-write | re-check a render manifest's outputs, gates and identity |
+| `units` | rendering | local-read-write | check whether an edition can be built from incremental layout units |
+| `units check` | rendering | local-read-write | check the static unit contract of a converted edition (no browser) |
 | `pdf-verify` | rendering | trusted-toolchain | preflight PDF pages, text, fonts and named destinations |
 | `pdf-review` | rendering | trusted-toolchain | review one entry rendered in several themes: parity, links, raw IDs, expected text and index pages |
 | `pdf-compare` | rendering | trusted-toolchain | compare edition content or exact PDF bytes |
