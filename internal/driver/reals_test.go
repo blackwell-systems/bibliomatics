@@ -1,6 +1,9 @@
 package driver
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 // Pairs of a number as the browser wrote it and as the CLI 11.6.1 output
 // holds it after mupdf, taken from the D0 spike (run 50247664070).
@@ -23,6 +26,27 @@ func TestMupdfReal(t *testing.T) {
 		}
 		if got := mupdfReal(v); got != p[1] {
 			t.Errorf("%s: got %s, want %s", p[0], got, p[1])
+		}
+	}
+}
+
+func TestFormatReal(t *testing.T) {
+	for _, p := range mupdfPairs {
+		v, ok := number(pdfReal(p[0]))
+		if !ok {
+			t.Fatal(p)
+		}
+		if got := FormatReal(float32(v)); got != p[1] {
+			t.Errorf("%s: got %s, want %s", p[0], got, p[1])
+		}
+	}
+	// Every written real reads back as the same single-precision value,
+	// including a destination top 1/512 px below a whole pixel, in points.
+	for _, v := range []float32{528.998046875 * 0.75, 529 * 0.75, 0.75 / 4096, -3.0517578125e-05, 793.70078740157 * 0.75} {
+		got := FormatReal(v)
+		back, err := strconv.ParseFloat(got, 32)
+		if err != nil || float32(back) != v {
+			t.Errorf("%v: wrote %s, reads back as %v (%v)", v, got, back, err)
 		}
 	}
 }

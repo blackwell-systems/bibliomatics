@@ -115,3 +115,10 @@ func pow10(k int) *big.Int {
 	}
 	return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(k)), nil)
 }
+
+// FormatReal writes a single-precision PDF real exactly as the Vivliostyle
+// CLI's mupdf save and the driver's post-processing write it (for example
+// a recomputed destination top), so a caller can match the PDFs' text.
+func FormatReal(v float32) string {
+	return mupdfReal(float64(v))
+}
