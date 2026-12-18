@@ -19,7 +19,7 @@ For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/
 [#52](https://github.com/blackwell-systems/bibliomatics/issues/52) NP0 is measured: the [parser profile](examples/parsing/README.md) on the same fixture through 2,000 pages, [run 50047915455](https://github.com/blackwell-systems/bibliomatics/actions/runs/50047915455).
 - **Scaling.** Parsing grows about linearly, 2.43 s at 68,000 words, under 0.5% of a monolithic render.
 - **Includes** add about 1 ms each.
-- **Re-parsing.** `dependencies` and `check` each parse again; parse-once reuse under #49 addresses this. NP1 (survey of existing native implementations) is in progress.
+- **Re-parsing.** `dependencies` and `check` each parse again; parse-once reuse under #49 addresses this. The NP1 [desk survey](examples/parsing/np1-survey.md) shortlists acdc, asciidoc-parser and Asciidoctor.js 4.x for measurement (nothing built or run yet); no maintained standard-library-only Go parser exists.
 
 [#49](https://github.com/blackwell-systems/bibliomatics/issues/49): the first increment is merged as [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) at 86083ca (batch render scheduling).
 - **Batch scheduling.** `render-cache --plan` runs with a bounded continuous worker pool, ownership and cancellation.

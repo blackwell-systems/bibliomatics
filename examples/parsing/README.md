@@ -197,6 +197,8 @@ the whole orchestration.
 
 ## Recorded results
 
+NP1, the survey of existing non-Ruby implementations and the proposed differential measurement, is in [np1-survey.md](np1-survey.md).
+
 [Run 50047915455](https://github.com/blackwell-systems/bibliomatics/actions/runs/50047915455) (2da85c2, scales 16 to 2,000, three variants, three repetitions) passed every required check.
 
 | Monolithic fixture | Words | `parse` (s) | `convert-html` (s) | `document` / `lint` / `references` (s) |

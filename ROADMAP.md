@@ -29,7 +29,7 @@ Observed adoption defect [#7](https://github.com/blackwell-systems/bibliomatics/
 
 [Native incremental AsciiDoc processing #52](https://github.com/blackwell-systems/bibliomatics/issues/52) starts with NP0, a [parser profile](examples/parsing/README.md) of the existing Asciidoctor path on the same public fixture. NP0 is measured through 2,000 pages: parsing grows about linearly and is a small share of rendering; includes and repeated parses across commands are the main costs.
 
-For #49 P1, `parse`, `dependencies` and `check` can opt in to [reusing parse snapshots](docs/architecture/parser-validation.md#reuse-parse-snapshots) bound to their exact inputs, so a check loop parses each entry once per source state. Release checks always parse fresh. At 2,000 pages a `check` with a reused snapshot takes 0.111 s against 2.26 s fresh ([#49](https://github.com/blackwell-systems/bibliomatics/issues/49#issuecomment-7826070845)). NP1, a survey of existing native implementations, is in progress.
+For #49 P1, `parse`, `dependencies` and `check` can opt in to [reusing parse snapshots](docs/architecture/parser-validation.md#reuse-parse-snapshots) bound to their exact inputs, so a check loop parses each entry once per source state. Release checks always parse fresh. At 2,000 pages a `check` with a reused snapshot takes 0.111 s against 2.26 s fresh ([#49](https://github.com/blackwell-systems/bibliomatics/issues/49#issuecomment-7826070845)). The NP1 [desk survey](examples/parsing/np1-survey.md) shortlists acdc (Rust), asciidoc-parser (Rust) and Asciidoctor.js 4.x for a differential measurement; none offers incremental parsing, and a cold parse is already under 0.5% of a render.
 
 ## Documentation workstream
 
