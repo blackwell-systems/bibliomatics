@@ -206,6 +206,21 @@ class Images(unittest.TestCase):
             appearance.image_size("p.gif", b"GIF89a")
 
 
+class Units(unittest.TestCase):
+    def test_wrapper_skips_measuring_renders(self):
+        import os
+        import subprocess
+        import geometry_units
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = geometry_units.wrapper(root, dict(report="pl4-run.json", derived=[]))
+            self.assertTrue(os.access(script, os.X_OK))
+            text = script.read_text()
+            self.assertIn('*-measure*) exec', text)
+            self.assertIn("PL4_SPEC=", text)
+            self.assertEqual(subprocess.run(["sh", "-n", str(script)]).returncode, 0)
+
+
 class Raster(unittest.TestCase):
     def test_ppm(self):
         with tempfile.TemporaryDirectory() as tmp:

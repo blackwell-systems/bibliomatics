@@ -35,9 +35,9 @@ on:
         options: ['none', 'svg', 'png']
         default: 'none'
       mode:
-        description: research (geometry-change probe), production (no probe), profile (probe plus print profile) or draft (production, untagged, DRAFT ONLY)
+        description: research (geometry-change probe), production (no probe), profile (probe plus print profile) draft (production, untagged, DRAFT ONLY) or units (PL4 per layout unit, chapter split, 2 workers)
         type: choice
-        options: ['research', 'production', 'profile', 'draft']
+        options: ['research', 'production', 'profile', 'draft', 'units']
         default: 'research'
       dpi:
         description: Resolution of the full-page color raster comparison of every page
@@ -119,6 +119,11 @@ jobs:
           if [ "$THEMES" = "two" ]; then others=""; fi
           if [ "$PRIMARY" = "light" ]; then themes="light,dark"; else themes="dark,light"; fi
           if [ -n "$others" ]; then themes="$themes,$others"; fi
+          if [ "$MODE" = "units" ]; then
+            python3 examples/pagination/geometry_units.py --browser "$CHROME" --out build/geometry \
+              --scale "$SCALE" --chapters "$CHAPTERS" --themes "$themes" --theme-style "$STYLE" --dpi "$DPI"
+            exit 0
+          fi
           python3 examples/pagination/geometry.py --browser "$CHROME" --out build/geometry \
             --scale "$SCALE" --chapters "$CHAPTERS" --themes "$themes" --theme-style "$STYLE" \
             --themed-images "$THEMED" --dpi "$DPI" --samples "$SAMPLES" --lanes "$lanes" "${flags[@]}"
@@ -127,7 +132,9 @@ jobs:
         run: |
           test -f build/geometry/report.json || exit 0
           jq '{passed, contracts: (.contracts // {} | map_values({accepted, reason})), wide_refused,
-               timing: (.timing // {} | {median, refused}),
+               timing: (if .pl4 then .timing else (.timing // {} | {median, refused}) end),
+               units: (if .pl4 then (.equivalence // {} | map_values({units: .units.passed, control: .control.passed,
+                 masked: .units.structure.masked_differing_lines})) else null end),
                profile: (.print_profile // {} | {hook, comparisons: (.comparisons // {} | map_values(.structure.masked_differing_lines))}),
                lanes: .derived_run.hook.lanes,
                derived: [.derived_run.hook.derived[]? | {theme, lane, printed, refused, transform: (.transform | {mapped, set, images, residue, image_errors})}],
@@ -148,7 +155,6 @@ jobs:
             build/geometry/*/*.pdf
             build/geometry/*/*.log
             build/geometry/*/*.preflight.json
-            build/geometry/compare/
-            build/geometry/compare-alt/
+            build/geometry/compare*/
             build/geometry/derived/print-profile/*.pdf
             build/geometry/derived/print-profile/*.txt
