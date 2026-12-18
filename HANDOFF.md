@@ -11,14 +11,15 @@ For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/
 - **Partitioning.** Spine partitioning with reconciliation or splicing is equivalent through 2,021 pages.
 - **Assembled units.** Equivalent at 2,013 pages: 223 s against 872 s unpatched, and 59 s against 96 s with the patch.
 - **PL0 controls.** Front-matter roman labels and paged footnotes pass in light and dark. Spine layouts refuse uncounted front matter.
-- **Open:** PL2 stress cases, repetitions, and tagging of assembled PDFs. The maintainer declined an upstream submission; use in real builds means carrying the patch.
+- **Upstream fix.** The same cost is fixed upstream in Core 2.46.0 (CLI 11.5.0 and later). At 2,021 pages on one runner CLI 11.6.1 renders in 116 s against 814 s for 11.3.3, and its spliced spine and assembled units are equivalent ([run 50201503807](https://github.com/blackwell-systems/bibliomatics/actions/runs/50201503807)). Upgrading replaces the patch; output differs slightly from 11.3.3, so consumers re-prove.
+- **Open:** PL3 incremental unit reuse (in progress), PL2 stress cases, repetitions, and tagging of assembled PDFs.
 - **Evidence:** [#51 updates](https://github.com/blackwell-systems/bibliomatics/issues/51#issuecomment-7806573480).
 - **Main commits:** the main commits carrying this work run from d168203 through a01d705, plus this documentation update. No release or production pin change.
 
 [#52](https://github.com/blackwell-systems/bibliomatics/issues/52) NP0 is measured: the [parser profile](examples/parsing/README.md) on the same fixture through 2,000 pages, [run 50047915455](https://github.com/blackwell-systems/bibliomatics/actions/runs/50047915455).
 - **Scaling.** Parsing grows about linearly, 2.43 s at 68,000 words, under 0.5% of a monolithic render.
 - **Includes** add about 1 ms each.
-- **Re-parsing.** `dependencies` and `check` each parse again. Parse-once reuse under #49 is the cheapest next step; NP1 has not started.
+- **Re-parsing.** `dependencies` and `check` each parse again; parse-once reuse under #49 addresses this. NP1 (survey of existing native implementations) is in progress.
 
 [#49](https://github.com/blackwell-systems/bibliomatics/issues/49): the first increment is merged as [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) at 86083ca (batch render scheduling).
 - **Batch scheduling.** `render-cache --plan` runs with a bounded continuous worker pool, ownership and cancellation.

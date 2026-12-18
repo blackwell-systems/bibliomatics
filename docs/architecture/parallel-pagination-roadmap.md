@@ -101,12 +101,12 @@ An opt-in consumer trial must use its authorized private workspace, same pinned 
 
 | Phase | State | Decision/gate |
 | --- | --- | --- |
-| PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls implemented as opt-in designs, not yet measured | Public fixture and instrumented baseline |
+| PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls measured in light and dark | Public fixture and instrumented baseline |
 | PL1 | Exit met on the synthetic fixture: spine items and independent units render; [results](../../examples/pagination/results/partition/README.md) | Existing renderer first |
-| PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines) and 29 pages (assembled units); stress cases open | Bounded reconciliation and valid assembly |
-| PL3 | Planned | Dependency-correct incremental reuse |
+| PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines, assembled units); stress cases open | Bounded reconciliation and valid assembly |
+| PL3 | Started: incremental unit reuse in the harness | Dependency-correct incremental reuse |
 | PL4 | Planned, exploratory | Geometry/appearance equivalence or separate render |
-| PL5 | Research patch started after profiling, by explicit maintainer decision; see the patch ledger below | Smallest justified upstream change/fork; explicit decision |
+| PL5 | Root cause fixed upstream in Core 2.46.0; the research patch is superseded by upgrading (see below) | Smallest justified upstream change/fork; explicit decision |
 | PL6 | Planned | Independent correctness, benchmark and opt-in adoption |
 
 PL4 profiling may run alongside PL1–PL3 once PL0 establishes the baseline. PL5 is conditional, not a prerequisite for useful earlier work. Each checkpoint records exact source revisions, commands, artifacts, successful and failed gates, remaining limitations and rollback. Stop or narrow the experiment if the maintenance burden outweighs measured benefit. The existing sequential renderer and accepted publication pipeline remain available throughout.
@@ -114,6 +114,8 @@ PL4 profiling may run alongside PL1–PL3 once PL0 establishes the baseline. PL5
 ## Findings to date and patch ledger
 
 **Root cause.** A CPU profile of the monolithic render showed the cost that grows with document length. `getFirstInFlowElementAtOrAfter` (Core 2.45.1 `ops.ts:1280`) finds a page's first block with a TreeWalker that descends into every earlier element, so page layout is quadratic in document length. Partitioning hid this by keeping each document short.
+
+**Upstream fix.** Vivliostyle fixed the same search in Core and Viewer 2.46.0 ([vivliostyle.js #2217](https://github.com/vivliostyle/vivliostyle.js/pull/2217), 2026-11-03), included in CLI 11.5.0 and later. On the same runner at 2,021 pages, CLI 11.6.1 (Core 2.47.2) renders the monolithic fixture in 116 s against 814 s for 11.3.3, and the spliced spine and assembled units remain equivalent on it ([results](../../examples/pagination/results/partition/README.md#renderer-upgrade-cli-1161)). Its output is not identical to 11.3.3 (sub-point crop box and small raster differences), so a consumer upgrade needs a fresh proof. Lesson: check upstream release notes before profiling a pinned dependency.
 
 **The patch.** The research patch `offset-walk` (`examples/pagination/renderer_patch.py`) rejects whole subtrees that end before the target offset. It made a 2,021-page monolithic render 5.9x faster (layout 7.8x), with output equivalent under every edition rule. See the [results](../../examples/pagination/results/partition/README.md).
 
@@ -123,15 +125,15 @@ Patch ledger:
 - **Identity.** It applies only when the viewer bundle digest equals the pinned release (`fcc36dd4…`). The patched digest (`50d1e726…`) is recorded in every report.
 - **Rollback.** Reinstall the locked packages (`npm ci`), or omit `renderer_patch.py`. Nothing else depends on the patch.
 - **Compatibility.** It is verified only for Core and Viewer 2.45.1. Any renderer upgrade refuses to patch until the patch is re-derived from the new source and re-verified with `test_offset_walk.mjs` and the `patch` experiment.
-- **Upstream.** The intended route is an upstream change to Vivliostyle Core, with a synthetic reproduction and the equivalence evidence, subject to maintainer approval of the public submission.
+- **Upstream.** Already fixed upstream (Core 2.46.0); no submission is needed. The patch remains only as a research control for 11.3.3.
 - **Security updates.** A renderer security release takes precedence. The patch is then dropped or re-derived; it is never applied to an unverified bundle.
-- **Production use.** Requires either the upstream change or a separate explicit decision to maintain a patch.
+- **Production use.** Not recommended: upgrade to CLI 11.5.0 or later instead.
 
 ## Next steps
 
-1. **Upstream proposal.** Propose the offset-walk fix to Vivliostyle Core, with maintainer approval.
-2. **Assembled units at full scale.** Measure them with and without the patch: the patch speeds each document, and units add parallelism.
-3. **Remaining controls.** Complete the PL0 controls (page-label resets, paged footnotes) and the PL2 stress cases before any consumer trial.
-4. **Consumer trial.** An opt-in trial in a consumer's private workspace, under PL6, with the patched renderer and the existing independent gates.
+1. **PL3 incremental reuse.** Re-render only the units an edit affects, keyed on their inputs and incoming layout state, through the #49 cache, and prove each edited result equivalent to a clean render.
+2. **PL2 stress cases.** A changed page count, a moved target and a digit-width transition.
+3. **Upgrade consumers.** A consumer moving to CLI 11.5.0 or later re-proves its editions; partitioning and units are then measured on the upgraded renderer.
+4. **Remaining gaps.** Repeated samples and tagging of assembled PDFs.
 
 The existing sequential renderer and accepted publication pipeline remain available throughout. No release or production pin change is implied.

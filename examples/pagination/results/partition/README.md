@@ -1,8 +1,8 @@
-# PL1, PL2 and renderer patch measurements
+# PL1, PL2, renderer patch and upgrade measurements
 
 Recorded 2026-12-17 from the `pagination-baseline` workflow on ubuntu-24.04
 (four cores) with Chrome for Testing 152.0.7977.75, Vivliostyle CLI 11.3.3 and
-Core/Viewer 2.45.1. Each run renders its own monolithic control and every
+Core/Viewer 2.45.1 unless a section names another renderer. Each run renders its own monolithic control and every
 candidate sequentially on one runner and port. Compare timings only within a
 run, because runners differ. Each value is one sample. Artifacts are retained
 for seven days; the linked runs hold the reports.
@@ -27,6 +27,26 @@ for seven days; the linked runs hold the reports.
 **Effect of the patch.** It makes the monolithic render 5.9x faster at 2,021 pages (layout 7.8x) with identical output. With it, the spliced spine (133 + 3 s at 2,021 pages) is no faster than the patched monolithic.
 
 **Source.** The [CPU profile](https://github.com/blackwell-systems/bibliomatics/actions/runs/50060113152) of the unpatched 515-page render attributed about 60% of renderer time to the offset search that the patch bounds. The patch and its checks are described in the [README](../../README.md#research-renderer-patch).
+
+## Renderer upgrade (CLI 11.6.1)
+
+Upstream fixed the same quadratic page-start search in Vivliostyle Core and Viewer 2.46.0 ([vivliostyle.js #2217](https://github.com/vivliostyle/vivliostyle.js/pull/2217), released 2026-11-03); CLI 11.5.0 and later include it. The harness selects CLI 11.6.1 (Core and Viewer 2.47.2) with `--renderer 11.6.1`, installed from its own lockfile in `examples/pagination/renderers/11.6.1`. The `upgrade` experiment renders every variant on one runner: 2,021 pages, 48 chapters, light theme ([50201503807](https://github.com/blackwell-systems/bibliomatics/actions/runs/50201503807)).
+
+| Renderer | Layout | Render (s) | Layout phase (s) | Run total (s) | Equivalent |
+| --- | --- | ---: | ---: | ---: | --- |
+| 11.3.3, unpatched | monolithic | 814 | 786 | 829 | reference |
+| 11.3.3, offset-walk | monolithic | 111 | 83 | 145 | yes, to 11.3.3 unpatched |
+| 11.6.1 | monolithic | 116 | 93 | 155 | reference for 11.6.1 |
+| 11.6.1 | spliced spine, chapter split | 61 + 2 (stand-in) | | 108 | yes, to 11.6.1 monolithic |
+| 11.6.1 | assembled units, pipelined, 2 workers | 84 (unit wall time) | | 116 | yes, to 11.6.1 monolithic |
+
+"Run total" includes conversion, assembly and verification; the 11.6.1 monolithic total also includes the cross-version comparison below.
+
+**Effect of the upgrade.** CLI 11.6.1 renders the monolithic fixture 7.0x faster than 11.3.3 (layout 8.5x), about the same as the offset-walk patch, so the patch is unnecessary once a consumer upgrades. Partitioning still helps on top of the upgrade: the spliced spine and assembled units are equivalent to the 11.6.1 monolithic render and need less renderer time.
+
+**Cross-version comparison (diagnostic).** 11.6.1 against 11.3.3 unpatched: the same page count, text on every page and logical anchor pages. The findings are a crop box 0.001 pt narrower on every page (419.527 against 419.528 pt), and a strip a few pixel rows high that differs in the sampled rasters of two pages (the table of contents and one index page). Upgrading a consumer therefore needs its own fresh proof; it is not output-identical.
+
+**File size.** The 11.6.1 PDF is 15.0 MB against 4.8 MB, because it stores no objects in compressed object streams (11.3.3 stores 99,204). Rewriting it with `qpdf --object-streams=generate` gives 4.2 MB. The assembled 11.6.1 PDF, written by the harness, is 4.0 MB.
 
 ## Partitioned layouts with the unpatched renderer
 

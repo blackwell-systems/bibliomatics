@@ -4,9 +4,11 @@
 
 Choose among the next steps in the [roadmap](parallel-pagination-roadmap.md#next-steps):
 
-- an upstream proposal for the `offset-walk` renderer fix (needs maintainer approval);
-- assembled units at full scale, with and without the patch;
-- the open PL0 controls (page-label resets, paged footnotes) and the PL2 stress cases.
+- PL3 incremental unit reuse (in progress);
+- the PL2 stress cases;
+- repeated samples and tagging of assembled PDFs.
+
+The quadratic layout cost is fixed upstream (Core 2.46.0, CLI 11.5.0 and later); measure new work on CLI 11.6.1 (`--renderer 11.6.1`) as well as the 11.3.3 baseline.
 
 Keep the standard publishing path available throughout.
 
@@ -19,7 +21,7 @@ The maintainer authorized:
 The maintainer has not authorized:
 - a release or production pin change;
 - a distributed renderer fork;
-- an upstream submission.
+- an upstream submission (no longer needed: the fix is upstream).
 
 ## What is verified (2026-12-17)
 
@@ -28,15 +30,16 @@ The maintainer has not authorized:
 - **PL2 spines.** The reconciled (two-pass) and spliced (one pass plus a stand-in blank render) spines are equivalent to the monolithic render through 2,021 pages in light, and through 515 pages in dark, except for destination names.
 - **PL2 assembly.** Assembled units are equivalent under every edition rule, including names, at 29 pages in light and dark.
 - **Renderer patch.** `offset-walk` (`renderer_patch.py`, checked by `test_offset_walk.mjs`) is equivalent to the unpatched renderer under every edition rule at 515 and 2,021 pages. At 2,021 pages it reduces the monolithic render from 816 s to 139 s. With the patch, the spliced spine is no faster than the monolithic render at that size.
+- **Upgrade.** CLI 11.6.1 renders 2,021 pages in 116 s against 814 s for 11.3.3 on one runner; its spliced spine and assembled units are equivalent to its monolithic render. Its output differs slightly from 11.3.3 ([results](../../examples/pagination/results/partition/README.md#renderer-upgrade-cli-1161)).
+- **Assembled units at full scale.** Equivalent at 2,013 pages: 223 s against 872 s unpatched, 59 s against 96 s patched.
+- **PL0 controls.** Front-matter roman labels and paged footnotes pass in light and dark.
 - **Profiling.** `--profile-cpu` and the `profile` experiment produce mapped CPU profiles of layout.
 
 **Still open:**
-- page-label resets and paged footnotes;
 - the named PL2 stress cases;
+- PL3 incremental reuse;
 - repeated samples;
-- tagging of assembled PDFs;
-- a full-scale assembled timing;
-- any consumer trial.
+- tagging of assembled PDFs.
 
 ## Historical PL0 notes
 
