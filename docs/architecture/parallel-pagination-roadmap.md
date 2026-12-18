@@ -103,7 +103,7 @@ An opt-in consumer trial must use its authorized private workspace, same pinned 
 | --- | --- | --- |
 | PL0 | [Hosted baseline measured](../../examples/pagination/results/hosted/README.md); exact progress markers, whole-tree CPU and blank-page rasters added; page-label reset and paged footnote controls measured in light and dark | Public fixture and instrumented baseline |
 | PL1 | Exit met on the synthetic fixture: spine items and independent units render; [results](../../examples/pagination/results/partition/README.md) | Existing renderer first |
-| PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines, assembled units); stress cases (page count, moved targets, digit transitions, bounded non-convergence) pass at 29 pages | Bounded reconciliation and valid assembly |
+| PL2 | Harness prototypes equivalent through 2,021 pages (reconciled and spliced spines, assembled units); stress cases (page count, moved targets, digit transitions, bounded non-convergence) equivalent at 29 and 515 pages; printed cross-unit page numbers limit reuse | Bounded reconciliation and valid assembly |
 | PL3 | Measured on the synthetic fixture: exact-key unit reuse, folio overlay and stable index anchors, equivalent through 2,021 pages; tagged assembly; every local edit 12 to 19x faster than monolithic at 2,021 pages (8 to 12 s against about 150 s), and an empty cache faster too; [results](../../examples/pagination/results/partition/README.md#incremental-units-pl3) | Dependency-correct incremental reuse |
 | PL4 | Measured on the synthetic fixture: one layout printed per appearance, equivalent per theme through 2,021 pages, 64% saving for five appearances at 2,021 pages (726.7 s to 264.3 s); [design note](geometry-reuse-design.md); [results](../../examples/pagination/results/partition/README.md#one-layout-several-appearances-pl4) | Geometry/appearance equivalence or separate render |
 | PL5 | Root cause fixed upstream in Core 2.46.0; the research patch is superseded by upgrading (see below) | Smallest justified upstream change/fork; explicit decision |
@@ -133,7 +133,7 @@ Patch ledger:
 
 1. **Productize PL4** per the [design note](geometry-reuse-design.md): `bibliomatics appearances check|render`, embedded digest-pinned hook, static contract in Go, fail-closed gates, per-appearance fallback. AGPL review of the hook before release.
 2. **Then PL3** as a supported mode (folio overlay, stable anchors, tagged assembly), with multi-output cache entries so PL4 appearances can be cached per unit.
-3. **PL2 stress cases at 515 and 2,021 pages.**
+3. **PL2 at 2,021 pages,** and an explicit fixed-width page-number slot design option for consumers that print cross-unit page numbers.
 4. **Upgrade consumers.** A consumer moving to CLI 11.5.0 or later re-proves its editions, then adopts parse reuse, batch themes, PL4 and PL3 as each is proven.
 5. **Memory-aware worker admission (#49).** Keep multiple render workers as an option, admitted by available memory, with a stable port per output so destination names stay comparable.
 
