@@ -1,0 +1,84 @@
+{
+ "metadata": {
+  "http://purl.org/dc/terms/title": [
+   {
+    "v": "Field (instruments) & notes \u00fc"
+   }
+  ],
+  "http://purl.org/dc/terms/creator": [
+   {
+    "v": "A. Writer"
+   }
+  ],
+  "http://purl.org/dc/terms/language": [
+   {
+    "v": "en-GB"
+   }
+  ]
+ },
+ "toc": [
+  {
+   "id": "viv-id-http:003a:002f:002flocalhost:003a14591:002fvivliostyle:002fbook:002ehtml:0023s1",
+   "title": "Sector one",
+   "children": [
+    {
+     "id": "viv-id-http:003a:002f:002flocalhost:003a14591:002fvivliostyle:002fbook:002ehtml:0023s1a",
+     "title": "Instrument (0)",
+     "children": [
+      {
+       "id": "viv-id-http:003a:002f:002flocalhost:003a14591:002fvivliostyle:002fbook:002ehtml:0023s1a1",
+       "title": "Leaf \u00fc",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "viv-id-http:003a:002f:002flocalhost:003a14591:002fvivliostyle:002fbook:002ehtml:0023s1b",
+     "title": "Instrument 1",
+     "children": []
+    }
+   ]
+  },
+  {
+   "id": "viv-id-http:003a:002f:002flocalhost:003a14591:002fvivliostyle:002fbook:002ehtml:0023s2",
+   "title": "Sector two",
+   "children": []
+  },
+  {
+   "id": "viv-id-http:003a:002f:002flocalhost:003a14591:002fvivliostyle:002fbook:002ehtml:0023s3",
+   "title": "Sector three",
+   "children": []
+  }
+ ],
+ "page_progression": "ltr",
+ "viewer_core_version": "2.47.2",
+ "browser_version": "Chrome/159.0.8154.112",
+ "page_sizes": [
+  {
+   "width": 510.23625000000004,
+   "height": 685.9845,
+   "bleed_inset": 36.850425,
+   "bleed": 8.50395
+  },
+  {
+   "width": 510.23625000000004,
+   "height": 685.9845,
+   "bleed_inset": 36.850425,
+   "bleed": 8.50395
+  },
+  {
+   "width": 685.9845,
+   "height": 510.23625000000004,
+   "bleed_inset": 36.850425,
+   "bleed": 8.50395,
+   "rotation": "rotate-left"
+  },
+  {
+   "width": 510.23625000000004,
+   "height": 685.9845,
+   "bleed_inset": 36.850425,
+   "bleed": 8.50395,
+   "rotation": "rotate-right"
+  }
+ ]
+}
