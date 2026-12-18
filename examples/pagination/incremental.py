@@ -80,6 +80,13 @@ def write_atomic(path, text):
     os.replace(tmp, path)
 
 
+def write_atomic_bytes(path, data):
+    path = Path(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
 def content_id(document, source, styles, assets, toolchain):
     """Digest of everything that determines a unit's layout geometry.
 

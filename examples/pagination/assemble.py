@@ -21,6 +21,7 @@ Every rewrite fails closed: an unknown anchor, a destination on a dropped
 page, a second outline or unsupported catalog state is an error. Python
 standard library and the qpdf CLI only.
 """
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -154,7 +155,7 @@ def text(value):
     return value[2:]
 
 
-def assemble(units, out, document_url, work):
+def assemble(units, out, document_url, work, check=True):
     """Concatenate unit PDFs and rewrite destinations, links and outline.
 
     ``units`` lists dicts with ``pdf`` (path), ``document`` (the spine item
@@ -167,7 +168,8 @@ def assemble(units, out, document_url, work):
     documents = [u["document"] for u in units]
     if len(set(documents)) != len(documents):
         raise ValueError("duplicate unit document")
-    graphs = [Graph(u["pdf"]) for u in units]
+    with ThreadPoolExecutor(max_workers=4) as pool:  # One qpdf process per unit.
+        graphs = list(pool.map(lambda u: Graph(u["pdf"]), units))
     lengths = [u["pages"] for u in units]
     first = starts(lengths)
     for unit, graph in zip(units, graphs):
@@ -324,5 +326,6 @@ def assemble(units, out, document_url, work):
     update = work / "assemble.json"
     update.write_text(json.dumps({"qpdf": [merged.header, changed]}))
     subprocess.run(["qpdf", str(stage), f"--update-from-json={update}", str(out)], check=True)
-    subprocess.run(["qpdf", "--check", str(out)], check=True, stdout=subprocess.DEVNULL)
+    if check:  # A caller that rewrites the file again checks the final file instead.
+        subprocess.run(["qpdf", "--check", str(out)], check=True, stdout=subprocess.DEVNULL)
     return report

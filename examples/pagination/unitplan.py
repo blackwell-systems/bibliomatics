@@ -671,12 +671,25 @@ def build_overlay(path, record, args, cli, cache, browser=None):
     rendered = time.monotonic()
     units = [dict(pdf=finals[i]["pdf"], document=names[i], pages=lengths[i]) for i in range(count)]
     stage = path / "unfolioed.pdf"
-    report = assemble.assemble(units, stage, f"http://localhost:{args.port}/vivliostyle/book.html", path)
+    report = assemble.assemble(units, stage, f"http://localhost:{args.port}/vivliostyle/book.html", path,
+                               check=False)
     partial = path / "book.pdf.partial"
     overlaid = time.monotonic()
-    marked = path / f"folio-sheet-{size}" / "artifacts.pdf"
-    # Overlaid folios are pagination artifacts; the sheet's own tags are discarded.
-    report["folio_artifacts"] = tagging.artifacts(folios_pdf, marked, marked.parent)
+    # Overlaid folios are pagination artifacts; the sheet's own tags are discarded. The
+    # converted sheet is kept next to the cached sheet, bound to that sheet's digest.
+    # The name binds the sheet digest and the converted file's own digest, checked on reuse.
+    folder, sheet_sha = cache.root / "units" / "folios", incremental.file_digest(folios_pdf)
+    found = [f for f in folder.glob(f"artifacts-{sheet_sha}-*.pdf")
+             if f.stem.rsplit("-", 1)[1] == incremental.file_digest(f)]
+    if found:
+        marked, report["folio_artifacts"] = found[0], "reused"
+    else:
+        for old in folder.glob("artifacts-*.pdf"):
+            old.unlink()
+        staged = path / f"folio-sheet-{size}" / "artifacts.pdf"
+        report["folio_artifacts"] = tagging.artifacts(folios_pdf, staged, staged.parent)
+        marked = folder / f"artifacts-{sheet_sha}-{incremental.file_digest(staged)}.pdf"
+        incremental.write_atomic_bytes(marked, staged.read_bytes())
     overlay(stage, marked, total, partial)
     report["overlay_seconds"] = time.monotonic() - overlaid
     folios(partial, 1, total)
