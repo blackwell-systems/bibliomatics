@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -153,25 +151,11 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		return err
 	}
 	m.Roles = set
-	overlay := map[string][]byte{}
-	for href, text := range set.Sheets {
-		overlay[path.Clean(href)] = []byte(text)
+	prepared, err := NewDriverSet(set, docs)
+	if err != nil {
+		return err
 	}
-	ds := &driver.Set{Sentinels: set.Sentinels()}
-	for i, a := range order {
-		inline := map[string]string{}
-		for from, to := range set.Images[a.Name] {
-			du, err := dataURL(filepath.Join(docs[i].Dir, filepath.FromSlash(to)))
-			if err != nil {
-				return err
-			}
-			inline[from] = du
-		}
-		count := themedImageCount(docs[0].HTML, inline)
-		ds.Appearances = append(ds.Appearances, driver.Appearance{Name: a.Name, Replace: set.Replacements(i),
-			Images: inline, ImageCount: count})
-	}
-	res, err := session.RenderSet(ctx, c.Path(order[0].Entry), overlay, ds)
+	res, err := session.RenderSet(ctx, c.Path(order[0].Entry), prepared.Overlay, prepared.For(docs[0].HTML))
 	if err != nil {
 		m.RolesRefused = "sentinel layout failed: " + err.Error()
 		for _, a := range order {
