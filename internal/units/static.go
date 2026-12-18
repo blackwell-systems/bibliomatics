@@ -71,7 +71,7 @@ func newCascade(sheets []sheetRules, refuse func(string, string, ...any), releva
 			if !applies {
 				continue
 			}
-			for _, raw := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+			for _, raw := range splitTop(rule.Context[len(rule.Context)-1]) {
 				text := strings.TrimSpace(raw)
 				if strings.HasPrefix(text, ":root") {
 					text = "html" + strings.TrimPrefix(text, ":root")
@@ -141,6 +141,7 @@ type span struct {
 func spans(source string) []span {
 	var out []span
 	var stack []int
+	tree := &docTree{}
 	for _, m := range tagPattern.FindAllStringSubmatchIndex(source, -1) {
 		if m[4] < 0 {
 			continue // A comment.
@@ -161,11 +162,18 @@ func spans(source string) []span {
 			continue
 		}
 		attrs := parseAttrs(source[m[6]:m[7]])
-		e := element{tag: tag, id: attrs["id"], classes: strings.Fields(attrs["class"]), offset: m[0]}
+		e := element{tag: tag, id: attrs["id"], classes: strings.Fields(attrs["class"]), offset: m[0], attrs: attrs,
+			tree: tree, node: len(tree.nodes)}
+		parent := -1
 		var chain []element
 		for _, k := range stack {
 			chain = append(chain, out[k].chain[len(out[k].chain)-1])
 		}
+		if len(chain) > 0 {
+			parent = chain[len(chain)-1].node
+			tree.nodes[parent].kids = append(tree.nodes[parent].kids, e.node)
+		}
+		tree.nodes = append(tree.nodes, docNode{e: e, parent: parent})
 		chain = append(chain, e)
 		s := span{chain: chain, start: m[0], open: m[1], end: -1}
 		if voidTags[tag] || strings.HasSuffix(strings.TrimSpace(source[m[6]:m[7]]), "/") {
@@ -276,8 +284,13 @@ type counterOp struct {
 // parseCounters parses a counter list; def is the value when none is given.
 func parseCounters(value string, def int) ([]counterOp, error) {
 	fields := strings.Fields(value)
-	if len(fields) == 1 && fields[0] == "none" {
-		return nil, nil
+	if len(fields) == 1 {
+		switch strings.ToLower(fields[0]) {
+		case "none", "initial", "unset":
+			return nil, nil // These counter properties are not inherited: unset is initial, which is none.
+		case "inherit", "revert", "revert-layer":
+			return nil, fmt.Errorf("counter list %q (a cascade keyword that units do not evaluate)", value)
+		}
 	}
 	var ops []counterOp
 	for i := 0; i < len(fields); i++ {

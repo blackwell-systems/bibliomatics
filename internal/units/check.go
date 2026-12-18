@@ -182,6 +182,25 @@ type element struct {
 	id      string
 	classes []string
 	offset  int
+	attrs   map[string]string
+	// tree and node place the element in its parsed document, for selectors
+	// that look at children, descendants or siblings (nil when unknown).
+	tree *docTree
+	node int
+}
+
+// attr is the element's attribute value (id and class included).
+func (e element) attr(name string) (string, bool) {
+	if v, ok := e.attrs[name]; ok {
+		return v, true
+	}
+	switch name {
+	case "id":
+		return e.id, e.id != ""
+	case "class":
+		return strings.Join(e.classes, " "), len(e.classes) > 0
+	}
+	return "", false
 }
 
 func parseAttrs(s string) map[string]string {
@@ -192,31 +211,11 @@ func parseAttrs(s string) map[string]string {
 	return out
 }
 
-// scan walks the start and end tags of the document, calling visit with
-// every start tag and its ancestor chain (outermost first, the element last).
+// scan walks the start tags of the document in order, calling visit with
+// every element and its ancestor chain (outermost first, the element last).
 func scan(html string, visit func(chain []element)) {
-	var stack []element
-	for _, m := range tagPattern.FindAllStringSubmatchIndex(html, -1) {
-		if m[4] < 0 {
-			continue // A comment.
-		}
-		closing, tag := html[m[2]:m[3]] == "/", strings.ToLower(html[m[4]:m[5]])
-		if closing {
-			for i := len(stack) - 1; i >= 0; i-- {
-				if stack[i].tag == tag {
-					stack = stack[:i]
-					break
-				}
-			}
-			continue
-		}
-		attrs := parseAttrs(html[m[6]:m[7]])
-		e := element{tag: tag, id: attrs["id"], classes: strings.Fields(attrs["class"]), offset: m[0]}
-		chain := append(append([]element{}, stack...), e)
-		visit(chain)
-		if !voidTags[tag] && !strings.HasSuffix(strings.TrimSpace(html[m[6]:m[7]]), "/") {
-			stack = append(stack, e)
-		}
+	for _, s := range spans(html) {
+		visit(s.chain)
 	}
 }
 

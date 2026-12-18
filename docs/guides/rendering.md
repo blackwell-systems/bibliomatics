@@ -223,10 +223,14 @@ browser, and refuses anything it cannot verify:
   before it then ends on a page break, and `units render` renders the index
   for its actual start side (a verso start behind a lead page that assembly
   drops), so a change of side renders the index again (`start parity`). The
-  cascade is evaluated for type, ID and class selectors joined by descendant or
-  child combinators, with specificity, `!important`, order and `@media print`,
-  `all` or `screen`; any other selector or at-rule that sets `break-before` is
-  refused.
+  cascade is evaluated on the converted edition's element tree for type,
+  universal, ID, class and attribute selectors (`[a]`, `=`, `~=`, `|=`, `^=`,
+  `$=`, `*=`, with an optional `i` flag), `:root`, `:first-child`,
+  `:last-child`, `:only-child`, `:nth-child(An+B)`, `:not()`, `:is()`,
+  `:where()` and `:has()` (with a relative selector list), joined by
+  descendant, child, next-sibling or subsequent-sibling combinators, with
+  specificity, `!important`, order and `@media print`, `all` or `screen`;
+  any other selector or at-rule that sets `break-before` is refused.
 - **Page references.** Generated content that prints a link target's page
   must be exactly `target-counter(attr(href url), page)` on the contents
   (`#toc a::after`), the print index (`.tbk-index-page::after`) or a declared
@@ -252,8 +256,14 @@ browser, and refuses anything it cannot verify:
   Body counters must be declared in `local_counters`, asserting that each is
   reset inside every unit, or in `book_counters`: counters that run across
   the edition, reset only on `html`, `:root` or `body` and never printed with
-  `counters()`. Running elements are refused. Rules that set declared strings
-  or book counters must use evaluable selectors, because `units render`
+  `counters()`. Running elements are refused. Every `string-set` rule (when
+  strings are declared) and every `counter-reset`, `counter-increment` and
+  `counter-set` rule (when book counters are) must use an evaluable selector,
+  including rules whose value is `none` or names only other counters: such a
+  rule wins the cascade on the elements it matches and switches the declared
+  string or book counter off there (for example a preface excluded from the
+  chapter count). A rule that matches no element changes nothing. This is
+  required because `units render`
   computes their values at every unit boundary from the converted edition
   (the cascade over elements and their `::before` and `::after`, skipping
   `display: none` subtrees). It starts each unit from those values: the

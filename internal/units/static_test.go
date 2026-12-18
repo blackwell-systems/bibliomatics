@@ -134,3 +134,92 @@ func TestMirrorAfterKeepsEveryAfterRuleInOrder(t *testing.T) {
 		t.Fatalf("%q\n%q", got, want)
 	}
 }
+
+// A section before the first part whose chapter increment a :has() rule
+// switches off, appendices counted by a :has() rule with an attribute
+// prefix instead of chapters, and a :has() rule that matches nothing.
+const hasBook = `<!DOCTYPE html>
+<html lang="en">
+<head><title>T</title><link rel="stylesheet" href="layout.css"></head>
+<body class="book">
+<div id="header"><h1>T</h1></div>
+<div id="content">
+<div class="sect1"><h2 id="preface">About</h2><p>Read first.</p></div>
+<div class="sect1"><h2 id="intro">Introduction</h2><p>Then this.</p></div>
+<h1 id="_part_1" class="sect0">Part 1</h1>
+<div class="sect1"><h2 id="c1">One</h2><p>One.</p></div>
+<div class="sect1"><h2 id="appx-a">Tables</h2><p>A.</p></div>
+<h1 id="_part_2" class="sect0">Part 2</h1>
+<div class="sect1"><h2 id="c2">Two</h2><p>Two.</p></div>
+<div class="sect1"><h2 id="appx-b">Codes</h2><p>B.</p></div>
+<h1 id="_part_3" class="sect0">Part 3</h1>
+<div class="sect1"><h2 id="c3">Three</h2><p>Three.</p></div>
+</div>
+</body>
+</html>
+`
+
+const hasCSS = `body { counter-reset: chapter appendix; }
+.sect1 { counter-increment: chapter; }
+.sect1:has(> h2#preface), .sect1:has(> h2[id="intro"]) { counter-increment: none; }
+.sect1:has(> h2[id^="appx-"]) { counter-increment: appendix; }
+.sect1:has(> h2[id^="glossary-"]) { counter-increment: appendix 10; }
+.sect1 > h2::before { content: counter(chapter) ". "; }
+`
+
+func TestStaticCountersWithHas(t *testing.T) {
+	rules, err := appearance.ParseCSS(hasCSS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheets := []sheetRules{{href: "layout.css", rules: rules}}
+	c := &Config{Split: Split{By: "part"}, BookCounters: []string{"chapter", "appendix"}}
+	var refusals []string
+	checkGeneratedContent(c, sheets, func(rule, format string, args ...any) { refusals = append(refusals, rule) })
+	if len(refusals) > 0 {
+		t.Fatal("refused evaluable :has() counter rules:", refusals)
+	}
+	idx := newCascade(sheets, nil, nil)
+	cuts := []int{strings.Index(hasBook, `<h1 id="_part_1"`), strings.Index(hasBook, `<h1 id="_part_2"`), strings.Index(hasBook, `<h1 id="_part_3"`)}
+	states, err := staticState(c, hasBook, idx, cuts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The preface and introduction increment nothing; appendices increment
+	// only the appendix counter; the glossary rule matches no element.
+	for i, want := range [][2]int{{0, 0}, {1, 1}, {2, 2}} {
+		if got := [2]int{states[i].counters["chapter"], states[i].counters["appendix"]}; got != want {
+			t.Errorf("cut %d: chapter, appendix %v, want %v", i, got, want)
+		}
+	}
+}
+
+func TestUnevaluableCounterRulesAreRefused(t *testing.T) {
+	c := &Config{Split: Split{By: "part"}, BookCounters: []string{"chapter"}, LocalCounters: []string{"figure"}}
+	for _, css := range []string{
+		".sect1:hover { counter-increment: none; }",            // switches chapter off where it matches
+		".sect1:nth-of-type(2) { counter-increment: figure; }", // wins over the chapter increment there
+		".sect1 { counter-increment: inherit; }",
+	} {
+		rules, err := appearance.ParseCSS("body { counter-reset: chapter; }\n.sect1 { counter-increment: chapter; }\n" + css + "\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var refusals []string
+		checkGeneratedContent(c, []sheetRules{{href: "layout.css", rules: rules}}, func(rule, format string, args ...any) {
+			refusals = append(refusals, rule)
+		})
+		if len(refusals) == 0 {
+			t.Errorf("accepted %s", css)
+		}
+	}
+	// Without book counters, a local counter rule the cascade cannot
+	// evaluate changes no carried state.
+	rules, _ := appearance.ParseCSS(".sect1:nth-of-type(2) { counter-increment: figure; }\n")
+	var refusals []string
+	checkGeneratedContent(&Config{LocalCounters: []string{"figure"}}, []sheetRules{{href: "layout.css", rules: rules}},
+		func(rule, format string, args ...any) { refusals = append(refusals, rule) })
+	if len(refusals) > 0 {
+		t.Error("refused a local counter rule with no book counters", refusals)
+	}
+}

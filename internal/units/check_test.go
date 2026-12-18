@@ -91,7 +91,7 @@ func TestContractRefusals(t *testing.T) {
 		{"part not recto", "boundaries", nil, func(s string) string { return s + "#content > h1 { break-before: page; }\n" }, ""},
 		{"recto lost to a more specific rule", "boundaries", nil, func(s string) string { return s + "div#content > h1.sect0 { break-before: page; }\n" }, ""},
 		{"index not recto", "boundaries", nil, func(s string) string { return s + ".sect1.tbk-print-index { break-before: left; }\n" }, ""},
-		{"unevaluated selector", "boundaries", nil, func(s string) string { return s + "h1:first-child { break-before: page; }\n" }, ""},
+		{"unevaluated selector", "boundaries", nil, func(s string) string { return s + "h1:hover { break-before: page; }\n" }, ""},
 		{"no parts", "boundaries", func(s string) string { return strings.ReplaceAll(s, `class="sect0"`, `class="title"`) }, nil, ""},
 		{"first page rule", "folios", nil, func(s string) string { return s + "@page :first { margin-top: 30mm; }\n" }, ""},
 		{"blank folio replaced", "folios", nil, func(s string) string { return s + "@page :blank { @bottom-center { content: \"-\"; } }\n" }, ""},
@@ -232,7 +232,8 @@ func TestSelectors(t *testing.T) {
 			t.Fatal(s, ok, want)
 		}
 	}
-	for _, s := range []string{"h1:first-child", "a[href]", "h1 + p", "> h1", "h1 >"} {
+	for _, s := range []string{"h1:hover", "h1::first-line", "h1:nth-of-type(1)", "a[href=x", "> h1", "h1 >", "h1 + ", ":has(> h2)::after x",
+		"h1:not(p::before)", "a[href|]", "h\\31"} {
 		if _, ok := parseSelector(s); ok {
 			t.Fatal("parsed unsupported selector", s)
 		}

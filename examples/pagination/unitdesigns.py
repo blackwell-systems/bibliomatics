@@ -22,9 +22,19 @@ alike, after the cross-reference design and before an edit.
   refuse it.
 * ``after-cascade``: a base and a more specific print-only override rule
   for the contents page number's ::after, differing in spacing and colour.
+* ``excluded``: a book-wide chapter counter incremented by every section and
+  printed before its heading, with two front sections before the first part
+  (a preface and an introduction) that a ``:has()`` rule excludes with
+  ``counter-increment: none``; every later chapter number depends on it.
+* ``appendix``: appendices at the end of the first and the last part,
+  counted by a separate book counter that a ``:has()`` rule with an
+  attribute prefix selector increments instead of the chapter counter.
+* ``appendix-inert``: the ``appendix`` rules without any appendix: the
+  ``:has()`` rules match nothing and must change nothing.
 """
 
-DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade")
+DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
+           "appendix-inert")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -75,6 +85,45 @@ AFTER_CASCADE_CSS = """
 @media print { #toc li a::after { letter-spacing: 0.2em; color: #8a3b12; } }
 """
 
+EXCLUDED_SOURCE = """[preface#preface]
+== About these instruments
+
+Read the calibration notes first.
+
+[#introduction]
+== Introduction
+
+The sectors follow.
+
+"""
+
+EXCLUDED_CSS = """
+/* PL3 design: front sections excluded from the chapter count by :has() */
+body { counter-reset: chapter; }
+.sect1 { counter-increment: chapter; }
+.sect1:has(> h2#preface), .sect1:has(> h2[id="introduction"]) { counter-increment: none; }
+.sect1 > h2::before { content: counter(chapter) ". "; }
+"""
+
+
+def appendix_source(letter):
+    return f"""[appendix#appx-{letter}]
+== Calibration table {letter.upper()}
+
+Reference values for sector calibration.
+
+"""
+
+
+APPENDIX_CSS = """
+/* PL3 design: appendices counted by a :has() rule with an attribute prefix */
+body { counter-reset: chapter appendix; }
+.sect1 { counter-increment: chapter; }
+.sect1:has(> h2[id^="appx-"]) { counter-increment: appendix; }
+.sect1 > h2::before { content: counter(chapter) ". "; }
+.sect1:has(> h2[id^="appx-"]) > h2::before { content: "Appendix " counter(appendix, upper-alpha) ". "; }
+"""
+
 
 def parse(text):
     """The designs named in a comma-separated list, validated."""
@@ -87,8 +136,20 @@ def parse(text):
 
 def apply(path, names):
     """Edit the generated fixture in ``path`` in place."""
-    style = path / "layout.css"
+    style, source = path / "layout.css", path / "book.adoc"
     css = style.read_text()
+    text = source.read_text()
+    if "excluded" in names:
+        first = text.index("\n= Sector 1\n") + 1
+        text = text[:first] + EXCLUDED_SOURCE + text[first:]
+        css += EXCLUDED_CSS
+    if "appendix" in names:
+        second = text.index("\n= Sector 2\n") + 1
+        text = text[:second] + appendix_source("a") + text[second:]
+        text = text.rstrip("\n") + "\n\n" + appendix_source("b")
+    if "appendix" in names or "appendix-inert" in names:
+        css += APPENDIX_CSS
+    source.write_text(text)
     if "folios" in names:
         css += FOLIOS_CSS
     if "first" in names:
@@ -117,4 +178,8 @@ def config(names):
             dict(name="section", setters=["#content > h1.sect0"])]
     if "counters" in names:
         out["book_counters"] = ["chapter", "part"]
+    if "excluded" in names:
+        out["book_counters"] = ["chapter"]
+    if "appendix" in names or "appendix-inert" in names:
+        out["book_counters"] = ["chapter", "appendix"]
     return out

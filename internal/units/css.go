@@ -18,8 +18,6 @@ type sheetRules struct {
 const pageRef = "target-counter(attr(href url), page)"
 
 var (
-	compound    = regexp.MustCompile(`^(\*|[a-zA-Z][a-zA-Z0-9-]*)?((?:[.#][a-zA-Z_][a-zA-Z0-9_-]*)*)$`)
-	part        = regexp.MustCompile(`[.#][a-zA-Z_][a-zA-Z0-9_-]*`)
 	targetFn    = regexp.MustCompile(`target-(?:counters?|text)\s*\(`)
 	counterFn   = regexp.MustCompile(`(?:^|[^a-zA-Z0-9_-])counters?\(\s*([a-zA-Z_][a-zA-Z0-9_-]*)`)
 	countersFn  = regexp.MustCompile(`(?:^|[^a-zA-Z0-9_-])counters\(\s*([a-zA-Z_][a-zA-Z0-9_-]*)`)
@@ -31,113 +29,6 @@ var (
 
 // defaultPageReferences print link target pages in the contents and index.
 var defaultPageReferences = []string{"#toc a::after", ".tbk-index-page::after"}
-
-type selector struct {
-	steps       []step // Outermost first; each step's combinator joins it to the previous one.
-	pseudo      string // A trailing ::before or ::after.
-	specificity [3]int
-}
-
-type step struct {
-	combinator string // "" for the first, " " (descendant) or ">" (child).
-	tag        string
-	ids        []string
-	classes    []string
-}
-
-// parseSelector parses the supported subset: type, universal, ID and class
-// compounds joined by descendant or child combinators, with an optional
-// trailing ::before or ::after. Anything else is unsupported (ok false).
-func parseSelector(s string) (selector, bool) {
-	var sel selector
-	s = strings.TrimSpace(s)
-	for _, p := range []string{"::before", "::after"} {
-		if strings.HasSuffix(s, p) {
-			sel.pseudo, s = p, strings.TrimSuffix(s, p)
-		}
-	}
-	s = strings.ReplaceAll(s, ">", " > ")
-	comb := ""
-	for _, tok := range strings.Fields(s) {
-		if tok == ">" {
-			if comb != " " && comb != "" || len(sel.steps) == 0 {
-				return sel, false
-			}
-			comb = ">"
-			continue
-		}
-		m := compound.FindStringSubmatch(tok)
-		if m == nil || tok == "" {
-			return sel, false
-		}
-		st := step{combinator: comb, tag: strings.ToLower(m[1])}
-		if len(sel.steps) == 0 {
-			st.combinator = ""
-		}
-		if st.tag == "*" {
-			st.tag = ""
-		} else if st.tag != "" {
-			sel.specificity[2]++
-		}
-		for _, p := range part.FindAllString(m[2], -1) {
-			if p[0] == '#' {
-				st.ids = append(st.ids, p[1:])
-				sel.specificity[0]++
-			} else {
-				st.classes = append(st.classes, p[1:])
-				sel.specificity[1]++
-			}
-		}
-		sel.steps = append(sel.steps, st)
-		comb = " "
-	}
-	if comb == ">" || len(sel.steps) == 0 {
-		return sel, false
-	}
-	return sel, true
-}
-
-func (st step) matches(e element) bool {
-	if st.tag != "" && st.tag != e.tag {
-		return false
-	}
-	for _, id := range st.ids {
-		if id != e.id {
-			return false
-		}
-	}
-	for _, c := range st.classes {
-		if !hasClass(e, c) {
-			return false
-		}
-	}
-	return true
-}
-
-// matches reports whether the selector's subject is the last element of chain.
-func (sel selector) matches(chain []element) bool {
-	var match func(si, ci int) bool
-	match = func(si, ci int) bool {
-		if !sel.steps[si].matches(chain[ci]) {
-			return false
-		}
-		if si == 0 {
-			return true
-		}
-		switch sel.steps[si].combinator {
-		case ">":
-			return ci > 0 && match(si-1, ci-1)
-		default:
-			for a := ci - 1; a >= 0; a-- {
-				if match(si-1, a) {
-					return true
-				}
-			}
-			return false
-		}
-	}
-	return len(chain) > 0 && match(len(sel.steps)-1, len(chain)-1)
-}
 
 // mediaApplies reports whether a rule context applies to print, or whether
 // it is unknown (ok false).
@@ -211,7 +102,7 @@ func requireRecto(chain []element, sheets []sheetRules, what string, allowPage b
 			if !applies {
 				continue
 			}
-			for _, raw := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+			for _, raw := range splitTop(rule.Context[len(rule.Context)-1]) {
 				sel, ok := parseSelector(raw)
 				if !ok {
 					refuse("boundaries", "%s: cannot evaluate selector %q that sets break-before", sh.href, strings.TrimSpace(raw))
@@ -270,15 +161,18 @@ func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, s
 	for _, n := range c.BookCounters {
 		counters[n], book[n] = true, true
 	}
-	// Rules that set declared strings or book counters must be evaluable,
-	// since their values at each boundary are computed statically.
+	// Rules that can change declared strings or book counters must be
+	// evaluable, since their values at each boundary are computed
+	// statically. That is every string-set rule when strings are declared and
+	// every counter-reset, counter-increment and counter-set rule when book
+	// counters are: a declaration that names no declared string or book
+	// counter (none, or only other counters) still wins the cascade on the
+	// elements it matches and so switches off the declared one there.
 	newCascade(sheets, refuse, func(prop, value string) bool {
-		for _, f := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
-			if (prop == "string-set" && strs[f]) || (prop != "string-set" && book[f]) {
-				return true
-			}
+		if prop == "string-set" {
+			return len(strs) > 0
 		}
-		return false
+		return len(book) > 0
 	})
 	for _, sh := range sheets {
 		for _, rule := range sh.rules {
@@ -340,7 +234,7 @@ func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, s
 							refuse("running-strings", "%s: %s sets an undeclared named string %s", sh.href, ctx, name)
 							continue
 						}
-						for _, sel := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+						for _, sel := range splitTop(rule.Context[len(rule.Context)-1]) {
 							if !allowed(setters[name], sel) {
 								refuse("running-strings", "%s: %s sets %s, which is not a declared setter (%s)", sh.href, strings.TrimSpace(sel), name, strings.Join(setters[name], ", "))
 							}
@@ -370,7 +264,7 @@ func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, s
 							continue
 						}
 						if prop == "counter-reset" {
-							for _, sel := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+							for _, sel := range splitTop(rule.Context[len(rule.Context)-1]) {
 								switch strings.TrimSpace(strings.ToLower(sel)) {
 								case "html", ":root", "body":
 								default:
