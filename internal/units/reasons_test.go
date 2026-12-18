@@ -72,3 +72,59 @@ func TestBuildStateRoundTripAndInputs(t *testing.T) {
 		t.Fatal("accepted an unknown state schema")
 	}
 }
+
+func TestFolioChunkPageSelectors(t *testing.T) {
+	for css, want := range map[string]bool{
+		"@page { @bottom-center { content: counter(page); } }":    false,
+		"@page :left { margin: 1in; } @page :blank { }":           false,
+		"@page :first { @bottom-center { content: none; } }":      true,
+		"@page chapter:nth(1) { @top-center { content: none; } }": true,
+	} {
+		if got := pageSelectors.MatchString(css); got != want {
+			t.Errorf("%q: %v", css, got)
+		}
+	}
+	if sheetChunk%2 != 0 {
+		t.Fatal("folio chunks must start on a recto")
+	}
+}
+
+func TestPruneCacheKeepsUsedRenders(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{
+		"unit-1-0123456789abcdef.pdf", "unit-1-0123456789abcdef.pdf.cache.json",
+		"unit-1-fedcba9876543210.pdf", "unit-1-fedcba9876543210.pdf.cache.json", "unit-1-fedcba9876543210.pdf.cache.lock",
+		"probe-0-0123456789abcdef.pdf", "folios-128-x2-0123456789abcdef.pdf", "unit-3.pdf",
+		stateFile, "notes.txt",
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removed, err := pruneCache(dir, map[string]bool{"unit-1-0123456789abcdef.pdf": true, "folios-128-x2-0123456789abcdef.pdf": true})
+	if err != nil || removed != 3 {
+		t.Fatal(removed, err)
+	}
+	var left []string
+	for _, e := range mustReadDir(t, dir) {
+		left = append(left, e)
+	}
+	want := []string{"folios-128-x2-0123456789abcdef.pdf", "notes.txt", "unit-1-0123456789abcdef.pdf", "unit-1-0123456789abcdef.pdf.cache.json", stateFile}
+	if !reflect.DeepEqual(left, want) {
+		t.Fatalf("%v", left)
+	}
+}
+
+func mustReadDir(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}

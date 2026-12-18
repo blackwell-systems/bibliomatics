@@ -83,7 +83,7 @@ def main():
         if render.returncode != 0:
             return result
         manifest = json.loads((out / "manifest.json").read_text())
-        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds")}
+        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds", "browser")}
         result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
         result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
@@ -117,7 +117,9 @@ def main():
         logical.save(out / "logical.json", compared)
         gate("logical", compared["passed"], findings=[f["rule"] for f in compared["findings"]])
         tags = tagging.check(pdf)
-        tags.update(tagging.compare(tags, tagging.check(control), len(text)))
+        # Overlaid folios are artifacts; a monolithic fallback keeps the renderer's tagged folios.
+        folios = 0 if manifest.get("fallback") else len(text)
+        tags.update(tagging.compare(tags, tagging.check(control), folios))
         gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result

@@ -112,9 +112,14 @@ type Manifest struct {
 	Fallback      string            `json:"fallback,omitempty"`
 	// Unexplained lists rendered units that nothing in the previous passing
 	// build's record explains.
-	Unexplained []string           `json:"unexplained,omitempty"`
-	Passed      bool               `json:"passed"`
-	Seconds     map[string]float64 `json:"seconds"`
+	Unexplained []string `json:"unexplained,omitempty"`
+	// CachePruned counts unit renders removed from the cache because this
+	// passing build did not use them.
+	CachePruned int `json:"cache_pruned,omitempty"`
+	// Browser records the build's one browser, when any unit rendered.
+	Browser *BrowserUsage      `json:"browser,omitempty"`
+	Passed  bool               `json:"passed"`
+	Seconds map[string]float64 `json:"seconds"`
 }
 
 // unitResult is what a rendered unit PDF says about its layout.
@@ -215,6 +220,53 @@ func sheetStyle(box string) string {
 	b.WriteString(" }\nhtml, body { background: transparent !important; }\n")
 	b.WriteString(".tbk-folio-page { break-before: page; height: 1px; }\n.tbk-folio-page:first-child { break-before: auto; }\n")
 	return b.String()
+}
+
+// job is one document the render cache renders in a tab.
+type job struct {
+	id, html, name string
+	extra          []string // inputs besides the document and the edition's shared ones
+}
+
+// sheetChunk is the folio sheet chunk size: even, so every chunk starts on
+// a recto like the edition's first page.
+const sheetChunk = 128
+
+// pageSelectors finds page rules that a chunk's first page would match.
+var pageSelectors = regexp.MustCompile(`@page[^{]*:(first|nth\()`)
+
+// joinSheet concatenates the rendered folio chunks into one sheet in the
+// cache directory (named by the chunk digests, so an unchanged sheet is
+// reused) and reports it as rendered when any chunk rendered.
+func joinSheet(jobs []job, res map[string]unitResult, cacheDir string, chunk int) (unitResult, error) {
+	if len(jobs) == 1 {
+		return res[jobs[0].id], nil
+	}
+	sheet := unitResult{status: "cache-hit"}
+	h := sha256.New()
+	args := []string{"--empty", "--deterministic-id", "--pages"}
+	for _, j := range jobs {
+		r := res[j.id]
+		if r.status == "rendered" {
+			sheet.status = "rendered"
+		}
+		sheet.elapsed += r.elapsed
+		sum, err := fileSHA(r.pdf)
+		if err != nil {
+			return sheet, err
+		}
+		fmt.Fprintln(h, sum)
+		args = append(args, r.pdf)
+	}
+	sheet.pdf = filepath.Join(cacheDir, fmt.Sprintf("folios-%d-x%d-%s.pdf", chunk, len(jobs), hex.EncodeToString(h.Sum(nil))[:16]))
+	if workspace.Regular(sheet.pdf) {
+		return sheet, nil
+	}
+	partial := sheet.pdf + ".partial"
+	if err := runQPDF(append(args, "--", partial)...); err != nil {
+		return sheet, err
+	}
+	return sheet, os.Rename(partial, sheet.pdf)
 }
 
 func sheetSize(pages int) int {
@@ -326,23 +378,15 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return nil, fmt.Errorf("browser: %w", err)
 	}
 	m.Toolchain["viewer_sha256"], m.Toolchain["browser_sha256"], m.Toolchain["driver"] = viewerSHA, browserSHA, "D0"
-	identity := fmt.Sprintf("units/1 driver=D0 viewer=%s browser=%s", viewerSHA, browserSHA)
-	// One browser per worker until the driver supports concurrent tabs.
-	browsers := make(chan *driver.Browser, rc.Workers)
-	for i := 0; i < rc.Workers; i++ {
-		b, err := driver.Launch(ctx, rc.Browser)
-		if err != nil {
-			return nil, fmt.Errorf("browser: %w", err)
-		}
-		defer b.Close()
-		if i == 0 {
-			if v, err := b.Version(); err == nil {
-				m.Toolchain["browser"] = v
-			}
-		}
-		browsers <- b
+	identity := fmt.Sprintf("units/2 driver=D0 viewer=%s browser=%s", viewerSHA, browserSHA)
+	// One browser renders every unit in up to rc.Workers concurrent tabs,
+	// served by one server, both started only when a unit must render.
+	session := &renderSession{ctx: ctx, browser: rc.Browser, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
+	defer session.close()
+	finish := func(cause error) error {
+		session.record(m)
+		return writeManifest(manifestPath, m, cause)
 	}
-	lap("browsers")
 	timeout := time.Duration(rc.TimeoutSeconds) * time.Second
 	documentURL := fmt.Sprintf("http://localhost:%d/vivliostyle/%s", rc.Port, filepath.Base(entry))
 	count, last := len(docs), len(docs)-1
@@ -358,16 +402,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	prior := readState(cacheDir)
 	state := &buildState{SchemaVersion: 1, Identity: identity, Inputs: inputs, Units: map[string]unitDigests{}}
 	printed := map[int]string{} // the document each unit was last rendered from
-	type job struct {
-		id, html, name string
-		port           int
-		extra          []string
-	}
-	// run renders a batch of jobs through the render cache in-process.
+	used := map[string]bool{}   // cache entries this build used, kept by the prune
+	// run renders a batch of jobs through the render cache in-process. Each
+	// document has its own cache entry, named by its digest, so an
+	// intermediate reconciliation round does not evict a unit's final render.
 	run := func(jobs []job) (map[string]unitResult, error) {
 		plan := cache.BatchPlan{SchemaVersion: 1, Classes: map[string]cache.BatchClass{
 			"tabs": {Limit: rc.Workers, MemorySensitive: rc.MemorySensitive}}}
-		for _, j := range jobs {
+		names := make([]string, len(jobs))
+		for k, j := range jobs {
+			names[k] = j.id + "-" + textSHA(j.html)[:16] + ".pdf"
+			used[names[k]] = true
 			path, err := writeHidden(j.name, j.html)
 			if err != nil {
 				return nil, err
@@ -376,14 +421,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return nil, err
 			}
-			port := j.port
 			plan.Stages = append(plan.Stages, cache.BatchStage{ID: j.id, Class: "tabs",
-				Inputs: append(append([]string{rel}, common...), j.extra...), Output: filepath.ToSlash(filepath.Join(cacheRel, j.id+".pdf")),
-				Command: []string{"bibliomatics-units-driver", "port=" + strconv.Itoa(port), "{output}"}, Identity: identity,
+				Inputs: append(append([]string{rel}, common...), j.extra...), Output: filepath.ToSlash(filepath.Join(cacheRel, names[k])),
+				Command: []string{"bibliomatics-units-driver", "port=" + strconv.Itoa(session.port), "{output}"}, Identity: identity,
 				Produce: func(ctx context.Context, output string) error {
-					b := <-browsers
-					defer func() { browsers <- b }()
-					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Port: port, ViewerLib: rc.ViewerLib, Timeout: timeout, SingleDocument: true})
+					b, srv, err := session.start()
+					if err != nil {
+						return err
+					}
+					done := session.enter()
+					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Server: srv, Timeout: timeout, SingleDocument: true})
+					done()
 					if err != nil {
 						return err
 					}
@@ -396,7 +444,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		out := map[string]unitResult{}
 		for i, s := range result.Stages {
-			out[jobs[i].id] = unitResult{pdf: filepath.Join(cacheDir, jobs[i].id+".pdf"), status: s.Status, elapsed: s.ElapsedMillis}
+			out[jobs[i].id] = unitResult{pdf: filepath.Join(cacheDir, names[i]), status: s.Status, elapsed: s.ElapsedMillis}
 		}
 		return out, nil
 	}
@@ -458,7 +506,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		if !isUser[i] {
 			printed[i] = withSheet(docs[i].HTML, prefix+"-body.css")
 			first = append(first, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
-				html: printed[i], port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-body.css")}})
+				html: printed[i], extra: []string{cssRel(prefix + "-body.css")}})
 		}
 	}
 	for _, i := range users[:len(users)-1] {
@@ -467,7 +515,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return nil, err
 		}
 		first = append(first, job{id: fmt.Sprintf("probe-%d", i), name: strings.TrimSuffix(docs[i].Name, ".html") + "-probe.html",
-			html: withSheet(text, prefix+"-literal.css"), port: rc.Port + 1 + count + i, extra: []string{cssRel(prefix + "-literal.css")}})
+			html: withSheet(text, prefix+"-literal.css"), extra: []string{cssRel(prefix + "-literal.css")}})
 	}
 	results, err := run(first)
 	if err != nil {
@@ -501,6 +549,41 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		return pages, nil
 	}
+	// The folio sheet: the edition's head and stylesheets, one empty page per
+	// folio, in chunks of sheetChunk pages that each start their page counter
+	// at the chunk's first folio, so that the chunks render concurrently and
+	// stay cached as the edition grows. An edition with :first or :nth() page
+	// rules gets one sheet, since a chunk's first page would match them.
+	head := doc.HTML[:strings.Index(doc.HTML, "<body")]
+	if _, err := writeHidden(prefix+"-sheet.css", sheetStyle(box)); err != nil {
+		return nil, err
+	}
+	chunked := true
+	for _, sh := range doc.Sheets {
+		if pageSelectors.MatchString(sh.Text) {
+			chunked = false
+		}
+	}
+	folioJobs := func(pages int) ([]job, int) {
+		size, n := sheetChunk, (pages+sheetChunk-1)/sheetChunk
+		if !chunked {
+			size, n = sheetSize(pages), 1
+		}
+		jobs := make([]job, n)
+		for k := range jobs {
+			var b strings.Builder
+			for i := 0; i < size; i++ {
+				b.WriteString("<div class=\"tbk-folio-page\"></div>\n")
+			}
+			text := withSheet(head, prefix+"-sheet.css")
+			if k > 0 {
+				text = strings.Replace(text, "</head>", fmt.Sprintf("<style>@page :first { counter-reset: page %d; }</style>\n</head>", k*size), 1)
+			}
+			jobs[k] = job{id: fmt.Sprintf("folios-%d-%d", size, k), name: fmt.Sprintf("%s-folios-%d.html", prefix, k),
+				html: text + "<body>\n" + b.String() + "</body>\n</html>\n", extra: []string{cssRel(prefix + "-sheet.css")}}
+		}
+		return jobs, size
+	}
 	finals := map[int]unitResult{}
 	converged, cycle := false, false
 	seen := map[string]bool{}
@@ -517,7 +600,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 			printed[i] = withSheet(text, prefix+"-literal.css")
 			jobs = append(jobs, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
-				html: printed[i], port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-literal.css")}})
+				html: printed[i], extra: []string{cssRel(prefix + "-literal.css")}})
+		}
+		if round == 1 {
+			// The folio chunks the probed lengths already need (the index
+			// counts one page) render alongside the first round.
+			estimate := 1
+			for i := 0; i < last; i++ {
+				estimate += known[i].length
+			}
+			chunks, _ := folioJobs(estimate)
+			jobs = append(jobs, chunks...)
 		}
 		res, err := run(jobs)
 		if err != nil {
@@ -560,10 +653,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		if rc.Fallback == "none" {
 			m.Gates["reconcile"] = "refused"
-			return m, writeManifest(manifestPath, m, fmt.Errorf("%s", reason))
+			return m, finish(fmt.Errorf("%s", reason))
 		}
 		m.Fallback = reason + "; rendered as one document"
-		return fallback(ctx, browsers, rc, entry, c, manifestPath, m, timeout)
+		return fallback(ctx, session, rc, entry, c, manifestPath, m, timeout)
 	}
 	m.Gates["reconcile"] = "passed"
 	for i := 1; i < last; i++ {
@@ -581,23 +674,16 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if err != nil {
 		return nil, err
 	}
-	// The folio sheet: the edition's head and stylesheets, one empty page per folio.
-	size := sheetSize(total)
-	head := doc.HTML[:strings.Index(doc.HTML, "<body")]
-	var body strings.Builder
-	for i := 0; i < size; i++ {
-		body.WriteString("<div class=\"tbk-folio-page\"></div>\n")
-	}
-	if _, err := writeHidden(prefix+"-sheet.css", sheetStyle(box)); err != nil {
-		return nil, err
-	}
-	sheetHTML := withSheet(head, prefix+"-sheet.css") + "<body>\n" + body.String() + "</body>\n</html>\n"
-	sheetRes, err := run([]job{{id: fmt.Sprintf("folios-%d", size), name: prefix + "-folios.html", html: sheetHTML,
-		port: rc.Port + 1 + 2*count, extra: []string{cssRel(prefix + "-sheet.css")}}})
+	sheetJobs, chunk := folioJobs(total)
+	sheetRes, err := run(sheetJobs)
 	if err != nil {
 		return nil, err
 	}
-	sheet := sheetRes[fmt.Sprintf("folios-%d", size)]
+	sheet, err := joinSheet(sheetJobs, sheetRes, cacheDir, chunk)
+	if err != nil {
+		return nil, err
+	}
+	used[filepath.Base(sheet.pdf)] = true
 	lap("sheet")
 	work, err := os.MkdirTemp(cacheDir, ".assemble-")
 	if err != nil {
@@ -619,7 +705,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed, Reasons: reasons})
 	}
 	sheetSHA, _ := fileSHA(sheet.pdf)
-	m.FolioSheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: size, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
+	m.FolioSheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
 	stage := filepath.Join(work, "unfolioed.pdf")
 	if m.Assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
 		return nil, fmt.Errorf("assembly: %w", err)
@@ -636,7 +722,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	lap("assemble")
 	if err := checkPrintedFolios(partial, total); err != nil {
 		m.Gates["folios"] = "failed: " + err.Error()
-		return m, writeManifest(manifestPath, m, err)
+		return m, finish(err)
 	}
 	m.Gates["folios"] = "passed"
 	if m.Tagging, err = CheckTags(partial); err != nil {
@@ -644,7 +730,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	if !m.Tagging.Passed {
 		m.Gates["structure"] = "failed"
-		return m, writeManifest(manifestPath, m, fmt.Errorf("structure check failed: %v", m.Tagging.Findings))
+		return m, finish(fmt.Errorf("structure check failed: %v", m.Tagging.Findings))
 	}
 	m.Gates["structure"] = "passed"
 	if err := os.Rename(partial, output); err != nil {
@@ -655,9 +741,12 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if err := writeState(cacheDir, state); err != nil {
 		return nil, err
 	}
+	if m.CachePruned, err = pruneCache(cacheDir, used); err != nil {
+		return nil, err
+	}
 	m.Passed = true
 	lap("total")
-	return m, writeManifest(manifestPath, m, nil)
+	return m, finish(nil)
 }
 
 func sameAnchors(a, b map[string]int) bool {
@@ -689,11 +778,16 @@ func stateOf(known map[int]unitResult, last int) []any {
 }
 
 // fallback renders the edition as one document and records why.
-func fallback(ctx context.Context, browsers chan *driver.Browser, rc RenderConfig, entry string, c *Config,
+func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entry string, c *Config,
 	manifestPath string, m *Manifest, timeout time.Duration) (*Manifest, error) {
-	b := <-browsers
-	defer func() { browsers <- b }()
+	b, _, err := session.start()
+	if err != nil {
+		return nil, err
+	}
+	// In book mode on the edition's own port, as the monolithic CLI renders it.
+	done := session.enter()
 	res, err := driver.Render(ctx, b, driver.Options{Entry: entry, Port: rc.Port, ViewerLib: rc.ViewerLib, Timeout: timeout})
+	done()
 	if err != nil {
 		return nil, fmt.Errorf("fallback render: %w", err)
 	}
@@ -704,6 +798,7 @@ func fallback(ctx context.Context, browsers chan *driver.Browser, rc RenderConfi
 	m.OutputSHA256, _ = fileSHA(output)
 	m.Gates["reconcile"] = "fallback"
 	m.Passed = true
+	session.record(m)
 	return m, writeManifest(manifestPath, m, nil)
 }
 

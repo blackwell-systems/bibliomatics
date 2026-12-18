@@ -251,10 +251,15 @@ section (`viewer_lib`, `browser`, `output`, `cache`, `port`, optional
 `workers`, `max_iterations`, `fallback` `monolithic` or `none`,
 `memory_sensitive`, `timeout_seconds`), `render` builds the edition on the
 renderer driver: units are rendered without folios through the render cache
-(one persistent browser per worker, a `tabs` class under the #49 scheduler),
+(one browser and one server, launched only when a unit must render, with up
+to `workers` concurrent tabs as a `tabs` class under the #49 scheduler; the
+manifest records peak tabs and the browser's sampled memory),
 page-printing units are reconciled to a fixed point (bounded, refused on a
 cycle, with a recorded fallback), the units are assembled with one merged
-structure tree, a cached folio sheet is overlaid as artifacts, every folio
+structure tree, a folio sheet (rendered in cached 128-page chunks that start
+their own page counters, alongside the first reconciliation round, or whole
+when the edition has `:first` or `:nth()` page rules) is overlaid as
+artifacts, every folio
 and the structure are checked, and a manifest is written. `verify` re-checks
 the manifest without rendering. Each unit renders as a single document (the
 CLI's `--single-doc`), so a front unit whose contents link to other units
@@ -264,7 +269,10 @@ for every unit it renders again, the reasons against that record (`no
 previous build`, `new unit`, `toolchain`, `shared inputs`, `content` or
 `page numbers`) and reports any rendered unit nothing explains as
 `unexplained`. The record is advisory: the render cache alone decides what
-renders. Hidden working files (`.bibliomatics-unit*`)
+renders. Every rendered document has its own cache entry named by its
+digest, so an intermediate reconciliation round does not evict a unit's final
+render; a passing build then removes the unit, probe and folio entries it did
+not use (`cache_pruned`), so the cache holds one build. Hidden working files (`.bibliomatics-unit*`)
 are written next to the entry and removed afterwards. Not accepted: use the
 monolithic render for real editions until the acceptance on Actions passes.
 

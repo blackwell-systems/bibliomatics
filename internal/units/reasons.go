@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 )
 
 // stateFile records, in the units cache directory, what the last passing
@@ -101,4 +103,37 @@ func renderReasons(prior *buildState, current *buildState, name string) []string
 		reasons = append(reasons, "page numbers")
 	}
 	return reasons
+}
+
+// cacheEntry matches the render cache entries a units build writes, with
+// their cache metadata and lock files.
+var cacheEntry = regexp.MustCompile(`^(unit|probe|folios)-[0-9a-z-]+\.pdf(\.cache\.json|\.cache\.lock)?$`)
+
+// pruneCache removes the unit, probe and folio renders in dir (with their
+// cache metadata and lock files) that the build did not use, so the cache
+// holds one build's renders, intermediate rounds included. It returns the
+// number of renders removed.
+func pruneCache(dir string, used map[string]bool) (int, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || !cacheEntry.MatchString(name) {
+			continue
+		}
+		base := strings.TrimSuffix(strings.TrimSuffix(name, ".cache.json"), ".cache.lock")
+		if used[base] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			return removed, err
+		}
+		if base == name {
+			removed++
+		}
+	}
+	return removed, nil
 }
