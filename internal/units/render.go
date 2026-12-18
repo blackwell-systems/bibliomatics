@@ -940,6 +940,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	works := make([]string, len(names)) // full assemblies' work directories, by appearance
 	var refsMu sync.Mutex
 	var fullWorks []string // full assemblies to reuse, in preference order
+	refCache := &ReferenceCache{}
 	assembleOne := func(ai int) (*assembled, error) {
 		name := names[ai]
 		a := &assembled{method: "primary", gates: map[string]string{}, seconds: map[string]float64{}}
@@ -965,12 +966,20 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			parts = append(parts, AssemblyUnit{PDF: pick(finals[i], name).pdf, Document: docs[i].Name, Pages: lengths[i],
 				Skip: finals[i].skip, FreeStart: docs[i].FreeStart})
 		}
-		stage := filepath.Join(work, "unfolioed.pdf")
+		// The folio overlay is applied in the same qpdf pass as the
+		// assembly rewrite, straight into the partial output.
+		artifacts, err := cachedArtifacts(sheet.pdf, work)
+		if err != nil {
+			return nil, err
+		}
+		step("artifacts")
+		a.partial = outs[ai] + ".partial"
+		post := overlayArgs(artifacts, stamped)
 		if ai > 0 {
 			refsMu.Lock()
 			try := append([]string(nil), fullWorks...)
 			refsMu.Unlock()
-			k, diff, err := AssembleLike(parts, try, stage, work)
+			k, diff, err := AssembleLike(parts, try, refCache, a.partial, work, post...)
 			if err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
@@ -983,7 +992,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		if !strings.HasPrefix(a.method, "reused") {
-			if a.assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
+			if a.assembly, err = assemble(parts, a.partial, documentURL, work, true, post); err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
 			refsMu.Lock()
@@ -991,16 +1000,6 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			refsMu.Unlock()
 		}
 		step("assemble")
-		artifacts, err := cachedArtifacts(sheet.pdf, work)
-		if err != nil {
-			return nil, err
-		}
-		step("artifacts")
-		a.partial = outs[ai] + ".partial"
-		if err := Overlay(stage, artifacts, stamped, a.partial); err != nil {
-			return nil, err
-		}
-		step("overlay")
 		if err := checkPrintedFolios(a.partial, sheet.pdf, total, stamped); err != nil {
 			a.failed = fmt.Errorf("folios: %s: %w", name, err)
 			return a, nil

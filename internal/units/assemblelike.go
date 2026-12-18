@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"sync"
 )
 
 // The PL4 assembly reuse (ported from examples/pagination/geometry_units.py
@@ -209,13 +210,61 @@ func without(v any, key string) any {
 	return out
 }
 
+// ReferenceCache holds the full assemblies that derived appearances may
+// reuse, each loaded once (the stage's graph and the recorded rewrite).
+type ReferenceCache struct {
+	mu   sync.Mutex
+	refs map[string]*reference
+}
+
+type reference struct {
+	once      sync.Once
+	graph     *graph
+	rewritten map[string]any
+	err       error
+}
+
+func (c *ReferenceCache) get(dir string) (*reference, error) {
+	c.mu.Lock()
+	if c.refs == nil {
+		c.refs = map[string]*reference{}
+	}
+	r := c.refs[dir]
+	if r == nil {
+		r = &reference{}
+		c.refs[dir] = r
+	}
+	c.mu.Unlock()
+	r.once.Do(func() {
+		if r.graph, r.err = loadGraph(filepath.Join(dir, "stage.pdf")); r.err != nil {
+			return
+		}
+		rewrite := filepath.Join(dir, "assemble.json")
+		var update struct {
+			Qpdf []json.RawMessage `json:"qpdf"`
+		}
+		b, err := os.ReadFile(rewrite)
+		if err != nil {
+			r.err = err
+			return
+		}
+		if err := json.Unmarshal(b, &update); err != nil || len(update.Qpdf) != 2 {
+			r.err = fmt.Errorf("unreadable rewrite %s", rewrite)
+			return
+		}
+		r.err = json.Unmarshal(update.Qpdf[1], &r.rewritten)
+	})
+	return r, r.err
+}
+
 // AssembleLike assembles units, a derived appearance's prints of the layouts
 // that earlier full assemblies (their work directories, in preference order)
 // used, by concatenating them exactly as those were and applying the first
 // reference's recorded rewrite whose concatenation has the same object graph
-// where the rewrite relies on it. It returns the reference used, or -1 with
+// where the rewrite relies on it, with extra qpdf options (for example a
+// folio overlay) in the same pass. It returns the reference used, or -1 with
 // the first reference's differences (the caller then assembles in full).
-func AssembleLike(units []AssemblyUnit, refs []string, out, work string) (int, []string, error) {
+func AssembleLike(units []AssemblyUnit, refs []string, cache *ReferenceCache, out, work string, post ...string) (int, []string, error) {
 	stage := filepath.Join(work, "stage.pdf")
 	args := []string{units[0].PDF, "--pages"}
 	for _, u := range units {
@@ -229,10 +278,17 @@ func AssembleLike(units []AssemblyUnit, refs []string, out, work string) (int, [
 		return -1, nil, err
 	}
 	var first []string
-	for k, ref := range refs {
-		diff, err := likeReference(candidate, ref)
+	for k, dir := range refs {
+		ref, err := cache.get(dir)
 		if err != nil {
 			return -1, nil, err
+		}
+		var diff []string
+		// The rewrite's new objects take numbers after the reference's last.
+		if candidate.maxObject() > ref.graph.maxObject() {
+			diff = []string{fmt.Sprintf("objects: %d and %d", ref.graph.maxObject(), candidate.maxObject())}
+		} else {
+			diff = stageDifferences(ref.graph, candidate, ref.rewritten, 10)
 		}
 		if len(diff) > 0 {
 			if k == 0 {
@@ -240,39 +296,11 @@ func AssembleLike(units []AssemblyUnit, refs []string, out, work string) (int, [
 			}
 			continue
 		}
-		if err := runQPDF(stage, "--update-from-json="+filepath.Join(ref, "assemble.json"), out); err != nil {
+		update := append(append([]string{stage, "--update-from-json=" + filepath.Join(dir, "assemble.json")}, post...), out)
+		if err := runQPDF(update...); err != nil {
 			return -1, nil, err
 		}
 		return k, nil, checkPDF(out)
 	}
 	return -1, first, nil
-}
-
-// likeReference compares a candidate concatenation with the one a full
-// assembly in ref made, where that assembly's rewrite relies on it.
-func likeReference(candidate *graph, ref string) ([]string, error) {
-	reference, err := loadGraph(filepath.Join(ref, "stage.pdf"))
-	if err != nil {
-		return nil, err
-	}
-	rewrite := filepath.Join(ref, "assemble.json")
-	var update struct {
-		Qpdf []json.RawMessage `json:"qpdf"`
-	}
-	b, err := os.ReadFile(rewrite)
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(b, &update); err != nil || len(update.Qpdf) != 2 {
-		return nil, fmt.Errorf("unreadable rewrite %s", rewrite)
-	}
-	var rewritten map[string]any
-	if err := json.Unmarshal(update.Qpdf[1], &rewritten); err != nil {
-		return nil, err
-	}
-	// The rewrite's new objects take numbers after the reference's last.
-	if candidate.maxObject() > reference.maxObject() {
-		return []string{fmt.Sprintf("objects: %d and %d", reference.maxObject(), candidate.maxObject())}, nil
-	}
-	return stageDifferences(reference, candidate, rewritten, 10), nil
 }

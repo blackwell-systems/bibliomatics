@@ -646,9 +646,18 @@ func Overlay(stage, sheet string, pages []int, out string) error {
 	if len(pages) == 0 {
 		return os.Rename(stage, out)
 	}
-	ranges := pageRanges(pages)
-	if err := runQPDF(stage, "--overlay", sheet, "--to="+ranges, "--from="+ranges, "--", out); err != nil {
+	if err := runQPDF(append(append([]string{stage}, overlayArgs(sheet, pages)...), out)...); err != nil {
 		return err
 	}
 	return checkPDF(out)
+}
+
+// overlayArgs are the qpdf options that overlay the sheet's pages onto the
+// same pages of the output (none for no pages).
+func overlayArgs(sheet string, pages []int) []string {
+	if len(pages) == 0 {
+		return nil
+	}
+	ranges := pageRanges(pages)
+	return []string{"--overlay", sheet, "--to=" + ranges, "--from=" + ranges, "--"}
 }

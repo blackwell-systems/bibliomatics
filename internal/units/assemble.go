@@ -102,6 +102,12 @@ func runQPDF(args ...string) error {
 // pointing to it, and (when every unit is tagged) one merged structure tree.
 // Every rewrite fails closed.
 func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (*AssemblyReport, error) {
+	return assemble(units, out, documentURL, work, check, nil)
+}
+
+// assemble is Assemble with extra qpdf options (for example a folio
+// overlay) applied in the same pass as the rewrite.
+func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, post []string) (*AssemblyReport, error) {
 	docs := map[string]bool{}
 	for _, u := range units {
 		if docs[u.Document] {
@@ -403,7 +409,7 @@ func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (
 	if err := os.WriteFile(update, b, 0o600); err != nil {
 		return nil, err
 	}
-	if err := runQPDF(stage, "--update-from-json="+update, out); err != nil {
+	if err := runQPDF(append(append([]string{stage, "--update-from-json=" + update}, post...), out)...); err != nil {
 		return nil, err
 	}
 	if check {
