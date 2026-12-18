@@ -9,15 +9,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/blackwell-systems/bibliomatics/internal/admit"
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
 	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
@@ -48,10 +52,35 @@ type Options struct {
 	Preflight func(ctx context.Context, file string, m pdfverify.Manifest) (pdfverify.Report, error)
 	// NewDriver starts the renderer driver's browser (renderer.driver).
 	NewDriver func(ctx context.Context, c *Config, inst driver.Installation) (DriverSession, error)
-	// CompareWorkers runs up to this many edition comparisons of derived
-	// outputs at once (text extraction processes, not browsers); 0 or 1
-	// compares one at a time.
+	// GateWorkers runs up to this many verification gates (preflight of
+	// an output, edition comparison of a derived output) at once, each a
+	// set of PDF tool processes, never a browser. 0 selects CompareWorkers
+	// when set, else DefaultGateWorkers; 1 runs them one at a time. A
+	// second or later concurrent gate starts only at or below AdmitAt host
+	// memory pressure and never at critical pressure; without a pressure
+	// signal gates run one at a time.
+	GateWorkers int
+	// CompareWorkers is the former name of GateWorkers, used when
+	// GateWorkers is 0.
 	CompareWorkers int
+	// AdmitAt is the highest host memory pressure (normal or warning) at
+	// which a second or later concurrent gate starts.
+	AdmitAt cache.PressureLevel
+	// Pressure reads host memory pressure (nil: the host's signal).
+	Pressure cache.PressureSource
+}
+
+// DefaultGateWorkers is how many gates run at once by default.
+const DefaultGateWorkers = 2
+
+func (o Options) gateWorkers() int {
+	switch {
+	case o.GateWorkers > 0:
+		return o.GateWorkers
+	case o.CompareWorkers > 0:
+		return o.CompareWorkers
+	}
+	return DefaultGateWorkers
 }
 
 // editionComparer is the native edition comparison, reading each
@@ -123,11 +152,26 @@ type Manifest struct {
 	// extract, fingerprint, appearances), <appearance>.<step> per print
 	// (transform, fingerprint, fonts, print, read, postprocess, restore,
 	// restore_fingerprint, scan, write, preflight, edition), with the
-	// in-page parts of the transform as <appearance>.page.<step>, and
-	// publish.
-	Timings  map[string]float64 `json:"timings,omitempty"`
-	Failures []string           `json:"failures"`
-	Passed   bool               `json:"passed"`
+	// in-page parts of the transform as <appearance>.page.<step>, gates
+	// (the wall time of all gates; the per-gate entries add up the time
+	// of each, which may run concurrently) and publish.
+	Timings map[string]float64 `json:"timings,omitempty"`
+	// GateRun records how the gates were scheduled; the gate results do
+	// not depend on it.
+	GateRun  *GateRun `json:"gate_run,omitempty"`
+	Failures []string `json:"failures"`
+	Passed   bool     `json:"passed"`
+}
+
+// GateRun is the scheduling of the verification gates.
+type GateRun struct {
+	Workers int    `json:"workers"`
+	AdmitAt string `json:"admit_at"`
+	// Peak is the most gates that ran at once.
+	Peak int `json:"peak"`
+	// AdmissionWaitSeconds is the total time gates waited for memory
+	// admission.
+	AdmissionWaitSeconds float64 `json:"admission_wait_seconds"`
 }
 
 // time adds the seconds since *mark to the named timing and resets mark.
@@ -361,7 +405,7 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 		if used {
 			gates(ctx, c, o, m, results)
 			mark := time.Now()
-			out := finish(c, m, results, began)
+			out := finishGated(ctx, c, m, results, began)
 			m.time("publish", &mark)
 			return out, nil
 		}
@@ -449,7 +493,7 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 		r.Method = "separate"
 	}
 	gates(ctx, c, o, m, results)
-	return finish(c, m, results, began), nil
+	return finishGated(ctx, c, m, results, began), nil
 }
 
 // layout runs the one shared layout with every derived print.
@@ -557,7 +601,13 @@ func layout(ctx context.Context, c *Config, o Options, inst *Installation, prima
 }
 
 // gates runs preflight on every output and the edition comparison of every
-// derived output against the primary output.
+// derived output against the primary output. Gates of different
+// appearances run concurrently (Options.GateWorkers) under memory
+// admission; each gate's result is computed by the same code on the same
+// files whatever the scheduling, a failed gate never stops another, and the
+// results are recorded in the sequential order once every gate has ended.
+// A gate that cannot start because the render was cancelled is recorded as
+// failed.
 func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[string]*Result) {
 	var manifest *pdfverify.Manifest
 	if p := c.Verify.PreflightManifest; p != "" {
@@ -568,78 +618,131 @@ func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[s
 			manifest = &pm
 		}
 	}
+	type task struct {
+		result *Result
+		gate   string
+		run    func(context.Context) Gate
+	}
+	var tasks []task
 	primary := results[c.Primary]
-	var derived []string
+	var derived []*Result
 	for _, a := range c.Appearances {
 		r := results[a.Name]
 		if r.Method == "none" {
 			continue
 		}
 		file := partialPath(r.Output)
-		mark := time.Now()
 		if manifest != nil {
-			rep, err := o.Preflight(ctx, file, *manifest)
-			switch {
-			case err != nil:
-				r.Gates["preflight"] = Gate{Status: "failed", Detail: err.Error()}
-			case !rep.Passed:
-				r.Gates["preflight"] = Gate{Status: "failed", Detail: fmt.Sprintf("%d findings", len(rep.Findings))}
-			default:
-				r.Gates["preflight"] = Gate{Status: "passed"}
-			}
+			tasks = append(tasks, task{r, "preflight", func(ctx context.Context) Gate {
+				rep, err := o.Preflight(ctx, file, *manifest)
+				switch {
+				case err != nil:
+					return Gate{Status: "failed", Detail: err.Error()}
+				case !rep.Passed:
+					return Gate{Status: "failed", Detail: fmt.Sprintf("%d findings", len(rep.Findings))}
+				}
+				return Gate{Status: "passed"}
+			}})
 		} else {
 			r.Gates["preflight"] = Gate{Status: "not-run", Detail: "no preflight manifest configured"}
 		}
-		m.time(a.Name+".preflight", &mark)
 		if r.Method == "derived" {
-			derived = append(derived, a.Name)
+			derived = append(derived, r)
 		}
 	}
-	// Edition comparisons of derived outputs with the primary, one at a
-	// time unless CompareWorkers allows more.
-	workers := max(o.CompareWorkers, 1)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	slots := make(chan struct{}, workers)
-	for _, name := range derived {
-		r := results[name]
+	for _, r := range derived {
 		if primary.Method == "none" {
 			r.Gates["edition"] = Gate{Status: "failed", Detail: "no primary output to compare with"}
 			continue
 		}
-		wg.Add(1)
-		slots <- struct{}{}
-		go func(name string, r *Result) {
-			defer func() { <-slots; wg.Done() }()
-			mark := time.Now()
-			cmp, err := o.Compare(ctx, partialPath(primary.Output), partialPath(r.Output))
-			var gate Gate
+		candidate := partialPath(r.Output)
+		tasks = append(tasks, task{r, "edition", func(ctx context.Context) Gate {
+			cmp, err := o.Compare(ctx, partialPath(primary.Output), candidate)
 			switch {
 			case err != nil:
-				gate = Gate{Status: "failed", Detail: err.Error()}
+				return Gate{Status: "failed", Detail: err.Error()}
 			case !cmp.Passed:
 				rules := []string{}
 				for _, f := range cmp.Findings {
 					rules = append(rules, f.Rule)
 				}
-				gate = Gate{Status: "failed", Detail: "edition comparison with the primary: " + strings.Join(rules, ", ")}
-			default:
-				gate = Gate{Status: "passed"}
+				return Gate{Status: "failed", Detail: "edition comparison with the primary: " + strings.Join(rules, ", ")}
 			}
-			mu.Lock()
-			r.Gates["edition"] = gate
-			m.time(name+".edition", &mark)
-			mu.Unlock()
-		}(name, r)
+			return Gate{Status: "passed"}
+		}})
 	}
+	workers := o.gateWorkers()
+	slots := &admit.Slots{AdmitAt: o.AdmitAt, Pressure: o.Pressure, Logs: o.Log, Name: "appearances", Task: "gate"}
+	outcomes := make([]Gate, len(tasks))
+	spent := make([]time.Duration, len(tasks))
+	runOne := func(i int) {
+		if err := slots.Acquire(ctx); err != nil {
+			outcomes[i] = Gate{Status: "failed", Detail: "not run: " + err.Error()}
+			return
+		}
+		defer slots.Release()
+		if err := ctx.Err(); err != nil {
+			outcomes[i] = Gate{Status: "failed", Detail: "not run: " + err.Error()}
+			return
+		}
+		began := time.Now()
+		outcomes[i] = tasks[i].run(ctx)
+		spent[i] = time.Since(began)
+	}
+	began := time.Now()
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < min(workers, len(tasks)); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				runOne(i)
+			}
+		}()
+	}
+	for i := range tasks {
+		next <- i
+	}
+	close(next)
 	wg.Wait()
+	if m.Timings == nil {
+		m.Timings = map[string]float64{}
+	}
+	m.Timings["gates"] += time.Since(began).Seconds()
+	for i, t := range tasks {
+		t.result.Gates[t.gate] = outcomes[i]
+		m.Timings[t.result.Name+"."+t.gate] += spent[i].Seconds()
+	}
+	admitAt := "normal"
+	if o.AdmitAt == cache.PressureWarning {
+		admitAt = "warning"
+	}
+	m.GateRun = &GateRun{Workers: workers, AdmitAt: admitAt, Peak: slots.Peak(),
+		AdmissionWaitSeconds: slots.Waited().Seconds()}
 }
 
 // finish publishes every produced output and completes the manifest.
 func finish(c *Config, m *Manifest, results map[string]*Result, began time.Time) *Manifest {
+	return complete(c, m, results, began, nil)
+}
+
+// finishGated completes a render whose gates have run: if the render was
+// cancelled meanwhile, nothing is published and every output is removed,
+// so an interrupted render never leaves some appearances in place.
+func finishGated(ctx context.Context, c *Config, m *Manifest, results map[string]*Result, began time.Time) *Manifest {
+	return complete(c, m, results, began, ctx.Err())
+}
+
+func complete(c *Config, m *Manifest, results map[string]*Result, began time.Time, interrupted error) *Manifest {
+	if interrupted != nil {
+		m.Failures = append(m.Failures, "interrupted before publication, nothing published: "+interrupted.Error())
+	}
 	for _, a := range c.Appearances {
 		r := results[a.Name]
-		if r.Method != "none" {
+		if r.Method != "none" && interrupted != nil {
+			_ = os.Remove(partialPath(r.Output))
+		} else if r.Method != "none" {
 			if err := os.Rename(partialPath(r.Output), r.Output); err != nil {
 				m.Failures = append(m.Failures, fmt.Sprintf("%s: publish: %v", a.Name, err))
 				r.Method = "none"
@@ -649,8 +752,9 @@ func finish(c *Config, m *Manifest, results map[string]*Result, began time.Time)
 		} else if !contains(m.Failures, a.Name+":") {
 			m.Failures = append(m.Failures, a.Name+": no output")
 		}
-		for name, g := range r.Gates {
-			if g.Status == "failed" {
+		// Gates in name order, so the failures read the same in every run.
+		for _, name := range slices.Sorted(maps.Keys(r.Gates)) {
+			if g := r.Gates[name]; g.Status == "failed" {
 				m.Failures = append(m.Failures, fmt.Sprintf("%s: %s gate failed: %s", a.Name, name, g.Detail))
 			}
 		}

@@ -485,11 +485,25 @@ margin-box paint, scoped custom properties, `@import`, background images,
    `--no-fallback`);
 4. runs the gates: `pdf-verify` on every output when a preflight manifest is
    configured, and `pdf-compare --mode edition` of every derived output
-   against the primary output;
-5. publishes the outputs and writes the manifest: each output's SHA-256,
-   whether it was the primary, derived or rendered separately, any refusal
-   reason and every gate result. A gate not run is reported as `not-run`,
-   never as passed.
+   against the primary output. Gates of different appearances run
+   concurrently, up to `--gate-workers N` at once (default 2; each gate is
+   PDF tool processes, never a browser). The first gate always starts; a
+   second or later one starts only when host memory pressure is at or below
+   `--memory-admit-at` (`normal`, the default, or `warning`), never at
+   critical pressure, and without a pressure signal gates run one at a time.
+   A failed gate does not stop the others, and the results are recorded in
+   the same order whatever the scheduling, so the manifest's gates and
+   failures equal those of a run with `--gate-workers 1`. The manifest
+   records the scheduling as `gate_run` (workers, threshold, the most gates
+   that ran at once and the total admission wait) and the gates' wall time
+   as `timings.gates`;
+5. publishes the outputs once every gate has ended, and writes the
+   manifest: each output's SHA-256, whether it was the primary, derived or
+   rendered separately, any refusal reason and every gate result. A gate not
+   run is reported as `not-run`, never as passed. A failed gate keeps the
+   outputs (the manifest does not pass and `verify` refuses it); a render
+   interrupted while its gates run publishes nothing, removes every output
+   and records each gate that could not start as failed.
 
 `appearances verify --config ... --manifest ...` re-checks a manifest
 without rendering, failing closed: every listed output must exist with its
@@ -594,9 +608,9 @@ a hit refuses the appearance, and a passed scan is recorded as the
 `sentinel_scan` gate. `appearances verify` requires that gate and scans the
 outputs again. Refused appearances are rendered separately by the driver
 (or fail with `--no-fallback`). Each derived output's edition comparison with
-the primary reads the primary's text once; `--compare-workers N` runs up
-to N comparisons at once (text extraction processes, not browsers; one at
-a time by default).
+the primary reads the primary's text once; the comparisons run concurrently
+with the other gates under `--gate-workers` (`--compare-workers` is its
+former name).
 
 Supporting a new Vivliostyle or Chrome for Testing release, and what to do
 on a security release, is described in

@@ -14,8 +14,8 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
-	"time"
 
+	"github.com/blackwell-systems/bibliomatics/internal/admit"
 	"github.com/blackwell-systems/bibliomatics/internal/cache"
 )
 
@@ -233,55 +233,6 @@ func PDFsParallel(ctx context.Context, reference, candidate string, o Options, r
 	return pdfsByRangeRun(ctx, reference, candidate, o, rangePages, refs, par)
 }
 
-// slots admits ranges: the first always, others only at or below admitAt.
-type slots struct {
-	mu       sync.Mutex
-	running  int
-	par      Parallel
-	noSignal bool
-	logged   time.Time
-}
-
-func (s *slots) acquire(ctx context.Context) error {
-	for {
-		s.mu.Lock()
-		admit := s.running == 0
-		var level cache.PressureLevel
-		if !admit && !s.noSignal {
-			var err error
-			if level, err = s.par.Pressure.Pressure(); err != nil {
-				if s.par.Logs != nil {
-					fmt.Fprintf(s.par.Logs, "visual: no host memory pressure signal (%v); comparing one range at a time\n", err)
-				}
-				s.noSignal = true
-			} else {
-				admit = level <= s.par.AdmitAt && level < cache.PressureCritical
-			}
-		}
-		if admit {
-			s.running++
-			s.mu.Unlock()
-			return nil
-		}
-		if s.par.Logs != nil && !s.noSignal && (s.logged.IsZero() || time.Since(s.logged) >= cache.AdmissionLogEvery) {
-			fmt.Fprintf(s.par.Logs, "visual: memory admission: a range waits at %s pressure (admits at %s)\n", level, s.par.AdmitAt)
-			s.logged = time.Now()
-		}
-		s.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(200 * time.Millisecond):
-		}
-	}
-}
-
-func (s *slots) release() {
-	s.mu.Lock()
-	s.running--
-	s.mu.Unlock()
-}
-
 func pdfsByRangeRun(ctx context.Context, reference, candidate string, o Options, size int, refs ReferenceDigests, par Parallel) (Report, error) {
 	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Pages: []Page{}}
 	if e := o.Validate(); e != nil {
@@ -402,10 +353,8 @@ func pdfsByRangeRun(ctx context.Context, reference, candidate string, o Options,
 			}
 		}
 	} else {
-		if par.Pressure == nil {
-			par.Pressure = cache.HostPressure{}
-		}
-		admission := &slots{par: par}
+		admission := &admit.Slots{AdmitAt: par.AdmitAt, Pressure: par.Pressure, Logs: par.Logs,
+			Name: "visual", Task: "range"}
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		next := make(chan int)
@@ -416,13 +365,13 @@ func pdfsByRangeRun(ctx context.Context, reference, candidate string, o Options,
 			go func() {
 				defer wg.Done()
 				for idx := range next {
-					if err := admission.acquire(ctx); err != nil {
+					if err := admission.Acquire(ctx); err != nil {
 						errs <- err
 						cancel()
 						return
 					}
 					err := work(ctx, idx)
-					admission.release()
+					admission.Release()
 					if err != nil {
 						errs <- err
 						cancel()

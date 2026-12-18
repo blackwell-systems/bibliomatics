@@ -12,7 +12,9 @@ without the -draft name and to produce labeled untagged outputs whose pages
 match the separate renders, a refusal for a page-size change (rendered
 separately by fallback, a failure with --no-fallback) and a refusal of an
 unsupported renderer installation. The unsupported-renderer cases render a
-small fixed fixture (16 nominal pages, 8 chapters) at every scale.
+small fixed fixture (16 nominal pages, 8 chapters) at every scale. Gates
+run concurrently (the default) must record the same results as gates run
+one at a time, also when they fail.
 
 Run on a hosted runner only (see .github/workflows/appearances-acceptance.yml).
 """
@@ -394,6 +396,50 @@ def main():
         manifest, _ = run([tool, "appearances", "render", "--config", old, "--manifest",
                            out / "unsupported-nofallback.json", "--no-fallback"], 1, log)
         report["checks"]["unsupported_no_fallback"] = not manifest["passed"]
+
+        # Concurrent gates (the default, 2 at once) must record the same gate
+        # results and failures as gates run one at a time: the five
+        # appearances (preflight of each, edition comparison of each derived
+        # output), and a small pair whose preflight fails on both outputs
+        # (the main fixture's manifest), where every gate is still recorded
+        # and the outputs are kept.
+        def gate_view(manifest, out_dir=None):
+            view = dict(passed=manifest["passed"], failures=manifest["failures"],
+                        appearances=[{k: a.get(k) for k in ("name", "method", "refused", "gates")}
+                                     for a in manifest["appearances"]])
+            # Each run writes to its own directory; a detail naming a file
+            # must not count as a difference.
+            text = json.dumps(view)
+            return json.loads(text.replace(str(out_dir), "OUT")) if out_dir else view
+        report["gates"] = {}
+        cases = {"five": ([(t, out / t) for t in THEMES], 0),
+                 "failing": ([("light", small["light"]), ("dark", small["dark"])], 1)}
+        for name, (pairs_, expect) in cases.items():
+            views = {}
+            for workers in (1, 2):
+                cfg = config(out / f"gates-{name}-{workers}.json", renderer, args.browser, args.port, pairs_,
+                             out / f"gates-{name}-{workers}-out", out / "preflight.json")
+                manifest, seconds = run([tool, "appearances", "render", "--config", cfg, "--manifest",
+                                         out / f"gates-{name}-{workers}-manifest.json", "--gate-workers", str(workers)],
+                                        expect, log)
+                views[workers] = dict(view=gate_view(manifest, out / f"gates-{name}-{workers}-out"), gate_run=manifest.get("gate_run"),
+                                      gates_seconds=round((manifest.get("timings") or {}).get("gates", -1), 2),
+                                      published=all(Path(a["output"]).exists() for a in manifest["appearances"]))
+            report["gates"][name] = dict(identical=views[1]["view"] == views[2]["view"],
+                                         gate_run=[views[w]["gate_run"] for w in (1, 2)],
+                                         gates_seconds=[views[w]["gates_seconds"] for w in (1, 2)],
+                                         published=[views[w]["published"] for w in (1, 2)],
+                                         failures=views[2]["view"]["failures"])
+        five_g, failing_g = report["gates"]["five"], report["gates"]["failing"]
+        failing_view = gate_view(json.loads((out / "gates-failing-2-manifest.json").read_text()))
+        report["checks"]["gates"] = (
+            five_g["identical"] and failing_g["identical"]
+            and [g["workers"] for g in five_g["gate_run"]] == [1, 2] and five_g["gate_run"][0]["peak"] == 1
+            and all(five_g["published"]) and all(failing_g["published"])
+            and all(a["gates"]["preflight"]["status"] == "failed" for a in failing_view["appearances"])
+            and method(failing_view, "dark")["gates"]["edition"]["status"] == "passed"
+            and failing_g["failures"] == [f"{t}: preflight gate failed: " + method(failing_view, t)["gates"]["preflight"]["detail"]
+                                          for t in ("light", "dark")])
 
         report["passed"] = all(report["checks"].values())
     finally:

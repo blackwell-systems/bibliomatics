@@ -821,7 +821,7 @@ func TestResidueModeAndCompareWorkers(t *testing.T) {
 		session := &fakeSession{}
 		var mu sync.Mutex
 		inFlight, most, calls := 0, 0, 0
-		o := Options{Runner: &fakeRunner{}, CompareWorkers: 2,
+		o := Options{Runner: &fakeRunner{}, CompareWorkers: 2, Pressure: normalPressure(),
 			NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) { return session, nil },
 			Compare: func(context.Context, string, string) (pdfverify.Comparison, error) {
 				mu.Lock()
