@@ -30,26 +30,22 @@ module TechnicalBookPrintIndex
   # Section-mode anchor names are bounded, because a paged-media renderer
   # names each PDF destination after the anchor and PDF names are limited to
   # 127 bytes: Vivliostyle uses viv-id- plus the document URL and the
-  # anchor, with every character other than an ASCII letter, digit, - or _
-  # written as :xxxx. :tbk-index-anchor-max-bytes: is the budget for the
-  # anchor in that encoding (default 40; set it to 127 minus the length of
-  # your renderer's destination prefix). An anchor within the budget keeps
-  # its name; a longer one becomes tbk-ix-<readable prefix of the section
-  # ID>-<first 8 hex digits of the SHA-256 of the full section ID>-<k>, which
-  # depends only on the section ID and keeps section-local edit stability.
+  # anchor, with every UTF-16 code unit other than an ASCII letter, digit, -
+  # or _ written as :xxxx (5 bytes). :tbk-index-anchor-max-bytes: is the
+  # budget for the whole anchor (tbk-ix- and -k included) in that encoding
+  # (default 40; set it to 127 minus the length of your renderer's
+  # destination prefix). An anchor within the budget keeps its name; a
+  # longer one becomes tbk-ix-<prefix of the section ID with every other
+  # character replaced by _>-<first 8 hex digits of the SHA-256 of the full
+  # section ID>-<k>, which uses only letters, digits, - and _, depends only
+  # on the section ID and keeps section-local edit stability.
   DEFAULT_ANCHOR_BYTES = 40
   MIN_ANCHOR_BYTES = 24
 
+  # The anchor's length in destination-name bytes: 1 for an ASCII letter,
+  # digit, - or _, and 5 (:xxxx) for every other UTF-16 code unit.
   def self.name_bytes(text)
-    text.each_char.sum do |c|
-      if c.match?(/\A[-A-Za-z0-9_]\z/)
-        1
-      elsif c.ord < 128
-        5
-      else
-        15 * c.bytesize # escaped, or percent-encoded and then escaped
-      end
-    end
+    text.each_char.sum { |c| c.match?(/\A[-A-Za-z0-9_]\z/) ? 1 : 5 * (c.ord > 0xFFFF ? 2 : 1) }
   end
 
   def self.anchor_budget(doc)
@@ -70,7 +66,9 @@ module TechnicalBookPrintIndex
       # Room for the readable prefix, with four ordinal digits reserved so
       # that every occurrence in the section shares it.
       room = budget - 'tbk-ix-'.length - 1 - 8 - 1 - 4
-      readable = owner[/\A[-A-Za-z0-9_]*/][0, room]
+      # Only letters, digits, - and _ (others become _), so that the
+      # shortened name's bytes are its destination-name bytes.
+      readable = owner.gsub(/[^-A-Za-z0-9_]/, '_')[0, room]
       short = [readable, Digest::SHA256.hexdigest(owner)[0, 8]].reject(&:empty?).join('-')
       seen = (state[:shortened] ||= {})
       if (other = seen[short]) && other != owner

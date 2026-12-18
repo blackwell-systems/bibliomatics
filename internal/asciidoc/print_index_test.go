@@ -148,10 +148,12 @@ Record ((Sensor)) and ((Channel)).
 // longSection is the ID Asciidoctor generates for the long heading.
 const longSection = "_calibration_of_the_long_range_pressure_sensor_array_in_the_northern_sector"
 
+var unsafeName = regexp.MustCompile(`[^-A-Za-z0-9_]`)
+
 func shortened(owner string, budget, k int) string {
 	sum := sha256.Sum256([]byte(owner))
-	readable := owner[:budget-len("tbk-ix-")-1-8-1-4]
-	return fmt.Sprintf("tbk-ix-%s-%s-%d", readable, hex.EncodeToString(sum[:])[:8], k)
+	readable := []rune(unsafeName.ReplaceAllString(owner, "_"))[:budget-len("tbk-ix-")-1-8-1-4]
+	return fmt.Sprintf("tbk-ix-%s-%s-%d", string(readable), hex.EncodeToString(sum[:])[:8], k)
 }
 
 func TestPrintIndexSectionAnchorsFitTheBudget(t *testing.T) {
@@ -227,5 +229,45 @@ Record ((Channel)).
 	// Under a budget that fits both full names, they do not collide.
 	if out, err := convertIndex(t, book, "tbk-index-anchors=section", "tbk-index-anchor-max-bytes=60"); err != nil {
 		t.Fatal(err, out)
+	}
+}
+
+// Characters other than letters, digits, - and _ cost five bytes (:xxxx)
+// against the budget, and a shortened name replaces them with _.
+func TestPrintIndexAnchorBudgetCountsEncodedBytes(t *testing.T) {
+	book := `= Field notes
+:doctype: book
+
+[[a.b]]
+== Dotted
+
+Record ((Sensor)).
+
+[[sensor.array.cal.notes.v2.x]]
+== Many dots
+
+Record ((Channel)).
+
+[[überblick_der_kalibrierungen]]
+== Overview
+
+Record ((Gauge)).
+`
+	html, err := convertIndex(t, book, "tbk-index-anchors=section")
+	if err != nil {
+		t.Fatal(err, html)
+	}
+	// tbk-ix-a.b-1 is 16 encoded bytes and keeps its name; the dotted ID is
+	// 36 raw but 56 encoded bytes, and the non-ASCII one 41, so both are
+	// shortened to names of letters, digits, - and _ only.
+	want := []string{"tbk-ix-a.b-1", shortened("sensor.array.cal.notes.v2.x", 40, 1), shortened("überblick_der_kalibrierungen", 40, 1)}
+	got := anchors(html)
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("%v, want %v", got, want)
+	}
+	for _, id := range got[1:] {
+		if unsafeName.MatchString(id) || len(id) > 40 {
+			t.Fatalf("shortened anchor %s", id)
+		}
 	}
 }
