@@ -146,3 +146,4 @@ jobs:
             build/geometry/*/*.preflight.json
             build/geometry/compare/
             build/geometry/derived/print-profile/*.pdf
+            build/geometry/derived/print-profile/*.txt

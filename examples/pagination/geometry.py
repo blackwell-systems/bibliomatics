@@ -279,6 +279,11 @@ def print_profile(directory, hook):
             record["comparisons"][f"{candidate} vs {reference}"] = dict(
                 structure=structure_diff(a, b, directory / "qdf"), pages=[pages_of(a), pages_of(b)])
     record["sizes"] = {f.stem: f.stat().st_size for f in sorted(directory.glob("*.pdf"))}
+    a, b = directory / "fingerprint-primary.txt", directory / "fingerprint-clone.txt"
+    if a.exists() and b.exists():
+        x, y = a.read_text().splitlines(), b.read_text().splitlines()
+        diff = [(i + 1, p, q) for i, (p, q) in enumerate(zip(x, y)) if p != q]
+        record["clone_fingerprint_diff"] = dict(lines=[len(x), len(y)], differing=len(diff), sample=diff[:20])
     return record
 
 
