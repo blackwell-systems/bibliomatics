@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/blackwell-systems/bibliomatics/internal/appearance"
 )
@@ -87,7 +88,10 @@ func appearancesCommand(args []string, out, errOut io.Writer) int {
 		}
 		return 0
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// The driver's browser runs in its own process group, so a terminal
+	// interrupt or a scheduler's SIGTERM reaches it only through this
+	// context.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	manifest, err := appearance.Render(ctx, config, appearance.Options{
 		NoFallback: *opts.noFallback, Release: *opts.release, Log: errOut})
