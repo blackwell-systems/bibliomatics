@@ -414,9 +414,9 @@ def main():
         report["gates"] = {}
         small_pages = int(subprocess.check_output(["pdfinfo", str(out / "unsupported-out" / "book-light.pdf")],
                                                   text=True).split("Pages:")[1].split()[0])
-        failing_preflight = json.loads((out / "preflight.json").read_text())
-        failing_preflight["pages"] = small_pages + 1
-        benchmark.save(out / "preflight-failing.json", failing_preflight)
+        # Only a page count (the main fixture's manifest describes other
+        # pages at larger scales and would be refused as a manifest).
+        benchmark.save(out / "preflight-failing.json", dict(schema_version=1, pages=small_pages + 1))
         cases = {"five": ([(t, out / t) for t in THEMES], 0, out / "preflight.json"),
                  "failing": ([("light", small["light"]), ("dark", small["dark"])], 1, out / "preflight-failing.json")}
         for name, (pairs_, expect, preflight) in cases.items():
