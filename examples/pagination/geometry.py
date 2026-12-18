@@ -57,7 +57,9 @@ def prepare(path, assets, scale, theme, chapters, record, images="none", style="
             assets / "print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
             "-a", "webfonts!", "book.adoc"], env)
     if images != "none":
-        themed(path, theme, images)
+        # The roles style writes theme image sources with a leading "./", as
+        # Asciidoctor does with imagesdir=. .
+        themed(path, theme, images, "./" if style == "roles" else "")
     record["sources"] = {name: benchmark.sha(path / name) for name in sorted(os.listdir(path))
                          if (path / name).is_file() and not name.endswith(".log")}
 
@@ -83,7 +85,7 @@ def sources(path, assets, scale, theme, chapters, style="fixture"):
         (path / "layout.css").write_text(css.replace(light, replacement))
 
 
-def themed(path, theme, kind="svg"):
+def themed(path, theme, kind="svg", prefix=""):
     """Replace the shared pulse image with a theme-specific one of equal size."""
     name = f"pulse-{theme}.{kind}"
     if kind == "svg":
@@ -99,7 +101,7 @@ def themed(path, theme, kind="svg"):
     html = (path / "book.html").read_text()
     if html.count('src="pulse.svg"') < 1:
         raise ValueError("no pulse image references")
-    (path / "book.html").write_text(html.replace('src="pulse.svg"', f'src="{name}"'))
+    (path / "book.html").write_text(html.replace('src="pulse.svg"', f'src="{prefix}{name}"'))
 
 
 def cli(args, out, spec=None):

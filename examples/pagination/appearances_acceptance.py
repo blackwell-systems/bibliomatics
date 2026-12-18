@@ -230,14 +230,16 @@ def main():
 
         # Role-based derivation on the driver: five themes in the roles style
         # (scoped properties, text-stroke, color-mix, color-scheme with a numeric
-        # diagram property, colliding colors), laid out once with sentinels;
-        # each must match the CLI's separate render of that theme.
+        # diagram property, colliding colors, a color-mix() custom property of
+        # other roles, @page and margin-box paint, "./" theme images and a
+        # listing whose text looks like attributes), laid out once with
+        # sentinels; each must match the CLI's separate render of that theme.
         roles_out, roles_sep = out / "roles-out", out / "roles-separate"
         roles_sep.mkdir()
         report["roles_separate_seconds"] = {}
         for theme in THEMES:
             record = report["prepare"].setdefault(f"roles-{theme}", dict(stages=[]))
-            geometry.prepare(out / f"roles-{theme}", assets, args.scale, theme, args.chapters, record, "none", "roles")
+            geometry.prepare(out / f"roles-{theme}", assets, args.scale, theme, args.chapters, record, "svg", "roles")
             report["roles_separate_seconds"][theme] = separate(out / f"roles-{theme}", renderer, args,
                                                                roles_sep / f"book-{theme}.pdf")
         roles = config(out / "roles.json", renderer, args.browser, args.port,
