@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "source": "Synthetic acceptance fixture generated in CI (examples/pagination, roles theme family); not a real book",
+  "captured": "2026-12-18",
+  "workflow": "Appearances acceptance (.github/workflows/appearances-acceptance.yml)",
+  "run_id": 50280957963,
+  "run_url": "https://github.com/blackwell-systems/bibliomatics/actions/runs/50280957963",
+  "commit": "92c047579318dbddff677470bd0d65cc721c1d6f",
+  "inputs": "scale 16, 8 chapters (29 pages); Chrome for Testing 159.0.8154.112; Vivliostyle CLI 11.6.1 reference; renderer driver with derive roles",
+  "artifact": {
+    "name": "appearances-acceptance-16-8-159.0.8154.112",
+    "id": 17220580696,
+    "digest": "sha256:8df1ce52352465805cb132cc47dd63902098d71a550e4c22c2a828cf69280340"
+  },
+  "page": 27,
+  "source_pdfs": [
+    {
+      "theme": "light",
+      "path": "roles-out/book-light.pdf",
+      "sha256": "47d35fb1d80978adca9b8b3aab86ef0841763cf0c9d609f633eedf20a099f673"
+    },
+    {
+      "theme": "dark",
+      "path": "roles-out/book-dark.pdf",
+      "sha256": "5a832696cd05508e950e81485d734b17df3f2a31c5d8c179e8aa7f1ec8abca98"
+    },
+    {
+      "theme": "sepia",
+      "path": "roles-out/book-sepia.pdf",
+      "sha256": "cb386179c5ed5fc1a711d2f4fee5430c37b551bd4d3c736313ad0dfcc41663bc"
+    },
+    {
+      "theme": "ember",
+      "path": "roles-out/book-ember.pdf",
+      "sha256": "9ffe0f81a45a1df69137f8357d7e7e6d89a95114b5e3a2a81a891264bd3f2ba1"
+    },
+    {
+      "theme": "frost",
+      "path": "roles-out/book-frost.pdf",
+      "sha256": "0a031abcf96e01fdf9fcf33f3d782e34c97fc52f35e35bf59cb9114046755218"
+    }
+  ],
+  "capture": "Downloaded with gh run download; page 27 of each PDF rasterized with pdftoppm 26.11.0 at 110 dpi with the crop below (pdftoppm -r 110 -x 52 -y 55 -W 541 -H 620), joined left to right with a 1-pixel grey border and a 12-pixel gap, and reduced to a 256-color PNG without dithering with ImageMagick 7.1.2. Nothing was rendered locally. The sepia and frost fixture themes tint only the text area, so their margins are white",
+  "captures": [
+    {
+      "file": "themes.png",
+      "bytes": 88782,
+      "sha256": "74f1407d3914e7e27d4de647050ffe013acd4388013d064183a039983b5b120c",
+      "width": 2763,
+      "height": 622
+    }
+  ],
+  "crop": {
+    "units": "PDF points from the top-left corner of the page",
+    "x": 34,
+    "y": 36,
+    "width": 354,
+    "height": 406,
+    "pixels_at_110_dpi": {
+      "x": 52,
+      "y": 55,
+      "width": 541,
+      "height": 620
+    },
+    "content": "the heading through the table and note; the list below it, whose ::before and ::after probe markers are fixture test content, is excluded"
+  },
+  "dpi": 110
+}

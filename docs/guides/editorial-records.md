@@ -20,6 +20,8 @@ None of these tools records approval. A verified claim, a resolved finding or a 
 
 See the [configuration reference](../reference/configuration.md) for paths and fields.
 
+To adopt these records in an existing book, add each technical claim as `pending`, run `document --claims --findings` before each commit, record checked claims with `claims promote` (previewed with `--dry-run`) and the snapshot, bind claims that were already verified once with `claims bind`, and give reviewed sections explicit anchors. After edits, `claims status` and `reviews status` show what is stale. The sections below cover each step.
+
 ## Catch registry errors before commit
 
 `check` blocks a verified claim without `verified_against`, a closed finding without a resolution, unknown section anchors, and malformed review records. The same rules run without Docker against an existing snapshot:
@@ -66,6 +68,8 @@ bibliomatics claims promote --registry metadata/claims.json --ids alpha-claim \
 bibliomatics claims bind --registry metadata/claims.json --document build/document.json \
   --config bookcheck.json --revision <sha> --all-verified --dry-run
 ```
+
+`--revision` must be a commit ID of 7 to 64 lowercase hexadecimal characters, such as the output of `git rev-parse --short HEAD`; anything else is refused before the registry is read.
 
 **Checking freshness.** After later edits, `claims status` reports each verified claim as `fresh`, `stale` (its section or a dependency changed), `unbound` or `unknown`:
 
