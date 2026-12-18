@@ -916,6 +916,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	m.FolioPages = len(stamped)
 	partials := make([]string, len(names))
+	primaryWork := ""
 	for ai, name := range names {
 		res := map[string]unitResult{}
 		for id, r := range sheetRes {
@@ -939,9 +940,27 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		sheetSHA, _ := fileSHA(sheet.pdf)
 		sheetRec := &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
 		stage := filepath.Join(work, "unfolioed.pdf")
-		assembly, err := Assemble(parts, stage, documentURL, work, false)
-		if err != nil {
-			return nil, fmt.Errorf("assembly %s: %w", name, err)
+		// A derived appearance reuses the primary's assembly when its
+		// concatenated prints have the primary's object graph.
+		method := "primary"
+		var assembly *AssemblyReport
+		if ai > 0 {
+			diff, err := AssembleLike(parts, primaryWork, stage, work)
+			if err != nil {
+				return nil, fmt.Errorf("assembly %s: %w", name, err)
+			}
+			method = "reused"
+			if len(diff) > 0 {
+				method = "full: " + diff[0]
+			}
+		}
+		if method != "reused" {
+			if assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
+				return nil, fmt.Errorf("assembly %s: %w", name, err)
+			}
+		}
+		if ai == 0 {
+			primaryWork = work
 		}
 		artifacts := filepath.Join(work, "folios.pdf")
 		if _, err := Artifacts(sheet.pdf, artifacts, work); err != nil {
@@ -971,7 +990,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		if aset != nil {
 			m.Appearances = append(m.Appearances, AppearanceRecord{Name: name, Output: outs[ai], FolioSheetSHA256: sheetSHA,
-				Pages: total, Gates: gates})
+				Pages: total, Gates: gates, Assembly: method})
 		}
 	}
 	lap("assemble")

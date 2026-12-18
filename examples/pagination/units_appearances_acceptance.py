@@ -61,6 +61,8 @@ def main():
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     out, ws = args.out.resolve(), args.workspace.resolve()
+    # The controls run from each theme's directory.
+    args.renderer, args.browser = args.renderer.resolve(), args.browser.resolve()
     out.mkdir(parents=True)
     ws.mkdir(parents=True, exist_ok=True)
     tool = str(benchmark.TOOL)

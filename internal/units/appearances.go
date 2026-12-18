@@ -212,6 +212,10 @@ type AppearanceRecord struct {
 	Pages            int               `json:"pages"`
 	FolioSheetSHA256 string            `json:"folio_sheet_sha256"`
 	Gates            map[string]string `json:"gates"`
+	// Assembly is primary, reused (the primary's rewrite applied to this
+	// appearance's concatenated prints) or full with the first difference
+	// that refused the reuse.
+	Assembly string `json:"assembly"`
 }
 
 // pageCount is a PDF's page count, from qpdf.
