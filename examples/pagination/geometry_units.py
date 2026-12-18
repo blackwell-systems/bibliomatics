@@ -26,6 +26,8 @@ import stat
 import subprocess
 import time
 from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor
+import re
 
 from appearance import PAINT_PATTERN, Refused, contract
 import assemble
@@ -63,21 +65,128 @@ def build(path, record, args, cli):
     record["seconds"] = time.monotonic() - begin
 
 
-def assemble_theme(path, record, theme, port):
-    """Assemble one derived appearance from the unit PDFs printed next to the primary ones."""
+def derived_units(path, record, theme):
     names = record["partition"]["items"]
     units = [dict(pdf=path / u["unit"] / f"unit.pdf.{theme}.pdf", document=names[i], pages=u["length"])
              for i, u in enumerate(record["units"])]
     missing = [str(u["pdf"]) for u in units if not u["pdf"].exists()]
     if missing:
         raise RuntimeError(f"{theme}: no derived unit PDFs {missing[:3]}")
-    work = path / f"assemble-{theme}"
+    return units
+
+
+def assemble_theme(path, record, theme, port, out=None):
+    """Assemble one derived appearance from its unit PDFs with the full PL2 assembly."""
+    units = derived_units(path, record, theme)
+    out = out or path / f"{theme}.pdf"
+    work = path / f"assemble-{out.stem}"
     work.mkdir()
     begin = time.monotonic()
-    report = assemble.assemble(units, path / f"{theme}.pdf.partial", f"http://localhost:{port}/vivliostyle/book.html",
-                               work)
-    (path / f"{theme}.pdf.partial").replace(path / f"{theme}.pdf")
+    report = assemble.assemble(units, out.with_name(out.name + ".partial"),
+                               f"http://localhost:{port}/vivliostyle/book.html", work)
+    out.with_name(out.name + ".partial").replace(out)
     return dict(seconds=time.monotonic() - begin, tagged=report.get("tagged"))
+
+
+# Values that differ between two prints of the same layout without changing
+# the document: browser node identifiers of structure elements, and dates.
+NODE_ID = re.compile(r"^u:(?:u[0-9]+-)?node[0-9]+$")
+DATE = re.compile(r"^u:D:[0-9]{14}")
+
+
+def same_shape(a, b, path="", limit=10):
+    """Differences between two qpdf JSON values, ignoring node IDs and dates."""
+    if isinstance(a, str) and isinstance(b, str):
+        if a == b or (NODE_ID.match(a) and NODE_ID.match(b)) or (DATE.match(a) and DATE.match(b)):
+            return []
+        return [(path, a[:80], b[:80])]
+    if isinstance(a, dict) and isinstance(b, dict):
+        if a.keys() != b.keys():
+            return [(path, sorted(a)[:12], sorted(b)[:12])]
+        out = []
+        for k in a:
+            out += same_shape(a[k], b[k], f"{path}/{k}", limit)
+            if len(out) >= limit:
+                break
+        return out
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return [(path, len(a), len(b))]
+        out = []
+        for i, (x, y) in enumerate(zip(a, b)):
+            out += same_shape(x, y, f"{path}[{i}]", limit)
+            if len(out) >= limit:
+                break
+        return out
+    return [] if a == b else [(path, a, b)]
+
+
+def stage_differences(reference, candidate, limit=10):
+    """Where two concatenated stages differ in anything but stream data, lengths and volatile values.
+
+    Equal stages have the same objects under the same numbers, the same page
+    and annotation dictionaries and the same structure trees (so the same
+    marked-content IDs), and differ only in what the streams draw.
+    """
+    if reference.header != candidate.header:
+        return [("header", reference.header, candidate.header)]
+    if reference.objects.keys() != candidate.objects.keys():
+        return [("objects", len(reference.objects), len(candidate.objects))]
+    out = []
+    for key, x in reference.objects.items():
+        y = candidate.objects[key]
+        if key == "trailer":
+            x, y = ({k: v for k, v in e["value"].items() if k != "/ID"} for e in (x, y))
+        elif ("stream" in x) != ("stream" in y):
+            return [(key, "stream", "value")]
+        elif "stream" in x:
+            x, y = ({k: v for k, v in e["stream"]["dict"].items() if k != "/Length"} for e in (x, y))
+        else:
+            x, y = x["value"], y["value"]
+        out += [(key, *d) for d in same_shape(x, y, limit=limit)]
+        if len(out) >= limit:
+            break
+    return out
+
+
+def assemble_like(path, record, theme, out):
+    """Assemble a derived appearance by reusing the primary assembly's rewrite.
+
+    The derived unit PDFs are concatenated exactly as the primary ones were.
+    If the concatenated stage has the primary stage's object graph (same
+    objects and numbers, page, annotation and structure dictionaries equal up
+    to node IDs and dates; only stream data and lengths may differ), the
+    primary's recorded rewrite (destinations, links, outline, merged
+    structure tree, parent-tree keys) applies to it unchanged. Otherwise it is
+    refused and the caller assembles in full.
+    """
+    primary_stage, rewrite = path / "stage.pdf", path / "assemble.json"
+    if not (primary_stage.exists() and rewrite.exists()):
+        return dict(refused="no recorded primary assembly")
+    units = derived_units(path, record, theme)
+    work = path / f"assemble-like-{theme}"
+    work.mkdir()
+    begin = time.monotonic()
+    pages = []
+    for unit in units:
+        pages += [str(unit["pdf"]), f"1-{unit['pages']}"]
+    stage = work / "stage.pdf"
+    subprocess.run(["qpdf", str(units[0]["pdf"]), "--pages", *pages, "--", str(stage)], check=True)
+    concatenated = time.monotonic()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reference, candidate = pool.map(assemble.Graph, (primary_stage, stage))
+    differences = stage_differences(reference, candidate)
+    compared = time.monotonic()
+    if differences:
+        return dict(refused="derived stage differs from the primary stage", differences=differences[:10],
+                    seconds=compared - begin)
+    partial = out.with_name(out.name + ".partial")
+    subprocess.run(["qpdf", str(stage), f"--update-from-json={rewrite}", str(partial)], check=True)
+    subprocess.run(["qpdf", "--check", str(partial)], check=True, stdout=subprocess.DEVNULL)
+    partial.replace(out)
+    done = time.monotonic()
+    return dict(seconds=done - begin, phases=dict(concatenate=concatenated - begin, compare=compared - concatenated,
+                                                  rewrite=done - compared))
 
 
 def preflight(path, pdf, args):
@@ -189,7 +298,15 @@ def main():
             if any(not d["printed"] for d in hook["derived"]):
                 raise RuntimeError(f"{u['unit']}: derived appearance refused {hook['derived']}")
         pl4["hooks"] = hooks
-        pl4["assembly"] = {t: assemble_theme(out / "pl4-units", pl4, t, args.port) for t in transforms}
+        # Each derived appearance is assembled twice: reusing the primary
+        # assembly (the candidate output) and in full (the reference).
+        pl4["derived_assembly"], pl4["derived_assembly_like"] = {}, {}
+        for t in transforms:
+            pl4["derived_assembly_like"][t] = assemble_like(out / "pl4-units", pl4, t, out / "pl4-units" / f"{t}.pdf")
+            full = out / "pl4-units" / f"{t}-full.pdf"
+            pl4["derived_assembly"][t] = assemble_theme(out / "pl4-units", pl4, t, args.port, full)
+            if "refused" in pl4["derived_assembly_like"][t]:
+                shutil.copy2(full, out / "pl4-units" / f"{t}.pdf")
         benchmark.save(out / "report.json", report)
         # Verification.
         report["equivalence"] = {}
@@ -202,10 +319,16 @@ def main():
                 units=against_units(plain, candidate, out / "compare-units" / theme, args.dpi),
                 control=against_control(control, candidate, out / "compare-control" / theme, args.dpi),
                 plain_units_control=against_control(control, plain, out / "compare-plain" / theme, args.dpi))
+            if theme != primary:
+                full = out / "pl4-units" / f"{theme}-full.pdf"
+                report["equivalence"][theme]["full_assembly"] = against_units(
+                    full, candidate, out / "compare-full" / theme, args.dpi)
             benchmark.save(out / "report.json", report)
         report["timing"] = timing(report, themes, transforms)
         report["passed"] = (len(transforms) == len(others) and all(
-            e["units"]["passed"] and e["control"]["passed"] for e in report["equivalence"].values()))
+            e["units"]["passed"] and e["control"]["passed"] and e.get("full_assembly", {}).get("passed", True)
+            for e in report["equivalence"].values())
+            and not any("refused" in a for a in pl4["derived_assembly_like"].values()))
     finally:
         benchmark.save(out / "report.json", report)
     if not report["passed"]:
@@ -232,7 +355,8 @@ def timing(report, themes, transforms):
             separate_seconds={t: report["units"][t]["units"][i]["seconds"] for t in themes}))
     for row in per_unit:
         row["separate_total"] = sum(row["separate_seconds"].values())
-    pl4_assembly = sum(a["seconds"] for a in report["pl4"]["assembly"].values())
+    pl4_assembly = sum(a["seconds"] for a in report["pl4"]["derived_assembly"].values())
+    like = report["pl4"].get("derived_assembly_like", {})
     return dict(
         monolithic={t: stage(report["controls"][t])["seconds"] for t in themes},
         monolithic_total=sum(stage(report["controls"][t])["seconds"] for t in themes),
@@ -240,10 +364,14 @@ def timing(report, themes, transforms):
         units_wall={t: r["units_wall_seconds"] for t, r in report["units"].items()},
         pl4_units=report["pl4"]["seconds"] + pl4_assembly, pl4_units_build=report["pl4"]["seconds"],
         pl4_units_wall=report["pl4"]["units_wall_seconds"], pl4_extra_assembly=pl4_assembly,
+        pl4_units_reusing_assembly=report["pl4"]["seconds"] + sum(a.get("seconds") or 0 for a in like.values()),
         pl4_unit_hook_seconds=hook, per_unit=per_unit,
         changed_unit_mean=dict(pl4=sum(r["pl4_seconds"] for r in per_unit) / len(per_unit),
                                separate=sum(r["separate_total"] for r in per_unit) / len(per_unit)),
-        assembly_per_appearance={t: a["seconds"] for t, a in report["pl4"]["assembly"].items()})
+        assembly_per_appearance={t: a["seconds"] for t, a in report["pl4"]["derived_assembly"].items()},
+        assembly_like_per_appearance={t: a.get("seconds") for t, a in like.items()},
+        assembly_like_refused={t: a["refused"] for t, a in like.items() if "refused" in a},
+        primary_assembly=report["pl4"]["assembly"]["seconds"])
 
 
 if __name__ == "__main__":
