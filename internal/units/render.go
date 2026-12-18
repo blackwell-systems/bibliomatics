@@ -615,16 +615,16 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		spent[kind] += time.Since(t0)
 		spentMu.Unlock()
 	}
-	defer func() {
-		for k, v := range spent {
-			m.Seconds["spent_"+k] = v.Seconds()
-		}
-	}()
 	// One browser renders every unit in up to rc.Workers concurrent tabs,
 	// served by one server, both started only when a unit must render.
 	session := &renderSession{ctx: ctx, browser: rc.Browser, count: rc.Browsers, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
 	defer session.close()
 	finish := func(cause error) error {
+		spentMu.Lock()
+		for k, v := range spent {
+			m.Seconds["spent_"+k] = v.Seconds()
+		}
+		spentMu.Unlock()
 		session.record(m)
 		return writeManifest(manifestPath, m, cause)
 	}
