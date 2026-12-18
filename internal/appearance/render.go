@@ -276,7 +276,7 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 	}
 	build := func(spec Spec, output string) []string {
 		args := []string{"build", filepath.Base(c.Path(spec.Entry)), "--port", strconv.Itoa(c.Port),
-			"--executable-browser", c.Path(c.Renderer.Browser), "--timeout", strconv.Itoa(c.Renderer.TimeoutSeconds)}
+			"--executable-browser", c.Command(c.Renderer.Browser), "--timeout", strconv.Itoa(c.Renderer.TimeoutSeconds)}
 		args = append(args, c.CLIArgs...)
 		return append(args, "-o", output)
 	}
@@ -308,7 +308,7 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 			m.Failures = append(m.Failures, fmt.Sprintf("%s: refused: %s", a.Name, r.Refused))
 			continue
 		}
-		argv := append([]string{c.Path(c.Renderer.Node), cliEntry}, build(a, partialPath(r.Output))...)
+		argv := append([]string{c.Command(c.Renderer.Node), cliEntry}, build(a, partialPath(r.Output))...)
 		if c.Mode == ModeDraftUntagged {
 			// A separate render cannot be untagged through the CLI; keep it tagged and say so.
 			r.Gates["draft"] = Gate{Status: "not-run", Detail: "separate render is tagged"}
@@ -372,7 +372,7 @@ func layout(ctx context.Context, c *Config, o Options, inst *Installation, prima
 		return nil, err
 	}
 	hook := (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(scratch, "hook.mjs"))}).String()
-	argv := append([]string{c.Path(c.Renderer.Node), "--import", hook, inst.Entry},
+	argv := append([]string{c.Command(c.Renderer.Node), "--import", hook, inst.Entry},
 		build(primary, partialPath(results[primary.Name].Output))...)
 	env := append(os.Environ(), "BIBLIOMATICS_APPEARANCES_SPEC="+specPath)
 	began := time.Now()

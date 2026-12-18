@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -163,6 +164,19 @@ func (c *Config) validate() error {
 		}
 	}
 	return nil
+}
+
+// Command resolves a configured executable: a bare name is looked up on
+// PATH, anything with a path separator is a path relative to the
+// configuration's directory.
+func (c *Config) Command(name string) string {
+	if !strings.ContainsRune(name, '/') && !strings.ContainsRune(name, filepath.Separator) {
+		if found, err := exec.LookPath(name); err == nil {
+			return found
+		}
+		return name
+	}
+	return c.Path(name)
 }
 
 // Appearance returns the named appearance.

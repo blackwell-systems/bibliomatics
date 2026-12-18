@@ -329,6 +329,19 @@ func TestConfigValidation(t *testing.T) {
 	}
 }
 
+func TestCommandResolution(t *testing.T) {
+	c := &Config{base: "/configs"}
+	if got := c.Command("sh"); !filepath.IsAbs(got) {
+		t.Fatalf("bare name not looked up on PATH: %s", got)
+	}
+	if got := c.Command("tools/node"); got != filepath.Join("/configs", "tools", "node") {
+		t.Fatal(got)
+	}
+	if got := c.Command("/usr/bin/node"); got != "/usr/bin/node" {
+		t.Fatal(got)
+	}
+}
+
 func TestSupportedRendererTable(t *testing.T) {
 	if len(Supported) != 1 || Supported[0].CLI != "11.6.1" || Supported[0].Chunk != "build-DWlNHY1h.js" {
 		t.Fatalf("%+v", Supported)
