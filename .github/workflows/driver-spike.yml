@@ -29,6 +29,10 @@ on:
         description: Also time the verification steps (visual, edition, extraction tools) on the CLI and driver PDFs
         type: boolean
         default: false
+      origin_probe:
+        description: Run only the origin probe (page origins, written styles and destination views, CLI against driver variants)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -69,7 +73,19 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
       - name: Unit tests
         run: go test ./internal/driver/
+      - name: Origin probe
+        if: ${{ inputs.origin_probe }}
+        run: |
+          python3 examples/pagination/origin_probe.py --browser "$CHROME" --out build/origin \
+            --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
+            --scale "$SCALE" --chapters "$CHAPTERS"
+          jq '{cli_env: (.cli_env | {print, flip, pages, page_rules, inline}),
+               variants: (.variants // {} | map_values({destinations: (.destinations | del(.sample)),
+                 env: .measure.env, written: (.measure.written | del(.first_difference)),
+                 print_rules: (.measure.print_rules | {page_top_minus_cli, pitch_cli, pitch_minus_cli, target_in_page_minus_cli})}))}' \
+            build/origin/report.json
       - name: CLI and driver renders, comparisons and colour inventory
+        if: ${{ !inputs.origin_probe }}
         run: |
           python3 examples/pagination/driver_spike.py --browser "$CHROME" --out build/driver \
             --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
@@ -83,6 +99,7 @@ jobs:
           jq '{dpi, cpus, pages, steps, parallel}' build/driver/verify-probe.json
           rm -rf "$RUNNER_TEMP/verify"
       - name: Concurrent tabs in one browser, shared and isolated contexts
+        if: ${{ !inputs.origin_probe }}
         run: |
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
           for mode in shared isolated; do
@@ -113,6 +130,8 @@ jobs:
             build/driver/*.pdf
             build/driver/*.json
             build/driver/compare/
+            build/origin/*.json
+            build/origin/*.pdf
 
   spike-macos:
     if: ${{ inputs.macos }}
