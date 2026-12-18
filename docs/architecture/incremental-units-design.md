@@ -655,43 +655,68 @@ precision arithmetic; the appearances experiment matched at 16 and 100
 pages. B and the text held in every case, including three other page
 geometries. The per-page term did not:
 
-* the `digits` control (station pages inserted early) needs a larger drift
-  at K = 201 (100-page fixture) and a smaller one at K = 524 (500-page
-  fixture) than every other document;
+* the `digits` control (station pages inserted early) has destinations at
+  page indexes 201, 202 and 524, where the linear term is off: it needs a
+  larger drift at 201 and a smaller one at 524;
 * the 170 x 240 mm geometry at 500 pages needs a different per-page drift
   altogether (60 of its 504 tops mispredicted with the A5 constants).
 
-Across all A5 controls no two documents disagree at the same page index,
-so a drift that depends on the page index alone is not ruled out, but no
-formula for it was found. The fits also assume that a target's top in a
-unit render equals its top in the monolithic print. The driver's monolithic
-render equals the CLI's in every measured target top and every destination
-(origin probe, 16 and 100 pages); unit against monolithic has not been
-measured.
+**One function of the printed page index fits.** Each destination allows
+a drift d in [n - t, n + 1 - t) at its page index, where n is its snapped
+pixel. Taking every A5 control at its global page index and every unit
+render at its own page index (counting every page the unit prints,
+leading, blank and sentinel pages included), 76,732 rows over 332 indexes
+admit one function d(index): no two rows conflict, controls and unit
+renders alike. Where the rows pin it, d moves in steps of 1/64 px (64 of
+the 1/4096 px steps): 0 up to index 20, then one or two steps at indexes
+21 to 132, four or five at 169 to 272, seven or eight at 510 to 524,
+thirty-two or thirty-three near 2,015. The linear term follows that
+staircase on average, which is why it fits most documents and misses
+where a document has destinations just past a step. So the snap depends on
+the page's index in the printed document (and on the page geometry), not
+on the document's content: the driver's monolithic render equals the
+CLI's in every target top and destination, including 2,000 targets at
+about 280 sub-pixel phases (origin probe, 16 to 500 pages). The fits
+assume a target's top in a unit render equals its top in the monolithic
+print; the probe has yet to confirm it on the `digits` control.
 
 **Options.**
 
-1. Settle the assumption first: measure the CLI's own target tops on the
-   `digits` control (the origin probe's CLI hook) for the destinations that
-   break the rule. If they equal the unit render's tops, the drift is a
-   property of the document and an assembly-side rule needs more than the
-   page index; if they differ, the measurement is the gap.
+1. Destination probe print (recommended). After assembly, lay out a
+   synthetic document with the edition's page geometry: one empty page
+   container per edition page and, on each page K holding a destination,
+   one empty marker per destination at its measured top. Print it once
+   with the same print parameters, read the destination views Chrome
+   writes and copy their tops into the assembly. It reproduces whatever
+   function of the page index Chrome applies, without a formula. Cost: one
+   print of empty pages per build. Fidelity check in the acceptance: on
+   every control, the probe's tops equal the monolithic tops. Requires the
+   target measurement in every unit render (it does not change printed
+   output) and fails closed for a destination without a measured target.
 2. Print each unit at its edition index: the unit render places its pages
-   after K0 empty page containers and prints only its own pages, so the
-   renderer's own snap is the monolithic one. Cost: the empty containers'
-   layout, and any edit that changes a unit's length moves K for every
-   later unit, so every later unit renders again (today only units whose
-   page numbers change do).
-3. A documented, gated tolerance on destination tops only: a difference of
-   exactly one CSS px upward, recorded per destination in the manifest.
-   The outline, logical and edition comparisons would need the same
-   tolerance (the edition comparison belongs to the driver work). Author
-   decision; not implemented.
-4. Keep the exact gate and the current output: units stay unadopted for
+   after K0 empty page containers and prints only its own pages. Cost: a
+   unit's start page enters its print, so any edit that changes a unit's
+   length re-renders every later unit (today only units whose page numbers
+   change do); the driver prints in the session that lays out, so a
+   re-print is a full unit render.
+3. A tabulated or closed form for d(index): needs the staircase for every
+   page geometry, which the data does not yet pin down; not recommended.
+4. A gated tolerance: allow a destination top exactly 0.75 pt (one CSS px)
+   higher than the monolithic one, same page and left, nothing else; the
+   destinations, outline and logical gates record every such destination,
+   and the edition comparison (driver work) needs the same allowance.
+   Author decision; not implemented.
+5. Keep the exact gate and today's output: units stay unadopted for
    editions with destinations near pixel edges.
 
-The measurement stays a diagnostic option (off by default); nothing in
-assembly rewrites destination views.
+Whether the current diagnostic (the viewer's print rules injected) and the
+origin probe's measurement (screen media, right before the print, nothing
+injected) give the same tops is not yet checked. The first hypothesis, a
+per-page term of 793.701 px (the page container) less 793.70079 px (the
+paper), is ruled out: no offset fits it at 2,021 pages. Synthetic repro:
+the `anchor-break` units design at 16 pages (4 tops cold, 9 after the grow
+edit). The measurement stays a diagnostic option (off by
+default); nothing in assembly rewrites destination views yet.
 
 ## Research only
 
