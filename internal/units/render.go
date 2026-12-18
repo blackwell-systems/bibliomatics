@@ -815,7 +815,6 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// inspect reads a unit PDF's kept length and local anchor pages.
 	leads := map[int]bool{} // units rendered with a lead page, by the last decision
 	inspect := func(i int, r unitResult) (unitResult, error) {
-		defer since("read_unit_pdfs", time.Now())
 		if leads[i] {
 			r.skip = 1
 		}
@@ -861,6 +860,32 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		return r, nil
+	}
+	// inspectAll inspects several unit PDFs at once (each read is a qpdf
+	// process and a JSON decode), keeping the first error in unit order.
+	inspectAll := func(units []int, get func(i int) unitResult) (map[int]unitResult, error) {
+		defer since("read_unit_pdfs", time.Now())
+		out := make([]unitResult, len(units))
+		errs := make([]error, len(units))
+		slots := make(chan struct{}, inspectWorkers())
+		var wg sync.WaitGroup
+		for n, i := range units {
+			wg.Add(1)
+			slots <- struct{}{}
+			go func(n, i int, r unitResult) {
+				defer func() { <-slots; wg.Done() }()
+				out[n], errs[n] = inspect(i, r)
+			}(n, i, get(i))
+		}
+		wg.Wait()
+		got := make(map[int]unitResult, len(units))
+		for n, i := range units {
+			if errs[n] != nil {
+				return nil, errs[n]
+			}
+			got[i] = out[n]
+		}
+		return got, nil
 	}
 	users := []int{}
 	for i, d := range docs {
@@ -920,22 +945,24 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if err != nil {
 		return nil, err
 	}
-	known := map[int]unitResult{}
+	bodyID := func(i int) string {
+		if isUser[i] {
+			return fmt.Sprintf("probe-%d", i)
+		}
+		return fmt.Sprintf("unit-%d", i)
+	}
+	var bodies []int
 	for i := 0; i <= last; i++ {
 		if i == last && !targeted {
 			continue
 		}
-		id := fmt.Sprintf("unit-%d", i)
-		if isUser[i] {
-			id = fmt.Sprintf("probe-%d", i)
+		if _, ok := results[bodyID(i)]; ok {
+			bodies = append(bodies, i)
 		}
-		r, ok := results[id]
-		if !ok {
-			continue
-		}
-		if known[i], err = inspect(i, r); err != nil {
-			return nil, err
-		}
+	}
+	known, err := inspectAll(bodies, func(i int) unitResult { return results[bodyID(i)] })
+	if err != nil {
+		return nil, err
 	}
 	lap("bodies")
 	globalPages := func() (map[string]int, error) {
@@ -1037,11 +1064,12 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return nil, err
 		}
 		it := Iteration{Rendered: []string{}, Changed: []string{}}
+		inspected, err := inspectAll(users, func(i int) unitResult { return res[fmt.Sprintf("unit-%d", i)] })
+		if err != nil {
+			return nil, err
+		}
 		for _, i := range users {
-			r, err := inspect(i, res[fmt.Sprintf("unit-%d", i)])
-			if err != nil {
-				return nil, err
-			}
+			r := inspected[i]
 			finals[i] = r
 			if r.status == "rendered" {
 				it.Rendered = append(it.Rendered, docs[i].Name)
@@ -1721,4 +1749,9 @@ func unresolvedReferences(pdf string, allowed int) (string, error) {
 		return fmt.Sprintf("%d unresolved page references (\"??\") where the edition's text has %d", n, allowed), nil
 	}
 	return "", nil
+}
+
+// inspectWorkers bounds concurrent unit PDF reads: the CPU count, at most 8.
+func inspectWorkers() int {
+	return min(runtime.NumCPU(), 8)
 }
