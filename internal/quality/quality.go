@@ -171,9 +171,10 @@ func summarize(read reportReader) (Report, error) {
 		add("Indexes", status(len(idx.Errors) == 0), fmt.Sprintf("%d glossary, %d subjects, %d packages, %d apis", len(idx.Glossary), len(idx.Subjects), len(idx.Packages), len(idx.APIs)))
 	}
 	type visual struct {
-		Passed         *bool `json:"passed"`
-		CandidatePages *int  `json:"candidate_pages"`
-		ReferencePages *int  `json:"reference_pages"`
+		Passed         *bool  `json:"passed"`
+		CandidatePages *int   `json:"candidate_pages"`
+		ReferencePages *int   `json:"reference_pages"`
+		Scope          string `json:"scope"`
 	}
 	for _, v := range []struct{ file, label string }{{"visual-light.json", "Light visual baseline"}, {"visual-dark.json", "Dark visual baseline"}} {
 		x, err := load[visual](read, v.file)
@@ -184,8 +185,15 @@ func summarize(read reportReader) (Report, error) {
 			add(v.label, "not-run", "No approved-baseline comparison; smoke tests do not count")
 			continue
 		}
-		if x.Passed == nil || x.CandidatePages == nil || x.ReferencePages == nil || *x.CandidatePages <= 0 || *x.ReferencePages <= 0 {
+		if x.Passed == nil || x.CandidatePages == nil || x.ReferencePages == nil || *x.CandidatePages <= 0 || *x.ReferencePages <= 0 ||
+			(x.Scope != "" && x.Scope != "full" && x.Scope != "targeted") {
 			return r, fmt.Errorf("invalid visual report")
+		}
+		if x.Scope == "targeted" {
+			// A development comparison of selected pages never stands in for
+			// the baseline comparison of every page.
+			add(v.label, "fail", "Targeted visual report (selected pages, development only); a baseline needs a full comparison")
+			continue
 		}
 		add(v.label, status(*x.Passed && *x.CandidatePages == *x.ReferencePages), fmt.Sprintf("%d candidate pages; %d reference pages", *x.CandidatePages, *x.ReferencePages))
 	}

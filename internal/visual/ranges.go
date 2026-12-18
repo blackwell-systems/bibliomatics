@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -225,6 +226,10 @@ type Parallel struct {
 	Pressure cache.PressureSource
 	// Logs receives admission waits (nil: nowhere).
 	Logs io.Writer
+	// Pages, if not nil, restricts the comparison to these pages (1-based,
+	// any order): a targeted report (#54 item 6) whose entries equal a full
+	// report's for the same pages. Pages beyond either PDF are not checked.
+	Pages []int
 }
 
 // PDFsParallel is PDFsWithReference (refs may be nil) with ranges run
@@ -234,7 +239,7 @@ func PDFsParallel(ctx context.Context, reference, candidate string, o Options, r
 }
 
 func pdfsByRangeRun(ctx context.Context, reference, candidate string, o Options, size int, refs ReferenceDigests, par Parallel) (Report, error) {
-	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Pages: []Page{}}
+	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Scope: ScopeFull, Pages: []Page{}}
 	if e := o.Validate(); e != nil {
 		return r, e
 	}
@@ -267,16 +272,38 @@ func pdfsByRangeRun(ctx context.Context, reference, candidate string, o Options,
 	defer os.RemoveAll(dir)
 	r.ReferencePages, r.CandidatePages = na, nb
 	n := min(na, nb)
-	var firsts []int
-	for first := 1; first <= n; first += size {
-		firsts = append(firsts, first)
+	// Page ranges [first, last]: every page in runs of size, or with
+	// par.Pages the selected pages, runs of consecutive ones split at size.
+	var spans [][2]int
+	if par.Pages == nil {
+		for first := 1; first <= n; first += size {
+			spans = append(spans, [2]int{first, min(first+size-1, n)})
+		}
+	} else {
+		r.Scope = ScopeTargeted
+		r.CheckedPages = []int{}
+		for _, p := range slices.Compact(slices.Sorted(slices.Values(par.Pages))) {
+			if p < 1 || p > n {
+				continue
+			}
+			r.CheckedPages = append(r.CheckedPages, p)
+			if k := len(spans) - 1; k >= 0 && spans[k][1] == p-1 && p-spans[k][0] < size {
+				spans[k][1] = p
+			} else {
+				spans = append(spans, [2]int{p, p})
+			}
+		}
+		r.UncheckedPages = n - len(r.CheckedPages)
+	}
+	firsts := make([]int, len(spans))
+	for i, sp := range spans {
+		firsts[i] = sp[0]
 	}
 	results := make([][]Page, len(firsts))
 	var mu sync.Mutex
 	learned := false
 	work := func(ctx context.Context, idx int) error {
-		first := firsts[idx]
-		last := min(first+size-1, n)
+		first, last := spans[idx][0], spans[idx][1]
 		rd, cd := filepath.Join(dir, fmt.Sprintf("r%d", first)), filepath.Join(dir, fmt.Sprintf("c%d", first))
 		defer os.RemoveAll(rd)
 		defer os.RemoveAll(cd)

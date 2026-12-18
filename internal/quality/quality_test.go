@@ -97,3 +97,35 @@ func TestSkippedExamplesAreIncomplete(t *testing.T) {
 		}
 	}
 }
+
+// A targeted visual report (#54 item 6) never passes a visual baseline; a
+// full one, or one written before reports had a scope, does.
+func TestTargetedVisualReportIsRefused(t *testing.T) {
+	for scope, want := range map[string]string{`"scope":"targeted",`: "fail", `"scope":"full",`: "pass", ``: "pass"} {
+		dir := t.TempDir()
+		report := `{"reference_pages":2,"candidate_pages":2,` + scope + `"pages":[],"passed":true}`
+		if err := os.WriteFile(filepath.Join(dir, "visual-light.json"), []byte(report), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Summarize(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got Stage
+		for _, s := range r.Stages {
+			if s.Stage == "Light visual baseline" {
+				got = s
+			}
+		}
+		if got.Status != want || (want == "fail" && !strings.Contains(got.Detail, "Targeted")) {
+			t.Errorf("scope %q: %+v", scope, got)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "visual-light.json"), []byte(`{"reference_pages":2,"candidate_pages":2,"scope":"some","pages":[],"passed":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Summarize(dir); err == nil {
+		t.Fatal("accepted an unknown scope")
+	}
+}

@@ -36,9 +36,23 @@ type Report struct {
 	DPI                    int     `json:"dpi"`
 	ChannelThreshold       int     `json:"channel_threshold"`
 	AllowedChangedFraction float64 `json:"allowed_changed_fraction"`
-	Pages                  []Page  `json:"pages"`
-	Passed                 bool    `json:"passed"`
+	// Scope is "full" (every page both PDFs have) or "targeted" (only
+	// CheckedPages, for development: never evidence for a release or an
+	// approval). A report without a scope is full.
+	Scope string `json:"scope"`
+	// CheckedPages lists the pages a targeted report compared, and
+	// UncheckedPages counts the pages both PDFs have that it did not.
+	CheckedPages   []int  `json:"checked_pages,omitempty"`
+	UncheckedPages int    `json:"unchecked_pages,omitempty"`
+	Pages          []Page `json:"pages"`
+	Passed         bool   `json:"passed"`
 }
+
+// Scope values.
+const (
+	ScopeFull     = "full"
+	ScopeTargeted = "targeted"
+)
 
 func (o Options) Validate() error {
 	if o.DPI < 36 || o.DPI > 300 || o.ChannelThreshold < 0 || o.ChannelThreshold > 255 || math.IsNaN(o.AllowedFraction) || math.IsInf(o.AllowedFraction, 0) || o.AllowedFraction < 0 || o.AllowedFraction > 1 {
@@ -158,7 +172,7 @@ func PDFsWith(ctx context.Context, reference, candidate string, o Options, m Met
 // pdfsLegacy rasterizes each whole PDF to PNG and compares the decoded
 // pages through image.Image.
 func pdfsLegacy(ctx context.Context, reference, candidate string, o Options) (Report, error) {
-	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Pages: []Page{}}
+	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Scope: ScopeFull, Pages: []Page{}}
 	if e := o.Validate(); e != nil {
 		return r, e
 	}

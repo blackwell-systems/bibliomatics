@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -309,5 +310,92 @@ func TestParallelRangesMatchSequential(t *testing.T) {
 	if _, err := pdfsByRangeRun(context.Background(), ref, cand, o, 2, nil, Parallel{Workers: 2, Pressure: level(cache.PressureNormal, nil)}); err == nil ||
 		!strings.Contains(err.Error(), "synthetic rasterizer failure") {
 		t.Fatalf("a failing range: %v", err)
+	}
+}
+
+// A targeted report (#54 item 6) compares only the selected pages, and each
+// of its entries equals the full report's entry for that page: identical
+// and changed pages, another page size, an extra page, selections crossing
+// range boundaries, duplicates and pages beyond the PDFs, at 1 and 2
+// workers and with and without the reference's page digests.
+func TestTargetedPagesMatchFull(t *testing.T) {
+	requirePoppler(t)
+	square := func(x, gray string) string {
+		return fmt.Sprintf("%s %s 0.6 rg %s 20 40 40 re f 0 0 1 RG 2 w 5 5 m 90 70 l S", gray, gray, x)
+	}
+	var refPages, candPages [][3]string
+	for i := 0; i < 9; i++ {
+		refPages = append(refPages, [3]string{"100", "80", square(strconv.Itoa(5+i), "0.2")})
+		c := refPages[i]
+		switch i {
+		case 2:
+			c = [3]string{"100", "80", square("7", "0.3")}
+		case 5:
+			c = [3]string{"100", "80", square("10.4", "0.2")}
+		case 7:
+			c = [3]string{"120", "80", square("12", "0.2")}
+		}
+		candPages = append(candPages, c)
+	}
+	candPages = append(candPages, [3]string{"100", "80", square("1", "0.2")}) // an extra page
+	ref, cand := writePDF(t, "ref.pdf", refPages), writePDF(t, "cand.pdf", candPages)
+	o := Options{96, 0, 0}
+	full, err := pdfsByRange(context.Background(), ref, cand, o, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full.Scope != ScopeFull || full.CheckedPages != nil || len(full.Pages) != 9 {
+		t.Fatalf("full report: %+v", full)
+	}
+	entry := func(r Report, page int) string {
+		for _, p := range r.Pages {
+			if p.Page == page {
+				b, _ := json.Marshal(p)
+				return string(b)
+			}
+		}
+		return ""
+	}
+	level := cache.FuncPressure(func() (cache.PressureLevel, error) { return cache.PressureNormal, nil })
+	for _, sel := range [][]int{{3}, {1, 2, 3}, {9, 2, 2, 3, 4, 8}, {6, 7, 8, 9, 10, 11}, {}, {1, 2, 3, 4, 5, 6, 7, 8, 9}} {
+		for _, workers := range []int{1, 2} {
+			for _, digests := range []bool{false, true} {
+				var refs ReferenceDigests
+				if digests {
+					refs = &memoryDigests{}
+				}
+				for pass := 0; pass < 2; pass++ { // with digests: learning, then using them
+					got, err := pdfsByRangeRun(context.Background(), ref, cand, o, 2, refs,
+						Parallel{Workers: workers, Pressure: level, Pages: sel})
+					if err != nil {
+						t.Fatal(err)
+					}
+					var want []int
+					for _, p := range slices.Compact(slices.Sorted(slices.Values(sel))) {
+						if p >= 1 && p <= 9 {
+							want = append(want, p)
+						}
+					}
+					if got.Scope != ScopeTargeted || !slices.Equal(got.CheckedPages, append([]int{}, want...)) ||
+						got.UncheckedPages != 9-len(want) || len(got.Pages) != len(want) || got.Passed {
+						t.Fatalf("selection %v: %+v", sel, got)
+					}
+					for i, p := range want {
+						if got.Pages[i].Page != p || entry(got, p) != entry(full, p) {
+							t.Fatalf("selection %v, workers %d, digests %v: page %d is %s, full %s",
+								sel, workers, digests, p, entry(got, p), entry(full, p))
+						}
+					}
+					if !digests {
+						break
+					}
+				}
+			}
+		}
+	}
+	// Identical PDFs: a targeted report passes.
+	same, err := pdfsByRangeRun(context.Background(), ref, ref, o, 2, nil, Parallel{Pages: []int{2, 5}})
+	if err != nil || !same.Passed || same.Scope != ScopeTargeted || len(same.Pages) != 2 {
+		t.Fatalf("%+v %v", same, err)
 	}
 }

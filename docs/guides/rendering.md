@@ -12,7 +12,14 @@ Visual comparison example (requires Poppler pdftoppm):
 
     bibliomatics visual --reference approved.pdf --candidate candidate.pdf --dpi 96 --report build/visual.json
 
-Comparison checks page count, dimensions and per-page RGB pixel change fraction, rasterized at the same DPI. A pixel is changed if any channel differs by more than --channel-threshold. Each page must satisfy --allowed-changed-fraction (0–1); defaults are exact comparison. By default (`--method ranges`) pages are rasterized 32 at a time as uncompressed PPM and compared byte by byte, so scratch space stays bounded; `--method legacy` rasterizes each whole PDF to PNG first. Both give the same report. The ranges method compares up to `--workers` ranges at once (default 2); a second or later range starts only when host memory pressure is at or below `--memory-admit-at` (`normal`, the default, or `warning`), never at critical pressure, and without a pressure signal ranges run one at a time. The report is the same for any number of workers. Keep approved baselines under review, not automatically regenerated on CI failure. Use a consistent renderer, font and Poppler environment; do not interpret a match as proof of layout quality or accessibility. A visual change can be intentional; inspect it and explicitly approve a replacement baseline. Missing baselines must not be called a successful regression comparison.
+Comparison checks page count, dimensions and per-page RGB pixel change fraction, rasterized at the same DPI. A pixel is changed if any channel differs by more than --channel-threshold. Each page must satisfy --allowed-changed-fraction (0–1); defaults are exact comparison. By default (`--method ranges`) pages are rasterized 32 at a time as uncompressed PPM and compared byte by byte, so scratch space stays bounded; `--method legacy` rasterizes each whole PDF to PNG first. Both give the same report. The ranges method compares up to `--workers` ranges at once (default 2); a second or later range starts only when host memory pressure is at or below `--memory-admit-at` (`normal`, the default, or `warning`), never at critical pressure, and without a pressure signal ranges run one at a time. The report is the same for any number of workers. During development,
+`--pages LIST` (such as `5-12,40`, or the JSON file `units pages` writes)
+compares only those pages: each checked page's entry equals its entry in a
+full report, and the report says `"scope": "targeted"`, lists
+`checked_pages` and counts `unchecked_pages`. A targeted report is never
+evidence for a release or an approval: the quality summary fails a visual
+baseline given one, and any other consumer must require `"scope": "full"`
+(a report without a scope, written before scopes existed, is full). Keep approved baselines under review, not automatically regenerated on CI failure. Use a consistent renderer, font and Poppler environment; do not interpret a match as proof of layout quality or accessibility. A visual change can be intentional; inspect it and explicitly approve a replacement baseline. Missing baselines must not be called a successful regression comparison.
 
 ## Optional render inputs
 

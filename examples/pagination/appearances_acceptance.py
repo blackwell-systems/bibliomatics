@@ -308,6 +308,7 @@ def main():
         # pages (the derived primary against its separate render) and on pages
         # that differ everywhere (light against dark).
         report["visual_methods"] = {}
+        reports_text = {}
         pairs = {"identical": (roles_sep / "book-light.pdf", roles_out / "book-light.pdf"),
                  "different": (separate_out / "book-light.pdf", separate_out / "book-dark.pdf")}
         for name, (a, b) in pairs.items():
@@ -320,6 +321,7 @@ def main():
                                     *extra, "--report", str(path)], capture_output=True, text=True)
                 reports[method_name] = dict(exit=p.returncode, seconds=time.monotonic() - begin,
                                             text=path.read_text() if path.exists() else None)
+            reports_text[name] = reports["ranges"]["text"] or "{}"
             data = json.loads(reports["legacy"]["text"] or "{}")
             changed = [pg.get("changed_pixels") for pg in data.get("pages", [])]
             report["visual_methods"][name] = dict(
@@ -328,6 +330,31 @@ def main():
                 exits=[reports[m]["exit"] for m in ("legacy", "ranges", "parallel")],
                 seconds=[round(reports[m]["seconds"], 2) for m in ("legacy", "ranges", "parallel")],
                 pages=len(changed), pages_changed=sum(1 for c in changed if c), pixels_changed=sum(c or 0 for c in changed))
+        # Targeted comparison (#54 item 6): visual --pages compares only the
+        # selected pages, and each checked page's entry equals the full
+        # report's (the ranges report above); its scope says targeted.
+        report["visual_targeted"] = {}
+        for name, (a, b) in pairs.items():
+            full = json.loads(reports_text[name])
+            n = len(full["pages"])
+            selection = sorted({1, 2, 33, n // 2, n - 1, n} & set(range(1, n + 1)))
+            path = out / f"visual-{name}-targeted.json"
+            begin = time.monotonic()
+            p = subprocess.run([str(tool), "visual", "--reference", str(a), "--candidate", str(b), "--dpi", "96",
+                                "--pages", ",".join(map(str, selection)), "--report", str(path)], capture_output=True, text=True)
+            got = json.loads(path.read_text()) if path.exists() else {}
+            by_page = {pg["page"]: pg for pg in full["pages"]}
+            report["visual_targeted"][name] = dict(
+                selection=selection, exit=p.returncode, seconds=round(time.monotonic() - begin, 2),
+                scope=got.get("scope"), checked=got.get("checked_pages"), unchecked=got.get("unchecked_pages"),
+                equal=[pg == by_page.get(pg["page"]) for pg in got.get("pages", [])] == [True] * len(selection)
+                and [pg["page"] for pg in got.get("pages", [])] == selection,
+                full_scope=full.get("scope"))
+        vt = report["visual_targeted"]
+        report["checks"]["visual_targeted"] = all(
+            v["equal"] and v["scope"] == "targeted" and v["full_scope"] == "full" and v["checked"] == v["selection"]
+            and v["unchecked"] == len(json.loads(reports_text[k])["pages"]) - len(v["selection"])
+            for k, v in vt.items()) and vt["identical"]["exit"] == 0 and vt["different"]["exit"] == 1
         # Receipts: a stored and a reused result must equal the uncached
         # report byte for byte, for the visual check and the edition
         # comparison, on both pairs; a fresh run stores again.

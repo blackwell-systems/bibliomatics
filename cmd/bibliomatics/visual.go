@@ -46,9 +46,24 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "visual:", e)
 		return 2
 	}
+	var pages []int
+	if *cliOpts.pages != "" {
+		if method != visual.MethodRanges {
+			fmt.Fprintln(errOut, "visual: --pages needs the ranges method")
+			return 2
+		}
+		if pages, e = visual.ReadPages(*cliOpts.pages); e != nil {
+			fmt.Fprintln(errOut, "visual:", e)
+			return 2
+		}
+		if pages == nil {
+			pages = []int{}
+		}
+		fmt.Fprintf(errOut, "visual: targeted comparison of %d selected pages (development only; not evidence for a release or an approval)\n", len(pages))
+	}
 	var r visual.Report
 	e = withReceipt(errOut, "visual", cliOpts.receipts, func() (receipt.Key, error) {
-		return receipt.NewKey("visual", visualParams{Options: o, Method: method},
+		return receipt.NewKey("visual", visualParams{Options: o, Method: method, Pages: pages},
 			map[string]string{"reference": *reference, "candidate": *candidate}, []string{"pdftoppm", "-v"}, []string{"pdfinfo", "-v"})
 	}, &r, func() (err error) {
 		if method != visual.MethodRanges {
@@ -62,7 +77,7 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 			}
 		}
 		r, err = visual.PDFsParallel(context.Background(), *reference, *candidate, o, refs,
-			visual.Parallel{Workers: *cliOpts.workers, AdmitAt: admitAt, Logs: errOut})
+			visual.Parallel{Workers: *cliOpts.workers, AdmitAt: admitAt, Logs: errOut, Pages: pages})
 		return err
 	})
 	if e != nil {
@@ -97,12 +112,16 @@ type cliVisualOptions struct {
 	referenceCache *string
 	workers        *int
 	admitAt        *string
+	pages          *string
 }
 
 // visualParams is everything that shapes a visual report, for its receipt key.
 type visualParams struct {
 	Options visual.Options
 	Method  visual.Method
+	// Pages is the targeted selection: nil for a full comparison, so a
+	// targeted key (even of no pages) never equals a full one.
+	Pages []int
 }
 
 func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
@@ -118,12 +137,14 @@ func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
 		referenceCache: f.String("reference-cache", "", "keep the reference's page raster digests in this directory, so pages the candidate reproduces need no reference raster (ranges method)"),
 		method:         method,
 		workers:        f.Int("workers", 2, "page ranges to rasterize and compare at once (ranges method); a second or later range starts only at or below --memory-admit-at host memory pressure"),
-		admitAt:        f.String("memory-admit-at", "normal", "highest host memory pressure (normal or warning) at which a second or later concurrent range starts; critical pressure never does"),
-		reference:      reference,
-		candidate:      candidate,
-		dpi:            dpi,
-		threshold:      threshold,
-		allowed:        allowed,
-		report:         report,
+		pages: f.String("pages", "", "development only: compare only these pages (such as 5-12,40, or the JSON that units pages writes); "+
+			"the report's scope is then targeted, which never counts as evidence for a release or an approval"),
+		admitAt:   f.String("memory-admit-at", "normal", "highest host memory pressure (normal or warning) at which a second or later concurrent range starts; critical pressure never does"),
+		reference: reference,
+		candidate: candidate,
+		dpi:       dpi,
+		threshold: threshold,
+		allowed:   allowed,
+		report:    report,
 	}
 }
