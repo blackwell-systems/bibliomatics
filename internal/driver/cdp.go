@@ -14,6 +14,7 @@ package driver
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -116,6 +117,12 @@ func (c *conn) subscribe(session string, h func(message)) func() {
 
 // call sends one command and waits for its response.
 func (c *conn) call(session, method string, params, result any) error {
+	return c.callContext(context.Background(), session, method, params, result)
+}
+
+// callContext is call that gives up when ctx is done; a response that
+// arrives later is dropped.
+func (c *conn) callContext(ctx context.Context, session, method string, params, result any) error {
 	c.mu.Lock()
 	c.nextID++
 	id := c.nextID
@@ -141,9 +148,17 @@ func (c *conn) call(session, method string, params, result any) error {
 	}
 	c.mu.Unlock()
 	if err != nil {
+		c.forget(id)
 		return err
 	}
-	m, ok := <-ch
+	var m message
+	var ok bool
+	select {
+	case m, ok = <-ch:
+	case <-ctx.Done():
+		c.forget(id)
+		return fmt.Errorf("%s: %w", method, ctx.Err())
+	}
 	if !ok {
 		c.pmu.Lock()
 		defer c.pmu.Unlock()
@@ -159,4 +174,20 @@ func (c *conn) call(session, method string, params, result any) error {
 		return json.Unmarshal(m.Result, result)
 	}
 	return nil
+}
+
+func (c *conn) forget(id int64) {
+	c.pmu.Lock()
+	delete(c.pending, id)
+	c.pmu.Unlock()
+}
+
+// closed reports whether the connection to the browser has ended.
+func (c *conn) closed() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
 }

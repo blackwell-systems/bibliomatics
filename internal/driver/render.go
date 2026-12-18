@@ -69,13 +69,14 @@ type PageSize struct {
 
 type page struct {
 	b       *Browser
+	ctx     context.Context // the render's deadline bounds every command
 	session string
 	mu      sync.Mutex
 	errors  []string
 }
 
 func (p *page) call(method string, params, result any) error {
-	return p.b.conn.call(p.session, method, params, result)
+	return p.b.conn.callContext(p.ctx, p.session, method, params, result)
 }
 
 // evaluate runs an expression in the page's main world and decodes its value.
@@ -134,7 +135,16 @@ const pageSizeScript = `(() => { throw new Error("the page size script is not av
 
 var versionText = regexp.MustCompile(`^.*?: (\d[-+.\w]+).*$`)
 
-// Render lays the entry out in a new tab of b and prints it.
+// Render lays the entry out in a new tab of b and prints it. Any number of
+// Render calls may run concurrently on one Browser, each in its own tab.
+//
+// o.Timeout (30 minutes by default) bounds every browser command of the
+// render. When a render fails, times out or its tab crashes (a crashed tab
+// stops answering, so the render ends at its timeout), Render returns an
+// error and closes its tab; the Browser stays usable for other in-flight and
+// later renders as long as the browser process itself runs. If the browser
+// process exits, every in-flight and later render fails with a connection
+// error and Alive reports false: relaunch it.
 func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 	if o.Timeout == 0 {
 		o.Timeout = 30 * time.Minute
@@ -171,17 +181,23 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 	var target struct {
 		TargetID string `json:"targetId"`
 	}
-	if err := b.conn.call("", "Target.createTarget", map[string]any{"url": "about:blank"}, &target); err != nil {
+	if err := b.conn.callContext(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &target); err != nil {
 		return nil, err
 	}
-	defer func() { _ = b.conn.call("", "Target.closeTarget", map[string]any{"targetId": target.TargetID}, nil) }()
+	defer func() {
+		// Close the tab even after the render's deadline, but never wait
+		// long for a browser that does not answer.
+		closing, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = b.conn.callContext(closing, "", "Target.closeTarget", map[string]any{"targetId": target.TargetID}, nil)
+	}()
 	var attached struct {
 		SessionID string `json:"sessionId"`
 	}
-	if err := b.conn.call("", "Target.attachToTarget", map[string]any{"targetId": target.TargetID, "flatten": true}, &attached); err != nil {
+	if err := b.conn.callContext(ctx, "", "Target.attachToTarget", map[string]any{"targetId": target.TargetID, "flatten": true}, &attached); err != nil {
 		return nil, err
 	}
-	p := &page{b: b, session: attached.SessionID}
+	p := &page{b: b, ctx: ctx, session: attached.SessionID}
 	unsubscribe := b.conn.subscribe(p.session, func(m message) {
 		switch m.Method {
 		case "Runtime.exceptionThrown":

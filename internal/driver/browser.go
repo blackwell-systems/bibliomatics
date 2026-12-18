@@ -120,6 +120,16 @@ func (b *Browser) Version() (string, error) {
 	return v.Product, err
 }
 
+// Alive reports whether the browser process runs and its connection is open.
+func (b *Browser) Alive() bool {
+	select {
+	case <-b.exited:
+		return false
+	default:
+		return !b.conn.closed()
+	}
+}
+
 // PID is the browser's process ID. On linux and darwin (ProcessGroup) it is
 // also the ID of the browser's own process group, which holds its helper
 // processes.
