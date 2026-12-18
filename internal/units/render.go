@@ -604,6 +604,22 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		unitOverlay = served
 	}
+	lap("prepare")
+	// spent accumulates time by kind of work outside the laps (recorded as
+	// spent_<kind> seconds): the render cache batches (renders and cache
+	// checks), reading cached page maps, reading unit PDFs, numbering pages.
+	spent := map[string]time.Duration{}
+	var spentMu sync.Mutex
+	since := func(kind string, t0 time.Time) {
+		spentMu.Lock()
+		spent[kind] += time.Since(t0)
+		spentMu.Unlock()
+	}
+	defer func() {
+		for k, v := range spent {
+			m.Seconds["spent_"+k] = v.Seconds()
+		}
+	}()
 	// One browser renders every unit in up to rc.Workers concurrent tabs,
 	// served by one server, both started only when a unit must render.
 	session := &renderSession{ctx: ctx, browser: rc.Browser, count: rc.Browsers, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
@@ -655,6 +671,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// complete reads a cached render's page map and, for a Set render, the
 	// set record and every appearance's PDF; anything missing is an error.
 	complete := func(j job, r unitResult) (unitResult, error) {
+		defer since("read_page_maps", time.Now())
 		var err error
 		pm, err := readPageMap(r.pdf)
 		if err != nil {
@@ -712,6 +729,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return out, nil
 	}
 	batch = func(jobs []job, force bool) (map[string]unitResult, error) {
+		defer since("render_batches", time.Now())
 		plan := cache.BatchPlan{SchemaVersion: 1, Classes: map[string]cache.BatchClass{
 			"tabs": {Limit: rc.Workers, MemorySensitive: rc.MemorySensitive}},
 			Memory: &cache.MemoryPolicy{AdmitAt: rc.MemoryAdmitAt}}
@@ -788,6 +806,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// inspect reads a unit PDF's kept length and local anchor pages.
 	leads := map[int]bool{} // units rendered with a lead page, by the last decision
 	inspect := func(i int, r unitResult) (unitResult, error) {
+		defer since("read_unit_pdfs", time.Now())
 		if leads[i] {
 			r.skip = 1
 		}
@@ -866,7 +885,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 	}
 	for _, i := range probes {
+		t0 := time.Now()
 		text, _, err := NumberPrinted(docs[i].HTML, nil, refs)
+		since("number_pages", t0)
 		if err != nil {
 			return nil, err
 		}
@@ -971,7 +992,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		var jobs []job
 		for _, i := range users {
+			t0 := time.Now()
 			text, _, err := NumberPrinted(docs[i].HTML, pages, refs)
+			since("number_pages", t0)
 			if err != nil {
 				return nil, err
 			}

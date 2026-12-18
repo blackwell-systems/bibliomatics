@@ -66,6 +66,11 @@ on:
         type: choice
         options: ['1', '2', '3', '4']
         default: '2'
+      units_profile:
+        description: units-driver only - run just the cold, unchanged and grow builds (a timing profile, not the acceptance)
+        type: choice
+        options: ['0', '1']
+        default: '0'
       unit_browsers:
         description: Browsers sharing the concurrent tabs in units-driver (at most unit_workers)
         type: choice
@@ -1062,6 +1067,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested
+      PROFILE: ${{ inputs.units_profile }}
       BROWSERS: ${{ inputs.unit_browsers }}
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
@@ -1111,6 +1117,7 @@ jobs:
           accept --control build/units/control/run0 --out build/units/noop || status=1
           bench --out build/units/grow-control --edit grow
           accept --control build/units/grow-control/run0 --out build/units/grow --edit grow || status=1
+          if [ "$PROFILE" = 1 ]; then exit "$status"; fi
           # Page-number cross-references: reconciliation rounds that change units, and a forced fallback.
           bench --out build/units/x-control --xrefs pages
           accept --control build/units/x-control/run0 --xrefs pages --workspace build/units/ws-x --out build/units/x-cold || status=1

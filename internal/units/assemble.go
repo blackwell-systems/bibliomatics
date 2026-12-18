@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // AssemblyUnit is one rendered unit: its PDF, the document it renders and
@@ -34,6 +35,10 @@ type AssemblyReport struct {
 	OutlineItems int            `json:"outline_items"`
 	Tagged       bool           `json:"tagged"`
 	Structure    *MergeReport   `json:"structure,omitempty"`
+	// Seconds records when each step ended, since the assembly started:
+	// unit graphs read, pages concatenated, stage read, structure merged,
+	// rewrite prepared, rewrite applied (with any overlay) and checked.
+	Seconds map[string]float64 `json:"seconds,omitempty"`
 }
 
 // catalogKeys are the catalog entries assembly understands; anything else is refused.
@@ -122,6 +127,9 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 		}
 		docs[u.Document] = true
 	}
+	began := time.Now()
+	seconds := map[string]float64{}
+	step := func(k string) { seconds[k] = time.Since(began).Seconds() }
 	graphs := make([]*graph, len(units))
 	errs := make([]error, len(units))
 	var wg sync.WaitGroup
@@ -138,6 +146,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 			return nil, err
 		}
 	}
+	step("read_units")
 	lengths, free := make([]int, len(units)), make([]bool, len(units))
 	for i, u := range units {
 		lengths[i], free[i] = u.Pages, u.FreeStart
@@ -233,10 +242,12 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 	if err := runQPDF(append(args, "--", stage)...); err != nil {
 		return nil, err
 	}
+	step("concatenate")
 	merged, err := loadGraph(stage)
 	if err != nil {
 		return nil, err
 	}
+	step("read_stage")
 	total := 0
 	for _, n := range lengths {
 		total += n
@@ -245,7 +256,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 		return nil, fmt.Errorf("concatenated page count differs from the kept pages")
 	}
 	report := &AssemblyReport{Pages: total, Starts: first, Destinations: len(names),
-		Links: map[string]int{"renamed": 0, "cross_unit": 0, "external": 0}, Tagged: tagged > 0}
+		Links: map[string]int{"renamed": 0, "cross_unit": 0, "external": 0}, Tagged: tagged > 0, Seconds: seconds}
 	changed := map[string]any{}
 	next := merged.maxObject() + 1
 	alloc := func() string {
@@ -264,6 +275,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 			put(ref, v)
 		}
 		offsets, report.Structure, structRoot = offs, merge, root
+		step("merge_structure")
 	}
 	owner := make([]int, 0, total)
 	for u, n := range lengths {
@@ -505,6 +517,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 	}
 	put(merged.rootRef(), root)
 	update := filepath.Join(work, "assemble.json")
+	step("prepare_rewrite")
 	b, err := json.Marshal(dict{"qpdf": []any{merged.header, changed}})
 	if err != nil {
 		return nil, err
@@ -515,10 +528,12 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 	if err := runQPDF(append(append([]string{stage, "--update-from-json=" + update}, post...), out)...); err != nil {
 		return nil, err
 	}
+	step("apply_rewrite")
 	if check {
 		if err := checkPDF(out); err != nil {
 			return nil, err
 		}
+		step("check")
 	}
 	return report, nil
 }
