@@ -165,6 +165,9 @@ func fakeTab(out *os.File, mode string, raw []byte) {
 	}
 	if m.Method == "Runtime.evaluate" && evaluations == 2 {
 		os.Stderr.WriteString("[1:1:fake:FATAL] Received signal 11 SEGV_MAPERR 000000000000\n")
+		// Close the output, so the driver sees all of it without a clock.
+		os.Stdout.Close()
+		os.Stderr.Close()
 		switch mode {
 		case "crash-inspector":
 			send(map[string]any{"method": "Inspector.targetCrashed", "sessionId": "S1", "params": map[string]any{}})

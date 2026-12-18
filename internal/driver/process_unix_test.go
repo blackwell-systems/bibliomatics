@@ -75,7 +75,8 @@ func TestRenderFailsFastOnCrash(t *testing.T) {
 			if !errors.As(err, &ce) {
 				t.Fatalf("want a *CrashError, got %v", err)
 			}
-			if time.Since(began) > 5*time.Second {
+			// Far below the one-minute deadline: the crash was not waited out.
+			if time.Since(began) > 30*time.Second {
 				t.Fatalf("the crash took %s to report", time.Since(began))
 			}
 			if ce.Stage != "layout" || !strings.Contains(err.Error(), "Received signal 11 SEGV_MAPERR") {

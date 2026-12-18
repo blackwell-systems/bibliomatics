@@ -181,9 +181,10 @@ func Render(ctx context.Context, b *Browser, o Options) (_ *Result, err error) {
 		var ce *CrashError
 		if err != nil && errors.As(context.Cause(ctx), &ce) {
 			// The crash output reaches us through a pipe and may trail the
-			// CDP event; give it a moment before reading it again.
-			time.Sleep(crashOutputGrace)
-			ce.Output = b.recentOutput()
+			// CDP event: wait for a crash marker or the end of the output.
+			if b.output != nil {
+				ce.Output = b.output.settle(crashOutputCap)
+			}
 			err = ce
 		}
 	}()

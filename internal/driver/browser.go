@@ -121,14 +121,39 @@ func Launch(ctx context.Context, executable string) (*Browser, error) {
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.ExtraFiles = []*os.File{toBrowser, fromBrowser} // File descriptors 3 and 4.
 	cmd.Env = append(os.Environ(), "LANG=en.UTF-8")
-	output := &tail{max: 16 << 10}
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(os.Stderr, output), io.MultiWriter(os.Stderr, output)
-	// Helpers inherit the output pipes; do not let them hold Wait open.
-	cmd.WaitDelay = 5 * time.Second
-	ownProcessGroup(cmd)
-	if err := cmd.Start(); err != nil {
+	// The browser's stdout and stderr are copied to ours and kept in a tail
+	// for crash reports. The pipes are ours, so helper processes that
+	// inherit them never hold Wait open; the tail notes when both close.
+	output := &tail{max: 16 << 10, open: 2}
+	outR, outW, err := os.Pipe()
+	if err != nil {
 		os.RemoveAll(profile)
 		return nil, err
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		outR.Close()
+		outW.Close()
+		os.RemoveAll(profile)
+		return nil, err
+	}
+	cmd.Stdout, cmd.Stderr = outW, errW
+	ownProcessGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		for _, f := range []*os.File{outR, outW, errR, errW} {
+			f.Close()
+		}
+		os.RemoveAll(profile)
+		return nil, err
+	}
+	outW.Close()
+	errW.Close()
+	for _, r := range []*os.File{outR, errR} {
+		go func(r *os.File) {
+			_, _ = io.Copy(io.MultiWriter(os.Stderr, output), r)
+			r.Close()
+			output.closeStream()
+		}(r)
 	}
 	toBrowser.Close()
 	fromBrowser.Close()
