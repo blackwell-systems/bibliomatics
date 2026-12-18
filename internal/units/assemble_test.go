@@ -2,6 +2,7 @@ package units
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -313,9 +314,11 @@ func TestJoinGroupingKeepsReadingOrderAndParents(t *testing.T) {
 	}
 }
 
-func TestJoinGroupingUnwrapsAPageGroupingHolder(t *testing.T) {
-	// The first unit's body holds page groups and asides directly; a later
-	// unit's body holds them in one more grouping, which is unwrapped.
+func TestJoinGroupingKeepsAnExtraRenderGrouping(t *testing.T) {
+	// A unit render can hold all its page groups and asides in one more
+	// plain grouping than the edition (a nondeterministic renderer result,
+	// not something assembly creates): joining keeps it, so the structure
+	// gate sees it, and the merge report's tops record it.
 	objects := map[string]any{
 		"1 0 R":  dict{"/S": "/NonStruct", "/K": []any{"11 0 R", "12 0 R"}},
 		"11 0 R": dict{"/S": "/NonStruct", "/P": "1 0 R", "/K": []any{}},
@@ -324,21 +327,27 @@ func TestJoinGroupingUnwrapsAPageGroupingHolder(t *testing.T) {
 		"3 0 R":  dict{"/S": "/NonStruct", "/P": "2 0 R", "/K": []any{"31 0 R", "32 0 R"}},
 		"31 0 R": dict{"/S": "/NonStruct", "/P": "3 0 R", "/K": []any{}},
 		"32 0 R": dict{"/S": "/Aside", "/P": "3 0 R"},
-		// A single page group without an aside stays a group.
-		"4 0 R":  dict{"/S": "/NonStruct", "/K": "5 0 R"},
-		"5 0 R":  dict{"/S": "/NonStruct", "/P": "4 0 R", "/K": []any{"51 0 R"}},
-		"51 0 R": dict{"/S": "/H1", "/P": "5 0 R"},
 	}
-	if joinGrouping(objects, "1 0 R", "2 0 R") != "" || joinGrouping(objects, "1 0 R", "4 0 R") != "" {
+	if joinGrouping(objects, "1 0 R", "2 0 R") != "" {
 		t.Fatal("not joined")
 	}
-	if got := fmt.Sprint(objects["1 0 R"].(dict)["/K"]); got != "[11 0 R 12 0 R 31 0 R 32 0 R 5 0 R]" {
+	if got := fmt.Sprint(objects["1 0 R"].(dict)["/K"]); got != "[11 0 R 12 0 R 3 0 R]" {
 		t.Fatal(got)
 	}
-	if objects["31 0 R"].(dict)["/P"] != "1 0 R" || objects["5 0 R"].(dict)["/P"] != "1 0 R" {
-		t.Fatal("parents")
+	if objects["3 0 R"].(dict)["/P"] != "1 0 R" {
+		t.Fatal("parent")
 	}
-	if _, ok := objects["3 0 R"]; ok {
-		t.Fatal("holder kept")
+}
+
+func TestTopChain(t *testing.T) {
+	objects := map[string]any{
+		"obj:2 0 R": dict{"value": dict{"/S": "/NonStruct", "/K": "3 0 R"}},
+		"obj:3 0 R": dict{"value": dict{"/S": "/NonStruct", "/K": []any{"4 0 R", "5 0 R"}}},
+		"obj:4 0 R": dict{"value": dict{"/S": "/H1"}},
+		"obj:5 0 R": dict{"value": dict{"/S": "/NonStruct", "/K": []any{json.Number("0")}}},
+	}
+	doc := dict{"/S": "/Document", "/K": []any{"2 0 R"}}
+	if got := topChain(objects, doc); got != "/Document(1) > /NonStruct(1) > /NonStruct(2)" {
+		t.Fatal(got)
 	}
 }
