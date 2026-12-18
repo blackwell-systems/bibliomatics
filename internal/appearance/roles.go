@@ -450,9 +450,9 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 		}
 	}
 	for _, d := range docs {
-		for _, m := range srcAttr.FindAllStringSubmatch(d.HTML, -1) {
-			if strings.HasSuffix(strings.ToLower(m[2]), ".svg") {
-				if p, err := localPath(d.Dir, m[2]); err == nil {
+		for _, src := range srcValues(d.HTML) {
+			if strings.HasSuffix(strings.ToLower(src), ".svg") {
+				if p, err := localPath(d.Dir, src); err == nil {
 					if b, err := os.ReadFile(p); err == nil {
 						for _, c := range literalColor.FindAllString(string(b), -1) {
 							if k, ok := Canonical(c); ok {

@@ -159,12 +159,7 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 			}
 			inline[from] = du
 		}
-		count := 0
-		for _, mm := range srcAttr.FindAllStringSubmatch(docs[0].HTML, -1) {
-			if _, ok := inline[mm[2]]; ok {
-				count++
-			}
-		}
+		count := themedImageCount(docs[0].HTML, inline)
 		ds.Appearances = append(ds.Appearances, driver.Appearance{Name: a.Name, Replace: set.Replacements(i),
 			Images: inline, ImageCount: count})
 	}

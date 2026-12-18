@@ -78,15 +78,11 @@ var pageTargets = map[string]string{
 }
 
 var (
-	varRef      = regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)`)
-	urlRef      = regexp.MustCompile(`url\(\s*(?:"([^"]*)"|'([^']*)'|([^'")\s]+))\s*\)`)
-	srcAttr     = regexp.MustCompile(`(\ssrc=")([^"]*)(")`)
-	linkTag     = regexp.MustCompile(`(?is)<link\b[^>]*>`)
-	styleBlock  = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>`)
-	attribute   = regexp.MustCompile(`([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
-	styleAttr   = regexp.MustCompile(`(?is)\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')`)
-	colorAttr   = regexp.MustCompile(`(?is)\s(?:fill|stroke|color|bgcolor|stop-color|flood-color|lighting-color)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
-	refusedAttr = regexp.MustCompile(`(?is)\s(srcset|poster|xlink:href|data)\s*=`)
+	varRef     = regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)`)
+	urlRef     = regexp.MustCompile(`url\(\s*(?:"([^"]*)"|'([^']*)'|([^'")\s]+))\s*\)`)
+	linkTag    = regexp.MustCompile(`(?is)<link\b[^>]*>`)
+	styleBlock = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>`)
+	attribute  = regexp.MustCompile(`([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 )
 
 // Document is one appearance's converted entry HTML with the stylesheets it
@@ -222,11 +218,7 @@ func CheckDocuments(primary, derived *Document) (Transform, error) {
 	if err != nil {
 		return t, err
 	}
-	for _, m := range srcAttr.FindAllStringSubmatch(primary.HTML, -1) {
-		if _, ok := images[m[2]]; ok {
-			t.ImageCount++
-		}
-	}
+	t.ImageCount = themedImageCount(primary.HTML, images)
 	return t, nil
 }
 
@@ -239,15 +231,14 @@ func documentContract(primary, derived *Document) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if refusedAttr.MatchString(primary.HTML) {
-		return nil, refuse("srcset, poster, xlink:href and data attributes are not supported")
+	if found := refusedAttributes(primary.HTML); found != "" {
+		return nil, refuse("srcset, poster, xlink:href and data attributes are not supported (%s)", found)
 	}
-	for _, m := range srcAttr.FindAllStringSubmatch(primary.HTML, -1) {
-		src := m[2]
+	for _, src := range srcValues(primary.HTML) {
 		if strings.HasPrefix(src, "data:") {
 			continue
 		}
-		if _, themed := images[src]; themed {
+		if _, themed := images[imageKey(src)]; themed {
 			continue
 		}
 		if err := sameFile(primary.Dir, derived.Dir, src); err != nil {
@@ -336,40 +327,69 @@ func sameFile(dirA, dirB, ref string) error {
 }
 
 // imageMap returns {primary src: derived src} when the two documents differ
-// only in src attribute values, mapped consistently.
+// only in src attribute values, mapped consistently. Both sides are
+// publication-relative paths, cleaned (so "./images/a.svg" is
+// "images/a.svg"); traversal, absolute paths and URLs are refused.
 func imageMap(a, b string) (map[string]string, error) {
-	pa := srcAttr.FindAllStringSubmatchIndex(a, -1)
-	pb := srcAttr.FindAllStringSubmatchIndex(b, -1)
+	pa, pb := srcSpans(a), srcSpans(b)
 	if len(pa) != len(pb) {
 		return nil, refuse("converted HTML differs beyond image sources")
 	}
 	out := map[string]string{}
+	var unchanged []string
 	ia, ib := 0, 0
 	for i := range pa {
-		if a[ia:pa[i][4]] != b[ib:pb[i][4]] {
+		if a[ia:pa[i][0]] != b[ib:pb[i][0]] {
 			return nil, refuse("converted HTML differs beyond image sources")
 		}
-		x, y := a[pa[i][4]:pa[i][5]], b[pb[i][4]:pb[i][5]]
-		if x != y {
-			if prev, ok := out[x]; ok && prev != y {
-				return nil, refuse("image %s maps to both %s and %s", x, prev, y)
-			}
+		x, y := a[pa[i][0]:pa[i][1]], b[pb[i][0]:pb[i][1]]
+		if x == y {
+			unchanged = append(unchanged, x)
+		} else {
 			for _, ref := range []string{x, y} {
 				if _, err := localPath(".", ref); err != nil {
 					return nil, err
 				}
-				if path.Clean(ref) != ref {
-					return nil, refuse("theme image source %q must be a clean relative path", ref)
-				}
 			}
-			out[x] = y
+			cx, cy := path.Clean(x), path.Clean(y)
+			if prev, ok := out[cx]; ok && prev != cy {
+				return nil, refuse("image %s maps to both %s and %s", cx, prev, cy)
+			}
+			out[cx] = cy
 		}
-		ia, ib = pa[i][5], pb[i][5]
+		ia, ib = pa[i][1], pb[i][1]
 	}
 	if a[ia:] != b[ib:] {
 		return nil, refuse("converted HTML differs beyond image sources")
 	}
+	// The browser swaps every image whose path is a themed source, so the
+	// same image may not also stay unchanged elsewhere.
+	for _, u := range unchanged {
+		if _, themed := out[imageKey(u)]; themed {
+			return nil, refuse("image %s is a theme image in one place and unchanged in another", imageKey(u))
+		}
+	}
 	return out, nil
+}
+
+// imageKey is the image map key of a src value: its cleaned path when it is
+// a relative path inside the publication, otherwise the value itself.
+func imageKey(src string) string {
+	if _, err := localPath(".", src); err != nil {
+		return src
+	}
+	return path.Clean(src)
+}
+
+// themedImageCount counts the img sources of html that images replaces.
+func themedImageCount(html string, images map[string]string) int {
+	n := 0
+	for _, src := range srcValues(html) {
+		if _, ok := images[imageKey(src)]; ok {
+			n++
+		}
+	}
+	return n
 }
 
 func isRoot(prelude string) bool {
@@ -619,22 +639,26 @@ func rootColor(s []slotValue) string {
 // recolored by the palette.
 func unchangedHTMLColors(html string) map[string]bool {
 	out := map[string]bool{}
-	for _, m := range styleAttr.FindAllStringSubmatch(html, -1) {
-		decls, err := declarations(m[1] + m[2])
-		if err != nil {
-			continue
-		}
-		for _, d := range decls {
-			for _, tok := range tokens(literal(d.Value)) {
-				if c, ok := Canonical(tok); ok {
+	for _, t := range scanTags(html) {
+		for _, a := range t.Attrs {
+			switch a.Name {
+			case "style":
+				decls, err := declarations(a.Value)
+				if err != nil {
+					continue
+				}
+				for _, d := range decls {
+					for _, tok := range tokens(literal(d.Value)) {
+						if c, ok := Canonical(tok); ok {
+							out[c] = true
+						}
+					}
+				}
+			case "fill", "stroke", "color", "bgcolor", "stop-color", "flood-color", "lighting-color":
+				if c, ok := Canonical(a.Value); ok {
 					out[c] = true
 				}
 			}
-		}
-	}
-	for _, m := range colorAttr.FindAllStringSubmatch(html, -1) {
-		if c, ok := Canonical(m[1] + m[2]); ok {
-			out[c] = true
 		}
 	}
 	return out

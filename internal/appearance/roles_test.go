@@ -48,6 +48,9 @@ func roleDir(t *testing.T, theme string, files map[string]string) *Document {
 		all[k] = v
 	}
 	for name, text := range all {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -135,5 +138,62 @@ func TestSentinelsAvoidContentColors(t *testing.T) {
 	n := 0
 	if got := nextSentinel(&n, forbidden); got == first {
 		t.Fatal("a forbidden color was allocated")
+	}
+}
+
+// Patterns of real theme stylesheets: a color custom property defined by
+// color-mix() of other color roles, @page and margin-box paint through var()
+// and as literals, theme images written with a leading "./" and a listing
+// whose text looks like attributes.
+func TestRolesRealThemePatterns(t *testing.T) {
+	theme := func(soft, canvas, link, folio string) string {
+		return `:root { --ink-soft: ` + soft + `; --canvas: ` + canvas + `; --link: ` + link + `;
+  --table-hair: color-mix(in srgb, var(--ink-soft) 30%, var(--canvas)); }
+@page { background: var(--canvas);
+  @top-left { content: "T"; color: var(--ink-soft); }
+  @bottom-center { color: ` + folio + `; }
+  @bottom-right { content: "R"; color: var(--link); } }
+html, body { color: var(--ink-soft); background: var(--canvas); }
+td { border-bottom: 0.5pt solid var(--table-hair); }
+`
+	}
+	themes := map[string]string{
+		"light": theme("#5b6b7a", "#ffffff", "#075c85", "#33414f"),
+		"dark":  theme("#a9b6c2", "#18212a", "#9bdaf7", "#c8d3dc"),
+		"frost": theme("#1d2b3a", "#eef3f8", "#1d2b3a", "#1d2b3a"),
+	}
+	html := func(name string) string {
+		return `<!DOCTYPE html><html><head><link rel="stylesheet" href="./theme.css"></head><body>
+<table><tr><td>a</td></tr></table><img src="./img/pulse-` + name + `.svg" width="140">
+<pre><code>fmt.Printf("data=%q\n", state)
+probe := ` + "`" + `data="ready\n"` + "`" + `
+// &lt;img src="unshipped.png" srcset="unshipped.png 2x"&gt;</code></pre></body></html>
+`
+	}
+	names := []string{"light", "dark", "frost"}
+	var docs []*Document
+	for _, n := range names {
+		docs = append(docs, roleDir(t, n, map[string]string{"book.html": html(n), "theme.css": themes[n],
+			"img/pulse-" + n + ".svg": svg("#1f5fbf", 180)}))
+	}
+	set, err := CheckRoles(docs, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Roles) != 4 {
+		t.Fatalf("roles %+v", set.Roles)
+	}
+	sentinel := set.Sheets["./theme.css"]
+	for i, n := range names {
+		got := sentinel
+		for _, r := range set.Replacements(i) {
+			got = strings.ReplaceAll(got, r[0], r[1])
+		}
+		if got != themes[n] {
+			t.Fatalf("%s not reproduced:\n%s", n, got)
+		}
+		if i > 0 && set.Images[n]["img/pulse-light.svg"] != "img/pulse-"+n+".svg" {
+			t.Fatalf("%s images %v", n, set.Images[n])
+		}
 	}
 }
