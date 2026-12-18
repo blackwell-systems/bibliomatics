@@ -3,7 +3,12 @@ package driver
 import (
 	"strings"
 	"sync"
+	"time"
 )
+
+// crashOutputGrace is how long a crashed render waits for the browser's
+// crash output to arrive before reporting it.
+const crashOutputGrace = 300 * time.Millisecond
 
 // CrashError reports that a render's tab crashed or detached, or that the
 // browser exited, during a stage of the render (target, navigate, layout,

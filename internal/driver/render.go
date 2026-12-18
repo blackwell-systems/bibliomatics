@@ -180,6 +180,10 @@ func Render(ctx context.Context, b *Browser, o Options) (_ *Result, err error) {
 	defer func() {
 		var ce *CrashError
 		if err != nil && errors.As(context.Cause(ctx), &ce) {
+			// The crash output reaches us through a pipe and may trail the
+			// CDP event; give it a moment before reading it again.
+			time.Sleep(crashOutputGrace)
+			ce.Output = b.recentOutput()
 			err = ce
 		}
 	}()
