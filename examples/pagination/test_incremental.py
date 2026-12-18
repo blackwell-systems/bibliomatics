@@ -21,6 +21,8 @@ import incremental
 import processes
 import profile_run
 import stableids
+import tagging
+import assemble
 import unitplan
 from test_assembly import pdf as small_pdf
 
@@ -433,3 +435,119 @@ class ProcessOwnership(unittest.TestCase):
                 profile_run.measure(Path(tmp), record, "slow", ["sh", "-c", "sleep 300 & sleep 300"], timeout=0.5)
             self.assertTrue(record["stages"][0]["timed_out"])
             self.assertEqual(processes.stop(grace=2), {})
+
+
+def tagged_pdf(path, port, document, pages, link=None):
+    """A tagged unit PDF: one paragraph element per page, the last page a sentinel.
+
+    Page ``n`` has marked content MCID 0 owned by a /P element with ID
+    ``node1`` on the first page (as every renderer document numbers its nodes
+    from the start); the first page has destination ``<first letter of document>0``; ``link`` adds a URI link on
+    the first page with a /Link element and an object reference.
+    """
+    objects = []
+
+    def add(body):
+        objects.append(body)
+        return len(objects)
+    catalog, tree, sroot, doc = add(None), add(None), add(None), add(None)
+    kids, elems, nums, annots = [], [], [], []
+    for n in range(pages):
+        ops = f"/P <</MCID 0 >>BDC BT /F1 9 Tf (p{n}) Tj ET EMC"
+        content = add(f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream")
+        page = add(None)
+        elem = add(None)
+        extra = ' /ID (node1)' if n == 0 else ''
+        objects[elem - 1] = f"<< /Type /StructElem /S /P /P {doc} 0 R /Pg {page} 0 R /K 0{extra} >>"
+        elems.append(elem)
+        annot = ""
+        if link and n == 0:
+            a = add(f"<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /StructParent {pages} "
+                    f"/A << /S /URI /URI ({link}) >> >>")
+            le = add(f"<< /Type /StructElem /S /Link /P {doc} 0 R /K [<< /Type /OBJR /Obj {a} 0 R /Pg {page} 0 R >>] >>")
+            elems.append(le)
+            annots.append((pages, le))
+            annot = f" /Annots [{a} 0 R]"
+        objects[page - 1] = (f"<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 100 100] /Resources << >> "
+                             f"/Contents {content} 0 R /StructParents {n}{annot} >>")
+        kids.append(page)
+        nums.append((n, f"[{elem} 0 R]"))
+    nums += [(k, f"{e} 0 R") for k, e in annots]
+    parent = add(f"<< /Nums [{' '.join(f'{k} {v}' for k, v in nums)}] >>")
+    ids = add(f"<< /Names [(node1) {elems[0]} 0 R] >>")
+    objects[doc - 1] = f"<< /Type /StructElem /S /Document /P {sroot} 0 R /K [{' '.join(f'{e} 0 R' for e in elems)}] >>"
+    objects[sroot - 1] = (f"<< /Type /StructTreeRoot /K {doc} 0 R /ParentTree {parent} 0 R "
+                          f"/ParentTreeNextKey {len(nums)} /IDTree {ids} 0 R >>")
+    dests = add("<< " + " ".join(f"/{assemble.encode(f'http://localhost:{port}/vivliostyle/{document}#{document[0]}{n}')} "
+                                 f"[{kids[n]} 0 R /XYZ 0 100 0]" for n in range(1)) + " >>")
+    objects[catalog - 1] = (f"<< /Type /Catalog /Pages {tree} 0 R /Dests {dests} 0 R /Lang (en) "
+                            f"/MarkInfo << /Marked true >> /StructTreeRoot {sroot} 0 R >>")
+    objects[tree - 1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {pages} >>"
+    out, offsets = bytearray(b"%PDF-1.7\n"), []
+    for i, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{body}\nendobj\n".encode()
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{o:010d} 00000 n \n" for o in offsets).encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root {catalog} 0 R >>\nstartxref\n{start}\n%%EOF\n".encode()
+    path.write_bytes(bytes(out))
+
+
+@unittest.skipUnless(shutil.which("qpdf"), "qpdf is required")
+class Tagging(unittest.TestCase):
+    def test_structure_survives_assembly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            # Unit a keeps 2 of 3 pages (its sentinel is dropped); unit b keeps all 2.
+            tagged_pdf(tmp / "a.pdf", 2, "a.html", 3, link="http://localhost:2/vivliostyle/b.html#b0")
+            tagged_pdf(tmp / "b.pdf", 3, "b.html", 2)
+            units = [dict(pdf=tmp / "a.pdf", document="a.html", pages=2),
+                     dict(pdf=tmp / "b.pdf", document="b.html", pages=2)]
+            self.assertTrue(tagging.check(tmp / "a.pdf")["passed"])
+            report = assemble.assemble(units, tmp / "out.pdf", "http://localhost:9/vivliostyle/book.html", tmp)
+            self.assertTrue(report["tagged"])
+            self.assertFalse(report["structure_removed"])
+            # The sentinel page's paragraph is removed with its marked content.
+            self.assertEqual(report["structure"]["removed_elements"], 1)
+            self.assertEqual(report["structure"]["dropped_marked_content"], 1)
+            result = tagging.check(tmp / "out.pdf")
+            self.assertTrue(result["passed"], result)
+            self.assertEqual(result["roles"], {"/Document": 1, "/P": 4, "/Link": 1})
+            self.assertEqual(result["marked_content"], 4)
+            graph = assemble.Graph(tmp / "out.pdf")
+            keys = [graph.get(ref)["/StructParents"] for ref in graph.pages]
+            self.assertEqual(len(set(keys)), 4)
+            tree = graph.get(graph.root["/StructTreeRoot"])
+            ids = graph.get(graph.get(tree["/IDTree"])["/Names"])
+            self.assertEqual(ids[0::2], ["u:u0-node1", "u:u1-node1"])
+
+    def test_folio_sheet_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            tagged_pdf(tmp / "sheet.pdf", 2, "s.html", 3)
+            self.assertEqual(tagging.artifacts(tmp / "sheet.pdf", tmp / "art.pdf", tmp), 3)
+            data = subprocess.check_output(["qpdf", "--qdf", "--object-streams=disable", str(tmp / "art.pdf"), "-"])
+            self.assertIn(b"/Artifact BMC", data)
+            self.assertNotIn(b"/MCID", data)
+            self.assertNotIn(b"/StructTreeRoot", data)
+            subprocess.run(["qpdf", "--check", str(tmp / "art.pdf")], check=True, stdout=subprocess.DEVNULL)
+            self.assertEqual(tagging.compare(dict(roles={"/H1": 1}), dict(roles={"/H1": 2}))["role_differences"],
+                             {"/H1": [1, 2]})
+
+    def test_mixed_tagging_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            tagged_pdf(tmp / "a.pdf", 2, "a.html", 2)
+            small_pdf(tmp / "b.pdf", 2, {"": 0}, {})
+            units = [dict(pdf=tmp / "a.pdf", document="a.html", pages=2),
+                     dict(pdf=tmp / "b.pdf", document="b.html", pages=2)]
+            with self.assertRaisesRegex(ValueError, "some units are tagged"):
+                assemble.assemble(units, tmp / "out.pdf", "http://localhost:9/vivliostyle/book.html", tmp)
+
+    def test_untagged_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            small_pdf(Path(tmp) / "a.pdf", 1, {}, {})
+            result = tagging.check(Path(tmp) / "a.pdf")
+            self.assertFalse(result["passed"])
+            self.assertFalse(result["tagged"])

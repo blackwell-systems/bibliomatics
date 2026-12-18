@@ -786,6 +786,7 @@ jobs:
               rendered: .runs[0].incremental.rendered, reused: .runs[0].incremental.reused_finals,
               edited: .runs[0].incremental.edited_unit, renders: .runs[0].incremental.renders,
               fallback: .runs[0].incremental.fallback,
+              tagging: (.runs[0].tagging | {passed, tagged, elements, roles_match, role_differences, seconds}),
               reasons: [.runs[0].incremental.events[]? | select(.status == "rendered") | "\(.kind) \(.document): \(.reasons | join(", "))"],
               lengths: [.runs[0].units[]? | {unit, length, start, status}],
               findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out" | tee -a summary.jsonl
@@ -795,6 +796,8 @@ jobs:
           for run in cold noop length grow parity anchor index style faults style-resumed; do
             ok '.equivalent and .runs[0].incremental.fallback == null and .runs[0].incremental.unexplained == []' "$run"
             ok '.processes.leftover == [] and .processes.remaining == []' "$run"
+            # Assembled units must keep a valid structure tree with the control's semantic elements.
+            ok '.runs[0].tagging.passed and .runs[0].tagging.roles_match' "$run"
           done
           ok '.runs[0].incremental.renders == 0' noop
           ok '.runs[0].incremental.rendered == [.runs[0].incremental.edited_unit]' length

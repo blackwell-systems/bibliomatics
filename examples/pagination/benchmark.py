@@ -25,6 +25,7 @@ import partition
 import processes
 import profile_run
 import stableids
+import tagging
 from profile_run import measure
 import unitplan
 
@@ -474,6 +475,11 @@ def run(path, record, args):
         record["footnote_pages"] = designs.footnote_placement(anchors, pages, notes)
     terms = edits.terms(args.chapters, args.edit)
     save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters, printed.body or 1, terms))
+    begin = time.monotonic()
+    record["tagging"] = tagging.check(pdf)
+    if args.reference:
+        record["tagging"].update(tagging.compare(record["tagging"], tagging.check(args.reference)))
+    record["tagging"]["seconds"] = time.monotonic() - begin
     measure(path, record, "verify", [TOOL, "pdf-verify", "--input", pdf, "--manifest",
             "manifest.json", "--report", "preflight.json"])
     result = json.loads((path/"preflight.json").read_text())

@@ -43,6 +43,7 @@ import designs
 import incremental
 import logical
 import partition
+import tagging
 from profile_run import measure as measured
 
 STYLE = ("<style>.tbk-unit-target { visibility: hidden; }\n"
@@ -641,7 +642,10 @@ def build_overlay(path, record, args, cli, cache, browser=None):
     report = assemble.assemble(units, stage, f"http://localhost:{args.port}/vivliostyle/book.html", path)
     partial = path / "book.pdf.partial"
     overlaid = time.monotonic()
-    overlay(stage, folios_pdf, total, partial)
+    marked = path / "folio-sheet" / "artifacts.pdf"
+    # Overlaid folios are pagination artifacts; the sheet's own tags are discarded.
+    report["folio_artifacts"] = tagging.artifacts(folios_pdf, marked, path / "folio-sheet")
+    overlay(stage, marked, total, partial)
     report["overlay_seconds"] = time.monotonic() - overlaid
     folios(partial, 1, total)
     partial.replace(path / "book.pdf")  # Published only after assembly, overlay and checks.

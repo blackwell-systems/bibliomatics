@@ -12,8 +12,10 @@ structure through ``qpdf --update-from-json``:
 * every link to a unit document, whether a renamed destination or a
   cross-unit ``/URI``, becomes a ``/Dest`` to that name;
 * outline entries point to the same names;
-* the structure tree is removed, because only the primary file's tree would
-  survive concatenation and its parent tree keys would then be wrong.
+* when every unit is tagged, one structure tree is rebuilt from all of them
+  (``tagging.py``) and page and annotation parent-tree keys are offset to
+  match; when no unit is tagged the result is untagged. Mixed input is
+  refused.
 
 Every rewrite fails closed: an unknown anchor, a destination on a dropped
 page, a second outline or unsupported catalog state is an error. Python
@@ -23,6 +25,8 @@ import json
 from pathlib import Path
 import subprocess
 import urllib.parse
+
+import tagging
 
 PREFIX = "viv-id-"
 SAFE = frozenset("-_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
@@ -174,6 +178,10 @@ def assemble(units, out, document_url, work):
             raise ValueError(f"{unit['document']}: unsupported catalog entries {sorted(unsupported)}")
     if any("/Outlines" in g.root for g in graphs[1:]):
         raise ValueError("only the first unit may carry an outline")
+    marked = ["/StructTreeRoot" in g.root for g in graphs]
+    if any(marked) and not all(marked):
+        raise ValueError("some units are tagged and some are not")
+    tagged = all(marked)
 
     # Global destinations, named as one document at document_url.
     anchors, names = {}, {}
@@ -215,14 +223,32 @@ def assemble(units, out, document_url, work):
     changed = {}
     report = dict(pages=len(merged.pages), starts=first, destinations=len(names),
                   links=dict(renamed=0, cross_unit=0, external=0), outline_items=0,
-                  structure_removed=False)
+                  structure_removed=False, tagged=tagged)
+    next_id = merged.header["maxobjectid"] + 1
+
+    def alloc():
+        nonlocal next_id
+        next_id += 1
+        return f"{next_id - 1} 0 R"
 
     def put(ref, value):
         changed["obj:" + ref] = {"value": value}
 
+    if tagged:
+        objects, struct_root, offsets, report["structure"] = tagging.merge(units, graphs, merged, first, alloc)
+        for ref, value in objects.items():
+            put(ref, value)
+        owner = [u for u, n in enumerate(lengths) for _ in range(n)]
+
+    def rekey(value, i):
+        """The assembled parent-tree key of a unit-local key on assembled page ``i``."""
+        return value + offsets[owner[i]]
+
     for i, ref in enumerate(merged.pages):
         page = dict(merged.get(ref))
-        if page.pop("/StructParents", None) is not None:
+        if tagged and "/StructParents" in page:
+            page["/StructParents"] = rekey(page["/StructParents"], i)
+        elif page.pop("/StructParents", None) is not None:
             report["structure_removed"] = True
         put(ref, page)
         annots = merged.get(page.get("/Annots", []))
@@ -232,7 +258,10 @@ def assemble(units, out, document_url, work):
             if not isinstance(a, str):
                 raise ValueError("inline annotations are not supported")
             annot = dict(merged.get(a))
-            annot.pop("/StructParent", None)
+            if tagged and "/StructParent" in annot:
+                annot["/StructParent"] = rekey(annot["/StructParent"], i)
+            else:
+                annot.pop("/StructParent", None)
             if annot.get("/Subtype") == "/Link":
                 if "/Dest" in annot and "/A" in annot:
                     raise ValueError(f"page {i+1}: link has both a destination and an action")
@@ -259,14 +288,17 @@ def assemble(units, out, document_url, work):
             put(a, annot)
 
     root = dict(merged.root)
-    for key in ("/StructTreeRoot", "/MarkInfo"):
-        if root.pop(key, None) is not None:
-            report["structure_removed"] = True
-    next_id = merged.header["maxobjectid"] + 1
+    if tagged:
+        root["/StructTreeRoot"] = struct_root
+        root["/MarkInfo"] = {"/Type": "/MarkInfo", "/Marked": True}
+    else:
+        for key in ("/StructTreeRoot", "/MarkInfo"):
+            if root.pop(key, None) is not None:
+                report["structure_removed"] = True
     dests = {}
     for name, (page, view) in sorted(names.items()):
         dests["/" + name] = [merged.pages[page], *view]
-    dests_ref = f"{next_id} 0 R"
+    dests_ref = alloc()
     changed["obj:" + dests_ref] = {"value": dests}
     root["/Dests"] = dests_ref
 
