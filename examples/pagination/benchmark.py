@@ -24,7 +24,25 @@ import unitplan
 
 ROOT = HERE.parents[1]
 TOOL = ROOT / "build/bibliomatics"
+# Selectable pinned renderer installations; 11.3.3 is the hosted baseline. Each
+# directory has its own lockfile, and identity() checks the installed versions.
+RENDERERS = {
+    "11.3.3": (HERE, dict(cli="11.3.3", core="2.45.1", viewer="2.45.1")),
+    "11.6.1": (HERE / "renderers/11.6.1", dict(cli="11.6.1", core="2.47.2", viewer="2.47.2")),
+}
+RENDERER = HERE
 CLI = HERE / "node_modules/.bin/vivliostyle"
+
+
+def use_renderer(version):
+    """Select the renderer installation for this process."""
+    global RENDERER, CLI
+    RENDERER = RENDERERS[version][0]
+    CLI = RENDERER / "node_modules/.bin/vivliostyle"
+
+
+def expected_versions():
+    return next(expected for folder, expected in RENDERERS.values() if folder == RENDERER)
 
 
 def sha(file):
@@ -42,9 +60,9 @@ def save(path, data):
 def identity(browser):
     versions = {}
     for name in ("cli", "core", "viewer"):
-        pkg = HERE / f"node_modules/@vivliostyle/{name}/package.json"
+        pkg = RENDERER / f"node_modules/@vivliostyle/{name}/package.json"
         versions[name] = json.loads(pkg.read_text())["version"]
-    if versions != dict(cli="11.3.3", core="2.45.1", viewer="2.45.1"):
+    if versions != expected_versions():
         raise RuntimeError("unexpected renderer installation")
     fonts = {f: sha(Path(output("fc-match", "-f", "%{file}", f)))
              for f in ("DejaVu Sans", "DejaVu Sans Mono")}
@@ -52,7 +70,7 @@ def identity(browser):
                 cores=os.cpu_count(), physical_bytes=os.sysconf("SC_PAGE_SIZE")*os.sysconf("SC_PHYS_PAGES"),
                 browser=output(browser, "--version"), browser_sha256=sha(browser), renderer=versions,
                 lock_sha256=sha(HERE/"package-lock.json"), toolkit_sha256=sha(TOOL), fonts=fonts,
-                viewer_sha256=sha(HERE/"node_modules/@vivliostyle/viewer/lib/js/vivliostyle-viewer.js"),
+                viewer_sha256=sha(RENDERER/"node_modules/@vivliostyle/viewer/lib/js/vivliostyle-viewer.js"),
                 node=output("node", "--version"), converter=output("asciidoctor", "--version").splitlines()[0],
                 qpdf=output("qpdf", "--version").splitlines()[0], poppler=output("pdfinfo", "-v").splitlines()[0],
                 go=output("go", "version"), runner_image=os.getenv("ImageVersion"))
@@ -129,7 +147,7 @@ def finish_profile(path, record, proc):
     record["profiler_returncode"] = proc.returncode
     if proc.returncode == 0:
         summary = subprocess.check_output(["python3", str(HERE/"profile_summary.py"), str(path/"render.cpuprofile"),
-                                           "--maps", str(HERE/"node_modules/@vivliostyle"), "--top", "60"], text=True)
+                                           "--maps", str(RENDERER/"node_modules/@vivliostyle"), "--top", "60"], text=True)
         (path/"profile-summary.json").write_text(summary)
         record["profile"] = {k: v for k, v in json.loads(summary).items() if k in ("profiled_ms", "samples")}
 
@@ -441,6 +459,8 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, default="monolithic")
+    parser.add_argument("--renderer", choices=sorted(RENDERERS), default="11.3.3",
+                        help="pinned renderer installation (11.6.1 includes the upstream page-start fix)")
     parser.add_argument("--profile-cpu", action="store_true",
                         help="sample the renderer page's CPU profile through layout (adds overhead)")
     parser.add_argument("--blank-folios", choices=BLANK_FOLIOS, default="numbered",
@@ -460,6 +480,7 @@ def main():
     parser.add_argument("--reference", type=Path,
                         help="independent monolithic PDF from the same host, port and theme")
     args = parser.parse_args()
+    use_renderer(args.renderer)
     if not 10240 <= args.port <= 65535:
         parser.error("use an isolated five-digit port")
     args.browser = args.browser.resolve(strict=True)
@@ -478,7 +499,7 @@ def main():
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
                   layout=args.layout, split=args.split, chapters=args.chapters, schedule=args.schedule,
                   blank_folios=args.blank_folios, page_labels=args.page_labels, footnotes=args.footnotes,
-                  cache="disabled",
+                  renderer=args.renderer, cache="disabled",
                   runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)
