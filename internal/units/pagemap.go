@@ -36,19 +36,30 @@ const inspectScript = `(async () => ({folios: %s, impact: await (%s)(), targets:
 // in unscaled CSS px (the viewer may scale the spread on screen).
 const positionsScript = `() => {
   const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
+  // Measure in layout px: the viewer scales and zooms the spread on screen.
+  const spread = pages.length ? pages[0].parentElement : null;
+  const saved = spread ? [spread.style.getPropertyValue("transform"), spread.style.getPropertyPriority("transform"),
+    spread.style.getPropertyValue("zoom"), spread.style.getPropertyPriority("zoom")] : null;
+  if (spread) {
+    spread.style.setProperty("transform", "none", "important");
+    spread.style.setProperty("zoom", "1", "important");
+  }
   const out = [];
   pages.forEach((p, i) => {
     // The viewer shows one page at a time on screen; show each while it is measured.
     const shown = p.style.getPropertyValue("display"), priority = p.style.getPropertyPriority("display");
     p.style.setProperty("display", "block", "important");
     const pr = p.getBoundingClientRect();
-    const scale = p.offsetHeight ? pr.height / p.offsetHeight : 1;
     for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
       const r = el.getBoundingClientRect();
-      out.push([el.id, i, (r.top - pr.top) / scale, (r.left - pr.left) / scale, r.height / scale]);
+      out.push([el.id, i, r.top - pr.top, r.left - pr.left, r.height, pr.height]);
     }
     p.style.setProperty("display", shown, priority);
   });
+  if (spread) {
+    spread.style.setProperty("transform", saved[0], saved[1]);
+    spread.style.setProperty("zoom", saved[2], saved[3]);
+  }
   return out;
 }`
 
