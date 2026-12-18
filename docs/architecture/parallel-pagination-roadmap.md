@@ -132,9 +132,10 @@ Patch ledger:
 ## Next steps
 
 1. **PL4 productized (v1, monolithic path):** `bibliomatics appearances check|render` per the [design note](geometry-reuse-design.md); hosted acceptance passes at 29, 109 and 515 pages against independent separate renders ([50242632848](https://github.com/blackwell-systems/bibliomatics/actions/runs/50242632848): 41.1 s against 73.8 s for five appearances). Next: a 2,021-page acceptance, `appearances verify --manifest`, lane and draft acceptance. The AGPL review of the in-memory hook is required before any release.
-2. **Then PL3** as a supported mode (folio overlay, stable anchors, tagged assembly), with multi-output cache entries so PL4 appearances can be cached per unit.
-3. **PL2 at 2,021 pages,** and an explicit fixed-width page-number slot design option for consumers that print cross-unit page numbers.
-4. **Upgrade consumers.** A consumer moving to CLI 11.5.0 or later re-proves its editions, then adopts parse reuse, batch themes, PL4 and PL3 as each is proven.
-5. **Memory-aware worker admission (#49).** Keep multiple render workers as an option, admitted by available memory, with a stable port per output so destination names stay comparable.
+2. **Own renderer driver first** (maintainer decision): a driver around the unmodified Vivliostyle viewer with a persistent browser, replacing the in-memory CLI rewrite used by `appearances` (removing the AGPL derivative-work question) and the per-render CLI startup that dominates PL3's per-unit cost. Design: `renderer-driver-design.md` (in progress).
+3. **Then PL3** as `bibliomatics units check|render|verify` per the approved [design note](incremental-units-design.md), on the driver; converter-side anchors and `units check` proceed meanwhile.
+4. **PL2 at 2,021 pages,** and an explicit fixed-width page-number slot design option for consumers that print cross-unit page numbers.
+5. **Upgrade consumers.** A consumer moving to CLI 11.5.0 or later re-proves its editions, then adopts parse reuse, batch themes, PL4 and PL3 as each is proven.
+6. **Memory-aware worker admission (#49, done).** Keep multiple render workers as an option, admitted by available memory, with a stable port per output so destination names stay comparable.
 
 The existing sequential renderer and accepted publication pipeline remain available throughout. No release or production pin change is implied.
