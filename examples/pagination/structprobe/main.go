@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -23,13 +24,26 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
 )
 
+// The markup units add to a unit document (internal/units split.go and
+// render.go): the style element, the appended stylesheet link, and the end
+// sentinel, lead and hidden target link elements.
+var (
+	unitStyle  = regexp.MustCompile(`<style>\.tbk-unit-target[^<]*</style>`)
+	unitSheet  = regexp.MustCompile(`<link rel="stylesheet" href="\./\.bibliomatics-[^"]*">\n?`)
+	unitMarkup = regexp.MustCompile(`<div class="tbk-unit-(end|end-page|lead)"></div>\n?|<a class="tbk-unit-target"[^>]*></a>`)
+)
+
 func main() {
 	browser := flag.String("browser", "", "Chrome for Testing executable")
 	viewerLib := flag.String("viewer-lib", "", "installed @vivliostyle/viewer/lib directory")
 	dir := flag.String("dir", "", "directory served to the viewer, holding the entries")
 	entries := flag.String("entries", "", "comma-separated entry file names in --dir")
 	repeat := flag.Int("repeat", 5, "renders of each entry per mode")
-	modes := flag.String("modes", "sequential,pair,isolated-sequential,isolated-pair", "comma-separated modes")
+	modes := flag.String("modes", "sequential,pair,isolated-sequential,isolated-pair",
+		"comma-separated modes: tokens joined by '-' from isolated (a browser context per render), pair (two renders "+
+			"at a time), book (the viewer's book mode instead of a single document), nostyle (without the injected unit "+
+			"style element), nosheet (without the appended unit stylesheet link), bare (nostyle, nosheet, and without the "+
+			"end sentinel, lead and hidden target links); sequential is none of them")
 	inspect := flag.String("inspect", "", "optional: file with a JavaScript expression evaluated after layout")
 	port := flag.Int("port", 14571, "port; destination names embed it")
 	keep := flag.String("keep", "", "optional: directory for every rendered PDF")
@@ -71,7 +85,29 @@ func main() {
 	count := 0
 	var mu sync.Mutex
 	render := func(mode, name string, isolated bool) (string, error) {
-		res, err := driver.Render(ctx, b, driver.Options{Entry: filepath.Join(root, name), Server: srv, SingleDocument: true,
+		has := func(token string) bool { return strings.Contains("-"+mode+"-", "-"+token+"-") }
+		entry := name
+		if has("nostyle") || has("nosheet") || has("bare") {
+			b, err := os.ReadFile(filepath.Join(root, name))
+			if err != nil {
+				return "", err
+			}
+			text := string(b)
+			if has("nostyle") || has("bare") {
+				text = unitStyle.ReplaceAllString(text, "")
+			}
+			if has("nosheet") || has("bare") {
+				text = unitSheet.ReplaceAllString(text, "")
+			}
+			if has("bare") {
+				text = unitMarkup.ReplaceAllString(text, "")
+			}
+			entry = ".probe-" + mode + name
+			if err := os.WriteFile(filepath.Join(root, entry), []byte(text), 0o644); err != nil {
+				return "", err
+			}
+		}
+		res, err := driver.Render(ctx, b, driver.Options{Entry: filepath.Join(root, entry), Server: srv, SingleDocument: !has("book"),
 			Inspect: script, IsolatedContext: isolated})
 		if err != nil {
 			return "", err
@@ -107,8 +143,8 @@ func main() {
 	}
 	began := time.Now()
 	for _, mode := range strings.Split(*modes, ",") {
-		isolated := strings.HasPrefix(mode, "isolated-")
-		pair := strings.HasSuffix(mode, "pair")
+		isolated := strings.Contains("-"+mode+"-", "-isolated-")
+		pair := strings.Contains("-"+mode+"-", "-pair-")
 		for i := 0; i < *repeat; i++ {
 			for k, name := range names {
 				if !pair {
@@ -167,12 +203,13 @@ func main() {
 // and, while an element has exactly one element kid, that kid: role and
 // number of kids at each level.
 func topChain(pdf string) (string, error) {
-	b, err := exec.Command("qpdf", "--json=2", "--json-key=qpdf", "--json-stream-data=none", pdf).Output()
+	b, err := exec.Command("qpdf", "--json=2", "--json-key=qpdf", "--json-key=pages", "--json-stream-data=none", pdf).Output()
 	if err != nil {
 		return "", fmt.Errorf("qpdf %s: %w", pdf, err)
 	}
 	var data struct {
-		Qpdf []json.RawMessage `json:"qpdf"`
+		Qpdf  []json.RawMessage `json:"qpdf"`
+		Pages []any             `json:"pages"`
 	}
 	if err := json.Unmarshal(b, &data); err != nil || len(data.Qpdf) != 2 {
 		return "", fmt.Errorf("unexpected qpdf JSON for %s", pdf)
@@ -217,7 +254,7 @@ func topChain(pdf string) (string, error) {
 		}
 		el = next
 	}
-	return strings.Join(parts, " > "), nil
+	return fmt.Sprintf("%s [%d pages]", strings.Join(parts, " > "), len(data.Pages)), nil
 }
 
 func fail(err error) {

@@ -1107,15 +1107,18 @@ jobs:
             --unit-timeout 300 "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
           status=0
           bench --out build/units/control
-          accept --control build/units/control/run0 --out build/units/cold || status=1
           if [ "$PROBE" != 0 ]; then
             # Research: how often does a render of the same unit document carry
-            # an extra top-level grouping, alone, two at a time, and isolated?
-            entries=$(cd build/units/ws && ls .bibliomatics-unit-*.html | paste -sd, -)
+            # an extra top-level grouping, and which unit setting produces it?
+            BIBLIOMATICS_UNITS_KEEP_DOCUMENTS="$PWD/build/units/kept" accept --control build/units/control/run0 --out build/units/cold || status=1
+            cp -a build/units/kept/. build/units/ws/
+            entries=$(cd build/units/ws && ls -a | grep -E '^\.bibliomatics-unit-[0-9]+\.html$' | paste -sd, -)
             build/structprobe --browser "$CHROME" --viewer-lib "$viewer" --dir build/units/ws --entries "$entries" \
-              --repeat "$PROBE" --keep build/units/probe --report build/units/probe/structure.json || status=1
+              --repeat "$PROBE" --modes sequential,pair,isolated-sequential,book,nostyle,nosheet,bare \
+              --keep build/units/probe --report build/units/probe/structure.json || status=1
             exit "$status"
           fi
+          accept --control build/units/control/run0 --out build/units/cold || status=1
           accept --control build/units/control/run0 --out build/units/noop || status=1
           bench --out build/units/grow-control --edit grow
           accept --control build/units/grow-control/run0 --out build/units/grow --edit grow || status=1
@@ -1185,6 +1188,7 @@ jobs:
         with:
           name: pl3-units-driver-${{ env.SCALE }}-${{ env.CHAPTERS }}
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
           path: |
             build/units/*/result.json
@@ -1195,6 +1199,7 @@ jobs:
             build/units/ws/cache/unit-*.pdf
             build/units/ws/.bibliomatics-unit-*.html
             build/units/probe/*
+            build/units/kept/*
             build/units/digits.txt
             build/units/rounds.txt
             build/units/*/*.json
