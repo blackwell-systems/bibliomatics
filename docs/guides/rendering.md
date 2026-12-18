@@ -379,9 +379,25 @@ only viewer and core 2.47.2 with Chrome 152.0.7977.75 (the build its
 equivalence with CLI 11.6.1 was proved on), release mode and no `cli_args`;
 anything else falls back to the CLI path, recorded as `driver_refused` in the
 manifest (or fails with `--no-fallback`). Its PDFs match the CLI's in
-edition, anchors and every page's raster; they differ in creation dates,
-structure node IDs, real-number precision and file layout (an incremental
-update instead of a rewrite).
+edition, anchors, real numbers and every page's raster; they differ in
+creation dates, structure node IDs, object order, cross-reference layout and
+file size (the driver rewrites the whole file as the CLI's mupdf save does,
+but not byte for byte).
+
+With the driver, `derive: "roles"` (research preview) derives appearances
+whose stylesheets have the same rules and differ only in paint values,
+including root and scoped custom properties, colors inside
+`-webkit-text-stroke`, shadows and `color-mix(in srgb ...)`, `color-scheme`
+and numeric custom properties used only by `opacity` or SVG `stroke-width`.
+It lays the publication out once with a sentinel value in every paint role
+(served in place of the primary's stylesheets, never written to disk) and
+prints every appearance, the primary included, after replacing each
+sentinel with that appearance's value. It refuses system colors,
+`light-dark()`, color spaces other than sRGB, relative colors, `var()` inside
+color functions, form controls and any difference that is not a paint
+value; each print needs no sentinel left, every theme image swapped and
+the sentinel layout's geometry. Refused appearances are rendered separately
+by the driver (or fail with `--no-fallback`).
 
 Limits: the in-memory rewrite of the Vivliostyle CLI (AGPL-3.0) must be
 reviewed for licensing before any release that includes this command. Only

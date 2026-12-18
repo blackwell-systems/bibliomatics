@@ -108,7 +108,7 @@ package):
 | Viewport, navigation, waits | `Emulation.setDeviceMetricsOverride` as puppeteer sets 800 by 600, `Page.navigate` to the viewer URL, poll `coreViewer.readyState`, fail on viewer console errors and non-2xx responses | Go |
 | Metadata, TOC, page sizes, versions | The same calls on the page, as short scripts | Our own Apache-licensed JS, evaluated with `Runtime.evaluate` |
 | Font wait and print | `document.fonts.ready` in an isolated world, then `Page.printToPDF` with exactly puppeteer's parameters, read with `IO.read` | Go |
-| Page boxes, metadata, outline, version | An incremental update appended to the browser's PDF: new Info, catalog (`Lang`, `Outlines`, `ViewerPreferences`), page dictionaries with boxes, a Pages node without a dropped trailing page, outline items | Go, standard library (a strict reader for the browser's classic cross-reference PDFs; anything else is refused) |
+| Page boxes, metadata, outline, version, the whole-file save | The same changes (Info, catalog `Lang`, `Outlines`, `ViewerPreferences`, page boxes, a Pages node without a dropped trailing page, outline items), then the whole file written anew as mupdf saves it: every real number held in single precision and written as the shortest decimal prefix of its upper rounding boundary that stays inside the rounding interval (D2 found that this formatting changes text extraction), stream data copied unchanged | Go, standard library (a strict reader for the browser's classic cross-reference PDFs; anything else is refused) |
 | CMYK, image replacement, PDF/X, press-ready | Not supported; a configuration asking for them is refused | |
 | Markdown, EPUB, webpub manifests, themes, Docker mode, preview server | Not supported; out of scope | |
 | PL4 hook checks (fingerprint, transforms, lanes, residue, image load) | Ported from the hook into the driver's own JS; geometry scripts run in an isolated world (DOM only) | Our own JS |
@@ -162,10 +162,19 @@ Masking set (each must be justified when it is used):
 * `CreationDate` and `ModDate` written by the browser;
 * the trailer `/ID`;
 * structure element `/ID` strings (`node` numbers from the browser's DOM);
-* object numbers, object order, cross-reference form and file size, because
-  the driver appends an incremental update where the CLI rewrites the file;
-* the encoding of streams the CLI re-compressed (compare decoded data);
-* real number formatting (compare values; the CLI's are formatted by mupdf).
+* object order, cross-reference layout and file size (the driver's save
+  is not byte-identical to mupdf's);
+* the encoding of streams the CLI re-compressed (compare decoded data).
+
+D0 and D2 results (runs 50247444857, 50247660616, 50247664070, 50251466609):
+the trailer `/ID` and stream encodings needed no mask, and the Creator
+string matched byte for byte. A real-number tolerance was needed while the
+driver kept the browser's numbers, and it hid a real difference: a Type 3
+font matrix of 2^-11 written `.00048828125` by the browser and
+`.00048828127` by mupdf changed Poppler's duplicate-glyph handling under
+stroked text. With mupdf's formatting reproduced (all 462 reals of the
+515-page CLI output) the tolerance is gone; only dates and structure node
+IDs are masked.
 
 Anything else that differs fails. Expected differences to confirm or remove:
 
