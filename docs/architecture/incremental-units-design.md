@@ -236,6 +236,51 @@ class maps that differ between units are refused. qpdf becomes a runtime
 requirement of `units render` (Poppler already is for verification); its
 version is part of the toolchain identity.
 
+### Option: a parsed graph cache per unit PDF (design, not implemented)
+
+**Problem.** A full assembly reads every unit PDF's object graph through
+`qpdf --json` (without stream data) to merge structure trees and
+destinations, even when the unit PDF is a cache hit that the previous build
+already parsed. Measured on the 500-page fixture (14 units, a local
+machine about 2.3 times faster than the hosted runner): one assembly takes
+0.8 s, of which loading the 14 unit graphs is 0.29 s (qpdf JSON emission
+plus Go decoding); the stage graph 0.10 s, the structure merge 0.08 s, the
+rewrite and qpdf update 0.27 s. On the runner, a plain units grow at 500
+pages spends 2.9 s of 7.1 s in assembly and its checks. The unit graphs are
+the one part of that work whose input usually did not change (11 of 14
+units are cache hits after a one-chapter edit). Derived appearances that
+reuse the primary's assembly do not load unit graphs, so only the primary
+(or a plain build) would gain.
+
+**Design.** Beside each unit render-cache entry, store the parsed subset of
+its graph that assembly uses: the qpdf JSON header, every object reachable
+from the catalog's `/StructTreeRoot`, `/Dests` and `/Outlines`, the page
+objects with their `/Annots` and `/StructParents` and the annotations' own
+dictionaries, as `<pdf>.graph.json` with a schema version. Its key is the
+PDF's SHA-256, the qpdf version (already part of the toolchain identity)
+and the schema version; any mismatch, a missing or unreadable file, or a
+page count that differs from the PDF's re-parses the PDF with qpdf and
+rewrites the file. Writes are atomic (temporary file and rename), and the
+cache prune keeps a graph file exactly when its PDF is kept. Nothing else
+changes: the stage is still concatenated and read by qpdf, the rewrite is
+still applied by qpdf, and every output check (qpdf `--check`, folios,
+structure, sentinel scan) still reads the finished file, so a wrong cached
+graph would fail the structure gate rather than reach an output.
+
+**Expected gain and limits.** About 0.25 s locally (roughly 0.6 s on the
+runner) per full assembly at 500 pages after a one-chapter edit, and
+proportionally more at 2,000 pages; nothing on a cold build. Disk: about
+half a megabyte per unit at 500 pages. It does not touch the structure
+check of the output (the largest remaining step, about 1 s on the runner at
+500 pages), which must read the file it checks.
+
+**Before implementing.** Record the unit-graph load time per assembly in
+the manifest and measure it at 500 and 2,000 pages on the hosted runner;
+build the cache only if it is a material share of the grow build there.
+Tests would cover a hit, a miss on a changed PDF digest or qpdf version, a
+corrupted or truncated graph file (re-parsed, never trusted), a page count
+mismatch, and pruning with the PDF.
+
 ## Cache identity
 
 Each unit render is one single-output render-cache entry. Its key binds:
