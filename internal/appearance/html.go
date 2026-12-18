@@ -80,16 +80,30 @@ func scanTags(html string) []htmlTag {
 		out = append(out, tag)
 		i = end
 		if rawText[tag.Name] && !selfClosed(html, tag) {
-			// Skip to the matching end tag, case-insensitively.
-			closing := "</" + tag.Name
-			j := strings.Index(strings.ToLower(html[i:]), closing)
+			j := indexEndTag(html, i, tag.Name)
 			if j < 0 {
 				break
 			}
-			i += j
+			i = j
 		}
 	}
 	return out
+}
+
+// indexEndTag returns the offset of the first "</name" at or after from,
+// matching name case-insensitively in ASCII (tag names are ASCII), or -1.
+func indexEndTag(html string, from int, name string) int {
+	for i := from; ; i++ {
+		j := strings.Index(html[i:], "</")
+		if j < 0 {
+			return -1
+		}
+		i += j
+		rest := html[i+2:]
+		if len(rest) >= len(name) && strings.EqualFold(rest[:len(name)], name) {
+			return i
+		}
+	}
 }
 
 func selfClosed(html string, t htmlTag) bool {

@@ -100,3 +100,17 @@ func TestDotSlashThemeImages(t *testing.T) {
 	_, err = CheckDocuments(appearanceDir(t, "light", twice("light")), appearanceDir(t, "dark", twice("dark")))
 	refused(t, err, "unchanged in another")
 }
+
+func TestRawTextEndTags(t *testing.T) {
+	// Non-ASCII text whose lower case has another byte length must not
+	// shift the end tag offset (U+212A KELVIN SIGN lowercases to "k").
+	html := "<svg><title>\u212a\u212a\u212a</TITLE><image src=\"a.png\"/></svg>" +
+		"<style>p { content: '<img src=\"no.png\">' }</STYLE><img src=\"b.png\">" +
+		"<script>x</script"
+	if got := strings.Join(srcValues(html), ","); got != "a.png,b.png" {
+		t.Fatalf("src values %q", got)
+	}
+	if indexEndTag("<p>no end", 0, "title") != -1 {
+		t.Fatal("found an end tag that is not there")
+	}
+}
