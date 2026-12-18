@@ -17,6 +17,7 @@ Maintainer contracts and implementation details; advanced execution and persiste
 - [Parallel pagination agent handoff](parallel-pagination-handoff.md)
 - [Geometry reuse: one layout, many appearances (design)](geometry-reuse-design.md)
 - [Renderer driver: the Vivliostyle viewer without the CLI (design)](renderer-driver-design.md)
+- [Verification performance: faster, reusable, parallel checks (design)](verification-performance-design.md)
 - [Incremental layout units: rebuild one edition from cached parts (design)](incremental-units-design.md)
 - [Persistence overview](persistence-overview.md)
 - [Persistence contract](persistence-contract.md)
