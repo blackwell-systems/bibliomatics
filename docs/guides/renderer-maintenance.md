@@ -59,8 +59,8 @@ Prove the new version (this runbook), then add the row.
    * `passed` is true: `pdf-compare --mode edition` exit 0, logical anchors
      equal, no raster page differing (full-page color raster of every page)
      and no unexplained semantic difference;
-   * `semantic.masks_needed` lists only `dates` and `node_ids`, the masking
-     set in the [driver design](../architecture/renderer-driver-design.md#equivalence-plan);
+   * `semantic.masks_needed` lists only `dates` and `node_ids` (the masking
+     set in the equivalence plan of the driver design, linked below);
    * `browser_args.same_order` is true, with `only_cli` and `only_driver`
      empty;
    * `driver.browser_version` is the new browser.
@@ -151,10 +151,10 @@ while the hook path is still offered, re-derive the hook.
 The hook path rewrites AGPL-3.0 Vivliostyle CLI code in memory, and the
 driver serves the unmodified AGPL-3.0 viewer to a browser it controls. The
 licensing review of both is **pending with the maintainer** and must be
-completed before any release that includes `appearances`. See
-[Licensing](../architecture/renderer-driver-design.md#licensing-engineering-note-not-legal-advice)
-in the driver design. Re-deriving hook anchors for new CLI releases depends
-on the outcome of that review.
+completed before any release that includes `appearances`; see the
+licensing section of the
+[driver design](../architecture/renderer-driver-design.md). Re-deriving hook
+anchors for new CLI releases depends on the outcome of that review.
 
 Related: [Rendering](rendering.md),
 [Renderer driver design](../architecture/renderer-driver-design.md),
