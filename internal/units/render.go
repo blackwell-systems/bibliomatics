@@ -84,6 +84,8 @@ type UnitRecord struct {
 	PDF       string `json:"pdf"`
 	PDFSHA256 string `json:"pdf_sha256"`
 	Seconds   int64  `json:"elapsed_ms"`
+	// Reasons explains a rendered unit against the previous passing build.
+	Reasons []string `json:"reasons,omitempty"`
 }
 
 // Iteration is one reconciliation round.
@@ -94,22 +96,25 @@ type Iteration struct {
 
 // Manifest records one units render.
 type Manifest struct {
-	SchemaVersion int                `json:"schema_version"`
-	Research      string             `json:"research"`
-	ConfigSHA256  string             `json:"config_sha256"`
-	Output        string             `json:"output"`
-	OutputSHA256  string             `json:"output_sha256,omitempty"`
-	Pages         int                `json:"pages"`
-	Toolchain     map[string]string  `json:"toolchain"`
-	Units         []UnitRecord       `json:"units"`
-	Iterations    []Iteration        `json:"iterations"`
-	FolioSheet    *UnitRecord        `json:"folio_sheet,omitempty"`
-	Assembly      *AssemblyReport    `json:"assembly,omitempty"`
-	Gates         map[string]string  `json:"gates"`
-	Tagging       *TagReport         `json:"tagging,omitempty"`
-	Fallback      string             `json:"fallback,omitempty"`
-	Passed        bool               `json:"passed"`
-	Seconds       map[string]float64 `json:"seconds"`
+	SchemaVersion int               `json:"schema_version"`
+	Research      string            `json:"research"`
+	ConfigSHA256  string            `json:"config_sha256"`
+	Output        string            `json:"output"`
+	OutputSHA256  string            `json:"output_sha256,omitempty"`
+	Pages         int               `json:"pages"`
+	Toolchain     map[string]string `json:"toolchain"`
+	Units         []UnitRecord      `json:"units"`
+	Iterations    []Iteration       `json:"iterations"`
+	FolioSheet    *UnitRecord       `json:"folio_sheet,omitempty"`
+	Assembly      *AssemblyReport   `json:"assembly,omitempty"`
+	Gates         map[string]string `json:"gates"`
+	Tagging       *TagReport        `json:"tagging,omitempty"`
+	Fallback      string            `json:"fallback,omitempty"`
+	// Unexplained lists rendered units that nothing in the previous passing
+	// build's record explains.
+	Unexplained []string           `json:"unexplained,omitempty"`
+	Passed      bool               `json:"passed"`
+	Seconds     map[string]float64 `json:"seconds"`
 }
 
 // unitResult is what a rendered unit PDF says about its layout.
@@ -346,6 +351,13 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if err != nil {
 		return nil, err
 	}
+	inputs, err := inputsSHA(string(root), common)
+	if err != nil {
+		return nil, err
+	}
+	prior := readState(cacheDir)
+	state := &buildState{SchemaVersion: 1, Identity: identity, Inputs: inputs, Units: map[string]unitDigests{}}
+	printed := map[int]string{} // the document each unit was last rendered from
 	type job struct {
 		id, html, name string
 		port           int
@@ -444,8 +456,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	var first []job
 	for i := 1; i < last; i++ {
 		if !isUser[i] {
+			printed[i] = withSheet(docs[i].HTML, prefix+"-body.css")
 			first = append(first, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
-				html: withSheet(docs[i].HTML, prefix+"-body.css"), port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-body.css")}})
+				html: printed[i], port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-body.css")}})
 		}
 	}
 	for _, i := range users[:len(users)-1] {
@@ -502,8 +515,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return nil, err
 			}
+			printed[i] = withSheet(text, prefix+"-literal.css")
 			jobs = append(jobs, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
-				html: withSheet(text, prefix+"-literal.css"), port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-literal.css")}})
+				html: printed[i], port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-literal.css")}})
 		}
 		res, err := run(jobs)
 		if err != nil {
@@ -594,8 +608,15 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	for i := 0; i < count; i++ {
 		parts = append(parts, AssemblyUnit{PDF: finals[i].pdf, Document: docs[i].Name, Pages: lengths[i]})
 		sha, _ := fileSHA(finals[i].pdf)
+		state.Units[docs[i].Name] = unitDigests{Source: textSHA(docs[i].HTML), Printed: textSHA(printed[i])}
+		var reasons []string
+		if finals[i].status == "rendered" {
+			if reasons = renderReasons(prior, state, docs[i].Name); len(reasons) == 0 {
+				m.Unexplained = append(m.Unexplained, docs[i].Name)
+			}
+		}
 		m.Units = append(m.Units, UnitRecord{Name: docs[i].Name, Kind: docs[i].Kind, Pages: lengths[i], Start: first0[i],
-			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed})
+			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed, Reasons: reasons})
 	}
 	sheetSHA, _ := fileSHA(sheet.pdf)
 	m.FolioSheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: size, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
@@ -631,6 +652,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	m.Pages = total
 	m.OutputSHA256, _ = fileSHA(output)
+	if err := writeState(cacheDir, state); err != nil {
+		return nil, err
+	}
 	m.Passed = true
 	lap("total")
 	return m, writeManifest(manifestPath, m, nil)

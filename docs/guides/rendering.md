@@ -256,7 +256,15 @@ page-printing units are reconciled to a fixed point (bounded, refused on a
 cycle, with a recorded fallback), the units are assembled with one merged
 structure tree, a cached folio sheet is overlaid as artifacts, every folio
 and the structure are checked, and a manifest is written. `verify` re-checks
-the manifest without rendering. Hidden working files (`.bibliomatics-unit*`)
+the manifest without rendering. Each unit renders as a single document (the
+CLI's `--single-doc`), so a front unit whose contents link to other units
+does not load them. A passing build records in the cache directory
+(`units-state.json`) what each unit was rendered from; the next build lists,
+for every unit it renders again, the reasons against that record (`no
+previous build`, `new unit`, `toolchain`, `shared inputs`, `content` or
+`page numbers`) and reports any rendered unit nothing explains as
+`unexplained`. The record is advisory: the render cache alone decides what
+renders. Hidden working files (`.bibliomatics-unit*`)
 are written next to the entry and removed afterwards. Not accepted: use the
 monolithic render for real editions until the acceptance on Actions passes.
 

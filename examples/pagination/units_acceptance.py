@@ -86,6 +86,8 @@ def main():
         result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds")}
         result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
+        result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
+        gate("explained", not manifest.get("unexplained"), unexplained=manifest.get("unexplained") or [])
         changed = sum(1 for it in manifest.get("iterations") or [] if it.get("changed"))
         if args.expect_fallback:
             gate("fallback", manifest.get("fallback") is not None, fallback=manifest.get("fallback"))

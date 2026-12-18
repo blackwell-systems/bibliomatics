@@ -1042,7 +1042,7 @@ jobs:
           cd build/units
           cases="cold noop grow x-cold xref-move digits digits-bounded"
           for out in $cases; do
-            test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered,
+            test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               iterations: [.manifest.iterations[]? | .changed | length], fallback: .manifest.fallback,
               gates: (.gates | map_values(.passed)), failed: [.gates | to_entries[] | select(.value.passed | not) | .value]}' "$out/result.json"
           done
