@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/blackwell-systems/bibliomatics/internal/cache"
@@ -70,9 +72,20 @@ func renderCache(args []string, out, errOut io.Writer) int {
 		if e := decoder.Decode(&extra); e != io.EOF {
 			return fail(errOut, "render-cache", fmt.Errorf("unexpected trailing plan data"))
 		}
+		limits := map[string]int{}
+		for _, item := range *cliOpts.classLimits {
+			name, value, ok := strings.Cut(item, "=")
+			n, err := strconv.Atoi(value)
+			if !ok || name == "" || err != nil {
+				fmt.Fprintf(errOut, "render-cache: --class-limit wants NAME=N, got %q\n", item)
+				return 2
+			}
+			limits[name] = n
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		report, e := cache.RunBatch(ctx, root, plan, *cliOpts.workers, *force, errOut)
+		report, e := cache.RunBatchWith(ctx, root, plan, cache.BatchOptions{Workers: *cliOpts.workers, Force: *force,
+			ClassLimits: limits, Logs: errOut})
 		if encodeErr := json.NewEncoder(out).Encode(report); encodeErr != nil {
 			return fail(errOut, "render-cache", encodeErr)
 		}
@@ -81,8 +94,8 @@ func renderCache(args []string, out, errOut io.Writer) int {
 		}
 		return 0
 	}
-	if *cliOpts.workers != 1 {
-		fmt.Fprintln(errOut, "render-cache: --workers requires --plan")
+	if *cliOpts.workers != 1 || len(*cliOpts.classLimits) != 0 {
+		fmt.Fprintln(errOut, "render-cache: --workers and --class-limit require --plan")
 		return 2
 	}
 	if *output == "" || *identity == "" || len(inputs) == 0 || f.NArg() == 0 {
@@ -108,14 +121,15 @@ func renderCache(args []string, out, errOut io.Writer) int {
 }
 
 type cliRenderCacheOptions struct {
-	plan     *string
-	workers  *int
-	rootName *string
-	output   *string
-	identity *string
-	force    *bool
-	inputs   *values
-	optional *values
+	plan        *string
+	workers     *int
+	rootName    *string
+	output      *string
+	identity    *string
+	force       *bool
+	inputs      *values
+	optional    *values
+	classLimits *values
 }
 
 func bindRenderCacheFlags(f *flag.FlagSet) cliRenderCacheOptions {
@@ -125,17 +139,19 @@ func bindRenderCacheFlags(f *flag.FlagSet) cliRenderCacheOptions {
 	force := f.Bool("force", false, "ignore cache")
 	plan := f.String("plan", "", "trusted root-relative batch plan JSON")
 	workers := f.Int("workers", 1, "batch worker limit (1–16)")
-	var inputs, optional values
+	var inputs, optional, classLimits values
 	f.Var(&inputs, "input", "root-relative input (repeatable)")
 	f.Var(&optional, "optional-input", "root-relative optional regular file (repeatable)")
+	f.Var(&classLimits, "class-limit", "with --plan: NAME=N concurrent stages of a declared class (repeatable)")
 	return cliRenderCacheOptions{
-		plan:     plan,
-		workers:  workers,
-		rootName: rootName,
-		output:   output,
-		identity: identity,
-		force:    force,
-		inputs:   &inputs,
-		optional: &optional,
+		plan:        plan,
+		workers:     workers,
+		rootName:    rootName,
+		output:      output,
+		identity:    identity,
+		force:       force,
+		inputs:      &inputs,
+		optional:    &optional,
+		classLimits: &classLimits,
 	}
 }

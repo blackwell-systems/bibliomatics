@@ -72,19 +72,97 @@ Save as a root-relative JSON file, then run:
     bibliomatics render-cache --root . --plan build-plan.json --workers 2
 
 The JSON report on stdout lists stages in plan order with elapsed milliseconds
-and rendered, cache-hit, failed, blocked or cancelled status. Command output goes
-to stderr and may interleave. Workers form a continuous pool: a stage starts as
-soon as a worker is free and all of its dependencies have rendered or hit the
-cache, in plan order among ready stages, so one slow stage does not hold back
-other ready work. A failed stage blocks dependents but not independent
-stages. Repeating the invocation rechecks fingerprints and output digests and
-reuses valid artifacts. Force mode reruns all stages. The default worker count
-is one; the range is 1–16. Use one writer invocation per workspace, keep the plan
-and source snapshot immutable, and isolate all command scratch files. The plan
-rejects duplicate IDs, forward dependencies, overlapping outputs/cache sidecars
-and undeclared generated-input overlaps before running any command. Broad input
-directories containing generated outputs must be split into explicit inputs.
-On Linux/macOS, advisory locks exclude other cache writers during a batch; standalone invocations use shared workspace ownership and exclusive output locks. The reserved .bibliomatics-render-locks directory contains persistent lock files; do not remove it while any writer may be active. Other platforms use an exclusive directory marker and require manual recovery after a hard interruption. Optional timeout_seconds (0–86400, zero means no stage deadline) bounds a stage. Cancellation kills the renderer process group on Linux/macOS and bounds inherited pipe waits; detached descendants and hard manager termination require separate supervision. Automatic discovery of renderer dependencies and host-wide resource admission remain outside this contract.
+and rendered, cache-hit, failed, aborted, blocked or cancelled status. Command
+output goes to stderr and may interleave. Workers form a continuous pool: a
+stage starts as soon as a worker is free and its dependencies, class limit and
+memory admission allow it, in plan order among ready stages, so one slow stage
+does not hold back other ready work. Repeating the invocation rechecks
+fingerprints and output digests and reuses valid artifacts. Force mode reruns
+all stages. The default worker count is one; the range is 1–16. Use one writer
+invocation per workspace, keep the plan and source snapshot immutable, and
+isolate all command scratch files. Broad input directories containing
+generated outputs must be split into explicit inputs.
+
+Everything below is validated before any command runs; a refused plan runs
+nothing.
+
+**Dependencies.** `depends_on` may name any stage, earlier or later in the
+plan. Unknown, repeated and self dependencies and cycles are refused (the
+error names the cycle). A dependency's exact output is part of the dependent's
+fingerprint. A failed, aborted or blocked stage blocks its dependents,
+transitively; each blocked stage names the dependency that did not complete.
+Independent stages still run.
+
+**Resource classes.** A stage may name a `class` declared under `classes`
+with a `limit` (1–16) of stages of that class running at once; repeated
+`--class-limit NAME=N` overrides a declared limit. `--workers` remains the
+total limit. For example, a consumer can run one heavy render at a time while
+light audits of earlier outputs run alongside:
+
+    {
+      "schema_version": 1,
+      "classes": {"heavy": {"limit": 1, "memory_sensitive": true}, "light": {"limit": 2}},
+      "memory": {"admission_timeout_seconds": 1800, "abort_after_seconds": 120},
+      "ports": {"first": 14600, "last": 14699},
+      "stages": [
+        {"id":"pdf-light","class":"heavy","inputs":["build/book.html"],"output":"build/light.pdf",
+         "command":["render-tool","--port","{port}","-o","{output}"],"identity":"renderer=v1"},
+        {"id":"audit-light","class":"light","depends_on":["pdf-light"],"output":"build/light-audit.json",
+         "command":["audit-tool","build/light.pdf","{output}"],"identity":"audit=v1"}
+      ]
+    }
+
+An undeclared class, a declared class no stage uses and a limit outside 1–16
+are refused. Classes and limits are scheduling only: they are not part of any
+cache key.
+
+**Memory-aware admission.** A stage of a class marked `memory_sensitive`
+starts only when host memory pressure is normal. On macOS the level is
+`kern.memorystatus_vm_pressure_level`; on Linux it is pressure stall
+information (`/proc/pressure/memory`: critical when the full 10-second
+average reaches 10%, warning when the partial average does), or without it
+`MemAvailable` as a share of `MemTotal` (critical below 5%, warning below
+15%). Pressure is sampled every `poll_ms` (default 1000). A stage waits at
+most `admission_timeout_seconds` (default 1800) and then fails; its wait is
+recorded as `admission_wait_ms`. An unavailable signal is never taken as
+normal: the stage fails with the reason. With `abort_after_seconds`, critical
+pressure that lasts that long aborts every running memory-sensitive stage
+(status `aborted`, nothing published, no automatic retry); the stage timeout,
+when set, starts when the stage starts, not during its admission wait.
+
+**Process ownership.** Every command leads its own process group, recorded
+as `process_group`. Cancellation, a timeout and an abort send SIGTERM to the
+group, so a renderer can close the browser it launched, and SIGKILL after a
+ten-second grace. When a command exits, any group member still running is
+stopped (`group_stopped`). A process that calls setsid leaves the group, and
+browser launchers commonly detach the browser this way. On Linux the batch is
+a child subreaper: such a process is reparented to it when its launcher exits
+and is stopped after the stage ends (`orphans_stopped`); orphans are stopped
+whichever stage started them, so a stage must not leave processes for later
+stages. macOS has no subreaper, so a detached process escapes; give each
+stage's browser its own user-data directory (for example under the stage's
+scratch directory) so that a supervisor can attribute and stop it.
+`process_ownership` in the report names what this host can reach:
+`group+subreaper`, `group` or `command`.
+
+**Stable ports.** A `{port}` placeholder in a command takes a port from the
+inclusive `ports` range, chosen from the output path's FNV-1a hash with
+upward probing in sorted output order, so an output keeps its port across
+runs, worker counts and stage order as long as the set of outputs using ports
+is unchanged. Renderer destination names that embed the port therefore stay
+comparable. The resolved port is part of the stage's command and fingerprint
+and is reported as `port`. The range must lie within 1024–65535 and hold every
+stage that uses a port; the batch does not check that the ports are free.
+
+On Linux/macOS, advisory locks exclude other cache writers during a batch;
+standalone invocations use shared workspace ownership and exclusive output
+locks. The reserved .bibliomatics-render-locks directory contains persistent
+lock files; do not remove it while any writer may be active. Other platforms
+use an exclusive directory marker, require manual recovery after a hard
+interruption, have no process groups and report `process_ownership` as
+`command`. Optional `timeout_seconds` (0–86400, zero means no stage deadline)
+bounds a stage. Automatic discovery of renderer dependencies remains outside
+this contract.
 
 This is an artifact preparation/rendering mechanism, not an evidence or release
 gate. Run all existing PDF checks, theme comparisons, index checks and independent

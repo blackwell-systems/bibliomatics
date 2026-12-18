@@ -373,7 +373,7 @@ bibliomatics visual --reference approved.pdf --candidate build/chapter.pdf \
   --report build/visual-light.json
 ```
 
-For trusted multi-output batch plans, use `render-cache --plan PATH --workers N` (default one worker); see [batch plans](../guides/rendering.md#trusted-batch-plans-candidate). The batch emits stage-status JSON, not verification evidence.
+For trusted multi-output batch plans, use `render-cache --plan PATH --workers N` (default one worker) and repeated `--class-limit NAME=N` to override a declared resource class limit; see [batch plans](../guides/rendering.md#trusted-batch-plans-candidate) for dependencies in any order, resource classes, memory-aware admission and aborts, process ownership and stable `{port}` allocation. The batch emits stage-status JSON (status, class, port, admission wait, process group and stopped processes per stage), not verification evidence.
 
 Use repeated `--optional-input PATH` to fingerprint absent or present optional files. Here `renderer` is a placeholder for your actual trusted rendering executable. Declare all relevant inputs and an accurate toolchain identity; `--force` bypasses the cache. Visual comparison requires Poppler's `pdftoppm`. See [rendering](../rendering.md) and [PDF preflight](../pdf-verification.md).
 
