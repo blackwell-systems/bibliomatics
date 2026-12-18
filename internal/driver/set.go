@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -111,7 +112,11 @@ func renderSet(p *page, o Options, res *Result, lap func(string)) error {
 			return fmt.Errorf("%s: transform: %w", a.Name, err)
 		}
 		if d.Checks.ResidueCount > 0 {
-			d.Refused = append(d.Refused, "sentinel values remain")
+			sample := d.Checks.Residue
+			if len(sample) > 5 {
+				sample = sample[:5]
+			}
+			d.Refused = append(d.Refused, fmt.Sprintf("%d sentinel values remain (%s)", d.Checks.ResidueCount, strings.Join(sample, "; ")))
 		}
 		if len(d.Checks.ImageErrors) > 0 {
 			d.Refused = append(d.Refused, "theme image failed to load")
