@@ -493,6 +493,20 @@ print index, edition comparison including destination names, logical anchors
 and rasters, tagging with the artifact folios), cold and after a grow edit,
 at 16, 100 and 500 pages with 48 chapters, with no refusal.
 
+**Structure observations (16 pages, five themes).** Every theme's separate
+CLI render has the same structure tree. The units outputs match it in every
+role except `/NonStruct`, the renderer's non-semantic grouping element:
+units print materialized page numbers in the contents and the index as
+plain text where the monolithic render generates them, which yields one
+grouping fewer per printed page reference (36 fewer here), and the primary
+appearance's print (the first print of each unit layout) has two groupings
+more than the derived prints, an extra grouping level around the front
+unit's title heading. That extra element is also why a derived theme's
+concatenated prints have one object fewer than the primary's, so assembly
+reuse falls back to the first derived theme's full assembly. The acceptance
+requires every role but `/NonStruct` to equal the control's and reports the
+groupings.
+
 **Expected cost.** An edit lays out each changed unit once and prints it
 once per appearance (about a fifth of a layout each, by the PL4
 measurements), then runs assembly once per appearance. Assembly does not
