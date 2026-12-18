@@ -301,6 +301,34 @@ def main():
             and d["edition_exit"] == 0 and d["logical"]
             and d["raster_differing"] == 0 and not d["unexplained"] for d in report["roles_equivalence"].values()))
 
+        # The visual check's ranges method must give the legacy method's
+        # report byte for byte (the report has no timing fields), on identical
+        # pages (the derived primary against its separate render) and on pages
+        # that differ everywhere (light against dark).
+        report["visual_methods"] = {}
+        pairs = {"identical": (roles_sep / "book-light.pdf", roles_out / "book-light.pdf"),
+                 "different": (separate_out / "book-light.pdf", separate_out / "book-dark.pdf")}
+        for name, (a, b) in pairs.items():
+            reports = {}
+            for method_name in ("legacy", "ranges"):
+                path = out / f"visual-{name}-{method_name}.json"
+                begin = time.monotonic()
+                p = subprocess.run([str(tool), "visual", "--reference", str(a), "--candidate", str(b), "--dpi", "96",
+                                    "--method", method_name, "--report", str(path)], capture_output=True, text=True)
+                reports[method_name] = dict(exit=p.returncode, seconds=time.monotonic() - begin,
+                                            text=path.read_text() if path.exists() else None)
+            data = json.loads(reports["legacy"]["text"] or "{}")
+            changed = [pg.get("changed_pixels") for pg in data.get("pages", [])]
+            report["visual_methods"][name] = dict(
+                identical=reports["legacy"]["text"] is not None and reports["legacy"]["text"] == reports["ranges"]["text"],
+                exits=[reports["legacy"]["exit"], reports["ranges"]["exit"]],
+                seconds=[round(reports["legacy"]["seconds"], 2), round(reports["ranges"]["seconds"], 2)],
+                pages=len(changed), pages_changed=sum(1 for c in changed if c), pixels_changed=sum(c or 0 for c in changed))
+        vm = report["visual_methods"]
+        report["checks"]["visual_methods"] = (vm["identical"]["identical"] and vm["different"]["identical"]
+                                              and vm["identical"]["exits"] == [0, 0] and vm["different"]["exits"] == [1, 1]
+                                              and vm["different"]["pages_changed"] > 0)
+
         # 2. A page-size change is refused and rendered separately, or fails without fallback.
         wide = config(out / "wide.json", renderer, args.browser, args.port,
                       [("light", out / "light"), ("wide", out / "wide")], out / "wide-out")

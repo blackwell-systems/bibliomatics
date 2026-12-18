@@ -12,7 +12,7 @@ Visual comparison example (requires Poppler pdftoppm):
 
     bibliomatics visual --reference approved.pdf --candidate candidate.pdf --dpi 96 --report build/visual.json
 
-Comparison checks page count, dimensions and per-page RGB pixel change fraction, rasterized at the same DPI. A pixel is changed if any channel differs by more than --channel-threshold. Each page must satisfy --allowed-changed-fraction (0–1); defaults are exact comparison. Keep approved baselines under review, not automatically regenerated on CI failure. Use a consistent renderer, font and Poppler environment; do not interpret a match as proof of layout quality or accessibility. A visual change can be intentional; inspect it and explicitly approve a replacement baseline. Missing baselines must not be called a successful regression comparison.
+Comparison checks page count, dimensions and per-page RGB pixel change fraction, rasterized at the same DPI. A pixel is changed if any channel differs by more than --channel-threshold. Each page must satisfy --allowed-changed-fraction (0–1); defaults are exact comparison. By default (`--method ranges`) pages are rasterized 32 at a time as uncompressed PPM and compared byte by byte, so scratch space stays bounded; `--method legacy` rasterizes each whole PDF to PNG first. Both give the same report. Keep approved baselines under review, not automatically regenerated on CI failure. Use a consistent renderer, font and Poppler environment; do not interpret a match as proof of layout quality or accessibility. A visual change can be intentional; inspect it and explicitly approve a replacement baseline. Missing baselines must not be called a successful regression comparison.
 
 ## Optional render inputs
 

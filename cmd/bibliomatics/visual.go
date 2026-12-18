@@ -34,7 +34,7 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, e)
 		return 2
 	}
-	r, e := visual.PDFs(context.Background(), *reference, *candidate, o)
+	r, e := visual.PDFsWith(context.Background(), *reference, *candidate, o, visual.Method(*cliOpts.method))
 	if e != nil {
 		return fail(errOut, "visual", e)
 	}
@@ -61,6 +61,7 @@ type cliVisualOptions struct {
 	threshold *int
 	allowed   *float64
 	report    *string
+	method    *string
 }
 
 func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
@@ -70,7 +71,9 @@ func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
 	threshold := f.Int("channel-threshold", 0, "channel difference")
 	allowed := f.Float64("allowed-changed-fraction", 0, "allowed changed-pixel fraction")
 	report := f.String("report", "", "optional JSON output")
+	method := f.String("method", string(visual.MethodRanges), "ranges (page ranges as PPM, compared byte by byte) or legacy (whole-document PNG); both give the same report")
 	return cliVisualOptions{
+		method:    method,
 		reference: reference,
 		candidate: candidate,
 		dpi:       dpi,

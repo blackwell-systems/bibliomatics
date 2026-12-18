@@ -103,8 +103,12 @@ func rasterize(ctx context.Context, pdf, dir string, dpi int) ([]string, error) 
 		}
 		nums[p] = n
 	}
-	sort.Slice(paths, func(i, j int) bool { return nums[paths[i]] < nums[paths[j]] })
+	sortByPage(paths, nums)
 	return paths, nil
+}
+
+func sortByPage(paths []string, nums map[string]int) {
+	sort.Slice(paths, func(i, j int) bool { return nums[paths[i]] < nums[paths[j]] })
 }
 func readPNG(path string) (image.Image, error) {
 	f, e := os.Open(path)
@@ -124,7 +128,36 @@ func readPNG(path string) (image.Image, error) {
 	}
 	return png.Decode(f)
 }
+
+// Method selects how PDFs rasterizes and compares: MethodRanges (the
+// default) or MethodLegacy (whole-document PNG rasters compared through
+// image.Image). Both give the same report.
+type Method string
+
+const (
+	MethodRanges Method = "ranges"
+	MethodLegacy Method = "legacy"
+)
+
+// PDFs compares every page of two PDFs with the default method.
 func PDFs(ctx context.Context, reference, candidate string, o Options) (Report, error) {
+	return PDFsWith(ctx, reference, candidate, o, MethodRanges)
+}
+
+// PDFsWith compares every page of two PDFs with the given method.
+func PDFsWith(ctx context.Context, reference, candidate string, o Options, m Method) (Report, error) {
+	switch m {
+	case MethodRanges:
+		return pdfsByRange(ctx, reference, candidate, o, rangePages)
+	case MethodLegacy:
+		return pdfsLegacy(ctx, reference, candidate, o)
+	}
+	return Report{}, fmt.Errorf("unknown visual method %q", m)
+}
+
+// pdfsLegacy rasterizes each whole PDF to PNG and compares the decoded
+// pages through image.Image.
+func pdfsLegacy(ctx context.Context, reference, candidate string, o Options) (Report, error) {
 	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Pages: []Page{}}
 	if e := o.Validate(); e != nil {
 		return r, e
