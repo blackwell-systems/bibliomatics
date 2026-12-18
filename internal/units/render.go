@@ -127,6 +127,10 @@ type UnitRecord struct {
 	// Prints gives, with appearances, the SHA-256 of each appearance's
 	// print of the unit's layout.
 	Prints map[string]string `json:"prints,omitempty"`
+	// For the folio sheet: the SHA-256 of each rendered chunk in order and
+	// the pages per chunk (chunk k holds pages k*ChunkPages+1 onwards).
+	Chunks     []string `json:"chunks,omitempty"`
+	ChunkPages int      `json:"chunk_pages,omitempty"`
 }
 
 // Iteration is one reconciliation round.
@@ -1225,7 +1229,15 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return nil, err
 		}
 		sheetSHA, _ := fileSHA(sheet.pdf)
-		a.sheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
+		a.sheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA,
+			ChunkPages: chunk}
+		for _, j := range sheetJobs {
+			sum, err := fileSHA(res[j.id].pdf)
+			if err != nil {
+				return nil, err
+			}
+			a.sheet.Chunks = append(a.sheet.Chunks, sum)
+		}
 		step("sheet")
 		work, err := os.MkdirTemp(cacheDir, ".assemble-")
 		if err != nil {
@@ -1409,7 +1421,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		if aset != nil {
 			m.Appearances = append(m.Appearances, AppearanceRecord{Name: names[ai], Output: outs[ai], FolioSheetSHA256: a.sheet.PDFSHA256,
-				Pages: total, Gates: a.gates, Assembly: a.method, Seconds: a.seconds})
+				FolioSheetChunks: a.sheet.Chunks, FolioChunkPages: a.sheet.ChunkPages, Pages: total, Gates: a.gates, Assembly: a.method, Seconds: a.seconds})
 		} else {
 			for k, v := range a.seconds {
 				m.Seconds["assemble_"+k] = v

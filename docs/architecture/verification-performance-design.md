@@ -219,7 +219,14 @@ SHA-256 of that appearance's print of the unit), the folio sheet PDF's
 SHA-256, and whether N is unnumbered. The targeted set of a build against a
 previous build is every page N whose identity differs between the two
 manifests, plus every page beyond the shorter build. With no previous
-manifest, or if the folio sheet differs, every page is targeted. When a
+manifest every page is targeted. The folio sheet is rendered in chunks
+(128 pages each, or one sheet when the edition has `:nth()` page rules),
+and the manifest records each chunk's SHA-256 and the chunk size
+(`folio_sheet.chunks` and `chunk_pages`; per appearance
+`folio_sheet_chunks` and `folio_chunk_pages`): when the sheets differ, a
+page is targeted if the chunk holding it differs or exists in only one
+build and its folio is shown in either build. If the chunk size differs,
+or either build records no chunks, every page is targeted. When a
 page count changes, every following page holds different unit pages, so the
 set grows to match. Assembly-only changes (destinations, outline, link
 annotations, structure tree) do not change rasters. The edition comparison

@@ -208,11 +208,15 @@ func (a *appearanceSet) readSet(record string) (map[string]string, error) {
 
 // AppearanceRecord is one appearance's assembled output in the manifest.
 type AppearanceRecord struct {
-	Name             string            `json:"name"`
-	Output           string            `json:"output"`
-	OutputSHA256     string            `json:"output_sha256"`
-	Pages            int               `json:"pages"`
-	FolioSheetSHA256 string            `json:"folio_sheet_sha256"`
+	Name             string `json:"name"`
+	Output           string `json:"output"`
+	OutputSHA256     string `json:"output_sha256"`
+	Pages            int    `json:"pages"`
+	FolioSheetSHA256 string `json:"folio_sheet_sha256"`
+	// FolioSheetChunks and FolioChunkPages are this appearance's folio
+	// sheet chunks (see UnitRecord.Chunks).
+	FolioSheetChunks []string          `json:"folio_sheet_chunks,omitempty"`
+	FolioChunkPages  int               `json:"folio_chunk_pages,omitempty"`
 	Gates            map[string]string `json:"gates"`
 	// Assembly is primary, "reused <appearance>" (that appearance's full
 	// assembly rewrite applied to this appearance's concatenated prints) or

@@ -57,26 +57,50 @@ type pageIdentity struct {
 	stamped bool
 }
 
+// folioSheet identifies a build's folio sheet: the joined sheet's SHA-256
+// and, when recorded, each chunk's SHA-256 and the pages per chunk.
+type folioSheet struct {
+	sha        string
+	chunks     []string
+	chunkPages int
+}
+
+// page is the identity of the sheet page n (0-based): its chunk's SHA-256,
+// or "" beyond the recorded chunks.
+func (f folioSheet) page(n int) string {
+	if k := n / f.chunkPages; k < len(f.chunks) {
+		return f.chunks[k]
+	}
+	return ""
+}
+
+// chunked reports whether two sheets can be compared chunk by chunk: both
+// record chunks of the same size. Otherwise only the whole sheets compare.
+func chunked(a, b folioSheet) bool {
+	return a.chunkPages > 0 && a.chunkPages == b.chunkPages && len(a.chunks) > 0 && len(b.chunks) > 0
+}
+
 // pageIdentities maps every output page of a build to its identity, with
-// the folio sheet's SHA-256, for the primary output or an appearance.
-func pageIdentities(m *Manifest, appearance string) ([]pageIdentity, string, error) {
-	total, sheet := m.Pages, ""
+// its folio sheet, for the primary output or an appearance.
+func pageIdentities(m *Manifest, appearance string) ([]pageIdentity, folioSheet, error) {
+	total, sheet := m.Pages, folioSheet{}
 	if m.FolioSheet != nil {
-		sheet = m.FolioSheet.PDFSHA256
+		sheet = folioSheet{sha: m.FolioSheet.PDFSHA256, chunks: m.FolioSheet.Chunks, chunkPages: m.FolioSheet.ChunkPages}
 	}
 	if appearance != "" {
 		found := false
 		for _, a := range m.Appearances {
 			if a.Name == appearance {
-				total, sheet, found = a.Pages, a.FolioSheetSHA256, true
+				total, found = a.Pages, true
+				sheet = folioSheet{sha: a.FolioSheetSHA256, chunks: a.FolioSheetChunks, chunkPages: a.FolioChunkPages}
 			}
 		}
 		if !found {
-			return nil, "", fmt.Errorf("the manifest has no appearance %q", appearance)
+			return nil, sheet, fmt.Errorf("the manifest has no appearance %q", appearance)
 		}
 	}
-	if total < 1 || sheet == "" {
-		return nil, "", fmt.Errorf("the manifest records no output pages or folio sheet")
+	if total < 1 || sheet.sha == "" {
+		return nil, sheet, fmt.Errorf("the manifest records no output pages or folio sheet")
 	}
 	out := make([]pageIdentity, total)
 	covered := make([]bool, total)
@@ -85,16 +109,16 @@ func pageIdentities(m *Manifest, appearance string) ([]pageIdentity, string, err
 		if appearance != "" {
 			print = u.Prints[appearance]
 			if print == "" {
-				return nil, "", fmt.Errorf("unit %s records no print of appearance %q", u.Name, appearance)
+				return nil, sheet, fmt.Errorf("unit %s records no print of appearance %q", u.Name, appearance)
 			}
 		}
 		if u.Start < 1 || u.Pages < 0 || u.Start+u.Pages-1 > total {
-			return nil, "", fmt.Errorf("unit %s pages %d+%d lie outside the output's %d pages", u.Name, u.Start, u.Pages, total)
+			return nil, sheet, fmt.Errorf("unit %s pages %d+%d lie outside the output's %d pages", u.Name, u.Start, u.Pages, total)
 		}
 		for i := 1; i <= u.Pages; i++ {
 			n := u.Start + i - 2
 			if covered[n] {
-				return nil, "", fmt.Errorf("output page %d is held by two units", n+1)
+				return nil, sheet, fmt.Errorf("output page %d is held by two units", n+1)
 			}
 			covered[n] = true
 			out[n] = pageIdentity{unit: u.Name, print: print, index: i, stamped: !slices.Contains(u.Unnumbered, i)}
@@ -105,7 +129,11 @@ func pageIdentities(m *Manifest, appearance string) ([]pageIdentity, string, err
 
 // TargetedPages is the targeted page set of build cur against build prev
 // (nil: every page). A page is targeted when its identity differs, when
-// it lies beyond prev's pages, or, if the folio sheets differ, always.
+// it lies beyond prev's pages, or when its folio sheet page may differ: if
+// both builds record sheet chunks of the same size, when the chunk holding
+// the page differs (or exists in one build only) and the page shows a
+// folio in either build; otherwise, when the whole sheets differ (a change
+// of chunk size targets every page).
 // Assembly-only changes (destinations, outline, links, structure) are not
 // painted and are left to the full checks.
 func TargetedPages(cur, prev *Manifest, appearance string) (PageSet, error) {
@@ -132,7 +160,10 @@ func TargetedPages(cur, prev *Manifest, appearance string) (PageSet, error) {
 		s.PreviousTotalPages = len(before)
 		for i, id := range now {
 			switch {
-			case sheet != oldSheet:
+			case sheet.sha != oldSheet.sha && !chunked(sheet, oldSheet):
+				reasons[i] = ReasonFolioSheet
+			case sheet.sha != oldSheet.sha && i < len(before) && (id.stamped || before[i].stamped) &&
+				sheet.page(i) != oldSheet.page(i):
 				reasons[i] = ReasonFolioSheet
 			case i >= len(before):
 				reasons[i] = ReasonBeyond
