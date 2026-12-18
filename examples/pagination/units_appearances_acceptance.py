@@ -106,7 +106,7 @@ def main():
             return result
         manifest = json.loads((out / "manifest.json").read_text())
         result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds",
-                                                           "browser", "reused", "folio_pages")}
+                                                           "browser", "reused", "folio_pages", "appearances")}
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
         result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
         verify = subprocess.run([tool, "units", "verify", "--config", str(config_path), "--manifest", str(out / "manifest.json")],

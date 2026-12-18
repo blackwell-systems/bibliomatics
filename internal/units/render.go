@@ -47,9 +47,11 @@ type RenderConfig struct {
 	TimeoutSeconds  int    `json:"timeout_seconds,omitempty"`
 }
 
-func (r *RenderConfig) defaults() error {
-	if r.ViewerLib == "" || r.Browser == "" || r.Output == "" || r.Cache == "" {
-		return fmt.Errorf("render needs viewer_lib, browser, output and cache")
+// defaults fills and checks the render settings; with appearances, each
+// appearance names its output instead of render.output.
+func (r *RenderConfig) defaults(appearances bool) error {
+	if r.ViewerLib == "" || r.Browser == "" || r.Cache == "" || (r.Output == "") != appearances {
+		return fmt.Errorf("render needs viewer_lib, browser and cache, and output unless appearances name theirs")
 	}
 	if r.Port < 1024 || r.Port > 60000 {
 		return fmt.Errorf("render.port must be between 1024 and 60000")
@@ -322,7 +324,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return nil, fmt.Errorf("units config: render section required")
 	}
 	rc := *c.Render
-	if err := rc.defaults(); err != nil {
+	if err := rc.defaults(c.Appearances != nil); err != nil {
 		return nil, fmt.Errorf("units config: %w", err)
 	}
 	m := &Manifest{SchemaVersion: 1, Research: "PL3 units on the renderer driver; not accepted", ConfigSHA256: c.digest,

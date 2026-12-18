@@ -1025,6 +1025,7 @@ jobs:
           for out in cold grow; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
+              assembly: [.manifest.appearances[]? | "\(.name): \(.assembly)"],
               failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
           done
           failed=0
