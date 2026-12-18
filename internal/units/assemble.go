@@ -102,12 +102,15 @@ func runQPDF(args ...string) error {
 // pointing to it, and (when every unit is tagged) one merged structure tree.
 // Every rewrite fails closed.
 func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (*AssemblyReport, error) {
-	return assemble(units, out, documentURL, work, check, nil)
+	return assemble(units, out, documentURL, work, check, nil, nil)
 }
 
 // assemble is Assemble with extra qpdf options (for example a folio
-// overlay) applied in the same pass as the rewrite.
-func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, post []string) (*AssemblyReport, error) {
+// overlay) applied in the same pass as the rewrite and, when outline is set,
+// a document outline built from it (as the renderer driver builds one from
+// the renderer's table of contents), its entries pointing to the anchors'
+// destinations.
+func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, post []string, outline []OutlineItem) (*AssemblyReport, error) {
 	docs := map[string]bool{}
 	for _, u := range units {
 		if docs[u.Document] {
@@ -399,6 +402,67 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 		if err := walk(merged.getDict(root["/Outlines"])["/First"]); err != nil {
 			return nil, err
 		}
+	}
+	if len(outline) > 0 {
+		if root["/Outlines"] != nil {
+			return nil, fmt.Errorf("the first unit carries an outline and one is built from the table of contents")
+		}
+		target := func(anchor string) (string, error) {
+			if t, ok := anchors[anchor]; ok {
+				return t, nil
+			}
+			if a, err := url.PathUnescape(anchor); err == nil {
+				if t, ok := anchors[a]; ok {
+					return t, nil
+				}
+			}
+			return "", fmt.Errorf("outline entry for %s has no destination", anchor)
+		}
+		var count func(items []OutlineItem) int
+		count = func(items []OutlineItem) int {
+			n := len(items)
+			for _, it := range items {
+				n += count(it.Children)
+			}
+			return n
+		}
+		var build func(items []OutlineItem, parent string) ([]string, error)
+		build = func(items []OutlineItem, parent string) ([]string, error) {
+			refs := make([]string, len(items))
+			for i := range items {
+				refs[i] = alloc()
+			}
+			for i, it := range items {
+				dest, err := target(it.Anchor)
+				if err != nil {
+					return nil, err
+				}
+				d := dict{"/Title": "u:" + it.Title, "/Dest": "/" + dest, "/Parent": parent}
+				if i > 0 {
+					d["/Prev"] = refs[i-1]
+				}
+				if i+1 < len(items) {
+					d["/Next"] = refs[i+1]
+				}
+				kids, err := build(it.Children, refs[i])
+				if err != nil {
+					return nil, err
+				}
+				if len(kids) > 0 {
+					d["/First"], d["/Last"], d["/Count"] = kids[0], kids[len(kids)-1], count(it.Children)
+				}
+				put(refs[i], d)
+				report.OutlineItems++
+			}
+			return refs, nil
+		}
+		outRef := alloc()
+		top, err := build(outline, outRef)
+		if err != nil {
+			return nil, err
+		}
+		put(outRef, dict{"/First": top[0], "/Last": top[len(top)-1], "/Count": count(outline)})
+		root["/Outlines"] = outRef
 	}
 	put(merged.rootRef(), root)
 	update := filepath.Join(work, "assemble.json")

@@ -275,7 +275,8 @@ func TestRenderHelpers(t *testing.T) {
 		t.Fatal(refs)
 	}
 	for _, r := range refs {
-		if r != want[r.Kind] {
+		w := want[r.Kind]
+		if r.Kind != w.Kind || r.Span != w.Span || r.Before != w.Before || r.After != w.After || r.Selector != "" {
 			t.Fatal(refs)
 		}
 	}

@@ -149,6 +149,15 @@ func allowed(selectors []string, s string) bool {
 // checkGeneratedContent limits page-dependent and cross-unit generated content.
 func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, string, ...any)) {
 	refs := append(append([]string{}, defaultPageReferences...), c.PageReferences...)
+	// units render finds the links of every declared form with the static
+	// selector engine on the edition, so each form must be an evaluable
+	// selector ending in ::after.
+	for _, r := range c.PageReferences {
+		base := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(r), "::after"), ":after"))
+		if _, ok := parseSelector(base); !ok || base == strings.TrimSpace(r) {
+			refuse("page-references", "declared page reference %q must be a selector the units cascade evaluates, ending in ::after", r)
+		}
+	}
 	strs, counters, book := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	setters := map[string][]string{}
 	for _, s := range c.RunningStrings {

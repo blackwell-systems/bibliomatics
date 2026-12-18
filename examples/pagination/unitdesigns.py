@@ -40,12 +40,22 @@ alike, after the cross-reference design and before an edit.
   own heading (``#tbk-print-index``), whose page the front unit prints, and
   the index starts after a page break: the front unit's page references
   need a page from the last unit.
+* ``lookup-index``: a lookup list in a middle part whose links (to chapters
+  in other parts and to its own chapter) print their target's page through
+  a declared page reference form other than a span class
+  (``.lookup-index .ulist li a::after``), and a cross reference of a second
+  form (``a.ixref::after``): every such unit takes part in reconciliation.
+* ``href-rule``: the contents number their entries with a counter, and rules
+  keyed on link href values (``li:has(> a[href="#unit-3"])`` and an
+  ``[href^=...]`` rule inside ``#toc:has(...)``) skip or restyle entries that
+  link into other units: they must match as in the edition after units
+  rewrite cross-unit links.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
-           "appendix-inert", "long-ids", "index-link")
+           "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -143,6 +153,34 @@ Check ((Sensor 1)) after maintenance.
 """
 
 
+LOOKUP_CSS = """
+/* PL3 design: page references of declared forms in a middle part */
+.lookup-index .ulist li a::after { content: " p. " target-counter(attr(href url), page); }
+a.ixref::after { content: " (page " target-counter(attr(href url), page) ")"; }
+"""
+
+HREF_RULE_CSS = """
+/* PL3 design: contents rules keyed on href values into other units */
+#toc li { counter-increment: tocentry; }
+#toc li > a::before { content: counter(tocentry) " "; }
+#toc li:has(> a[href="#unit-3"]) { counter-increment: none; }
+#toc:has(a[href="#unit-5"]) li:has(> a[href^="#_sector_"]) > a { color: #8a3b12; }
+"""
+
+
+def lookup_source(chapters, k):
+    """A lookup list for chapter ``k``: chapters in other parts and its own."""
+    targets = [0, chapters - 1, k]
+    items = "\n".join(f"* <<unit-{t},Instrument {t}>>" for t in targets)
+    return f"""Lookup: xref:unit-1[calibration,role=ixref].
+
+[.lookup-index]
+--
+{items}
+--
+"""
+
+
 def parse(text):
     """The designs named in a comma-separated list, validated."""
     names = [n for n in (text or "").split(",") if n]
@@ -169,6 +207,15 @@ def apply(path, names):
         css += APPENDIX_CSS
     if "index-link" in names:
         css += INDEX_PAGE_CSS
+    if "lookup-index" in names:
+        lines = text.split("\n")
+        chapters = sum(1 for line in lines if line.startswith("[#unit-"))
+        k = edits.chapter(chapters)
+        at = edits.last_station_end(lines, k, chapters)
+        text = "\n".join(lines[:at] + ["", lookup_source(chapters, k).rstrip("\n"), ""] + lines[at:])
+        css += LOOKUP_CSS
+    if "href-rule" in names:
+        css += HREF_RULE_CSS
     if "long-ids" in names:
         text = text.replace(":toclevels: 1\n", ":toclevels: 1\n:tbk-index-anchors: section\n", 1)
         lines = text.split("\n")
@@ -207,6 +254,10 @@ def config(names):
         out["book_counters"] = ["chapter"]
     if "appendix" in names or "appendix-inert" in names:
         out["book_counters"] = ["chapter", "appendix"]
+    if "lookup-index" in names:
+        out["page_references"] = [".lookup-index .ulist li a::after", "a.ixref::after"]
+    if "href-rule" in names:
+        out["local_counters"] = ["station", "tocentry"]
     return out
 
 

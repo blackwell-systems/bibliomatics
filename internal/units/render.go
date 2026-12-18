@@ -190,6 +190,8 @@ type unitResult struct {
 	// (pdf is then the primary appearance's).
 	record string
 	pdfs   map[string]string
+	// toc is the renderer's table of contents (the outline probe).
+	toc json.RawMessage
 }
 
 func fileSHA(name string) (string, error) {
@@ -204,15 +206,17 @@ func fileSHA(name string) (string, error) {
 var cssLink = regexp.MustCompile(`(?i)<link\b[^>]*rel="stylesheet"[^>]*>`)
 
 // references derives the materialized page-reference forms: the contents,
-// the print index and declared ".CLASS a::after" forms. The renderer lays
-// target-counter content out as the ::after text with the number in its own
-// span, so units carry the same structure as elements, styled by every
-// ::after rule (mirrorAfter).
+// the print index, declared ".CLASS a::after" forms and any other declared
+// form ("marked": its selector, evaluated on the edition, marks the links
+// it prints for, see PrepareEdition). The renderer lays target-counter
+// content out as the ::after text with the number in its own span, so units
+// carry the same structure as elements, styled by every ::after rule
+// (mirrorAfter).
 func references(c *Config, sheets []sheetRules) ([]Reference, string) {
 	var refs []Reference
 	var overrides strings.Builder
 	selector := regexp.MustCompile(`^\.([A-Za-z_][A-Za-z0-9_-]*) a::after$`)
-	seen := map[string]bool{}
+	seen := map[string]int{} // selector -> index in refs
 	for _, sh := range sheets {
 		for _, rule := range sh.rules {
 			if len(rule.Context) != 1 {
@@ -223,26 +227,37 @@ func references(c *Config, sheets []sheetRules) ([]Reference, string) {
 					continue
 				}
 				before, after, _ := strings.Cut(d.Value, pageRef)
-				sel := strings.TrimSpace(rule.Context[0])
-				ref := Reference{Before: unquote(before), After: unquote(after)}
-				switch m := selector.FindStringSubmatch(sel); {
-				case m != nil:
-					ref.Kind, ref.Span = "span", m[1]
-				case sel == "#toc a::after":
-					ref.Kind = "toc"
-				case sel == ".tbk-index-page::after":
-					ref.Kind = "index"
-				default:
-					literal := strings.ReplaceAll(d.Value, pageRef, "attr(data-tbk-page)")
-					fmt.Fprintf(&overrides, "%s { content: %s; }\n", sel, literal)
-					continue
+				for _, item := range splitTop(rule.Context[0]) {
+					sel := strings.TrimSpace(item)
+					ref := Reference{Before: unquote(before), After: unquote(after)}
+					switch m := selector.FindStringSubmatch(sel); {
+					case m != nil:
+						ref.Kind, ref.Span = "span", m[1]
+					case sel == "#toc a::after":
+						ref.Kind = "toc"
+					case sel == ".tbk-index-page::after":
+						ref.Kind = "index"
+					default:
+						base := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(sel, "::after"), ":after"))
+						parsed, ok := parseSelector(base)
+						if !ok || base == sel {
+							// The contract refuses such a form; keep the literal number.
+							literal := strings.ReplaceAll(d.Value, pageRef, "attr(data-tbk-page)")
+							fmt.Fprintf(&overrides, "%s { content: %s; }\n", sel, literal)
+							continue
+						}
+						ref.Kind, ref.Selector, ref.sel = "marked", base, parsed
+					}
+					if k, dup := seen[sel]; dup {
+						if ref.Kind == "marked" {
+							refs[k] = ref // A later rule of the same selector wins the cascade.
+						}
+						continue
+					}
+					seen[sel] = len(refs)
+					refs = append(refs, ref)
+					fmt.Fprintf(&overrides, "%s { content: none; }\n", sel)
 				}
-				if seen[sel] {
-					continue
-				}
-				seen[sel] = true
-				refs = append(refs, ref)
-				fmt.Fprintf(&overrides, "%s { content: none; }\n", sel)
 			}
 		}
 	}
@@ -356,6 +371,9 @@ type job struct {
 	id, html, name string
 	extra          []string // inputs besides the document and the edition's shared ones
 	plain          bool     // with appearances: print the sentinel layout once (a probe)
+	// toc renders in the viewer's book mode and keeps the renderer's table
+	// of contents beside the render (the outline probe).
+	toc bool
 }
 
 // sheetChunk is the folio sheet chunk size: even, so every chunk starts on
@@ -452,9 +470,26 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	box := folioBox(sheets)
 	dir := filepath.Dir(entry)
 	prefix := ".bibliomatics-unit"
-	docs, err := splitEdition(c, doc.HTML, prefix, sheets)
+	// Units rewrite cross-unit links; when the edition's style sheets select
+	// on href values, every href is kept as data-tbk-href and the sheets are
+	// served with those selectors on data-tbk-href (see unitOverlay), so
+	// every rule matches what it matches in the edition.
+	var sheetTexts []string
+	for _, s := range doc.Sheets {
+		sheetTexts = append(sheetTexts, s.Text)
+	}
+	keepHref := usesHrefSelectors(sheetTexts)
+	source, err := PrepareEdition(doc.HTML, refs, keepHref)
 	if err != nil {
 		return nil, err
+	}
+	docs, err := splitEdition(c, source, prefix, sheets)
+	if err != nil {
+		return nil, err
+	}
+	if keepHref {
+		overrides = rewriteHrefSelectors(overrides)
+		m.Gates["href_selectors"] = "kept"
 	}
 	// Unit stylesheets: the edition's own, then the folio removal and, for
 	// page-printing units, the literal page-number forms.
@@ -538,6 +573,28 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		m.Toolchain["appearance_set_sha256"] = aset.digest
 		identity += " appearances=" + aset.digest
 	}
+	// What the shared server serves instead of the edition's style sheets to
+	// unit renders: the appearance sentinel sheets, and with href selectors
+	// those rewritten to data-tbk-href.
+	var unitOverlay map[string][]byte
+	if aset != nil {
+		unitOverlay = aset.overlay
+	}
+	if keepHref {
+		served := map[string][]byte{}
+		for k, v := range unitOverlay {
+			served[k] = v
+		}
+		for _, s := range doc.Sheets {
+			key := path.Clean(s.Href)
+			text := s.Text
+			if b, ok := served[key]; ok {
+				text = string(b)
+			}
+			served[key] = []byte(rewriteHrefSelectors(text))
+		}
+		unitOverlay = served
+	}
 	// One browser renders every unit in up to rc.Workers concurrent tabs,
 	// served by one server, both started only when a unit must render.
 	session := &renderSession{ctx: ctx, browser: rc.Browser, count: rc.Browsers, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
@@ -596,6 +653,12 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		r.folios, r.impactMs, r.impactLinks = pm.Folios, pm.ImpactMillis, pm.ImpactLinks
 		used[filepath.Base(pageMapPath(r.pdf))] = true
+		if j.toc {
+			if r.toc, err = os.ReadFile(tocPath(r.pdf)); err != nil {
+				return r, err
+			}
+			used[filepath.Base(tocPath(r.pdf))] = true
+		}
 		if aset == nil || j.plain {
 			return r, nil
 		}
@@ -655,15 +718,14 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return nil, err
 			}
-			opts := driver.Options{Entry: path, Timeout: timeout, SingleDocument: true, Inspect: inspectFolios}
-			if aset != nil {
-				// Every render of an appearance build lays out under the
-				// sentinel stylesheets (the shared server serves them to all
-				// its renders while any is active); a Set prints each appearance.
-				opts.Overlay = aset.overlay
-				if !j.plain {
-					opts.Set = aset.driverSet(j.html)
-				}
+			opts := driver.Options{Entry: path, Timeout: timeout, SingleDocument: !j.toc, Inspect: inspectFolios}
+			toc := j.toc
+			// Every render of an appearance build lays out under the
+			// sentinel stylesheets (the shared server serves them to all
+			// its renders while any is active); a Set prints each appearance.
+			opts.Overlay = unitOverlay
+			if aset != nil && !j.plain {
+				opts.Set = aset.driverSet(j.html)
 			}
 			set := opts.Set != nil
 			rel, err := root.Relative(path)
@@ -687,6 +749,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 					}
 					if err := writePageMap(final, res.Inspect); err != nil {
 						return err
+					}
+					if toc {
+						if err := writeTOC(final, res.TOC); err != nil {
+							return err
+						}
 					}
 					if set {
 						return aset.writeSet(output, final, res)
@@ -760,7 +827,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	users := []int{}
 	for i, d := range docs {
-		if i == 0 || i == last || strings.Contains(d.HTML, `class="pageref"`) || strings.Contains(d.HTML, `class="tbk-digit-box"`) {
+		// Every unit that prints a page number of a declared form takes part
+		// in reconciliation, whichever unit holds the target.
+		if i == 0 || i == last || strings.Contains(d.HTML, `class="pageref"`) || strings.Contains(d.HTML, `class="tbk-digit-box"`) ||
+			strings.Contains(d.HTML, ` data-tbk-ref="`) {
 			users = append(users, i)
 		}
 	}
@@ -794,7 +864,20 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		first = append(first, job{id: fmt.Sprintf("probe-%d", i), name: strings.TrimSuffix(docs[i].Name, ".html") + "-probe.html", plain: true,
 			html: withSheet(text, literal(i)), extra: []string{cssRel(literal(i))}})
 	}
+	// The outline probe: the front unit's text with every cross-unit link
+	// local again, in the viewer's book mode (so no other unit document is
+	// loaded), whose table of contents is the renderer's own, as for the
+	// edition; assembly builds the document outline from it.
+	tocText := docs[0].HTML
+	for _, d := range docs[1:] {
+		tocText = strings.ReplaceAll(tocText, `href="`+d.Name+`#`, `href="#`)
+	}
+	first = append(first, job{id: "toc", name: prefix + "-toc.html", html: tocText, plain: true, toc: true})
 	results, err := run(first)
+	if err != nil {
+		return nil, err
+	}
+	outline, err := outlineFromTOC(results["toc"].toc)
 	if err != nil {
 		return nil, err
 	}
@@ -1039,6 +1122,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	var refsMu sync.Mutex
 	var fullWorks []string // full assemblies to reuse, in preference order
 	refCache := &ReferenceCache{}
+	// The renderer prints "??" for a page reference it cannot resolve; an
+	// output may contain it only as often as the edition's own text does.
+	allowedUnresolved := strings.Count(html.UnescapeString(anyTag.ReplaceAllString(doc.HTML, "")), "??")
 	// buildOne assembles one appearance into its partial output; a derived
 	// appearance first tries an earlier full assembly. checkOne then runs
 	// the output's checks.
@@ -1092,7 +1178,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		if !strings.HasPrefix(a.method, "reused") {
-			if a.assembly, err = assemble(parts, a.partial, documentURL, work, false, post); err != nil {
+			if a.assembly, err = assemble(parts, a.partial, documentURL, work, false, post, outline); err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
 			refsMu.Lock()
@@ -1123,6 +1209,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}()
 		}
 		run("check", func() { pdfErr = checkPDF(a.partial) })
+		var unresolved string
+		var unresolvedErr error
+		run("placeholders", func() { unresolved, unresolvedErr = unresolvedReferences(a.partial, allowedUnresolved) })
 		run("folios", func() { folioErr = checkPrintedFolios(a.partial, a.sheetPDF, total, stamped) })
 		run("structure", func() { tags, tagErr = CheckTags(a.partial) })
 		if aset != nil {
@@ -1138,9 +1227,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		if leakErr != nil {
 			return leakErr
 		}
+		if unresolvedErr != nil {
+			return unresolvedErr
+		}
 		// Every check ran: record each outcome, and the first failure in
 		// order as the appearance's.
 		a.tags = tags
+		if unresolved != "" {
+			a.fail("placeholders", fmt.Errorf("placeholders: %s: %s", name, unresolved))
+		} else {
+			a.gates["placeholders"] = "passed"
+		}
 		if folioErr != nil {
 			a.fail("folios", fmt.Errorf("folios: %s: %w", name, folioErr))
 		} else {
@@ -1544,9 +1641,43 @@ func Verify(c *Config, manifestPath string) (*VerifyReport, error) {
 				add("gate %s: %q", g, m.Gates[g])
 			}
 		}
+		// Unresolved page references again, on the outputs as they are now.
+		if source, err := os.ReadFile(c.Path(c.Entry)); err != nil {
+			add("edition: %v", err)
+		} else {
+			allowed := strings.Count(html.UnescapeString(anyTag.ReplaceAllString(string(source), "")), "??")
+			outputs := []string{}
+			if c.Appearances != nil {
+				for _, a := range m.Appearances {
+					outputs = append(outputs, a.Output)
+				}
+			} else if c.Render != nil {
+				outputs = append(outputs, c.Path(c.Render.Output))
+			}
+			for _, o := range outputs {
+				if msg, err := unresolvedReferences(o, allowed); err != nil {
+					add("placeholders: %v", err)
+				} else if msg != "" {
+					add("%s: %s", o, msg)
+				}
+			}
+		}
 	} else if m.Gates["contract"] != "passed" || m.Gates["reconcile"] != "fallback" {
 		add("fallback recorded without its gates")
 	}
 	r.Passed = len(r.Findings) == 0
 	return r, nil
+}
+
+// unresolvedReferences reports when a PDF's text contains the renderer's
+// unresolved page reference ("??") more often than allowed.
+func unresolvedReferences(pdf string, allowed int) (string, error) {
+	out, err := exec.Command("pdftotext", "-q", pdf, "-").Output()
+	if err != nil {
+		return "", fmt.Errorf("pdftotext %s: %w", pdf, err)
+	}
+	if n := strings.Count(string(out), "??"); n > allowed {
+		return fmt.Sprintf("%d unresolved page references (\"??\") where the edition's text has %d", n, allowed), nil
+	}
+	return "", nil
 }

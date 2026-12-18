@@ -192,7 +192,75 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     gate("roles-all", not differ and len(folio_trees) == overlaid and set(folio_trees) == set(printed), differences=differ,
          folio_subtrees=len(folio_trees), overlaid_folios=overlaid,
          nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
+    # The document outline (titles, target anchors and pages, nesting) and
+    # the catalog's entries equal the control's.
+    mine, theirs = document_outline(pdf), document_outline(control)
+    gate("outline", mine == theirs, entries=[len(mine), len(theirs)],
+         first_difference=next(([a, b] for a, b in zip(mine + [None] * len(theirs), theirs + [None] * len(mine)) if a != b), None))
+    keys = [catalog_keys(pdf), catalog_keys(control)]
+    gate("catalog", keys[0] == keys[1], keys=keys)
     return gates
+
+
+def _graph(pdf):
+    data = json.loads(subprocess.check_output(["qpdf", "--json=2", "--json-key=qpdf", "--json-key=pages",
+                                               "--json-stream-data=none", str(pdf)]))
+    objects = data["qpdf"][1]
+    pages = {p["object"]: i + 1 for i, p in enumerate(data["pages"])}
+
+    def get(ref):
+        return objects.get("obj:" + ref, {}).get("value") if isinstance(ref, str) and ref.endswith(" R") else ref
+    return get, get(objects["trailer"]["value"]["/Root"]), pages
+
+
+def catalog_keys(pdf):
+    """The document catalog's entry names."""
+    _, root, _ = _graph(pdf)
+    return sorted(root)
+
+
+def _anchor(name):
+    """The fragment of a renderer destination name (viv-id- escaped URL)."""
+    text = name.lstrip("/")
+    text = text[len("viv-id-"):] if text.startswith("viv-id-") else text
+    out, i = [], 0
+    while i < len(text):
+        if text[i] == ":" and i + 5 <= len(text):
+            out.append(chr(int(text[i + 1:i + 5], 16)))
+            i += 5
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out).split("#", 1)[-1]
+
+
+def document_outline(pdf):
+    """[(depth, title, anchor, page)] of the outline in order."""
+    get, root, pages = _graph(pdf)
+    dests = get(root.get("/Dests")) or {}
+    out = []
+
+    def walk(ref, depth):
+        seen = 0
+        while ref and seen < 100000:
+            seen += 1
+            item = get(ref)
+            name = get(item.get("/Dest"))
+            page = None
+            if isinstance(name, str):
+                target = get(dests.get(name))
+                if isinstance(target, dict):
+                    target = get(target.get("/D"))
+                page = pages.get(target[0]) if target else None
+                name = _anchor(name)
+            out.append((depth, item.get("/Title"), name, page, item.get("/Count")))
+            if item.get("/First"):
+                walk(item["/First"], depth + 1)
+            ref = item.get("/Next")
+    outline = get(root.get("/Outlines"))
+    if outline:
+        walk(outline.get("/First"), 0)
+    return out
 
 
 if __name__ == "__main__":

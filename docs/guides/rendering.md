@@ -242,7 +242,8 @@ browser, and refuses anything it cannot verify:
 - **Page references.** Generated content that prints a link target's page
   must be exactly `target-counter(attr(href url), page)` on the contents
   (`#toc a::after`), the print index (`.tbk-index-page::after`) or a declared
-  `page_references` selector. `target-counters`, `target-text` and
+  `page_references` selector, which must be a selector the units cascade
+  evaluates, ending in `::after`. `target-counters`, `target-text` and
   `counter(page)` outside a margin box are refused.
 - **Folios.** One margin box of the base `@page` rule prints exactly
   `counter(page)`. A page selector may only suppress it (`content: none`),
@@ -322,6 +323,20 @@ page reference print are materialized in the renderer's own shape (the
 `::after` text and a span for the number) so that the tag tree matches a
 monolithic render; a unit whose stylesheets would match that markup
 differently (for example `a > :last-child`) is refused at render time.
+Every declared form is evaluated on the converted edition (the links its
+selector matches are marked before the edition is split), and every unit
+that prints such a number, in any part, takes part in reconciliation with
+the global page of its target. When the edition's style sheets select on
+`href` values (for example `li:has(> a[href="#x"])` in the contents),
+every `href` is also kept as `data-tbk-href` and unit renders are served
+those style sheets with the selectors on `data-tbk-href`, so rules match as
+in the edition although cross-unit links are rewritten (`href_selectors`
+in the manifest gates). The document outline is built from the renderer's
+own table of contents, read from one extra cached render of the front
+unit's text with its links made local again in the viewer's book mode, and
+points to the edition's destinations. Every output must contain the
+renderer's unresolved page reference text (`??`) no more often than the
+edition's own text (`placeholders`, also in `units verify`).
 Every rendered document has its own cache entry named by its
 digest, so an intermediate reconciliation round does not evict a unit's final
 render; a passing build then removes the unit, probe and folio entries it did

@@ -129,3 +129,61 @@ func pageRanges(pages []int) string {
 	}
 	return strings.Join(parts, ",")
 }
+
+func tocPath(render string) string { return render + ".toc.json" }
+
+// writeTOC stores the renderer's table of contents beside the outline
+// probe's render (null when the document has none).
+func writeTOC(render string, toc json.RawMessage) error {
+	if len(toc) == 0 {
+		toc = json.RawMessage("null")
+	}
+	tmp := tocPath(render) + ".partial"
+	if err := os.WriteFile(tmp, append(append([]byte{}, toc...), '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, tocPath(render))
+}
+
+// OutlineItem is one document outline entry: a title and the anchor of its
+// destination.
+type OutlineItem struct {
+	Title    string        `json:"title"`
+	Anchor   string        `json:"anchor"`
+	Children []OutlineItem `json:"children,omitempty"`
+}
+
+// outlineFromTOC turns the renderer's table of contents (items whose id is
+// its destination name in the probe document) into outline items by
+// anchor; nil when there is none.
+func outlineFromTOC(toc json.RawMessage) ([]OutlineItem, error) {
+	type item struct {
+		ID       string `json:"id"`
+		Title    string `json:"title"`
+		Children []item `json:"children"`
+	}
+	var items []item
+	if len(toc) == 0 || string(toc) == "null" || string(toc) == "null\n" {
+		return nil, nil
+	}
+	if err := json.Unmarshal(toc, &items); err != nil {
+		return nil, fmt.Errorf("table of contents: %w", err)
+	}
+	var convert func([]item) ([]OutlineItem, error)
+	convert = func(in []item) ([]OutlineItem, error) {
+		var out []OutlineItem
+		for _, it := range in {
+			_, anchor, err := decodeDest(it.ID)
+			if err != nil {
+				return nil, fmt.Errorf("table of contents entry %q: %w", it.Title, err)
+			}
+			kids, err := convert(it.Children)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, OutlineItem{Title: it.Title, Anchor: anchor, Children: kids})
+		}
+		return out, nil
+	}
+	return convert(items)
+}

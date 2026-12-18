@@ -351,3 +351,49 @@ func TestTopChain(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// An outline built from the renderer's table of contents points to the
+// edition's destinations, nested and counted as the driver builds one; an
+// entry without a destination fails the assembly.
+func TestAssembleBuildsTheOutline(t *testing.T) {
+	requireQPDF(t)
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	unitPDF(t, a, 2, "a.html", 3, 2, "", false)
+	unitPDF(t, b, 3, "b.html", 2, 2, "", false)
+	toc := json.RawMessage(`[{"id":"` + dest(5, "toc.html", "a0") + `","title":"Part one","children":[{"id":"` + dest(5, "toc.html", "a1") +
+		`","title":"1. First chapter","children":[]}]},{"id":"` + dest(5, "toc.html", "b1") + `","title":"Überblick","children":[]}]`)
+	outline, err := outlineFromTOC(toc)
+	if err != nil || len(outline) != 2 || outline[0].Children[0].Anchor != "a1" {
+		t.Fatal(outline, err)
+	}
+	units := []AssemblyUnit{{PDF: a, Document: "a.html", Pages: 2}, {PDF: b, Document: "b.html", Pages: 2}}
+	out := filepath.Join(dir, "out.pdf")
+	report, err := assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true, nil, outline)
+	if err != nil || report.OutlineItems != 3 {
+		t.Fatal(report, err)
+	}
+	g, err := loadGraph(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := g.getDict(g.root()["/Outlines"])
+	first := g.getDict(root["/First"])
+	child := g.getDict(first["/First"])
+	last := g.getDict(root["/Last"])
+	if n, _ := number(root["/Count"]); n != 3 || first["/Title"] != "u:Part one" || first["/Dest"] != "/"+dest(9, "book.html", "a0") ||
+		child["/Title"] != "u:1. First chapter" || child["/Parent"] != root["/First"] || last["/Title"] != "u:Überblick" ||
+		last["/Dest"] != "/"+dest(9, "book.html", "b1") || last["/Prev"] != root["/First"] {
+		t.Fatal(root, first, child, last)
+	}
+	if n, _ := number(first["/Count"]); n != 1 {
+		t.Fatal(first)
+	}
+	missing := []OutlineItem{{Title: "Gone", Anchor: "z9"}}
+	if _, err := assemble(units, filepath.Join(dir, "x.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, missing); err == nil {
+		t.Fatal("assembled an outline entry without a destination")
+	}
+	if items, err := outlineFromTOC(json.RawMessage("null")); err != nil || items != nil {
+		t.Fatal(items, err)
+	}
+}

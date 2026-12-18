@@ -159,3 +159,67 @@ func TestContentsLinkToIndexHeadingTargetsTheLastUnit(t *testing.T) {
 		t.Fatal(err, shown, text)
 	}
 }
+
+// Declared page reference forms of any evaluable selector are marked in the
+// edition, numbered with the global page in renderer-shaped markup, and make
+// their unit page-printing; href selectors keep matching the original href.
+func TestMarkedPageReferencesAndKeptHrefs(t *testing.T) {
+	css := `.lookup .list li a::after { content: " p. " target-counter(attr(href url), page); color: gray; }
+a.xref::after { content: " (" target-counter(attr(href url), page) ")"; }
+#toc li:has(> a[href="#unit-1"]) { counter-increment: none; }
+`
+	rules, err := appearanceRules(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheets := []sheetRules{{href: "layout.css", rules: rules}}
+	refs, overrides := references(&Config{}, sheets)
+	var marked []Reference
+	for _, r := range refs {
+		if r.Kind == "marked" {
+			marked = append(marked, r)
+		}
+	}
+	if len(marked) != 2 || marked[0].Selector != ".lookup .list li a" || marked[0].Before != " p. " || marked[1].Selector != "a.xref" ||
+		!strings.Contains(overrides, ".lookup .list li a::after { content: none; }") ||
+		!strings.Contains(overrides, ".lookup .list li a > .tbk-ref-after {") {
+		t.Fatal(refs, overrides)
+	}
+	edition := strings.Replace(converted, `<p>See <span class="pageref">`,
+		`<div class="lookup"><ul class="list"><li><a href="#unit-1">U1</a></li><li><a href="#unit-0">here</a></li></ul></div><p>See <a class="xref" href="#unit-1">x</a> <span class="pageref">`, 1)
+	if !usesHrefSelectors([]string{css}) || usesHrefSelectors([]string{"a[hreflang] { color: red; }"}) {
+		t.Fatal("href selector detection")
+	}
+	prepared, err := PrepareEdition(edition, refs, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<li><a href="#unit-1" data-tbk-href="#unit-1" data-tbk-ref="`,
+		`<a class="xref" href="#unit-1" data-tbk-href="#unit-1" data-tbk-ref="`, `<li><a href="#unit-0" data-tbk-href="#unit-0" data-tbk-ref="`} {
+		if !strings.Contains(prepared, want) {
+			t.Fatal(want, prepared)
+		}
+	}
+	if strings.Count(prepared, "data-tbk-ref=") != 3 {
+		t.Fatal(strings.Count(prepared, "data-tbk-ref="), prepared)
+	}
+	c := &Config{Split: Split{By: "part", IsolateIndex: true}, RunningStrings: []RunningString{{Name: "instrument", From: "h2"}}}
+	docs, err := splitEdition(c, prepared, "unit", sheets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The cross-unit link is rewritten; its kept href is not.
+	if !strings.Contains(docs[1].HTML, `<li><a href="unit-2.html#unit-1" data-tbk-href="#unit-1" data-tbk-ref="`) {
+		t.Fatal(docs[1].HTML)
+	}
+	text, shown, err := NumberPrinted(docs[1].HTML, map[string]int{"unit-0": 3, "unit-1": 7}, refs)
+	if err != nil || shown["unit-1"] != 7 || shown["unit-0"] != 3 ||
+		!strings.Contains(text, `U1<span class="tbk-ref-after"> p. <span class="tbk-ref-page">7</span></span></a>`) ||
+		!strings.Contains(text, `here<span class="tbk-ref-after"> p. <span class="tbk-ref-page">3</span></span></a>`) ||
+		!strings.Contains(text, `x<span class="tbk-ref-after"> (<span class="tbk-ref-page">7</span>)</span></a>`) {
+		t.Fatal(err, shown, text)
+	}
+	if got := rewriteHrefSelectors(css); !strings.Contains(got, `li:has(> a[data-tbk-href="#unit-1"])`) || strings.Contains(got, "[href") {
+		t.Fatal(got)
+	}
+}

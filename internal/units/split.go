@@ -5,6 +5,7 @@ import (
 	"html"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -18,7 +19,7 @@ var (
 	indexSection = regexp.MustCompile(`<div class="sect1 tbk-print-index"`)
 	bodyOpen     = regexp.MustCompile(`(?s)\A(.*?<body[^>]*>)`)
 	anchorAttr   = regexp.MustCompile(`\sid="([^"]+)"`)
-	localLink    = regexp.MustCompile(`href="#([^"]+)"`)
+	localLink    = regexp.MustCompile(`(\s)href="#([^"]+)"`)
 	anyLink      = regexp.MustCompile(`<a\b([^>]*?)\shref="([^"#]*)#([^"]+)"`)
 )
 
@@ -135,7 +136,8 @@ func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Docu
 	for i := range texts {
 		var err error
 		texts[i] = localLink.ReplaceAllStringFunc(texts[i], func(m string) string {
-			anchor := localLink.FindStringSubmatch(m)[1]
+			g := localLink.FindStringSubmatch(m)
+			space, anchor := g[1], g[2]
 			j, ok := owner[anchor]
 			if !ok {
 				err = fmt.Errorf("link to unknown anchor %s", anchor)
@@ -145,7 +147,7 @@ func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Docu
 				return m
 			}
 			docs[j].Target[anchor] = true
-			return fmt.Sprintf(`href="%s#%s"`, docs[j].Name, anchor)
+			return fmt.Sprintf(`%shref="%s#%s"`, space, docs[j].Name, anchor)
 		})
 		if err != nil {
 			return nil, err
@@ -304,13 +306,20 @@ const pseudoPage = `<span class="tbk-ref-after">%s<span class="tbk-ref-page">%d<
 // shape (pseudoPage) at the end of each printing link.
 type Reference struct {
 	// Kind is "span" (links inside a span of class Span, `.Span a::after`),
-	// "toc" (links in the contents, `#toc a::after`) or "index" (print index
-	// page links, `.tbk-index-page::after`).
+	// "toc" (links in the contents, `#toc a::after`), "index" (print index
+	// page links, `.tbk-index-page::after`) or "marked" (any other declared
+	// form: the links its selector matches in the edition carry
+	// data-tbk-ref, the form's index, see PrepareEdition).
 	Kind   string
 	Span   string // the class of the span holding the link
 	Before string // generated text before the number
 	After  string // generated text after the number
+	// Selector is a marked form's selector without its ::after.
+	Selector string
+	sel      selector
 }
+
+var refMark = regexp.MustCompile(`\sdata-tbk-ref="([0-9]+)"`)
 
 // NumberPrinted gives every link that prints its target's page the global
 // page (nil pages: the four-digit placeholder) and returns the pages it
@@ -355,6 +364,25 @@ func NumberPrinted(text string, pages map[string]int, materialized []Reference) 
 			}
 			return insert(m, index, wholeLink.FindStringSubmatch(m)[1])
 		})
+	}
+	// Links of the other declared forms, marked in the edition.
+	marks, numbered := 0, 0
+	text = wholeLink.ReplaceAllStringFunc(text, func(m string) string {
+		mark := refMark.FindStringSubmatch(m[:strings.Index(m, ">")+1])
+		if mark == nil {
+			return m
+		}
+		marks++
+		k, _ := strconv.Atoi(mark[1])
+		if k >= len(materialized) || materialized[k].Kind != "marked" {
+			err = fmt.Errorf("link marked for an unknown page reference form %d", k)
+			return m
+		}
+		numbered++
+		return insert(m, &materialized[k], wholeLink.FindStringSubmatch(m)[1])
+	})
+	if err == nil && numbered != strings.Count(text, ` data-tbk-ref="`) {
+		err = fmt.Errorf("%d links of declared page reference forms, %d numbered", strings.Count(text, ` data-tbk-ref="`), numbered)
 	}
 	for _, ref := range materialized {
 		if ref.Kind != "span" && ref.Kind != "" {
@@ -459,4 +487,85 @@ func replaceIndexed(re *regexp.Regexp, s string, f func(start int, groups []stri
 	}
 	b.WriteString(s[last:])
 	return b.String()
+}
+
+// hrefSelector is an attribute selector on href in style sheet text.
+var hrefSelector = regexp.MustCompile(`\[(\s*)href(\s*(?:[~|^$*]?=|\]))`)
+
+// usesHrefSelectors reports whether any style sheet selects on href values.
+func usesHrefSelectors(sheets []string) bool {
+	for _, s := range sheets {
+		if hrefSelector.MatchString(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// rewriteHrefSelectors makes every attribute selector on href select on
+// data-tbk-href, the original href that PrepareEdition keeps, so rules keep
+// matching what they match in the edition after units rewrite cross-unit
+// links. Rule order and specificity are unchanged.
+func rewriteHrefSelectors(css string) string {
+	return hrefSelector.ReplaceAllString(css, "[${1}data-tbk-href${2}")
+}
+
+// PrepareEdition adds what units need to the converted edition before it is
+// split: with keepHref, every element with an href also carries its
+// original value as data-tbk-href (for href selectors, see
+// rewriteHrefSelectors); every link that a marked page reference form's
+// selector matches in the edition carries data-tbk-ref, the index of the
+// form that its ::after takes in the cascade (the most specific, then the
+// last).
+func PrepareEdition(source string, refs []Reference, keepHref bool) (string, error) {
+	type insertion struct {
+		at   int
+		text string
+	}
+	var adds []insertion
+	for _, sp := range spans(source) {
+		e := sp.chain[len(sp.chain)-1]
+		href, has := e.attrs["href"]
+		if !has {
+			continue
+		}
+		at := sp.open - 1
+		if at > 0 && source[at-1] == '/' {
+			at--
+		}
+		var text string
+		if keepHref {
+			text += ` data-tbk-href="` + html.EscapeString(html.UnescapeString(href)) + `"`
+		}
+		if e.tag == "a" && strings.Contains(href, "#") {
+			best := -1
+			for k := range refs {
+				r := &refs[k]
+				if r.Kind != "marked" || !r.sel.matches(sp.chain) {
+					continue
+				}
+				if best < 0 || !moreSpecific(refs[best].sel.specificity, r.sel.specificity) {
+					best = k
+				}
+			}
+			if best >= 0 {
+				text += fmt.Sprintf(` data-tbk-ref="%d"`, best)
+			}
+		}
+		if text != "" {
+			adds = append(adds, insertion{at, text})
+		}
+	}
+	var b strings.Builder
+	last := 0
+	for _, a := range adds {
+		if a.at < last || source[a.at] != '>' {
+			return "", fmt.Errorf("unexpected start tag at offset %d", a.at)
+		}
+		b.WriteString(source[last:a.at])
+		b.WriteString(a.text)
+		last = a.at
+	}
+	b.WriteString(source[last:])
+	return b.String(), nil
 }
