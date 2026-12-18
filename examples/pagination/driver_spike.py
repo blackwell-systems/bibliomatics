@@ -39,6 +39,8 @@ COLOR_RULES = """
 td { background: color-mix(in srgb, var(--mix-a) 85%, var(--mix-b)); color: color-mix(in srgb-linear, var(--mix-a), var(--mix-b)); }
 h2 { -webkit-text-stroke: 0.3px var(--stroke); }
 pre { border-color: var(--scoped); }
+ol li::marker { color: #6a2f9e; }
+ul li::marker { color: var(--mix-a); }
 """
 
 INSPECT = r"""
@@ -71,7 +73,42 @@ INSPECT = r"""
     evaluated[expr] = { inline: probe.style.backgroundColor, computed: getComputedStyle(probe).backgroundColor };
   }
   probe.remove();
-  return { inline, custom, samples, evaluated };
+  // Where list markers get their paint: computed ::marker color, the list
+  // item's own inline style, and every place a marker color appears.
+  const markerColors = ["rgb(106, 47, 158)", "rgb(32, 64, 96)"];
+  const markers = [];
+  for (const li of [...document.querySelectorAll("[data-vivliostyle-page-container] li")].slice(0, 4)) {
+    markers.push({ marker: getComputedStyle(li, "::marker").color, li_style: li.getAttribute("style"),
+      li_attrs: [...li.attributes].map((a) => a.name), parent: li.parentElement && li.parentElement.localName,
+      shadow: li.getRootNode() !== document });
+  }
+  const found = [];
+  const look = (where, text) => { for (const c of markerColors) if (text && text.includes(c)) found.push(where + " has " + c); };
+  let unreadable = 0;
+  const walk = (list, where) => {
+    for (const rule of list || []) {
+      look(where + " rule " + (rule.selectorText || rule.constructor.name), rule.cssText);
+      let nested = null;
+      try { nested = rule.cssRules; } catch (e) { nested = null; }
+      if (nested) walk(nested, where);
+    }
+  };
+  const sheets = (root, where) => {
+    for (const sheet of [...root.styleSheets, ...(root.adoptedStyleSheets || [])]) {
+      let list = null;
+      try { list = sheet.cssRules; } catch (e) { unreadable++; continue; }
+      walk(list, where + " sheet " + (sheet.href || (sheet.ownerNode && sheet.ownerNode.localName) || "constructed"));
+    }
+  };
+  sheets(document, "document");
+  let shadowRoots = 0;
+  for (const el of document.querySelectorAll("*")) {
+    if (el.shadowRoot) { shadowRoots++; sheets(el.shadowRoot, "shadow of " + el.localName); }
+    for (const a of el.attributes) look("attribute " + el.localName + " " + a.name, a.value);
+  }
+  for (const st of document.querySelectorAll("style")) look("style element text", st.textContent);
+  return { inline, custom, samples, evaluated, markers, marker_sources: found.slice(0, 30),
+    unreadable_sheets: unreadable, shadow_roots: shadowRoots, style_elements: document.querySelectorAll("style").length };
 })()
 """
 
@@ -317,6 +354,11 @@ def main():
         shutil.copytree(out / "light", colors, ignore=shutil.ignore_patterns("*.pdf", "*.log"))
         with (colors / "layout.css").open("a") as f:
             f.write(COLOR_RULES)
+        # Lists for the marker inventory (the fixture has none).
+        html = (colors / "book.html").read_text()
+        lists = ('<div class="olist"><ol><li><p>One</p></li><li><p>Two</p></li></ol></div>'
+                 '<div class="ulist"><ul><li><p>Three</p></li></ul></div>')
+        (colors / "book.html").write_text(html.replace("</body>", lists + "</body>", 1))
         (out / "inspect.js").write_text(INSPECT)
         subprocess.run([str(probe), "--browser", str(args.browser), "--viewer-lib", str(viewer_lib),
                         "--entry", str(colors / "book.html"), "--port", str(args.port),
