@@ -7,6 +7,7 @@ Select a guide below.
 - [Demonstration captures](demonstrations.md)
 - [Executable examples and language adapters](adapters.md)
 - [Rendering](rendering.md)
+- [Renderer maintenance: new Vivliostyle and Chrome releases](renderer-maintenance.md)
 - [Print indexes](print-index.md)
 - [Editorial records: claims, findings, reviews and source lint](editorial-records.md)
 - [PDF verification and multi-theme review](pdf-verification.md)

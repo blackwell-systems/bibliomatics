@@ -481,6 +481,10 @@ value; each print needs no sentinel left, every theme image swapped and
 the sentinel layout's geometry. Refused appearances are rendered separately
 by the driver (or fail with `--no-fallback`).
 
+Supporting a new Vivliostyle or Chrome for Testing release, and what to do
+on a security release, is described in
+[renderer maintenance](renderer-maintenance.md).
+
 Limits: the in-memory rewrite of the Vivliostyle CLI (AGPL-3.0) must be
 reviewed for licensing before any release that includes this command. Only
 the monolithic path is supported; incremental units and cache integration
