@@ -1116,6 +1116,8 @@ jobs:
             build/structprobe --browser "$CHROME" --viewer-lib "$viewer" --dir build/units/ws --entries "$entries" \
               --repeat "$PROBE" --modes sequential,pair,isolated-sequential,book,nostyle,nosheet,bare \
               --keep build/units/probe --report build/units/probe/structure.json || status=1
+            build/structprobe --browser "$CHROME" --viewer-lib "$viewer" --dir build/units/ws --entries "$entries" \
+              --repeat 2 --modes sequential --dump --keep build/units/probe-dump --report build/units/probe-dump/structure.json || status=1
             exit "$status"
           fi
           accept --control build/units/control/run0 --out build/units/cold || status=1
@@ -1199,6 +1201,7 @@ jobs:
             build/units/ws/cache/unit-*.pdf
             build/units/ws/.bibliomatics-unit-*.html
             build/units/probe/*
+            build/units/probe-dump/*
             build/units/kept/*
             build/units/digits.txt
             build/units/rounds.txt

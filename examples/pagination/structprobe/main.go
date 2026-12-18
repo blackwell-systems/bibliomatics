@@ -33,6 +33,24 @@ var (
 	unitMarkup = regexp.MustCompile(`<div class="tbk-unit-(end|end-page|lead)"></div>\n?|<a class="tbk-unit-target"[^>]*></a>`)
 )
 
+// dumpScript describes the viewer's containers after layout: the chain from
+// the first page container up to the body (attributes, roles and screen
+// styles), each page container's attributes and roles, and the body's kids.
+const dumpScript = `(() => {
+  const desc = (e) => { const cs = getComputedStyle(e); return {tag: e.tagName, role: e.getAttribute("role"),
+    attrs: [...e.attributes].map((a) => a.name + "=" + a.value.slice(0, 100)), overflow: cs.overflow, display: cs.display,
+    position: cs.position, visibility: cs.visibility, w: e.clientWidth, h: e.clientHeight, sw: e.scrollWidth, sh: e.scrollHeight,
+    kids: e.children.length}; };
+  const pages = [...document.querySelectorAll("[data-vivliostyle-page-container]")];
+  const chain = [];
+  for (let e = pages[0]; e && e !== document.documentElement; e = e.parentElement) chain.push(desc(e));
+  const inside = (p) => { const out = []; for (let e = p.firstElementChild, d = 0; e && d < 8; e = e.firstElementChild, d++) out.push(desc(e)); return out; };
+  return {chain, pages: pages.map((p) => ({attrs: [...p.attributes].map((a) => a.name + "=" + a.value.slice(0, 100)),
+    elements: p.querySelectorAll("*").length, roles: [...new Set([...p.querySelectorAll("[role]")].map((x) => x.getAttribute("role")))],
+    first: inside(p)})),
+    body: [...document.body.children].map((e) => e.tagName + "#" + e.id + (e.hidden ? "[hidden]" : "") + " " + getComputedStyle(e).display)};
+})()`
+
 func main() {
 	browser := flag.String("browser", "", "Chrome for Testing executable")
 	viewerLib := flag.String("viewer-lib", "", "installed @vivliostyle/viewer/lib directory")
@@ -45,6 +63,7 @@ func main() {
 			"style element), nosheet (without the appended unit stylesheet link), bare (nostyle, nosheet, and without the "+
 			"end sentinel, lead and hidden target links); sequential is none of them")
 	inspect := flag.String("inspect", "", "optional: file with a JavaScript expression evaluated after layout")
+	dump := flag.Bool("dump", false, "evaluate a dump of the viewer's containers after layout (instead of --inspect) and keep it beside each kept PDF")
 	port := flag.Int("port", 14571, "port; destination names embed it")
 	keep := flag.String("keep", "", "optional: directory for every rendered PDF")
 	report := flag.String("report", "", "JSON report")
@@ -60,6 +79,9 @@ func main() {
 			fail(err)
 		}
 		script = string(b)
+	}
+	if *dump {
+		script = dumpScript
 	}
 	ctx := context.Background()
 	b, err := driver.Launch(ctx, *browser)
@@ -125,6 +147,11 @@ func main() {
 		}
 		if err := os.WriteFile(pdf, res.PDF, 0o644); err != nil {
 			return "", err
+		}
+		if len(res.Inspect) > 0 {
+			if err := os.WriteFile(pdf+".inspect.json", res.Inspect, 0o644); err != nil {
+				return "", err
+			}
 		}
 		return topChain(pdf)
 	}
