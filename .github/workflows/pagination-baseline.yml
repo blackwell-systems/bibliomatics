@@ -66,11 +66,6 @@ on:
         type: choice
         options: ['1', '2', '3', '4']
         default: '2'
-      structure_probe:
-        description: Research only (units-driver) - after the cold build, render each unit document this many times per mode and report each render's top structure chain, then stop
-        type: choice
-        options: ['0', '3', '5', '10']
-        default: '0'
       unit_browsers:
         description: Browsers sharing the concurrent tabs in units-driver (at most unit_workers)
         type: choice
@@ -1064,7 +1059,6 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
-      PROBE: ${{ inputs.structure_probe }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -1092,7 +1086,6 @@ jobs:
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
           mkdir build
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
-          CGO_ENABLED=0 go build -trimpath -o build/structprobe ./examples/pagination/structprobe
       - name: Build the edition from units and compare it with a monolithic control
         run: |
           python3 -m unittest discover -s examples/pagination
@@ -1107,19 +1100,6 @@ jobs:
             --unit-timeout 300 "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
           status=0
           bench --out build/units/control
-          if [ "$PROBE" != 0 ]; then
-            # Research: how often does a render of the same unit document carry
-            # an extra top-level grouping, and which unit setting produces it?
-            BIBLIOMATICS_UNITS_KEEP_DOCUMENTS="$PWD/build/units/kept" accept --control build/units/control/run0 --out build/units/cold || status=1
-            cp -a build/units/kept/. build/units/ws/
-            entries=$(cd build/units/ws && ls -a | grep -E '^\.bibliomatics-unit-[0-9]+\.html$' | paste -sd, -)
-            build/structprobe --browser "$CHROME" --viewer-lib "$viewer" --dir build/units/ws --entries "$entries" \
-              --repeat "$PROBE" --modes sequential,pair,isolated-sequential,book,nostyle,nosheet,bare \
-              --keep build/units/probe --report build/units/probe/structure.json || status=1
-            build/structprobe --browser "$CHROME" --viewer-lib "$viewer" --dir build/units/ws --entries "$entries" \
-              --repeat 2 --modes sequential --dump --keep build/units/probe-dump --report build/units/probe-dump/structure.json || status=1
-            exit "$status"
-          fi
           accept --control build/units/control/run0 --out build/units/cold || status=1
           accept --control build/units/control/run0 --out build/units/noop || status=1
           bench --out build/units/grow-control --edit grow
@@ -1190,7 +1170,6 @@ jobs:
         with:
           name: pl3-units-driver-${{ env.SCALE }}-${{ env.CHAPTERS }}
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 7
           path: |
             build/units/*/result.json
@@ -1200,9 +1179,6 @@ jobs:
             build/units/*/run0/book.pdf
             build/units/ws/cache/unit-*.pdf
             build/units/ws/.bibliomatics-unit-*.html
-            build/units/probe/*
-            build/units/probe-dump/*
-            build/units/kept/*
             build/units/digits.txt
             build/units/rounds.txt
             build/units/*/*.json

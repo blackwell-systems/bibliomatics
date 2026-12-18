@@ -466,18 +466,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	defer func() {
 		matches, _ := filepath.Glob(filepath.Join(dir, prefix+"*"))
-		// Research only (structprobe): keep a copy of the last prepared unit
-		// documents and sheets for repeated renders. Remove with structprobe.
-		keep := os.Getenv("BIBLIOMATICS_UNITS_KEEP_DOCUMENTS")
-		if keep != "" {
-			_ = os.MkdirAll(keep, 0o755)
-		}
 		for _, f := range matches {
-			if keep != "" {
-				if b, err := os.ReadFile(f); err == nil {
-					_ = os.WriteFile(filepath.Join(keep, filepath.Base(f)), b, 0o644)
-				}
-			}
 			_ = os.Remove(f)
 		}
 	}()

@@ -505,9 +505,9 @@ appearance's print (the first print of each unit layout) has two groupings
 more than the derived prints, an extra grouping level around the front
 unit's title heading. That extra element is also why a derived theme's
 concatenated prints have one object fewer than the primary's, so assembly
-reuse falls back to the first derived theme's full assembly. The acceptance
-requires every role but `/NonStruct` to equal the control's and reports the
-groupings.
+reuse falls back to the first derived theme's full assembly. Both are
+resolved by the parity plan below (the acceptance now requires every role,
+`/NonStruct` included, to equal the control's).
 
 **Structure parity plan (planned, partly implemented).** The goal is exact
 structure equality with a separate render, `/NonStruct` included, since a
@@ -525,11 +525,21 @@ masked:
    without the markup on each affected link and its descendants; only the
    generated rules, or rules written for `::after`, may match the markup);
    otherwise the unit is refused. Implemented.
-2. The first print of a unit layout's extra grouping is traced to its cause
-   and fixed there, so every print of a layout has the separate render's
-   structure. Planned.
-3. Then the acceptance requires `/NonStruct` equality, with no exemption, for
-   units with and without appearances (without appearances it already does).
+2. The extra grouping is traced to its cause and fixed there. Implemented:
+   it was the viewer page's `body`, which the viewer marks `aria-busy` while
+   its status reads loading. The viewer updates that status 100 ms after the
+   last layout state change, so a print right after layout completes (the
+   first print of a short unit) found `body` still busy, and the browser
+   exposed it as one more grouping above the pages; a long document, a later
+   print and the CLI (which polls once a second) did not. The driver now
+   prints only once the body reports a settled status. Measured with a
+   repeated-render probe (since removed): the grouping followed the busy
+   body in every render, and no unit markup, browser context or concurrency
+   setting changed it.
+3. The acceptance requires `/NonStruct` equality, with no exemption, for
+   units with and without appearances. Implemented: both pass at 16 and 500
+   pages, cold and after edits, and every derived appearance now reuses the
+   primary's assembly.
 
 Measured on the five-theme fixture after step 1 (controls uploaded): every
 role equals the control's except two differences, both now handled. Each
@@ -540,7 +550,9 @@ folio subtree from its marked content showing the page number and requiring
 one per overlaid folio. And each unit document wrapped its content in its own
 top-level grouping where the edition has one: assembly now joins every later
 unit's plain top-level grouping into the first unit's (`joined_wrappers`).
-The first-print grouping no longer appears on the current head.
+Assembly never removes any other grouping: the merge report records each
+unit's top grouping chain (`tops`), so a render with an extra level fails
+the exact gate instead of being hidden.
 
 **Expected cost.** An edit lays out each changed unit once and prints it
 once per appearance (about a fifth of a layout each, by the PL4
