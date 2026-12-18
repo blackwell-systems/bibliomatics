@@ -42,9 +42,11 @@ PAINT_PROPERTIES = frozenset((
 PAINT_PATTERN = ("^(color|background-color|border-(top|right|bottom|left)-color|outline-color|"
                  "text-decoration-color|column-rule-color|fill|stroke|caret-color|text-emphasis-color)$")
 NAMED = {"white": (255, 255, 255), "black": (0, 0, 0)}
-# Where page-context paint lands in the laid-out DOM (see the inventory).
-PAGE_TARGETS = {"background-color": "[data-vivliostyle-page-container]",
-                "color": "[data-vivliostyle-page-container]"}
+# Where Core 2.47.2 writes @page paint in the laid-out DOM (inventory of run
+# 50208476839): the background on the bleed box, the color on the page box and
+# on every margin box.
+PAGE_TARGETS = {"background-color": "[data-vivliostyle-bleed-box]",
+                "color": "[data-vivliostyle-page-box], [data-vivliostyle-page-margin-box]"}
 SVG_SIZE = re.compile(r'<svg\b[^>]*>')
 # Negative control for the in-browser gate: a transform that moves text must be
 # refused as a geometry change and never printed.
@@ -234,7 +236,9 @@ def contract(primary, derived, images=None):
     for key, va in sa.items():
         if sb.get(key) == va and color(va) in palette:
             raise Refused(f"color {color(va)} is shared by an unchanged slot {key}")
-    residue |= set(palette) - set(palette.values())
+    # Primary colors that the derived theme never uses must not survive.
+    residue |= set(palette)
+    residue -= set(palette.values()) | {color(v) for v in sb.values()}
     transform = dict(palette=sorted(palette.items()), pageSet=page_set, images=images,
                      residue=sorted(c for c in residue if c), require_mapped=bool(palette))
     return transform
@@ -390,6 +394,39 @@ def raster_diff(reference, candidate, scratch, dpi, batch=50):
     return dict(pages=total, dpi=dpi, identical=identical, differing=differing)
 
 
+# Fields that differ between any two renders: timestamps, the trailer file
+# identifier and the browser's DOM node identifiers in the structure tree.
+VOLATILE = [(re.compile(rb"/(CreationDate|ModDate) \(D:[^)]*\)"), rb"/\1 (D:)"),
+            (re.compile(rb"/ID \[<[0-9a-f]+><[0-9a-f]+>\]"), rb"/ID [<>]"),
+            (re.compile(rb"\(node[0-9]+\)"), rb"(node)")]
+
+
+def structure_diff(reference, candidate, scratch):
+    """Compare the two files object by object (qpdf QDF form).
+
+    Returns the number of differing lines before and after masking VOLATILE
+    fields, with a sample of the masked differences. Equal masked files mean
+    every content stream, font, image, link and outline entry is identical.
+    """
+    scratch.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for name, pdf in (("ref.qdf", reference), ("cand.qdf", candidate)):
+        subprocess.run(["qpdf", "--qdf", "--object-streams=disable", str(pdf), str(scratch / name)], check=True)
+        lines.append((scratch / name).read_bytes().split(b"\n"))
+    a, b = lines
+    raw = sum(x != y for x, y in zip(a, b)) + abs(len(a) - len(b))
+
+    def mask(line):
+        for pattern, repl in VOLATILE:
+            line = pattern.sub(repl, line)
+        return line
+    masked = [(i + 1, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y and mask(x) != mask(y)]
+    shutil.rmtree(scratch, ignore_errors=True)
+    return dict(lines=[len(a), len(b)], raw_differing_lines=raw, masked_differing_lines=len(masked)
+                + abs(len(a) - len(b)), sample=[[n, x[:160].decode("latin-1"), y[:160].decode("latin-1")]
+                                                for n, x, y in masked[:10]])
+
+
 def equivalence(reference, candidate, out, dpi):
     """Every comparison of a derived PDF with its independently rendered control."""
     out.mkdir(parents=True, exist_ok=True)
@@ -403,6 +440,7 @@ def equivalence(reference, candidate, out, dpi):
                   edition_findings=edition.get("findings", []))
     result["logical"] = logical.compare(reference, candidate, edition, out / "logical")
     result["raster"] = raster_diff(reference, candidate, out / "raster", dpi)
+    result["structure"] = structure_diff(reference, candidate, out / "qdf")
     result["reference"], result["candidate"] = facts(reference), facts(candidate)
     result["passed"] = (status == 0 and result["logical"]["passed"] and not result["raster"]["differing"])
     return result

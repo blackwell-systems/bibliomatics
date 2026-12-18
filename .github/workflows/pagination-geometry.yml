@@ -15,14 +15,19 @@ on:
         options: ['8', '48']
         default: '8'
       primary:
-        description: Theme laid out; the other theme is derived from its layout
+        description: Theme laid out; the other theme is derived from its layout (both = one job per direction)
         type: choice
-        options: ['light', 'dark']
-        default: 'light'
+        options: ['both', 'light', 'dark']
+        default: 'both'
       themed_images:
         description: Give each theme its own pulse image of equal size
         type: boolean
         default: false
+      dpi:
+        description: Resolution of the full-page color raster comparison of every page
+        type: choice
+        options: ['40', '72', '100']
+        default: '40'
       inventory:
         description: Dump the laid-out DOM paint inventory (scale 16 only)
         type: boolean
@@ -34,12 +39,17 @@ permissions:
 jobs:
   geometry:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        primary: ${{ fromJSON(inputs.primary == 'both' && '["light","dark"]' || format('["{0}"]', inputs.primary)) }}
     env:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
-      PRIMARY: ${{ inputs.primary }}
+      PRIMARY: ${{ matrix.primary }}
       THEMED: ${{ inputs.themed_images }}
       INVENTORY: ${{ inputs.inventory }}
+      DPI: ${{ inputs.dpi }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -77,7 +87,7 @@ jobs:
           if [ "$THEMED" = "true" ]; then flags+=(--themed-images); fi
           if [ "$INVENTORY" = "true" ]; then flags+=(--inventory); fi
           python3 examples/pagination/geometry.py --browser "$CHROME" --out build/geometry \
-            --scale "$SCALE" --chapters "$CHAPTERS" --primary "$PRIMARY" "${flags[@]}"
+            --scale "$SCALE" --chapters "$CHAPTERS" --primary "$PRIMARY" --dpi "$DPI" "${flags[@]}"
       - name: Summary
         if: always()
         run: |
@@ -85,11 +95,12 @@ jobs:
           jq '{passed, contract: .contract.accepted, refused: .contract.reason, wide_refused,
                timing, derived: [.derived_run.hook.derived[]? | {theme, printed, refused, transform: (.transform | {mapped, set, images, unmapped, residue, image_errors})}],
                equivalence: (.equivalence // {} | map_values({passed, edition_exit, logical: .logical.passed,
-                 raster_differing: (.raster.differing | length), raster_pages: .raster.pages}))}' build/geometry/report.json
+                 raster_differing: (.raster.differing | length), raster_pages: .raster.pages,
+                 structure_masked: .structure.masked_differing_lines}))}' build/geometry/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl4-geometry-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.PRIMARY }}${{ inputs.themed_images && '-themed' || '' }}
+          name: pl4-geometry-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ matrix.primary }}${{ inputs.themed_images && '-themed' || '' }}
           if-no-files-found: error
           retention-days: 7
           path: |

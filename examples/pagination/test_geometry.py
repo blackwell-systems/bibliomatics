@@ -58,6 +58,9 @@ class Contract(unittest.TestCase):
             back = contract(dark, light)
             self.assertEqual({s["value"] for s in back["pageSet"]}, {None})
             self.assertIn("rgb(24, 33, 42)", back["residue"])
+            # The dark page color is the light code background, so it is no residue.
+            self.assertNotIn("rgb(238, 242, 245)", back["residue"])
+            self.assertEqual(t["residue"], ["rgb(23, 33, 43)", "rgb(255, 255, 255)", "rgb(7, 92, 133)"])
 
     def test_wide_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
