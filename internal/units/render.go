@@ -411,7 +411,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		common = append(common, rel)
 	}
-	srcRef := regexp.MustCompile(`\ssrc="([^"#?:]+)"`)
+	// Local sources of real elements only; escaped markup in listings (for
+	// example &lt;img src=...&gt; in a code block) loads nothing.
+	srcRef := regexp.MustCompile(`<[A-Za-z][A-Za-z0-9]*\b[^<>]*\ssrc="([^"#?:]+)"`)
 	assets := map[string]bool{}
 	for _, mm := range srcRef.FindAllStringSubmatch(doc.HTML, -1) {
 		if p, err := root.Relative(filepath.Join(dir, filepath.FromSlash(mm[1]))); err == nil {

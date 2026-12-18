@@ -69,3 +69,17 @@ func TestSetRecord(t *testing.T) {
 		t.Fatal("accepted a refused print", err)
 	}
 }
+
+func TestRenderDefaultsWithAppearances(t *testing.T) {
+	r := RenderConfig{ViewerLib: "v", Browser: "b", Cache: "c", Port: 14571}
+	if err := r.defaults(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.defaults(false); err == nil {
+		t.Fatal("accepted no output without appearances")
+	}
+	r.Output = "o.pdf"
+	if err := r.defaults(true); err == nil {
+		t.Fatal("accepted render.output with appearances")
+	}
+}
