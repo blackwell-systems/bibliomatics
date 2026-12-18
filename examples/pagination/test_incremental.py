@@ -598,10 +598,11 @@ class CrossReferences(unittest.TestCase):
         text, shown = unitplan.number_printed(html, {"u1": 3, "u2": 9, "ix": 11, "x": 1, "_footnotedef_1": 5})
         self.assertEqual(shown, {"u1": 3, "u2": 9, "ix": 11})
         self.assertIn('<a class="tbk-unit-target" href="#x">', text)
-        self.assertIn('data-tbk-page="9" href="b.html#u2"', text)
+        self.assertIn('<span class="pageref"><a href="b.html#u2">next<span class="tbk-ref-after"> (p. '
+                      '<span class="tbk-ref-page">9</span>)</span></a></span>', text)
         self.assertIn('<a href="#_footnotedef_1">', text)
         probe, _ = unitplan.number_printed(html, unitplan.Placeholder())
-        self.assertEqual(probe.count('data-tbk-page="8888"'), 3)
+        self.assertEqual(probe.count('data-tbk-page="8888"') + probe.count(">8888<"), 3)
         self.assertEqual(unitplan.page_users({"a": '<div id="toc">', "b": '<span class="pageref">', "c": "x",
                                               "d": 'class="tbk-index-page"'}), [0, 1, 3])
         with self.assertRaisesRegex(ValueError, "overlay"):

@@ -5,7 +5,12 @@ candidate alike. Without it the generated fixture is unchanged.
 
 * Each chapter's opening prints the page of its neighbours and of their
   calibration anchors: "See next (p. 93), previous (p. 71), calibration 9
-  (p. 104) and calibration 7 (p. 83)." Every body unit then prints page
+  (p. 104) and calibration 7 (p. 83)." (no wrap-around at the ends). The
+  renderer lays out such generated content as a pseudo-element span with a
+  span for the number; assembled units mirror that structure in the HTML
+  (``materialize``), because a literal number in generated content is shaped
+  as one run and shifts the glyphs after it by a fraction of a pixel. Every
+  body unit then prints page
   numbers of targets in other units, forward and backward, so a page shift
   or a moved target changes what a body unit prints.
 * Each chapter's first station carries an inline anchor ``calib-<n>``.
@@ -45,8 +50,13 @@ def manuscript(text, chapters, per_part):
     for c in range(chapters):
         n, p = (c + 1) % chapters, (c - 1) % chapters
         old = f"See <<unit-{n},next>> and <<unit-{p},previous>>."
-        new = (f"See [.pageref]#<<unit-{n},next>>#, [.pageref]#<<unit-{p},previous>>#, "
-               f"[.pageref]#<<calib-{n},calibration {n}>># and [.pageref]#<<calib-{p},calibration {p}>>#.")
+        # Neighbours only, without wrapping around the book, so that a reference never
+        # points from the first chapters to the last.
+        refs = ([f"[.pageref]#<<unit-{n},next>>#"] if c + 1 < chapters else []) + \
+               ([f"[.pageref]#<<unit-{p},previous>>#"] if c > 0 else []) + \
+               ([f"[.pageref]#<<calib-{n},calibration {n}>>#"] if c + 1 < chapters else []) + \
+               ([f"[.pageref]#<<calib-{p},calibration {p}>>#"] if c > 0 else [])
+        new = "See " + ", ".join(refs[:-1]) + " and " + refs[-1] + "."
         if text.count(old) != 1:
             raise ValueError(f"chapter {c} opening not found")
         text = text.replace(old, new)
@@ -82,3 +92,15 @@ def digit_widths(before, after):
     return sorted(a for a in before.keys() & after.keys()
                   if re.fullmatch(r"[0-9]+", str(before[a])) and re.fullmatch(r"[0-9]+", str(after[a]))
                   and len(str(before[a])) != len(str(after[a])))
+
+
+PSEUDO = '<span class="tbk-ref-after"> (p. <span class="tbk-ref-page">{page}</span>)</span>'
+UNIT_CSS = ("\n/* Units: page references are materialized as elements (xrefs.materialize) */\n"
+            ".pageref a::after { content: none; }\n")
+
+
+def materialize(link, page):
+    """The HTML for one page-reference link with its printed page as elements."""
+    if not link.endswith("</a>"):
+        raise ValueError("page reference without a closing link")
+    return link[:-len("</a>")] + PSEUDO.format(page=page) + "</a>"

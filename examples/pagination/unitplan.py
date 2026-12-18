@@ -200,9 +200,25 @@ class Placeholder(dict):
         return 8888
 
 
+PAGEREF = re.compile(r'(<span class="pageref">)(<a\b[^>]*\shref="[^"#]*#([^"]+)"[^>]*>.*?</a>)(</span>)', re.S)
+
+
 def number_printed(text, pages):
-    """Like ``number`` for printing links only; returns (text, {anchor: page printed})."""
-    regions, shown = printing(text), {}
+    """Like ``number`` for printing links only; returns (text, {anchor: page printed}).
+
+    Body page references are materialized as elements (``xrefs.materialize``);
+    the contents, index and digit probes get a literal page attribute.
+    """
+    shown = {}
+
+    def element(match):
+        anchor = match.group(3)
+        if anchor not in pages:
+            raise ValueError(f"no page for link target {anchor}")
+        shown[anchor] = pages[anchor]
+        return match.group(1) + xrefs.materialize(match.group(2), pages[anchor]) + match.group(4)
+    text = PAGEREF.sub(element, text)
+    regions = [r for r in printing(text) if not text.startswith('<span class="pageref">', r[0])]
 
     def literal(match):
         inside = any(a <= match.start() < b for a, b in regions) or "tbk-index-page" in match.group(1)
@@ -662,6 +678,8 @@ def build_overlay(path, record, args, cli, cache, browser=None):
     base = prepare(items, targets)
     css = (path / "layout.css").read_text() + FOLIO_OFF
     literal = literal_css(css)
+    if any('class="pageref"' in text for text in items.values()):
+        literal += xrefs.UNIT_CSS
     if args.port + 2 + 2 * count > 65535:
         raise ValueError("not enough ports above --port for every unit render")
     svg = (path / "pulse.svg").read_bytes()
