@@ -972,7 +972,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
-      UNIT_DESIGNS: folios first
+      UNIT_DESIGNS: folios first strings counters
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}

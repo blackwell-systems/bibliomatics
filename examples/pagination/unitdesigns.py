@@ -9,9 +9,15 @@ alike, after the cross-reference design and before an edit.
   (they still advance the page counter).
 * ``first``: ``@page :first`` suppresses the running head on the edition's
   first page only.
+* ``strings``: running strings set by several selectors: the running head is
+  the chapter heading's text, emptied on part openers and set to a literal
+  by the contents title; a second string, the part title, is printed on the
+  left and carried into units that do not set it.
+* ``counters``: book-wide chapter and part counters, reset on the body,
+  incremented by chapter and part headings and printed before them.
 """
 
-DESIGNS = ("folios", "first")
+DESIGNS = ("folios", "first", "strings", "counters")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -25,6 +31,25 @@ FOLIOS_CSS = """
 FIRST_CSS = """
 /* PL3 design: no running head on the edition's first page */
 @page :first { @top-center { content: none; } }
+"""
+
+STRINGS_OLD = "h2 { string-set: instrument content(text); }\n"
+STRINGS_CSS = """
+/* PL3 design: running strings with several setters */
+h2 { string-set: none; }
+.sect1 > h2 { string-set: instrument content(text); }
+#content > h1.sect0 { string-set: instrument "", section content(text); }
+#toctitle { string-set: instrument "Contents"; }
+@page { @top-left { content: string(section); font: 9pt sans-serif; } }
+"""
+
+COUNTERS_CSS = """
+/* PL3 design: book-wide chapter and part counters */
+body { counter-reset: chapter part; }
+.sect1 > h2 { counter-increment: chapter; }
+.sect1 > h2::before { content: counter(chapter) ". "; }
+#content > h1.sect0 { counter-increment: part; }
+#content > h1.sect0::before { content: "Part " counter(part) ": "; }
 """
 
 
@@ -45,9 +70,22 @@ def apply(path, names):
         css += FOLIOS_CSS
     if "first" in names:
         css += FIRST_CSS
+    if "strings" in names:
+        if css.count(STRINGS_OLD) != 1:
+            raise ValueError("the fixture's running string rule changed")
+        css = css.replace(STRINGS_OLD, "") + STRINGS_CSS
+    if "counters" in names:
+        css += COUNTERS_CSS
     style.write_text(css)
 
 
 def config(names):
     """Units configuration entries the designs need."""
-    return {}
+    out = {}
+    if "strings" in names:
+        out["running_strings"] = [
+            dict(name="instrument", setters=[".sect1 > h2", "#content > h1.sect0", "#toctitle"]),
+            dict(name="section", setters=["#content > h1.sect0"])]
+    if "counters" in names:
+        out["book_counters"] = ["chapter", "part"]
+    return out

@@ -22,6 +22,7 @@ var (
 	part        = regexp.MustCompile(`[.#][a-zA-Z_][a-zA-Z0-9_-]*`)
 	targetFn    = regexp.MustCompile(`target-(?:counters?|text)\s*\(`)
 	counterFn   = regexp.MustCompile(`(?:^|[^a-zA-Z0-9_-])counters?\(\s*([a-zA-Z_][a-zA-Z0-9_-]*)`)
+	countersFn  = regexp.MustCompile(`(?:^|[^a-zA-Z0-9_-])counters\(\s*([a-zA-Z_][a-zA-Z0-9_-]*)`)
 	stringFn    = regexp.MustCompile(`string\(\s*([a-zA-Z_][a-zA-Z0-9_-]*)`)
 	pageCounter = regexp.MustCompile(`(^|[\s,])page(\s|$|,)|(^|[\s,])pages(\s|$|,)`)
 	// Margin boxes of a page context, as the parser records them.
@@ -252,13 +253,28 @@ func allowed(selectors []string, s string) bool {
 // checkGeneratedContent limits page-dependent and cross-unit generated content.
 func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, string, ...any)) {
 	refs := append(append([]string{}, defaultPageReferences...), c.PageReferences...)
-	strs, counters := map[string]bool{}, map[string]bool{}
+	strs, counters, book := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	setters := map[string][]string{}
 	for _, s := range c.RunningStrings {
 		strs[s.Name] = true
+		setters[s.Name] = s.setters()
 	}
 	for _, n := range c.LocalCounters {
 		counters[n] = true
 	}
+	for _, n := range c.BookCounters {
+		counters[n], book[n] = true, true
+	}
+	// Rules that set declared strings or book counters must be evaluable,
+	// since their values at each boundary are computed statically.
+	newCascade(sheets, refuse, func(prop, value string) bool {
+		for _, f := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+			if (prop == "string-set" && strs[f]) || (prop != "string-set" && book[f]) {
+				return true
+			}
+		}
+		return false
+	})
 	for _, sh := range sheets {
 		for _, rule := range sh.rules {
 			if len(rule.Context) == 0 {
@@ -288,7 +304,12 @@ func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, s
 						case inMargin:
 							refuse("generated-content", "%s: %s prints counter %q in a margin box; its value would cross unit boundaries", sh.href, ctx, name)
 						case !counters[name]:
-							refuse("generated-content", "%s: %s uses counter %q; declare it in local_counters if it is reset inside every unit", sh.href, ctx, name)
+							refuse("generated-content", "%s: %s uses counter %q; declare it in local_counters if it is reset inside every unit, or in book_counters", sh.href, ctx, name)
+						}
+					}
+					for _, m := range countersFn.FindAllStringSubmatch(value, -1) {
+						if book[m[1]] {
+							refuse("generated-content", "%s: %s uses counters(%s); nested values of a book counter are not carried", sh.href, ctx, m[1])
 						}
 					}
 					for _, m := range stringFn.FindAllStringSubmatch(value, -1) {
@@ -300,19 +321,58 @@ func checkGeneratedContent(c *Config, sheets []sheetRules, refuse func(string, s
 						refuse("running-strings", "%s: %s uses running elements, which do not cross units", sh.href, ctx)
 					}
 				case "string-set":
-					name := strings.Fields(value)
-					if len(name) == 0 || !strs[name[0]] {
-						refuse("running-strings", "%s: %s sets an undeclared named string", sh.href, ctx)
+					_, names, err := parseStringSet(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "!important")))
+					if err != nil {
+						refuse("running-strings", "%s: %s: %v", sh.href, ctx, err)
 						continue
 					}
-					for _, s := range c.RunningStrings {
-						if s.Name == name[0] && !strings.EqualFold(strings.TrimSpace(rule.Context[len(rule.Context)-1]), s.From) {
-							refuse("running-strings", "%s: %s sets %s, declared as set by %s only", sh.href, ctx, s.Name, s.From)
+					if inPage || strings.Contains(rule.Context[len(rule.Context)-1], "::") {
+						refuse("running-strings", "%s: %s sets a named string outside an element rule", sh.href, ctx)
+						continue
+					}
+					for _, name := range names {
+						if !strs[name] {
+							refuse("running-strings", "%s: %s sets an undeclared named string %s", sh.href, ctx, name)
+							continue
+						}
+						for _, sel := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+							if !allowed(setters[name], sel) {
+								refuse("running-strings", "%s: %s sets %s, which is not a declared setter (%s)", sh.href, strings.TrimSpace(sel), name, strings.Join(setters[name], ", "))
+							}
 						}
 					}
 				case "counter-reset", "counter-increment", "counter-set":
 					if pageCounter.MatchString(strings.ToLower(value)) {
 						refuse("folios", "%s: %s changes the page counter (%s: %s); page label resets are not supported", sh.href, ctx, prop, value)
+					}
+					def := 0
+					if prop == "counter-increment" {
+						def = 1
+					}
+					ops, err := parseCounters(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "!important")), def)
+					if err != nil {
+						if !inPage {
+							refuse("generated-content", "%s: %s: %v", sh.href, ctx, err)
+						}
+						continue
+					}
+					for _, op := range ops {
+						if !book[op.name] {
+							continue
+						}
+						if inPage {
+							refuse("generated-content", "%s: %s changes book counter %s in a page context", sh.href, ctx, op.name)
+							continue
+						}
+						if prop == "counter-reset" {
+							for _, sel := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+								switch strings.TrimSpace(strings.ToLower(sel)) {
+								case "html", ":root", "body":
+								default:
+									refuse("generated-content", "%s: %s resets book counter %s; reset book counters only on html, :root or body", sh.href, strings.TrimSpace(sel), op.name)
+								}
+							}
+						}
 					}
 				}
 			}

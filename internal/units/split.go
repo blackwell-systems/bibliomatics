@@ -48,6 +48,13 @@ type Document struct {
 // but the last with a forced recto sentinel. Names are prefix-0.html,
 // prefix-1.html and so on.
 func SplitEdition(c *Config, source, prefix string) ([]Document, error) {
+	return splitEdition(c, source, prefix, nil)
+}
+
+// splitEdition is SplitEdition under the edition's stylesheets, whose
+// cascade decides what sets running strings and book counters. Without
+// stylesheets, each running string is set to its from element's text.
+func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Document, error) {
 	head := bodyOpen.FindStringSubmatch(source)
 	content := strings.Index(source, `<div id="content">`)
 	parts := partHeading.FindAllStringIndex(source, -1)
@@ -130,7 +137,18 @@ func SplitEdition(c *Config, source, prefix string) ([]Document, error) {
 			return nil, err
 		}
 	}
-	texts = carry(c, texts)
+	idx := newCascade(sheets, nil, nil)
+	if sheets == nil {
+		for _, rs := range c.RunningStrings {
+			if sel, ok := parseSelector(rs.From); ok && rs.From != "" {
+				idx["string-set"] = append(idx["string-set"], staticRule{sel: sel, value: rs.Name + " content(text)"})
+			}
+		}
+	}
+	texts, err := carry(c, idx, source, texts, bounds[1:len(bounds)-1])
+	if err != nil {
+		return nil, err
+	}
 	for i := range texts {
 		text, err := expose(withStyle(texts[i]), docs[i].Target)
 		if err != nil {
@@ -151,34 +169,48 @@ func withStyle(text string) string {
 	return strings.Replace(text, "</head>", unitStyle+"\n</head>", 1)
 }
 
-// carry applies, for each declared running string, the value last set before
-// a cut to the next unit's first part heading, as a literal string-set. The
-// renderer does not carry named strings from one document to the next.
-func carry(c *Config, texts []string) []string {
+// carry starts every unit after the first from the edition's state at its
+// boundary, which the renderer does not carry from one document to the
+// next: the declared running strings' values as a literal string-set on the
+// unit's first element (unless that element or its first heading sets them
+// itself), and the book counters' values as a counter-reset on its body.
+func carry(c *Config, idx cascadeIndex, source string, texts []string, cuts []int) ([]string, error) {
 	out := append([]string{}, texts...)
-	for _, s := range c.RunningStrings {
-		source := regexp.MustCompile(`(?s)<` + regexp.QuoteMeta(s.From) + `\b[^>]*>(.*?)</` + regexp.QuoteMeta(s.From) + `>`)
-		last := ""
-		for i, text := range texts {
-			heading := partHeading.FindStringIndex(out[i])
-			wrapper := strings.Index(out[i], `<div id="content">`)
-			base := 0
-			if wrapper >= 0 {
-				base = wrapper + len(`<div id="content">`)
+	if len(c.RunningStrings) == 0 && len(c.BookCounters) == 0 {
+		return out, nil
+	}
+	states, err := staticState(c, source, idx, cuts)
+	if err != nil {
+		return nil, err
+	}
+	for k, st := range states {
+		i := k + 1
+		if v := carriedStrings(c, st); v != "" {
+			at := strings.Index(out[i], `<div id="content">`)
+			if at < 0 {
+				return nil, fmt.Errorf("unit %d: no content wrapper", i)
 			}
-			if last != "" && heading != nil && strings.TrimSpace(out[i][base:heading[0]]) == "" {
-				value := strings.Join(strings.Fields(html.UnescapeString(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(last, ""))), " ")
-				literal := strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `'`, `\'`)
-				style := html.EscapeString(fmt.Sprintf("string-set: %s '%s'", s.Name, literal))
-				end := heading[1] - 1
-				out[i] = out[i][:end] + ` style="` + style + `">` + out[i][end+1:]
+			at += len(`<div id="content">`)
+			at += len(out[i][at:]) - len(strings.TrimLeft(out[i][at:], " \t\r\n"))
+			if out[i], err = addStyle(out[i], at, "string-set: "+v); err != nil {
+				return nil, fmt.Errorf("unit %d: %w", i, err)
 			}
-			if found := source.FindAllStringSubmatch(text, -1); len(found) > 0 {
-				last = found[len(found)-1][1]
+		}
+		v, err := carriedCounters(c, st)
+		if err != nil {
+			return nil, err
+		}
+		if v != "" {
+			at := strings.Index(out[i], "<body")
+			if at < 0 {
+				return nil, fmt.Errorf("unit %d: no body", i)
+			}
+			if out[i], err = addStyle(out[i], at, "counter-reset: "+v); err != nil {
+				return nil, fmt.Errorf("unit %d: %w", i, err)
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // expose inserts a hidden empty same-document link to each anchor, so that

@@ -340,7 +340,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	box := folioBox(sheets)
 	dir := filepath.Dir(entry)
 	prefix := ".bibliomatics-unit"
-	docs, err := SplitEdition(c, doc.HTML, prefix)
+	docs, err := splitEdition(c, doc.HTML, prefix, sheets)
 	if err != nil {
 		return nil, err
 	}

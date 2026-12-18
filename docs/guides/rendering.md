@@ -204,9 +204,13 @@ with a trusted configuration (relative paths resolve against its directory):
       "schema_version": 1,
       "entry": "build/book.html",
       "split": {"by": "part", "isolate_index": true},
-      "running_strings": [{"name": "chapter", "from": "h2"}],
+      "running_strings": [
+        {"name": "chapter", "setters": [".sect1 > h2", "#content > h1.sect0"]},
+        {"name": "part", "from": "h1"}
+      ],
       "page_references": [".pageref a::after"],
-      "local_counters": ["station"]
+      "local_counters": ["station"],
+      "book_counters": ["chapter"]
     }
 
 `check` reads the converted edition and every stylesheet it links, without a
@@ -238,10 +242,20 @@ browser, and refuses anything it cannot verify:
   restores those boxes on its own first page to the value of the last
   `@page :right` (else `@page`) rule, as on that page in the whole edition.
 - **Cross-unit state.** Every named string (`string-set`, `string()`) must be
-  declared in `running_strings` and set only by its declared element; margin
-  boxes may print no counter but the folio; body counters must be declared in
-  `local_counters`, asserting that each is reset inside every unit; running
-  elements are refused.
+  declared in `running_strings` and set only by its declared setters (`from`,
+  an element type, and `setters`, selectors), with literals and
+  `content(text)` only. Margin boxes may print no counter but the folio.
+  Body counters must be declared in `local_counters`, asserting that each is
+  reset inside every unit, or in `book_counters`: counters that run across
+  the edition, reset only on `html`, `:root` or `body` and never printed with
+  `counters()`. Running elements are refused. Rules that set declared strings
+  or book counters must use evaluable selectors, because `units render`
+  computes their values at every unit boundary from the converted edition
+  (the cascade over elements and their `::before` and `::after`, skipping
+  `display: none` subtrees). It starts each unit from those values: the
+  strings as a literal `string-set` on the unit's first element (unless that
+  element, or its first heading, sets them itself) and the book counters as a
+  `counter-reset` on its body.
 - **Anchors.** Index occurrence anchors must be section-local (convert with
   `:tbk-index-anchors: section`, see [print index](print-index.md)); every
   fragment link must reach an element with that ID that is not a void element;

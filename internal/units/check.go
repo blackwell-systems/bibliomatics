@@ -39,6 +39,10 @@ type Config struct {
 	// LocalCounters are CSS counters used in body content that the consumer
 	// asserts are reset inside every unit, so no value crosses a boundary.
 	LocalCounters []string `json:"local_counters,omitempty"`
+	// BookCounters are CSS counters that run across the whole edition (for
+	// example chapter numbers): reset only on the root or body, their
+	// values at each boundary are computed statically and set on the unit.
+	BookCounters []string `json:"book_counters,omitempty"`
 	// Render configures units render (research preview); check ignores it.
 	Render *RenderConfig `json:"render,omitempty"`
 
@@ -52,10 +56,22 @@ type Split struct {
 	IsolateIndex bool   `json:"isolate_index,omitempty"`
 }
 
-// RunningString is a named string and the element type that sets it.
+// RunningString is a named string and what sets it: From, an element type
+// (shorthand for one setter), and Setters, selectors whose string-set rules
+// may assign it. The value at each boundary is computed statically.
 type RunningString struct {
-	Name string `json:"name"`
-	From string `json:"from"`
+	Name    string   `json:"name"`
+	From    string   `json:"from,omitempty"`
+	Setters []string `json:"setters,omitempty"`
+}
+
+// setters lists every selector allowed to set the string.
+func (s RunningString) setters() []string {
+	out := append([]string{}, s.Setters...)
+	if s.From != "" {
+		out = append(out, s.From)
+	}
+	return out
 }
 
 // ReadConfig parses and validates a configuration file.
@@ -87,13 +103,25 @@ func ReadConfig(name string) (*Config, error) {
 		return nil, fmt.Errorf("units config: split.by must be \"part\"")
 	}
 	for _, s := range c.RunningStrings {
-		if !identifier.MatchString(s.Name) || !identifier.MatchString(s.From) {
-			return nil, fmt.Errorf("units config: running string %q from %q is not a plain name and element", s.Name, s.From)
+		if !identifier.MatchString(s.Name) || (s.From != "" && !identifier.MatchString(s.From)) || len(s.setters()) == 0 {
+			return nil, fmt.Errorf("units config: running string %q needs a plain name and a from element or setters", s.Name)
+		}
+		for _, sel := range s.Setters {
+			if p, ok := parseSelector(sel); !ok || p.pseudo != "" {
+				return nil, fmt.Errorf("units config: running string %q setter %q is not a supported selector", s.Name, sel)
+			}
 		}
 	}
+	local := map[string]bool{}
 	for _, n := range c.LocalCounters {
 		if !identifier.MatchString(n) || n == "page" || n == "pages" {
 			return nil, fmt.Errorf("units config: local counter %q is not allowed", n)
+		}
+		local[n] = true
+	}
+	for _, n := range c.BookCounters {
+		if !identifier.MatchString(n) || n == "page" || n == "pages" || local[n] {
+			return nil, fmt.Errorf("units config: book counter %q is not allowed", n)
 		}
 	}
 	return &c, nil
