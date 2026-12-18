@@ -24,6 +24,8 @@ type BrowserUsage struct {
 	IdleRSSMB float64 `json:"idle_rss_mib"`
 	// PeakTabs is the number of renders running when the peak was sampled.
 	PeakTabs int `json:"tabs_at_peak"`
+	// Relaunches counts browsers replaced after they exited.
+	Relaunches int `json:"relaunches,omitempty"`
 	// Samples counts memory samples (about four a second while rendering).
 	Samples int `json:"samples"`
 }
@@ -91,6 +93,18 @@ func (s *renderSession) acquire() (*driver.Browser, *driver.Server, func(), erro
 			k = i
 		}
 	}
+	// A browser that exited (its renders failed with a driver.CrashError)
+	// is replaced before it is given another render.
+	if !s.browsers[k].Alive() {
+		b, err := driver.Launch(s.ctx, s.browser)
+		if err != nil {
+			s.mu.Unlock()
+			return nil, nil, nil, fmt.Errorf("browser relaunch: %w", err)
+		}
+		s.browsers[k].Close()
+		s.browsers[k] = b
+		s.use.Relaunches++
+	}
 	s.active[k]++
 	s.use.Renders++
 	running := 0
@@ -109,8 +123,11 @@ func (s *renderSession) acquire() (*driver.Browser, *driver.Server, func(), erro
 }
 
 func (s *renderSession) rss() float64 {
+	s.mu.Lock()
+	browsers := append([]*driver.Browser(nil), s.browsers...)
+	s.mu.Unlock()
 	total := 0.0
-	for _, b := range s.browsers {
+	for _, b := range browsers {
 		total += groupRSS(b.PID())
 	}
 	return total
