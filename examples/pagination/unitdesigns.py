@@ -36,12 +36,16 @@ alike, after the cross-reference design and before an edit.
   long generated ID, holding an index occurrence: its anchor is shortened to
   the converter's byte budget, so every PDF destination name stays within
   127 bytes.
+* ``index-link``: the contents gain an entry for the isolated print index's
+  own heading (``#tbk-print-index``), whose page the front unit prints, and
+  the index starts after a page break: the front unit's page references
+  need a page from the last unit.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
-           "appendix-inert", "long-ids")
+           "appendix-inert", "long-ids", "index-link")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -163,6 +167,8 @@ def apply(path, names):
         text = text.rstrip("\n") + "\n\n" + appendix_source("b")
     if "appendix" in names or "appendix-inert" in names:
         css += APPENDIX_CSS
+    if "index-link" in names:
+        css += INDEX_PAGE_CSS
     if "long-ids" in names:
         text = text.replace(":toclevels: 1\n", ":toclevels: 1\n:tbk-index-anchors: section\n", 1)
         lines = text.split("\n")
@@ -202,3 +208,13 @@ def config(names):
     if "appendix" in names or "appendix-inert" in names:
         out["book_counters"] = ["chapter", "appendix"]
     return out
+
+
+def converted(path, names):
+    """Edit the converted ``book.html`` in ``path`` in place (after conversion)."""
+    if "index-link" in names:
+        html = (path / "book.html").read_text()
+        toc = html.index('<div id="toc"')
+        end = html.index("</ul>\n</div>", toc)  # The top-level contents list.
+        entry = '<li><a href="#tbk-print-index">Index</a></li>\n'
+        (path / "book.html").write_text(html[:end] + entry + html[end:])

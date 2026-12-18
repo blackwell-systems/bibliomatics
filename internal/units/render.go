@@ -758,7 +758,15 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		isUser[i] = true
 	}
 	// Round 0: every body unit that prints no page, and a probe of every
-	// page-printing unit but the index, at the same time.
+	// page-printing unit, at the same time. The last unit (the isolated
+	// index, or the last part) starts no later unit, so it is probed only
+	// when another unit links to an anchor in it (for example a contents
+	// entry for the index heading), whose page the other unit prints.
+	targeted := len(docs[last].Target) > 0
+	probes := users[:len(users)-1]
+	if targeted {
+		probes = users
+	}
 	var first []job
 	for i := 1; i < last; i++ {
 		if !isUser[i] {
@@ -767,7 +775,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				html: printed[i], extra: []string{cssRel(prefix + "-body.css")}})
 		}
 	}
-	for _, i := range users[:len(users)-1] {
+	for _, i := range probes {
 		text, _, err := NumberPrinted(docs[i].HTML, nil, refs)
 		if err != nil {
 			return nil, err
@@ -780,7 +788,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return nil, err
 	}
 	known := map[int]unitResult{}
-	for i := 0; i < last; i++ {
+	for i := 0; i <= last; i++ {
+		if i == last && !targeted {
+			continue
+		}
 		id := fmt.Sprintf("unit-%d", i)
 		if isUser[i] {
 			id = fmt.Sprintf("probe-%d", i)
@@ -796,8 +807,8 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	lap("bodies")
 	globalPages := func() (map[string]int, error) {
 		pages, page := map[string]int{}, 1
-		for i := 0; i < last; i++ {
-			if page%2 == 0 {
+		for i := 0; i <= last; i++ {
+			if page%2 == 0 && i < last {
 				return nil, fmt.Errorf("unit %d would start on verso page %d", i, page)
 			}
 			for a, p := range known[i].anchors {
@@ -900,10 +911,18 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if r.status == "rendered" {
 				it.Rendered = append(it.Rendered, docs[i].Name)
 			}
-			if i != last && (r.length != known[i].length || !sameAnchors(r.anchors, known[i].anchors)) {
-				it.Changed = append(it.Changed, docs[i].Name)
-			}
-			if i != last {
+			// The last unit's length moves no later unit; its anchors matter
+			// when another unit prints their pages.
+			switch {
+			case i != last:
+				if r.length != known[i].length || !sameAnchors(r.anchors, known[i].anchors) {
+					it.Changed = append(it.Changed, docs[i].Name)
+				}
+				known[i] = r
+			case targeted:
+				if !sameAnchors(r.anchors, known[i].anchors) {
+					it.Changed = append(it.Changed, docs[i].Name)
+				}
 				known[i] = r
 			}
 		}
@@ -912,7 +931,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			converged = true
 			break
 		}
-		state := fmt.Sprint(stateOf(known, last))
+		state := fmt.Sprint(stateOf(known, last+1))
 		if seen[state] {
 			cycle = true
 			break

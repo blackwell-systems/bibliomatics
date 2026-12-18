@@ -132,3 +132,30 @@ func TestSplitRefusals(t *testing.T) {
 		}
 	}
 }
+
+// A contents entry for the isolated index's heading makes the heading a
+// target of the last unit, which units render then probes before it
+// resolves the front unit's page references.
+func TestContentsLinkToIndexHeadingTargetsTheLastUnit(t *testing.T) {
+	c := &Config{Split: Split{By: "part", IsolateIndex: true}, RunningStrings: []RunningString{{Name: "instrument", From: "h2"}}}
+	plain, err := SplitEdition(c, converted, "unit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := plain[len(plain)-1]; len(last.Target) != 0 {
+		t.Fatal("unexpected targets in the index", last.Target)
+	}
+	linked := strings.Replace(converted, `<li><a href="#unit-1">U1</a></li></ul>`, `<li><a href="#unit-1">U1</a></li><li><a href="#tbk-print-index">Index</a></li></ul>`, 1)
+	docs, err := SplitEdition(c, linked, "unit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := docs[len(docs)-1]
+	if last.Kind != "index" || !last.Target["tbk-print-index"] || !strings.Contains(docs[0].HTML, `href="unit-3.html#tbk-print-index"`) {
+		t.Fatal(last.Kind, last.Target, docs[0].HTML)
+	}
+	text, shown, err := NumberPrinted(docs[0].HTML, map[string]int{"unit-0": 3, "unit-1": 5, "tbk-print-index": 9}, nil)
+	if err != nil || shown["tbk-print-index"] != 9 || !strings.Contains(text, `data-tbk-page="9" href="unit-3.html#tbk-print-index"`) {
+		t.Fatal(err, shown, text)
+	}
+}

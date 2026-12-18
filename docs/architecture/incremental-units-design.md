@@ -198,7 +198,10 @@ index, and declared body cross-references) are reconciled to a fixed point:
    anchor pages are read from its PDF.
 2. Each page-printing unit starts from a provisional length: its cached PDF,
    or a probe render with four-digit placeholder numbers alongside the
-   bodies.
+   bodies. The last unit (the isolated index, or the last part) starts no
+   other unit, so it is probed only when another unit links to an anchor in
+   it (for example a contents entry for the index heading); its anchors
+   then count in every round like any other unit's.
 3. Each round renders every page-printing unit with the global pages implied
    by the current lengths and anchors (reused when its printed numbers are
    unchanged) until no unit changes its own length or anchors.

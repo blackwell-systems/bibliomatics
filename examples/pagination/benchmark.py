@@ -357,6 +357,7 @@ def run(path, record, args):
             "-a", "webfonts!", "book.adoc"], env)
     if args.page_labels != "decimal" and designs.element_page_resets((path/"layout.css").read_text()):
         raise ValueError("element page-counter resets print a nested scope on every page; use @page")
+    unitdesigns.converted(path, unitdesigns.parse(args.units_design))  # Control and candidates alike.
     if args.stable_index_ids:
         # Applied once to the converted HTML and its targets, for the control and every layout.
         record["stable_index_ids"] = stableids.rewrite(path)

@@ -25,6 +25,7 @@ import benchmark
 import edits
 import geometry
 import stableids
+import unitdesigns
 import units_acceptance
 
 THEMES = appearances_acceptance.THEMES
@@ -46,11 +47,12 @@ def markers(path):
     (path / "layout.css").write_text((path / "layout.css").read_text() + MARKER_CSS)
 
 
-def prepare(path, assets, scale, theme, chapters, edit):
-    """One theme's converted edition, as geometry.prepare in the roles style, with an optional edit."""
+def prepare(path, assets, scale, theme, chapters, edit, designs=()):
+    """One theme's converted edition, as geometry.prepare in the roles style, with optional PL3 unit designs and an edit."""
     path.mkdir(parents=True)
     geometry.sources(path, assets, scale, theme, chapters, "roles")
     markers(path)
+    unitdesigns.apply(path, designs)
     edits.apply(path, edit, chapters)
     env = dict(os.environ, BOOKTOOL_PRINT_INDEX_TARGETS=str(path / "targets.json"))
     subprocess.run(["asciidoctor", "--failure-level", "WARN", "-r", str(assets / "print_index.rb"), "-a",
@@ -59,6 +61,7 @@ def prepare(path, assets, scale, theme, chapters, edit):
     html = (path / "book.html").read_text()
     link = '<link rel="stylesheet"'
     (path / "book.html").write_text(html.replace(link, '<link rel="stylesheet" href="base.css">\n' + link, 1))
+    unitdesigns.converted(path, designs)
     geometry.themed(path, theme, "svg", "./")
     stableids.rewrite(path)
 
@@ -73,6 +76,7 @@ def main():
     parser.add_argument("--scale", type=int, default=16)
     parser.add_argument("--chapters", type=int, default=8)
     parser.add_argument("--edit", choices=edits.CASES)
+    parser.add_argument("--units-design", default="", help="PL3 unit designs (comma-separated) applied to every theme")
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--unit-timeout", type=int, default=300, help="seconds before one unit render fails")
@@ -94,7 +98,7 @@ def main():
     try:
         for theme in THEMES:
             src = out / "src" / theme
-            prepare(src, assets, args.scale, theme, args.chapters, args.edit)
+            prepare(src, assets, args.scale, theme, args.chapters, args.edit, unitdesigns.parse(args.units_design))
             control = out / "control" / f"{theme}.pdf"
             control.parent.mkdir(parents=True, exist_ok=True)
             result["controls"][theme] = appearances_acceptance.separate(src, args.renderer, args, control)
@@ -108,6 +112,7 @@ def main():
                                   cache="cache", port=args.port, workers=args.workers, timeout_seconds=args.unit_timeout),
                       appearances=dict(derive="roles", primary=THEMES[0], appearances=[
                           dict(name=t, entry=f"{t}/book.html", output=f"{t}.pdf") for t in THEMES]))
+        config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
         config_path = ws / "units.json"
         config_path.write_text(json.dumps(config, indent=2) + "\n")
         check = subprocess.run([tool, "units", "check", "--config", str(config_path), "--report", str(out / "contract.json")],
