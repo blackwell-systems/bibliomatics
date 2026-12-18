@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -153,13 +155,52 @@ func rasterizeRange(ctx context.Context, pdf, dir string, dpi, first, last int) 
 	return paths, nil
 }
 
+// rasterizeRangeFn is rasterizeRange; tests count its calls.
+var rasterizeRangeFn = rasterizeRange
+
 var ppmNumber = regexp.MustCompile(`-(\d+)\.ppm$`)
+
+// PageDigest identifies one rasterized page: its size and the SHA-256 of
+// its RGB bytes.
+type PageDigest struct {
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	SHA256 string `json:"sha256"`
+}
+
+func digestOf(x rgb) PageDigest {
+	sum := sha256.Sum256(x.pix)
+	return PageDigest{Width: x.w, Height: x.h, SHA256: hex.EncodeToString(sum[:])}
+}
+
+// ReferenceDigests stores the page digests of one reference PDF at one
+// resolution (with the rasterizer it was made with), so later comparisons
+// need not rasterize reference pages the candidate reproduces exactly.
+type ReferenceDigests interface {
+	// Digests returns the known page digests (page number from 1).
+	Digests() (map[int]PageDigest, error)
+	// Store records the digests (known ones and new ones together).
+	Store(map[int]PageDigest) error
+}
+
+// PDFsWithReference is the ranges method with the reference's page
+// digests: a candidate page whose size and digest equal the reference
+// page's is identical (no changed pixels at any threshold) without
+// rasterizing the reference; any other page is compared from both
+// rasters. The report is the one PDFs gives.
+func PDFsWithReference(ctx context.Context, reference, candidate string, o Options, refs ReferenceDigests) (Report, error) {
+	return pdfsByRangeWith(ctx, reference, candidate, o, rangePages, refs)
+}
 
 // pdfsByRange compares two PDFs page range by page range: each range of
 // both PDFs is rasterized to uncompressed PPM, compared byte by byte and
 // deleted before the next, so scratch space stays bounded. The report is
 // the one pdfsLegacy gives for the same PDFs and options.
 func pdfsByRange(ctx context.Context, reference, candidate string, o Options, size int) (Report, error) {
+	return pdfsByRangeWith(ctx, reference, candidate, o, size, nil)
+}
+
+func pdfsByRangeWith(ctx context.Context, reference, candidate string, o Options, size int, refs ReferenceDigests) (Report, error) {
 	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Pages: []Page{}}
 	if e := o.Validate(); e != nil {
 		return r, e
@@ -180,6 +221,13 @@ func pdfsByRange(ctx context.Context, reference, candidate string, o Options, si
 			return r, fmt.Errorf("no pages rasterized: %s", x.pdf)
 		}
 	}
+	known := map[int]PageDigest{}
+	if refs != nil {
+		if known, err = refs.Digests(); err != nil {
+			return r, err
+		}
+	}
+	learned := false
 	dir, err := os.MkdirTemp("", "booktool-visual-")
 	if err != nil {
 		return r, err
@@ -194,24 +242,50 @@ func pdfsByRange(ctx context.Context, reference, candidate string, o Options, si
 		}
 		last := min(first+size-1, n)
 		rd, cd := filepath.Join(dir, fmt.Sprintf("r%d", first)), filepath.Join(dir, fmt.Sprintf("c%d", first))
-		a, err := rasterizeRange(ctx, reference, rd, o.DPI, first, last)
+		b, err := rasterizeRangeFn(ctx, candidate, cd, o.DPI, first, last)
 		if err != nil {
 			return r, err
 		}
-		b, err := rasterizeRange(ctx, candidate, cd, o.DPI, first, last)
-		if err != nil {
-			return r, err
+		ys := make([]rgb, len(b))
+		needReference := refs == nil
+		for i := range b {
+			if ys[i], err = readPPM(b[i]); err != nil {
+				return r, err
+			}
+			if d, ok := known[first+i]; !ok || d != digestOf(ys[i]) {
+				needReference = true
+			}
 		}
-		for i := range a {
-			x, err := readPPM(a[i])
+		var xs []rgb
+		if needReference {
+			a, err := rasterizeRangeFn(ctx, reference, rd, o.DPI, first, last)
 			if err != nil {
 				return r, err
 			}
-			y, err := readPPM(b[i])
-			if err != nil {
-				return r, err
+			xs = make([]rgb, len(a))
+			for i := range a {
+				if xs[i], err = readPPM(a[i]); err != nil {
+					return r, err
+				}
+				if refs != nil {
+					if d := digestOf(xs[i]); known[first+i] != d {
+						known[first+i] = d
+						learned = true
+					}
+				}
 			}
-			p := compareRGB(x, y, o.ChannelThreshold)
+		}
+		for i := range ys {
+			var p Page
+			if xs == nil {
+				// The candidate page's digest and size equal the reference
+				// page's: the rasters are identical.
+				zero := 0
+				p = Page{ReferenceSize: [2]int{ys[i].w, ys[i].h}, CandidateSize: [2]int{ys[i].w, ys[i].h},
+					SameDimensions: true, ChangedPixels: &zero, ChangedFraction: 0}
+			} else {
+				p = compareRGB(xs[i], ys[i], o.ChannelThreshold)
+			}
 			p.Page = first + i
 			p.Passed = p.SameDimensions && p.ChangedFraction <= o.AllowedFraction
 			r.Passed = r.Passed && p.Passed
@@ -221,6 +295,11 @@ func pdfsByRange(ctx context.Context, reference, candidate string, o Options, si
 			return r, err
 		}
 		if err := os.RemoveAll(cd); err != nil {
+			return r, err
+		}
+	}
+	if refs != nil && learned {
+		if err := refs.Store(known); err != nil {
 			return r, err
 		}
 	}

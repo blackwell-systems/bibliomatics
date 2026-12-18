@@ -59,6 +59,18 @@ its result, both verified on every read; a receipt that fails is reported
 and the check runs again. `--fresh` runs the check even when a receipt
 exists, for proofs that must be fresh.
 
+`visual` and `pdf-compare --mode edition` also accept `--reference-cache
+DIR`, for comparisons against a reference that rarely changes (an approved
+proof). `visual` keeps each reference page's size and raster SHA-256 at the
+comparison's resolution: a candidate page with the same size and digest is
+identical, with no changed pixels at any threshold, so only ranges with a
+differing or unknown page rasterize the reference. `pdf-compare` keeps the
+reference's edition snapshot (text, destinations, outline and catalog).
+Entries are keyed by the reference's SHA-256, the resolution or snapshot
+format, the rasterizer or extractor versions and the running executable,
+and verified on every read; a failure is reported and the reference is read
+again. Reports are the same with and without the cache.
+
 ## Trusted batch plans (candidate)
 
 Use one existing render-cache invocation to prepare shared files once and render

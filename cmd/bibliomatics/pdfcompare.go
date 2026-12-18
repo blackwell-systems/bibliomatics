@@ -38,6 +38,10 @@ func comparePDF(args []string, out, errOut io.Writer) int {
 			map[string]string{"reference": *reference, "candidate": *candidate},
 			[]string{"pdfinfo", "-v"}, []string{"pdftotext", "-v"}, []string{"qpdf", "--version"})
 	}, &r, func() (err error) {
+		if *cliOpts.referenceCache != "" && *mode == "edition" {
+			r, err = cachedEditionCompare(ctx, *cliOpts.referenceCache, *reference, *candidate, errOut)
+			return err
+		}
 		r, err = pdfverify.Compare(ctx, *reference, *candidate, *mode)
 		return err
 	})
@@ -66,6 +70,8 @@ type cliPdfCompareOptions struct {
 	mode      *string
 	report    *string
 	receipts  cliReceiptOptions
+	// referenceCache keeps the reference's edition snapshot across runs.
+	referenceCache *string
 }
 
 // pdfCompareParams is everything that shapes a comparison, for its receipt key.
@@ -79,10 +85,11 @@ func bindPdfCompareFlags(f *flag.FlagSet) cliPdfCompareOptions {
 	mode := f.String("mode", "", "edition or bytes")
 	report := f.String("report", "", "optional JSON report")
 	return cliPdfCompareOptions{
-		receipts:  bindReceiptFlags(f),
-		reference: reference,
-		candidate: candidate,
-		mode:      mode,
-		report:    report,
+		receipts:       bindReceiptFlags(f),
+		referenceCache: f.String("reference-cache", "", "keep the reference's edition snapshot (text, destinations, outline, catalog) in this directory (edition mode)"),
+		reference:      reference,
+		candidate:      candidate,
+		mode:           mode,
+		report:         report,
 	}
 }

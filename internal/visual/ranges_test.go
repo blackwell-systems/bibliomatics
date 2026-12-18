@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -116,5 +117,103 @@ func TestRangesMatchLegacy(t *testing.T) {
 	}
 	if _, err := PDFsWith(context.Background(), ref, ref, Options{96, 0, 0}, "other"); err == nil {
 		t.Fatal("an unknown method was accepted")
+	}
+}
+
+type memoryDigests struct {
+	pages  map[int]PageDigest
+	stores int
+}
+
+func (m *memoryDigests) Digests() (map[int]PageDigest, error) {
+	out := map[int]PageDigest{}
+	for k, v := range m.pages {
+		out[k] = v
+	}
+	return out, nil
+}
+
+func (m *memoryDigests) Store(d map[int]PageDigest) error {
+	m.stores++
+	m.pages = d
+	return nil
+}
+
+// With the reference's page digests, pages the candidate reproduces need no
+// reference raster, and every report equals the uncached one: identical,
+// with a one-color change, with an antialiasing change, other sizes and an
+// extra page, and with a wrong stored digest.
+func TestReferenceDigestsKeepReports(t *testing.T) {
+	requirePoppler(t)
+	square := func(x, gray string) string {
+		return fmt.Sprintf("%s %s 0.6 rg %s 20 40 40 re f 0 0 1 RG 2 w 5 5 m 90 70 l S", gray, gray, x)
+	}
+	pages := func(edit map[int][3]string, extra bool) [][3]string {
+		out := [][3]string{}
+		for i := 0; i < 5; i++ {
+			p := [3]string{"100", "80", square(strconv.Itoa(10+i), "0.2")}
+			if e, ok := edit[i]; ok {
+				p = e
+			}
+			out = append(out, p)
+		}
+		if extra {
+			out = append(out, [3]string{"100", "80", square("10", "0.2")})
+		}
+		return out
+	}
+	ref := writePDF(t, "reference.pdf", pages(nil, false))
+	same := writePDF(t, "same.pdf", pages(nil, false))
+	changed := writePDF(t, "changed.pdf", pages(map[int][3]string{
+		1: {"100", "80", square("11", "0.25")}, 2: {"100", "80", square("12.3", "0.2")}, 3: {"110", "80", square("13", "0.2")}}, true))
+	var refCalls int
+	rasterizeRangeFn = func(ctx context.Context, pdf, dir string, dpi, first, last int) ([]string, error) {
+		if pdf == ref {
+			refCalls++
+		}
+		return rasterizeRange(ctx, pdf, dir, dpi, first, last)
+	}
+	defer func() { rasterizeRangeFn = rasterizeRange }()
+	digests := &memoryDigests{pages: map[int]PageDigest{}}
+	for _, o := range []Options{{96, 0, 0}, {96, 12, 0.01}} {
+		for _, cand := range []string{same, changed} {
+			for round := 0; round < 2; round++ {
+				want, err := pdfsByRange(context.Background(), ref, cand, o, 2)
+				if err != nil {
+					t.Fatal(err)
+				}
+				refCalls = 0
+				knownBefore := len(digests.pages)
+				got, err := pdfsByRangeWith(context.Background(), ref, cand, o, 2, digests)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a, _ := json.Marshal(want)
+				b, _ := json.Marshal(got)
+				if string(a) != string(b) {
+					t.Fatalf("options %+v, %s, round %d:\nuncached %s\ncached   %s", o, cand, round, a, b)
+				}
+				if cand == same && knownBefore == 5 && refCalls != 0 {
+					t.Fatalf("the reference was rasterized %d times for an identical candidate with known digests", refCalls)
+				}
+			}
+		}
+	}
+	if len(digests.pages) != 5 {
+		t.Fatalf("learned %d page digests", len(digests.pages))
+	}
+	// A wrong stored digest is treated as unknown: the report is unchanged
+	// and the digest is corrected.
+	right := digests.pages[3]
+	digests.pages[3] = PageDigest{Width: right.Width, Height: right.Height, SHA256: strings.Repeat("0", 64)}
+	want, _ := pdfsByRange(context.Background(), ref, same, Options{96, 0, 0}, 2)
+	got, err := pdfsByRangeWith(context.Background(), ref, same, Options{96, 0, 0}, 2, digests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(want)
+	b, _ := json.Marshal(got)
+	if string(a) != string(b) || digests.pages[3] != right {
+		t.Fatalf("a wrong digest changed the report or stayed:\n%s\n%s", a, b)
 	}
 }

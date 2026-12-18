@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,7 +91,7 @@ func receiptTestPDF(t *testing.T, gray string) string {
 	t.Helper()
 	content := gray + " g 10 10 40 30 re f"
 	objects := []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 80] /Contents 4 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 80] /Resources << >> /Contents 4 0 R >>",
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content)}
 	var b strings.Builder
 	b.WriteString("%PDF-1.4\n")
@@ -173,4 +174,54 @@ func mustRead(t *testing.T, p string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// The reference caches give the uncached outputs, also when an entry is
+// corrupt.
+func TestReferenceCaches(t *testing.T) {
+	for _, tool := range []string{"pdftoppm", "pdfinfo", "pdftotext", "qpdf"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			if os.Getenv("BOOKTOOL_REQUIRE_POPPLER") == "1" {
+				t.Fatal(err)
+			}
+			t.Skip(tool + " unavailable")
+		}
+	}
+	ref := receiptTestPDF(t, "0.2")
+	for _, cand := range []string{receiptTestPDF(t, "0.2"), receiptTestPDF(t, "0.35")} {
+		dir := t.TempDir()
+		for _, cmd := range []struct {
+			name string
+			run  func([]string, io.Writer, io.Writer) int
+			args []string
+		}{
+			{"visual", compareVisual, nil},
+			{"pdf-compare", comparePDF, []string{"--mode", "edition"}},
+		} {
+			args := append([]string{"--reference", ref, "--candidate", cand}, cmd.args...)
+			var plain, plainErr bytes.Buffer
+			want := cmd.run(args, &plain, &plainErr)
+			if want == 2 {
+				t.Fatalf("%s failed: %s", cmd.name, plainErr.String())
+			}
+			for round := 0; round < 3; round++ {
+				if round == 2 {
+					entries, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+					for _, p := range entries {
+						if err := os.WriteFile(p, []byte(`{"key":{},"result":{},"result_sha256":"0"}`), 0o644); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				var out, errs bytes.Buffer
+				code := cmd.run(append(args, "--reference-cache", dir), &out, &errs)
+				if code != want || out.String() != plain.String() {
+					t.Fatalf("%s round %d: exit %d against %d\n%s\nagainst\n%s\n%s", cmd.name, round, code, want, out.String(), plain.String(), errs.String())
+				}
+				if round == 2 && !strings.Contains(errs.String(), "failed verification") {
+					t.Fatalf("%s: a corrupt cache entry was not reported: %q", cmd.name, errs.String())
+				}
+			}
+		}
+	}
 }

@@ -41,6 +41,14 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 		return receipt.NewKey("visual", visualParams{Options: o, Method: method},
 			map[string]string{"reference": *reference, "candidate": *candidate}, []string{"pdftoppm", "-v"}, []string{"pdfinfo", "-v"})
 	}, &r, func() (err error) {
+		if *cliOpts.referenceCache != "" && method == visual.MethodRanges {
+			refs, err := newReferenceDigests(*cliOpts.referenceCache, *reference, o.DPI, errOut)
+			if err != nil {
+				return err
+			}
+			r, err = visual.PDFsWithReference(context.Background(), *reference, *candidate, o, refs)
+			return err
+		}
 		r, err = visual.PDFsWith(context.Background(), *reference, *candidate, o, method)
 		return err
 	})
@@ -72,6 +80,8 @@ type cliVisualOptions struct {
 	report    *string
 	method    *string
 	receipts  cliReceiptOptions
+	// referenceCache keeps the reference's page digests across runs.
+	referenceCache *string
 }
 
 // visualParams is everything that shapes a visual report, for its receipt key.
@@ -89,13 +99,14 @@ func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
 	report := f.String("report", "", "optional JSON output")
 	method := f.String("method", string(visual.MethodRanges), "ranges (page ranges as PPM, compared byte by byte) or legacy (whole-document PNG); both give the same report")
 	return cliVisualOptions{
-		receipts:  bindReceiptFlags(f),
-		method:    method,
-		reference: reference,
-		candidate: candidate,
-		dpi:       dpi,
-		threshold: threshold,
-		allowed:   allowed,
-		report:    report,
+		receipts:       bindReceiptFlags(f),
+		referenceCache: f.String("reference-cache", "", "keep the reference's page raster digests in this directory, so pages the candidate reproduces need no reference raster (ranges method)"),
+		method:         method,
+		reference:      reference,
+		candidate:      candidate,
+		dpi:            dpi,
+		threshold:      threshold,
+		allowed:        allowed,
+		report:         report,
 	}
 }
