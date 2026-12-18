@@ -1097,10 +1097,13 @@ jobs:
           python3 -m unittest discover -s examples/pagination
           mkdir build/units
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
-          bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
-            --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic "$@"; }
-          accept() { python3 examples/pagination/units_acceptance.py --viewer-lib "$viewer" --browser "$CHROME" \
-            --workspace build/units/ws --chapters "$CHAPTERS" --workers "$WORKERS" --browsers "$BROWSERS" "$@"; }
+          # Each case logs its start and end with a timestamp; a unit render fails after 5 minutes.
+          bench() { echo "$(date -u +%T) bench $*"; python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" \
+            --chapters "$CHAPTERS" --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic "$@"; \
+            local s=$?; echo "$(date -u +%T) bench exit $s"; return $s; }
+          accept() { echo "$(date -u +%T) accept $*"; python3 examples/pagination/units_acceptance.py --viewer-lib "$viewer" \
+            --browser "$CHROME" --workspace build/units/ws --chapters "$CHAPTERS" --workers "$WORKERS" --browsers "$BROWSERS" \
+            --unit-timeout 300 "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1
@@ -1158,7 +1161,8 @@ jobs:
           for out in $cases; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused, folio_pages: .manifest.folio_pages,
               iterations: [.manifest.iterations[]? | .changed | length], fallback: .manifest.fallback,
-              gates: (.gates | map_values(.passed)), failed: [.gates | to_entries[] | select(.value.passed | not) | .value]}' "$out/result.json"
+              gates: (.gates | map_values(.passed)), failed: [.gates | to_entries[] | select(.value.passed | not) | .value],
+              impact: [.units[]? | select(.impact_links != null) | {(.name): [.impact_links, (.impact_ms // 0 | round)]}]}' "$out/result.json"
           done
           for c in control grow-control x-control xref-move-control digits-control d-*-control; do
             test -f "$c/report.json" && jq -c --arg c "$c" '{control: $c, pages: .runs[0].pages, render: [.runs[0].stages[] | select(.stage == "render") | .seconds]}' "$c/report.json"

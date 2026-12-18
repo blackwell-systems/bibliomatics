@@ -75,6 +75,7 @@ def main():
     parser.add_argument("--edit", choices=edits.CASES)
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--unit-timeout", type=int, default=300, help="seconds before one unit render fails")
     args = parser.parse_args()
     out, ws = args.out.resolve(), args.workspace.resolve()
     # The controls run from each theme's directory.
@@ -104,7 +105,7 @@ def main():
         config = dict(schema_version=1, entry=f"{THEMES[0]}/book.html", split=dict(by="part", isolate_index=True),
                       running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                       render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
-                                  cache="cache", port=args.port, workers=args.workers),
+                                  cache="cache", port=args.port, workers=args.workers, timeout_seconds=args.unit_timeout),
                       appearances=dict(derive="roles", primary=THEMES[0], appearances=[
                           dict(name=t, entry=f"{t}/book.html", output=f"{t}.pdf") for t in THEMES]))
         config_path = ws / "units.json"

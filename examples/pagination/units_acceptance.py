@@ -43,6 +43,7 @@ def main():
     parser.add_argument("--edit", choices=edits.CASES)
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--unit-timeout", type=int, default=300, help="seconds before one unit render fails")
     parser.add_argument("--browsers", type=int, default=1)
     parser.add_argument("--xrefs", choices=("none", "pages"), default="none",
                         help="the control uses the page-number cross-reference design (declares its page references)")
@@ -64,7 +65,7 @@ def main():
                   running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                   render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
                               output="units.pdf", cache="cache", port=args.port,
-                              workers=args.workers, browsers=args.browsers, max_iterations=args.max_iterations))
+                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations))
     if args.xrefs == "pages":
         config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
     config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
@@ -94,7 +95,8 @@ def main():
             return result
         manifest = json.loads((out / "manifest.json").read_text())
         result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds", "browser", "reused", "folio_pages")}
-        result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
+        result["units"] = [{k: u.get(k) for k in ("name", "kind", "pages", "start", "status", "elapsed_ms",
+                                                   "impact_links", "impact_ms")} for u in manifest["units"]]
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
         result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
         gate("explained", not manifest.get("unexplained"), unexplained=manifest.get("unexplained") or [])

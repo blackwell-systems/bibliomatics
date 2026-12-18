@@ -104,6 +104,10 @@ type UnitRecord struct {
 	// Unnumbered lists the unit's pages (1-based) whose folio the edition
 	// suppresses, as the renderer laid them out.
 	Unnumbered []int `json:"unnumbered,omitempty"`
+	// ImpactLinks and ImpactMillis are the selector-impact check's links
+	// with materialized page references and its cost in the unit's render.
+	ImpactLinks  int     `json:"impact_links,omitempty"`
+	ImpactMillis float64 `json:"impact_ms,omitempty"`
 	// Prints gives, with appearances, the SHA-256 of each appearance's
 	// print of the unit's layout.
 	Prints map[string]string `json:"prints,omitempty"`
@@ -160,6 +164,9 @@ type unitResult struct {
 	status  string
 	elapsed int64
 	skip    int // leading pages dropped (a lead page for a verso start)
+	// The render's selector-impact check: links checked and its cost.
+	impactLinks int
+	impactMs    float64
 	// With appearances: the render's set record and each appearance's PDF
 	// (pdf is then the primary appearance's).
 	record string
@@ -564,9 +571,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// set record and every appearance's PDF; anything missing is an error.
 	complete := func(j job, r unitResult) (unitResult, error) {
 		var err error
-		if r.folios, err = readPageMap(r.pdf); err != nil {
+		pm, err := readPageMap(r.pdf)
+		if err != nil {
 			return r, err
 		}
+		r.folios, r.impactMs, r.impactLinks = pm.Folios, pm.ImpactMillis, pm.ImpactLinks
 		used[filepath.Base(pageMapPath(r.pdf))] = true
 		if aset == nil || j.plain {
 			return r, nil
@@ -971,6 +980,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		rec := UnitRecord{Name: docs[i].Name, Kind: docs[i].Kind, Pages: lengths[i], Start: first0[i],
 			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed, Reasons: reasons,
+			ImpactLinks: finals[i].impactLinks, ImpactMillis: finals[i].impactMs,
 			Unnumbered: unnumbered}
 		if aset != nil {
 			rec.Prints = map[string]string{}

@@ -14,6 +14,10 @@ import (
 type pageMap struct {
 	SchemaVersion int    `json:"schema_version"`
 	Folios        []bool `json:"folios"`
+	// The selector-impact check's size and cost in this render.
+	ImpactLinks  int     `json:"impact_links,omitempty"`
+	ImpactRules  int     `json:"impact_rules,omitempty"`
+	ImpactMillis float64 `json:"impact_ms,omitempty"`
 }
 
 func pageMapPath(render string) string { return render + ".pages.json" }
@@ -30,10 +34,11 @@ const inspectScript = `(async () => ({folios: %s, impact: await (%s)()}))()`
 // Any change on a remaining element, or any rule other than a generated one
 // (or one written for ::after) matching the inserted markup, is reported.
 const impactScript = `async () => {
+  const began = performance.now();
   const src = new URLSearchParams(location.hash.slice(1)).get("src");
   const doc = new DOMParser().parseFromString(await (await fetch(src)).text(), "text/html");
   const inserted = [...doc.querySelectorAll(".tbk-ref-after")];
-  if (!inserted.length) return [];
+  if (!inserted.length) return {problems: [], links: 0, rules: 0, ms: performance.now() - began};
   const rules = [];
   const collect = (list) => { for (const r of list) {
     if (r.selectorText !== undefined) rules.push(r.selectorText); else if (r.cssRules) collect(r.cssRules); } };
@@ -58,7 +63,7 @@ const impactScript = `async () => {
   for (const n of inserted) n.remove();
   for (const [el, row] of snapshot()) row.forEach((hit, i) => {
     if (after.get(el)[i] !== hit) problems.push("rule " + rules[i] + " changes on " + el.tagName.toLowerCase() + "." + el.className); });
-  return [...new Set(problems)].slice(0, 5);
+  return {problems: [...new Set(problems)].slice(0, 5), links: hosts.length, rules: rules.length, ms: performance.now() - began};
 }`
 
 // writePageMap stores the folio map a render's inspection returned, and
@@ -66,17 +71,22 @@ const impactScript = `async () => {
 // match (the inspection's impact list).
 func writePageMap(render string, inspected json.RawMessage) error {
 	var result struct {
-		Folios []bool   `json:"folios"`
-		Impact []string `json:"impact"`
+		Folios []bool `json:"folios"`
+		Impact struct {
+			Problems []string `json:"problems"`
+			Links    int      `json:"links"`
+			Rules    int      `json:"rules"`
+			MS       float64  `json:"ms"`
+		} `json:"impact"`
 	}
 	if err := json.Unmarshal(inspected, &result); err != nil || len(result.Folios) == 0 {
 		return fmt.Errorf("page map: unexpected inspection result %.80s", inspected)
 	}
-	if len(result.Impact) > 0 {
-		return fmt.Errorf("materialized page references change selector matches: %s", strings.Join(result.Impact, "; "))
+	if len(result.Impact.Problems) > 0 {
+		return fmt.Errorf("materialized page references change selector matches: %s", strings.Join(result.Impact.Problems, "; "))
 	}
-	folios := result.Folios
-	b, err := json.Marshal(pageMap{SchemaVersion: 1, Folios: folios})
+	b, err := json.Marshal(pageMap{SchemaVersion: 1, Folios: result.Folios, ImpactLinks: result.Impact.Links,
+		ImpactRules: result.Impact.Rules, ImpactMillis: result.Impact.MS})
 	if err != nil {
 		return err
 	}
@@ -87,8 +97,8 @@ func writePageMap(render string, inspected json.RawMessage) error {
 	return os.Rename(tmp, pageMapPath(render))
 }
 
-// readPageMap reads the folio map of a cached render.
-func readPageMap(render string) ([]bool, error) {
+// readPageMap reads the page map of a cached render.
+func readPageMap(render string) (*pageMap, error) {
 	b, err := os.ReadFile(pageMapPath(render))
 	if err != nil {
 		return nil, err
@@ -97,7 +107,7 @@ func readPageMap(render string) ([]bool, error) {
 	if err := json.Unmarshal(b, &m); err != nil || m.SchemaVersion != 1 || len(m.Folios) == 0 {
 		return nil, fmt.Errorf("unreadable page map %s", pageMapPath(render))
 	}
-	return m.Folios, nil
+	return &m, nil
 }
 
 // pageRanges formats sorted 1-based page numbers as a qpdf page range.
