@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade']
+        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade', 'incremental']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -51,6 +51,11 @@ on:
         type: choice
         options: ['default', 'front-roman', 'paged-footnotes', 'both']
         default: 'default'
+      renderer:
+        description: Pinned renderer for the incremental experiment (11.6.1 includes the upstream page-start fix)
+        type: choice
+        options: ['11.3.3', '11.6.1']
+        default: '11.3.3'
 
 permissions:
   contents: read
@@ -606,3 +611,164 @@ jobs:
           path: |
             build/batch/reports/
             build/batch/pdfs/
+
+  # PL3: incremental reuse of independently rendered units. A cold units
+  # render fills a render cache; each edit case then starts from a copy of
+  # that cache, renders only the units whose identity changed, and must be
+  # equivalent to a clean monolithic render of the same edited fixture.
+  incremental:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'incremental'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      RPATCH: ${{ inputs.renderer_patch }}
+      RENDERER: ${{ inputs.renderer }}
+      WORKERS: '2'
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and the pinned renderer
+        run: |
+          if [ "$RPATCH" != "none" ] && [ "$RENDERER" != "11.3.3" ]; then
+            echo "::error::the offset-walk patch applies only to renderer 11.3.3"; exit 1
+          fi
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          if [ "$RENDERER" = "11.6.1" ]; then
+            npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
+          fi
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Render the unedited monolithic control and cold units into a new cache
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          if [ "$RPATCH" != "none" ]; then
+            node examples/pagination/test_offset_walk.mjs
+            python3 examples/pagination/renderer_patch.py "$RPATCH"
+          fi
+          mkdir build/incremental
+          bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer "$RENDERER" "$@"; }
+          bench --out build/incremental/base-monolithic --layout monolithic
+          bench --out build/incremental/cold --layout units-assembled --split part --workers "$WORKERS" \
+            --unit-cache build/incremental/cache-cold --reference build/incremental/base-monolithic/run0/book.pdf
+          # No edit: every unit must be reused from a copy of the cold cache.
+          cp -a build/incremental/cache-cold build/incremental/cache-noop
+          bench --out build/incremental/noop --layout units-assembled --split part --workers "$WORKERS" \
+            --unit-cache build/incremental/cache-noop --reference build/incremental/base-monolithic/run0/book.pdf
+      - name: Render each edit incrementally against a clean monolithic render of the edited fixture
+        run: |
+          bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer "$RENDERER" "$@"; }
+          status=0
+          for edit in length grow parity anchor index style; do
+            bench --out "build/incremental/$edit-monolithic" --layout monolithic --edit "$edit" || { status=1; continue; }
+            cp -a build/incremental/cache-cold "build/incremental/cache-$edit"
+            bench --out "build/incremental/$edit" --layout units-assembled --split part --workers "$WORKERS" \
+              --edit "$edit" --unit-cache "build/incremental/cache-$edit" \
+              --reference "build/incremental/$edit-monolithic/run0/book.pdf" || status=1
+          done
+          exit "$status"
+      - name: Recover from damaged cache entries
+        if: success() || failure()
+        run: |
+          cp -a build/incremental/cache-cold build/incremental/cache-faults
+          python3 examples/pagination/incremental.py build/incremental/cache-faults \
+            --fault missing=part1.html --fault corrupted=part2.html --fault stale=part3.html \
+            --fault interrupted=part4.html > build/incremental/faults.json
+          cat build/incremental/faults.json
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer "$RENDERER" --out build/incremental/faults \
+            --layout units-assembled --split part --workers "$WORKERS" --unit-cache build/incremental/cache-faults \
+            --reference build/incremental/base-monolithic/run0/book.pdf
+      - name: Interrupt the style edit after its first unit is published, then resume
+        if: success() || failure()
+        run: |
+          root="$PWD/build/incremental/cache-resume"
+          cp -a build/incremental/cache-cold "$root"
+          touch build/incremental/resume.marker
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer "$RENDERER" --out build/incremental/style-interrupted \
+            --layout units-assembled --split part --workers "$WORKERS" --edit style --unit-cache "$root" &
+          pid=$!
+          while kill -0 "$pid" 2>/dev/null; do
+            if [ -n "$(find "$root/units" -name final.pdf -newer build/incremental/resume.marker -print -quit)" ]; then break; fi
+            sleep 1
+          done
+          # The render cache cancels its renderer's process group on SIGTERM.
+          pkill -TERM -f -- "render-cache --root $root" || true
+          kill -TERM "$pid" 2>/dev/null || true
+          wait "$pid" || true
+          # Each cancelled render-cache process releases its output lock when it exits.
+          for _ in $(seq 60); do pgrep -f -- "render-cache --root $root" > /dev/null || break; sleep 1; done
+          find "$root/units" -name final.pdf -newer build/incremental/resume.marker | sort | tee build/incremental/interrupted.txt
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer "$RENDERER" --out build/incremental/style-resumed \
+            --layout units-assembled --split part --workers "$WORKERS" --edit style --unit-cache "$root" \
+            --reference build/incremental/style-monolithic/run0/book.pdf
+      - name: Summarize and require equivalence and dependency-correct reuse
+        if: always()
+        run: |
+          cd build/incremental
+          cold=$(jq '.runs[0].units_wall_seconds + .runs[0].assembly.seconds' cold/report.json || echo null)
+          for out in */report.json; do
+            jq -c --argjson cold "$cold" '{out: input_filename, edit, layout, equivalent, pages: .runs[0].pages,
+              seconds: .runs[0].seconds,
+              render: [.runs[0].stages[] | select(.stage | startswith("render")) | .seconds],
+              units: (if .layout == "units-assembled" then (.runs[0].units_wall_seconds + .runs[0].assembly.seconds) else null end),
+              cold_units: $cold,
+              rendered: .runs[0].incremental.rendered, reused: .runs[0].incremental.reused_finals,
+              edited: .runs[0].incremental.edited_unit, renders: .runs[0].incremental.renders,
+              fallback: .runs[0].incremental.fallback,
+              reasons: [.runs[0].incremental.events[]? | select(.status == "rendered") | "\(.kind) \(.document): \(.reasons | join(", "))"],
+              lengths: [.runs[0].units[]? | {unit, length, start, status}],
+              findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out" | tee -a summary.jsonl
+          done
+          ok() { jq -e "$1" "$2/report.json" > /dev/null || { echo "::error::$2: $1"; failed=1; }; }
+          failed=0
+          for run in cold noop length grow parity anchor index style faults style-resumed; do
+            ok '.equivalent and .runs[0].incremental.fallback == null and .runs[0].incremental.unexplained == []' "$run"
+          done
+          ok '.runs[0].incremental.renders == 0' noop
+          ok '.runs[0].incremental.rendered == [.runs[0].incremental.edited_unit]' length
+          # shellcheck disable=SC2016  # jq variables, not shell expansion.
+          for run in grow parity anchor index; do
+            ok '.runs[0].incremental as $i | $i.upstream_reused and any($i.rendered_finals[]; . == $i.edited_unit)' "$run"
+          done
+          ok '.runs[0].incremental.reused_finals == []' style
+          jq -e --slurpfile d faults.json '.runs[0].incremental.rendered_finals == $d[0].documents' faults/report.json \
+            || { echo "::error::faults: rendered finals differ from the damaged entries"; failed=1; }
+          ok '(.runs[0].incremental.reused_finals | length) > 0' style-resumed
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl3-incremental-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RENDERER }}-${{ env.RPATCH }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/incremental/*/report.json
+            build/incremental/*/run0/*.json
+            build/incremental/*/run0/*.log
+            build/incremental/*/run0/book.pdf
+            build/incremental/summary.jsonl
+            build/incremental/faults.json
+            build/incremental/interrupted.txt

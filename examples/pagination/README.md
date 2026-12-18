@@ -210,6 +210,82 @@ must resolve to exactly one of them. The workflow's `partition` experiment runs
 all three layouts sequentially on one runner and fails unless both candidates
 are logically equivalent to the monolithic control.
 
+## Incremental unit reuse (PL3)
+
+`--unit-cache DIR` (with `--layout units-assembled`) renders every unit through
+the #49 render cache (`bibliomatics render-cache`, single-output mode) rooted at
+`DIR`, which persists across runs. The cache decides reuse; the harness makes
+its key a complete unit identity (`incremental.py`):
+
+- the input directory holds exactly what the renderer consumes: the unit HTML
+  after its incoming state is applied (the page counter start, and for the
+  contents and index units the literal global page of every link target),
+  the stylesheet, the image and the configuration;
+- the identity string is a digest of the identity components: document,
+  prepared source, style, assets, toolchain (renderer versions, viewer bundle
+  digest, lockfiles, browser, fonts, Node), the unit's fixed port and its
+  incoming layout state (start page, parity, printed label, page counter and
+  every page number it prints);
+- the command includes the renderer and browser paths and the port.
+
+A unit is reused only on an exact key match; there is no partial reuse. A
+static `--plan` is not used because a final unit's inputs depend on the
+lengths of the units rendered before it, and plan dependencies would key a
+unit on its predecessors' output bytes. The cache detects a missing output, a
+digest mismatch (corruption) and a key mismatch (stale), and publishes a new
+output by rename only after the command succeeds, so an interrupted render
+publishes nothing. The command renders in scratch outside its input directory
+and refuses a PDF that `qpdf --check` rejects. The assembled `book.pdf` is
+renamed into place only after assembly and its structure check.
+
+A sidecar next to each cached PDF records the identity components of the
+render that produced it, bound to the PDF digest and the cache key. It never
+decides reuse. It explains each outcome (the components that changed, or the
+entry state: missing, corrupted, foreign metadata) and a reuse that
+contradicts it fails the run. A unit whose prepared source, styles, assets and
+toolchain are unchanged is seeded with the length and anchors of its cached
+final, derived again from the verified PDF, so it needs no measuring render;
+the final render of a seeded unit must agree with its seed. Incoming state
+then propagates through the existing schedule and contents convergence; if
+convergence exceeds its bound, the run refuses the units and renders the
+sequential edition (`incremental.fallback`).
+
+Body layout does not read the page number, but every page prints its folio.
+A unit whose start changes is therefore rendered again even though its
+geometry is unchanged; reusing geometry would need folios painted separately,
+which this prototype does not attempt. Every unit starts on a recto, so a
+parity change never crosses a unit boundary: a blank inside the unit appears
+or disappears and later units shift by 0 or 2 pages.
+
+`--edit` applies one deterministic edit to the generated fixture (control and
+candidate alike, `edits.py`); the edited chapter is the middle one:
+
+| Edit | Change | Expected invalidation |
+| --- | --- | --- |
+| `length` | one word, same length | the edited unit only |
+| `grow` | two extra station pages | the edited unit, every later unit (start), contents and index (printed pages) |
+| `parity` | one extra station page | the edited unit; later units, contents and index only if the shift is 2 |
+| `anchor` | index occurrences move to the chapter's last station | the edited unit and the index (printed pages) |
+| `index` | one added index term | the edited unit, the index, and every later unit, because the converter numbers occurrence anchors in document order |
+| `style` | a shared stylesheet rule | every unit |
+
+`python3 incremental.py DIR --fault missing=part1.html ...` damages cached
+finals (`missing`, `corrupted`, `stale`: another unit's complete entry,
+`interrupted`: output removed and a truncated staged PDF left behind) for the
+recovery run. The report's `incremental` record lists seeded units, every
+render and reuse with its reasons, the rendered and reused finals, the edited
+unit and whether every body unit before it was reused.
+
+The workflow's `incremental` experiment renders the unedited monolithic
+control and cold units into a new cache, then from a copy of that cache: a
+no-edit run (no renders allowed), each edit against a clean monolithic render
+of the edited fixture, the damaged-entry recovery, and the style edit
+interrupted after its first unit is published and then resumed. Every run must
+be equivalent; `length` must render only the edited unit, `style` must reuse
+nothing, recovery must render exactly the damaged finals and the resumed run
+must reuse at least one unit. The `renderer` input selects 11.3.3 or 11.6.1;
+`renderer_patch` applies to 11.3.3 only.
+
 ## Opt-in fixture designs (PL0 controls)
 
 Two options change the edition design for the control and every candidate

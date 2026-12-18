@@ -17,6 +17,8 @@ LAYOUTS = ("monolithic", "manifest", "spine", "spine-strings", "spine-reconciled
 
 from fixture import BLANK_FOLIOS, HERE, SCALES, SHAPES, THEMES, generate, index_terms
 import designs
+import edits
+import incremental
 import logical
 import partition
 from profile_run import measure
@@ -76,8 +78,10 @@ def identity(browser):
                 go=output("go", "version"), runner_image=os.getenv("ImageVersion"))
 
 
-def expectations(pages, targets, port, names=None, chapters=8, first_numbered_page=1):
+def expectations(pages, targets, port, names=None, chapters=8, first_numbered_page=1, terms=None):
     """Build the preflight manifest.
+
+    ``terms`` lists the expected index terms (default: the unedited fixture's).
 
     ``first_numbered_page`` is the physical page printed as 1 (the body
     start when the front matter has its own numbering).
@@ -92,7 +96,7 @@ def expectations(pages, targets, port, names=None, chapters=8, first_numbered_pa
     first = headed[0]
     prefix = f"viv-id-http:003a:002f:002flocalhost:003a{port}:002fvivliostyle:002fbook:002ehtml:0023"
     entries = targets["entries"]
-    if [e["term"] for e in entries] != index_terms(chapters):
+    if [e["term"] for e in entries] != (terms or index_terms(chapters)):
         raise ValueError("incomplete logical index")
 
     def name(anchor):
@@ -275,6 +279,15 @@ def labels(pdf, page_labels):
     return designs.Labels(anchors[designs.BODY_ANCHOR])
 
 
+def edited(path, args, reused):
+    """The unit holding the edited chapter and whether every body unit before it was reused."""
+    items, owner, _ = partition.split((path/"book.html").read_text(), args.split, index=True)
+    names = list(items)
+    unit = owner[f"unit-{edits.chapter(args.chapters)}"]
+    upstream = names[1:names.index(unit)]
+    return dict(edited_unit=unit, upstream=upstream, upstream_reused=set(upstream) <= set(reused))
+
+
 def units(path, record, args):
     """Render every spine item as an independent publication; no assembly.
 
@@ -321,6 +334,7 @@ def run(path, record, args):
     path.mkdir()
     generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios,
              args.page_labels, args.footnotes)
+    edits.apply(path, args.edit, args.chapters)  # Control and candidates alike; None is unchanged.
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
     record["source_sha256"] = sha(path/"book.adoc")
@@ -342,7 +356,19 @@ def run(path, record, args):
         record.update(seconds=time.monotonic()-start, passed=True)
         return
     # The pinned CLI rejects zero after layout. Use its longest safe timer interval.
-    if args.layout == "units-assembled":
+    fallback = False
+    if args.layout == "units-assembled" and args.unit_cache:
+        cache = incremental.UnitCache(args.unit_cache, TOOL, CLI, args.browser,
+                                      incremental.toolchain(args.toolchain, RENDERER))
+        try:
+            unitplan.build(path, record, args, CLI, cache)  # Writes book.pdf; verified below.
+            record["incremental"].update(edited(path, args, record["incremental"]["reused_finals"]))
+        except unitplan.Unconverged as e:
+            # Bounds exceeded: refuse the units and render the sequential edition instead.
+            record["incremental"] = dict(cache=str(cache.root), fallback=str(e))
+            fallback = True
+            source = ["book.html"]
+    elif args.layout == "units-assembled":
         unitplan.build(path, record, args, CLI)  # Writes book.pdf; verified below.
     elif args.layout == "monolithic":
         source = ["book.html"]
@@ -392,7 +418,7 @@ def run(path, record, args):
             save(path/"vivliostyle.config.json", dict(title="Field instruments", entry=["book.html"], workspaceDir="."))
         record["config_sha256"] = sha(path/"vivliostyle.config.json")
         source = ["-c", "vivliostyle.config.json"]
-    if args.layout != "units-assembled" and record.get("reconciliation", {}).get("final_pass", True):
+    if (args.layout != "units-assembled" or fallback) and record.get("reconciliation", {}).get("final_pass", True):
         browser, on_marker, profiler = profiled(path, args)
         measure(path, record, "render", [CLI, "build", *source, "--port", str(args.port),
                 "--executable-browser", browser, "--timeout", "2147483", "-o", "book.pdf"],
@@ -425,12 +451,13 @@ def run(path, record, args):
     if args.footnotes == "paged":
         notes = {int(n): text for n, text in json.loads((path/"footnotes.json").read_text()).items()}
         record["footnote_pages"] = designs.footnote_placement(anchors, pages, notes)
-    save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters, printed.body or 1))
+    terms = edits.terms(args.chapters, args.edit)
+    save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters, printed.body or 1, terms))
     measure(path, record, "verify", [TOOL, "pdf-verify", "--input", pdf, "--manifest",
             "manifest.json", "--report", "preflight.json"])
     result = json.loads((path/"preflight.json").read_text())
     if not (result["passed"] and result["pages"] == len(pages)
-            and result["pdf_sha256"] == sha(pdf) and len(result["print_index"]) == 2*args.chapters):
+            and result["pdf_sha256"] == sha(pdf) and len(result["print_index"]) == len(terms)):
         raise RuntimeError("preflight identity or page count mismatch")
     if record["ordinal"]:
         measure(path, record, "compare", [TOOL, "pdf-compare", "--mode", "edition",
@@ -477,6 +504,10 @@ def main():
                         help="concurrent unit renders for --layout units and units-assembled")
     parser.add_argument("--schedule", choices=unitplan.POLICIES, default="pipelined",
                         help="unit render order for --layout units-assembled")
+    parser.add_argument("--edit", choices=edits.CASES,
+                        help="deterministic fixture edit (control and candidate alike, PL3)")
+    parser.add_argument("--unit-cache", type=Path,
+                        help="persistent render-cache root for incremental units-assembled renders (PL3)")
     parser.add_argument("--reference", type=Path,
                         help="independent monolithic PDF from the same host, port and theme")
     args = parser.parse_args()
@@ -490,6 +521,8 @@ def main():
         parser.error(refusal(args.layout, args.page_labels))
     if args.layout in ("spine-reconciled", "spine-spliced") and args.blank_folios == "none":
         parser.error("reconciliation finds inserted blanks by their missing folio; use spine-strings")
+    if args.unit_cache and args.layout != "units-assembled":
+        parser.error("--unit-cache applies to --layout units-assembled")
     if args.layout == "units" and args.reference:
         parser.error("independent units are not assembled; compare them only after reconciliation")
     if args.port + 1 + 8 > 65535:
@@ -499,10 +532,12 @@ def main():
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
                   layout=args.layout, split=args.split, chapters=args.chapters, schedule=args.schedule,
                   blank_folios=args.blank_folios, page_labels=args.page_labels, footnotes=args.footnotes,
-                  renderer=args.renderer, cache="disabled",
+                  renderer=args.renderer, edit=args.edit,
+                  cache=str(args.unit_cache.resolve()) if args.unit_cache else "disabled",
                   runs=[], passed=False)
     try:
         report["identity"] = identity(args.browser)
+        args.toolchain = report["identity"]
         subprocess.run([TOOL, "assets", "--dir", out/"assets"], check=True)
         for i in range(args.repetitions):
             record = dict(ordinal=i, stages=[], passed=False)

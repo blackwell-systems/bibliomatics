@@ -34,13 +34,13 @@ import html as markup
 import itertools
 import json
 import re
-import shutil
 import subprocess
 import threading
 import time
 
 import assemble
 import designs
+import incremental
 import logical
 import partition
 from profile_run import measure as measured
@@ -183,7 +183,7 @@ def global_pages(results, lengths):
     return pages
 
 
-def schedule(count, workers, measure, final, policy="pipelined"):
+def schedule(count, workers, measure, final, policy="pipelined", seed=None):
     """Run unit renders under a dependency-driven schedule.
 
     ``measure(i)`` and ``final(i, known)`` return dicts with ``length`` (kept
@@ -194,12 +194,17 @@ def schedule(count, workers, measure, final, policy="pipelined"):
     first because every start depends on it. ``two-pass`` measures every
     unit but the last before any final; ``pipelined`` starts the lowest
     ready final whenever a worker is free and otherwise measures the lowest
-    unit whose length is still unknown. Returns (finals, known, timeline).
+    unit whose length is still unknown. ``seed`` gives known results of
+    units that need no measuring render (PL3 reuse); never the last unit,
+    whose final would otherwise be checked against it. Returns (finals,
+    known, timeline).
     """
     if policy not in POLICIES or count < 2 or workers < 1:
         raise ValueError("invalid schedule")
     last = count - 1
-    known, finals, timeline = {}, {}, []
+    known, finals, timeline = dict(seed or {}), {}, []
+    if last in known or not set(known) <= set(range(count)):
+        raise ValueError("invalid seed")
     begin = time.monotonic()
 
     def job(kind, i, snapshot):
@@ -217,7 +222,7 @@ def schedule(count, workers, measure, final, policy="pipelined"):
         known.setdefault(i, result)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        first = [0] if policy == "pipelined" else list(range(last))
+        first = [i for i in ([0] if policy == "pipelined" else range(last)) if i not in known]
         for i, result in zip(first, pool.map(lambda i: job("measure", i, None), first)):
             record(i, result)
         running = {}
@@ -254,6 +259,10 @@ def schedule(count, workers, measure, final, policy="pipelined"):
 ATTEMPTS = 3
 
 
+class Unconverged(RuntimeError):
+    """The contents length did not converge within the bound."""
+
+
 def converge(count, workers, final, finals, known):
     """Re-render finals until the contents unit keeps its measured length.
 
@@ -270,7 +279,7 @@ def converge(count, workers, final, finals, known):
         known = {**known, 0: got}
         with ThreadPoolExecutor(max_workers=workers) as pool:
             finals = dict(zip(range(count), pool.map(lambda i: final(i, known), range(count))))
-    raise RuntimeError("contents length did not converge; use the sequential render")
+    raise Unconverged("contents length did not converge; use the sequential render")
 
 
 def folios(pdf, first, kept, labels=None):
@@ -316,8 +325,15 @@ def printed(pages, labels):
     return out
 
 
-def build(path, record, args, cli):
-    """Render every unit independently and assemble ``book.pdf``."""
+def build(path, record, args, cli, cache=None):
+    """Render every unit independently and assemble ``book.pdf``.
+
+    With ``cache`` (an ``incremental.UnitCache``) every unit render goes
+    through the #49 render cache on a fixed per-unit port, so an unchanged
+    unit identity is reused, and units whose layout content is unchanged are
+    seeded with the length and anchors of their cached final instead of a
+    measuring render.
+    """
     html = (path / "book.html").read_text()
     items, _, crossing = partition.split(html, args.split, index=True)
     items, carried = partition.carry(items, "instrument", "h2")
@@ -331,35 +347,58 @@ def build(path, record, args, cli):
     literal = literal_css(css)
     if args.port + 1 + 3 * count > 65535:
         raise ValueError("not enough ports above --port for every unit render")
-    ports, lock, attempts = itertools.count(args.port + 1), threading.Lock(), {}
+    ports, lock, attempts, events = itertools.count(args.port + 1), threading.Lock(), {}, []
+    svg = (path / "pulse.svg").read_bytes()
+    if cache is not None:
+        styles = [incremental.digest(css), incremental.digest(literal)]
+        content = [incremental.content_id(n, incremental.digest(base[n]), styles, incremental.digest(svg),
+                                          cache.toolchain) for n in names]
 
-    def render(i, kind, text, style):
-        with lock:
-            port = next(ports)
-            n = attempts[(i, kind)] = attempts.get((i, kind), 0) + 1
-        unit = path / f"unit{i}-{kind}{n}"
-        unit.mkdir()
-        unit.joinpath(names[i]).write_text(text)
-        unit.joinpath("layout.css").write_text(style)
-        shutil.copy2(path / "pulse.svg", unit / "pulse.svg")
-        unit.joinpath("vivliostyle.config.json").write_text(json.dumps(
-            dict(title="Field instruments", entry=[names[i]], workspaceDir=".")))
-        stages = dict(stages=[])
-        measured(unit, stages, "render", [cli, "build", "-c", "vivliostyle.config.json", "--port", str(port),
-                 "--executable-browser", args.browser, "--timeout", "2147483", "-o", "unit.pdf"])
-        pdf = unit / "unit.pdf"
+    def inspect(i, pdf, where):
+        """Kept length and local anchors of a unit PDF, checked against the contract."""
         info = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
         pages = int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
         anchors, _ = logical.logical(logical.destinations(pdf))
         anchors.pop(logical.START, None)
         kept = pages if i == last else pages - 1
         if kept < 1 or any(p > kept for p in anchors.values()):
-            raise RuntimeError(f"{unit}: destination on the dropped sentinel page")
+            raise RuntimeError(f"{where}: destination on the dropped sentinel page")
         missing = targets[names[i]] - anchors.keys()
         if missing:
-            raise RuntimeError(f"{unit}: no destination for exposed targets {sorted(missing)[:5]}")
-        return dict(length=kept, anchors=anchors, pages=pages, pdf=pdf, port=port, unit=unit.name,
-                    seconds=stages["stages"][0]["seconds"], render=stages["stages"][0])
+            raise RuntimeError(f"{where}: no destination for exposed targets {sorted(missing)[:5]}")
+        return dict(length=kept, anchors=anchors, pages=pages, pdf=pdf)
+
+    def render(i, kind, text, style, state=None):
+        with lock:
+            port = next(ports)
+            n = attempts[(i, kind)] = attempts.get((i, kind), 0) + 1
+        unit = path / f"unit{i}-{kind}{n}"
+        unit.mkdir()
+        files = {names[i]: text, "layout.css": style, "pulse.svg": svg,
+                 "vivliostyle.config.json": json.dumps(dict(title="Field instruments", entry=[names[i]],
+                                                            workspaceDir="."))}
+        stages, extra = dict(stages=[]), {}
+        if cache is None:
+            for name, data in files.items():
+                unit.joinpath(name).write_bytes(data if isinstance(data, bytes) else data.encode())
+            measured(unit, stages, "render", [cli, "build", "-c", "vivliostyle.config.json", "--port", str(port),
+                     "--executable-browser", args.browser, "--timeout", "2147483", "-o", "unit.pdf"])
+            pdf = unit / "unit.pdf"
+        else:
+            # A fixed port per unit and kind: the port is part of the cache key.
+            port = args.port + 1 + 2 * i + (kind == "final")
+            job = cache.begin(names[i], kind, files, port, incremental.digest(base[names[i]]), state)
+            measured(unit, stages, "unit-render", job["argv"])
+            status = incremental.outcome(unit / "unit-render.log")
+            reasons, unexplained, pdf = cache.finish(job, status, content[i])
+            extra = dict(status=status, entry=job["entry"], reasons=reasons)
+            with lock:
+                events.append(dict(unit=i, document=names[i], kind=kind, attempt=n, status=status,
+                                   entry=job["entry"], reasons=reasons, unexplained=unexplained,
+                                   seconds=stages["stages"][0]["seconds"]))
+        result = inspect(i, pdf, unit)
+        return dict(result, port=port, unit=unit.name, seconds=stages["stages"][0]["seconds"],
+                    render=stages["stages"][0], **extra)
 
     def measure_unit(i):
         return render(i, "measure", base[names[i]], css)
@@ -369,28 +408,54 @@ def build(path, record, args, cli):
         labels = labels_for([known[j]["length"] for j in range(body or 0)], body)
         # The first unit starts at 1 and the body unit at label 1 by its own reset.
         text, style = start(base[names[i]], labels.number(first)), css
+        shown = {}
         if i in users:
-            pages = global_pages({j: known[j] for j in range(last)}, [known[j]["length"] for j in range(last)])
-            text, style = number(text, printed(pages, labels)), literal
-        result = render(i, "final", text, style)
+            pages = printed(global_pages({j: known[j] for j in range(last)},
+                                         [known[j]["length"] for j in range(last)]), labels)
+            text, style = number(text, pages), literal
+            linked = {m[2] for m in LINK.findall(text)}
+            shown = {a: p for a, p in pages.items() if a in linked}
+        state = dict(start=first, parity="recto" if first % 2 else "verso", label=labels.label(first),
+                     counter=labels.number(first), printed=shown)
+        result = render(i, "final", text, style, state)
         folios(result["pdf"], first, result["length"], labels)
         return dict(result, start=first, label=labels.label(first))
 
+    seed = {}
+    if cache is not None:
+        # Never the last unit: nothing depends on its length before its final.
+        for i in range(last):
+            pdf = cache.seed(names[i], content[i])
+            if pdf is not None:
+                seed[i] = dict(inspect(i, pdf, pdf), unit=f"seed:{cache.slot(names[i], 'final')}")
     begin = time.monotonic()
-    finals, known, timeline = schedule(count, args.workers, measure_unit, final_unit, args.schedule)
+    finals, known, timeline = schedule(count, args.workers, measure_unit, final_unit, args.schedule, seed)
     finals, extra = converge(count, args.workers, final_unit, finals, known)
     rendered = time.monotonic()
     units = [dict(pdf=finals[i]["pdf"], document=names[i], pages=finals[i]["length"]) for i in range(count)]
-    report = assemble.assemble(units, path / "book.pdf", f"http://localhost:{args.port}/vivliostyle/book.html", path)
+    partial = path / "book.pdf.partial"
+    report = assemble.assemble(units, partial, f"http://localhost:{args.port}/vivliostyle/book.html", path)
+    partial.replace(path / "book.pdf")  # Published only after assembly and its structure check.
     done = time.monotonic()
-    keep = ("unit", "length", "pages", "start", "label", "port", "seconds", "render")
+    keep = ("unit", "length", "pages", "start", "label", "port", "seconds", "render", "status", "reasons")
     record.update(
         partition=dict(items=names, cross_item_links=crossing, incoming_strings=carried,
                        exposed_targets={k: len(v) for k, v in targets.items()}, consumers=users),
         schedule=dict(policy=args.schedule, workers=args.workers, convergence_rerenders=extra,
                       timeline=timeline, renders=len(timeline) + extra * count),
-        units=[{k: finals[i][k] for k in keep} for i in range(count)],
+        units=[{k: finals[i][k] for k in keep if k in finals[i]} for i in range(count)],
         measures={i: {k: known[i][k] for k in keep if k in known[i]} for i in known
                   if known[i] is not finals.get(i)},
         assembly=dict(report, seconds=done - rendered),
         units_wall_seconds=rendered - begin, assembled=True)
+    if cache is not None:
+        final_renders = {e["document"] for e in events if e["kind"] == "final" and e["status"] == "rendered"}
+        record["incremental"] = dict(
+            cache=str(cache.root), schema=incremental.SCHEMA, seeded=sorted(names[i] for i in seed),
+            rendered=sorted({e["document"] for e in events if e["status"] == "rendered"}),
+            rendered_finals=sorted(final_renders),
+            reused_finals=sorted(n for n in names if n not in final_renders),
+            measures_rendered=sorted(e["document"] for e in events
+                                     if e["kind"] == "measure" and e["status"] == "rendered"),
+            renders=sum(e["status"] == "rendered" for e in events), reuses=sum(e["status"] == "reused" for e in events),
+            unexplained=[e for e in events if e["unexplained"]], events=events, fallback=None)

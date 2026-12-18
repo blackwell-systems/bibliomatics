@@ -1,0 +1,327 @@
+"""PL3 incremental unit reuse: edits, identity, invalidation and cache recovery.
+
+Fast and render-free. The cache tests drive the real ``bibliomatics
+render-cache`` with a stand-in renderer that copies a small valid PDF; they
+are skipped when the tool or qpdf is not available.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+
+import edits
+from fixture import HERE, index_terms, manuscript
+import incremental
+import unitplan
+from test_assembly import pdf as small_pdf
+
+TOOL = HERE.parents[1] / "build/bibliomatics"
+TOOLCHAIN = dict(renderer=dict(cli="test"), viewer_sha256="v", browser="b")
+
+
+class Edits(unittest.TestCase):
+    def test_every_case_is_deterministic_and_local(self):
+        for scale, chapters in ((16, 8), (100, 8), (500, 48)):
+            base = manuscript(scale, chapters)
+            k = edits.chapter(chapters)
+            for case in edits.CASES:
+                text = edits.manuscript(base, case, chapters)
+                self.assertEqual(text, edits.manuscript(base, case, chapters))
+                if case == "style":
+                    self.assertEqual(text, base)
+                    continue
+                self.assertNotEqual(text, base, case)
+                # Everything before the edited chapter is unchanged.
+                cut = base.index(f"[#unit-{k}]")
+                self.assertEqual(text[:cut], base[:cut], case)
+
+    def test_case_contents(self):
+        base, chapters = manuscript(100, 8), 8
+        k = edits.chapter(chapters)
+        length = edits.manuscript(base, "length", chapters)
+        self.assertEqual(len(length), len(base))
+        self.assertIn(f"Station {k:02}-0000 records current", length)
+        for case, pages in (("grow", 2), ("parity", 1)):
+            text = edits.manuscript(base, case, chapters)
+            self.assertEqual(text.count("[.station]") - base.count("[.station]"), pages)
+            # Inserted directly after the first station of the edited chapter.
+            first = text.index(f"Station {k:02}-0000 ")
+            self.assertLess(first, text.index(f"Station {k:02}-E0 "))
+            self.assertLess(text.index(f"Station {k:02}-E0 "), text.index(f"Station {k:02}-0001 "))
+        moved = edits.manuscript(base, "anchor", chapters)
+        sentence = f"Record ((Sensor {k})) using ((Channel {k}))."
+        self.assertEqual(moved.count(sentence), 1)
+        self.assertLess(moved.index(f"Station {k:02}-0003 "), moved.index(sentence))
+        self.assertLess(moved.index(sentence), moved.index(f"[#unit-{k + 1}]"))
+        self.assertEqual(moved.count("--"), base.count("--"))
+        index = edits.manuscript(base, "index", chapters)
+        self.assertIn(f"((Gauge {k}))", index)
+        self.assertEqual(edits.terms(chapters), index_terms(chapters))
+        terms = edits.terms(chapters, "index")
+        self.assertEqual(len(terms), 2 * chapters + 1)
+        self.assertEqual(terms, sorted(terms, key=str.lower))
+        self.assertIn("PL3 shared style edit", edits.stylesheet("a {}", "style"))
+        self.assertEqual(edits.stylesheet("a {}", "grow"), "a {}")
+        with self.assertRaises(ValueError):
+            edits.manuscript(base, "unknown", chapters)
+        with self.assertRaises(ValueError):
+            edits.replace_once("a a", "a", "b")
+
+    def test_single_station_chapters(self):
+        # At scale 16 every chapter has one station and no open blocks.
+        base = manuscript(16, 8)
+        moved = edits.manuscript(base, "anchor", 8)
+        self.assertLess(moved.index("Station 04-0000 "), moved.index("Record ((Sensor 4))"))
+        self.assertLess(moved.index("Record ((Sensor 4))"), moved.index("[#unit-5]"))
+        last = edits.manuscript(manuscript(100, 8), "anchor", 8)
+        self.assertIn("Record ((Sensor 4))", last)
+
+    def test_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "book.adoc").write_text(manuscript(100, 8))
+            (path / "layout.css").write_text("a {}\n")
+            edits.apply(path, None, 8)
+            self.assertEqual((path / "book.adoc").read_text(), manuscript(100, 8))
+            edits.apply(path, "style", 8)
+            self.assertIn("font-style: italic", (path / "layout.css").read_text())
+            with self.assertRaises(ValueError):
+                edits.apply(path, "unknown", 8)
+
+
+def parts(**change):
+    state = dict(start=11, parity="recto", label="11", counter=11, printed={"a": 3, "b": 5})
+    state.update(change.pop("incoming", {}))
+    base = dict(document="part2.html", kind="final", source="s", style="c", assets="i", toolchain="t", port=9)
+    base.update(change)
+    return incremental.components(incoming=state, files={"part2.html": base["source"]}, **base)
+
+
+class Identity(unittest.TestCase):
+    def test_reasons(self):
+        a = parts()
+        self.assertEqual(incremental.changes(a, parts()), [])
+        self.assertEqual(incremental.changes(None, a), ["no prior identity"])
+        self.assertEqual(incremental.changes(a, parts(source="t")), ["source"])
+        self.assertEqual(incremental.changes(a, parts(style="d")), ["style"])
+        self.assertEqual(incremental.changes(a, parts(toolchain="u")), ["toolchain"])
+        self.assertEqual(incremental.changes(a, parts(incoming=dict(start=13, label="13", counter=13))),
+                         ["start 11->13", "label 11->13", "counter 11->13"])
+        self.assertEqual(incremental.changes(a, parts(incoming=dict(printed={"a": 3, "b": 7, "c": 9}))),
+                         ["printed pages (2 targets)"])
+        other = dict(a, files={"part2.html": "x"})
+        self.assertEqual(incremental.changes(a, other), ["input files"])
+
+    def test_content_ignores_incoming_state(self):
+        a = incremental.content_id("part2.html", "s", ["c", "l"], "i", "t")
+        self.assertEqual(a, incremental.content_id("part2.html", "s", ["c", "l"], "i", "t"))
+        for changed in (("part3.html", "s", ["c", "l"], "i", "t"), ("part2.html", "x", ["c", "l"], "i", "t"),
+                        ("part2.html", "s", ["c", "m"], "i", "t"), ("part2.html", "s", ["c", "l"], "j", "t"),
+                        ("part2.html", "s", ["c", "l"], "i", "u")):
+            self.assertNotEqual(a, incremental.content_id(*changed))
+
+    def test_seeded_schedule_skips_measures(self):
+        lengths = [2, 8, 6, 6, 4, 7]
+        log, lock = [], threading.Lock()
+
+        def measure(i):
+            with lock:
+                log.append(("measure", i))
+            return dict(length=lengths[i], anchors={f"a{i}": 1})
+
+        def final(i, known):
+            with lock:
+                log.append(("final", i))
+            return dict(length=lengths[i], anchors={f"a{i}": 1})
+        seed = {i: dict(length=lengths[i], anchors={f"a{i}": 1}) for i in (0, 1, 2, 4)}
+        for policy in unitplan.POLICIES:
+            for workers in (1, 2):
+                log.clear()
+                finals, known, _ = unitplan.schedule(6, workers, measure, final, policy, seed)
+                self.assertEqual(sorted(finals), list(range(6)))
+                measured = {i for kind, i in log if kind == "measure"}
+                self.assertFalse(measured & set(seed), (policy, workers, log))
+        # A seed that disagrees with the final render is refused.
+        bad = {**seed, 1: dict(length=4, anchors={"a1": 1})}
+        with self.assertRaisesRegex(RuntimeError, "differently"):
+            unitplan.schedule(6, 1, measure, final, "pipelined", bad)
+        with self.assertRaises(ValueError):
+            unitplan.schedule(6, 1, measure, final, "pipelined", {5: seed[0]})
+
+
+class Entries(unittest.TestCase):
+    """Entry inspection and fault injection on synthetic cache files."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.cache = incremental.UnitCache(self.root, TOOL, "cli", "browser", TOOLCHAIN)
+        for doc in ("part1.html", "part2.html", "part3.html"):
+            self.entry(doc, f"%PDF {doc}".encode(), parts(document=doc))
+
+    def entry(self, doc, data, components, key="k"):
+        pdf = self.root / incremental.UnitCache.slot(doc, "final")
+        pdf.parent.mkdir(parents=True, exist_ok=True)
+        pdf.write_bytes(data)
+        sha = incremental.digest(data)
+        pdf.with_name("final.pdf.cache.json").write_text(json.dumps(dict(key=key + doc, output_sha256=sha)))
+        self.cache.publish(incremental.UnitCache.slot(doc, "final"), components, "content-" + doc)
+
+    def test_inspect(self):
+        slot = incremental.UnitCache.slot("part1.html", "final")
+        entry, prior = self.cache.inspect(slot)
+        self.assertEqual(entry, "intact")
+        self.assertEqual(prior["components"]["document"], "part1.html")
+        self.assertEqual(self.cache.seed("part1.html", "content-part1.html"), self.root / slot)
+        self.assertIsNone(self.cache.seed("part1.html", "other"))
+        meta = self.root / "units/part1/final.pdf.cache.json"
+        record = json.loads(meta.read_text())
+        meta.write_text(json.dumps(dict(record, key="changed")))
+        self.assertEqual(self.cache.inspect(slot), ("foreign", None))
+        meta.write_text("{")
+        self.assertEqual(self.cache.inspect(slot), ("no-metadata", None))
+        meta.write_text(json.dumps(record))
+        (self.root / slot).write_bytes(b"%PDF changed")
+        self.assertEqual(self.cache.inspect(slot), ("corrupted", None))
+        self.assertIsNone(self.cache.seed("part1.html", "content-part1.html"))
+        (self.root / slot).unlink()
+        self.assertEqual(self.cache.inspect(slot), ("missing", None))
+
+    def test_classify(self):
+        slot = incremental.UnitCache.slot("part1.html", "final")
+        entry, prior = self.cache.inspect(slot)
+        new = prior["components"]
+        self.assertEqual(self.cache.classify(slot, entry, prior, new, "reused"), ([], False))
+        self.assertEqual(self.cache.classify(slot, entry, prior, new, "rendered"), ([], True))
+        moved = dict(new, incoming=dict(new["incoming"], start=13))
+        self.assertEqual(self.cache.classify(slot, entry, prior, moved, "rendered"), (["start 11->13"], False))
+        with self.assertRaisesRegex(RuntimeError, "identity changed"):
+            self.cache.classify(slot, entry, prior, moved, "reused")
+        with self.assertRaisesRegex(RuntimeError, "corrupted"):
+            self.cache.classify(slot, "corrupted", None, moved, "reused")
+        self.assertEqual(self.cache.classify(slot, "missing", None, moved, "rendered"), (["entry missing"], False))
+
+    def test_damage(self):
+        faults = dict(missing="part1.html", corrupted="part2.html")
+        self.assertEqual(incremental.damage(self.root, faults), ["part1.html", "part2.html"])
+        self.assertEqual(self.cache.inspect("units/part1/final.pdf")[0], "missing")
+        self.assertEqual(self.cache.inspect("units/part2/final.pdf")[0], "corrupted")
+
+    def test_damage_stale_and_interrupted(self):
+        self.entry("part4.html", b"%PDF part4.html", parts(document="part4.html"))
+        faults = dict(stale="part1.html", interrupted="part2.html")
+        incremental.damage(self.root, faults)
+        entry, prior = self.cache.inspect("units/part1/final.pdf")
+        # A complete entry for other inputs: intact, but its identity differs.
+        self.assertEqual(entry, "intact")
+        self.assertIn("document", incremental.changes(prior["components"], parts(document="part1.html")))
+        self.assertEqual(self.cache.inspect("units/part2/final.pdf")[0], "missing")
+        self.assertTrue((self.root / "units/part2/.booktool-render-interrupted/final.pdf").is_file())
+        with self.assertRaises(ValueError):
+            incremental.damage(self.root, dict(unknown="part3.html"))
+
+
+FAKE_CLI = """#!/bin/sh
+# Stand-in renderer: copies a valid PDF; optionally waits to be interrupted.
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then out=$2; fi
+  shift
+done
+if [ -f "$FAKE_SLOW" ]; then touch "$FAKE_SLOW.started"; sleep 30; fi
+cp "$FAKE_PDF" "$out"
+"""
+
+
+@unittest.skipUnless(TOOL.is_file() and shutil.which("qpdf"), "build/bibliomatics and qpdf are required")
+class RenderCache(unittest.TestCase):
+    """The #49 render cache decides reuse; the harness explains it."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        small_pdf(self.tmp / "unit.pdf", 2, {"": 0}, {})
+        cli = self.tmp / "fake-cli"
+        cli.write_text(FAKE_CLI)
+        cli.chmod(0o755)
+        self.env = dict(os.environ, FAKE_PDF=str(self.tmp / "unit.pdf"), FAKE_SLOW=str(self.tmp / "slow"))
+        self.cache = incremental.UnitCache(self.tmp / "cache", TOOL, cli, "/bin/true", TOOLCHAIN)
+
+    def files(self, text="<html>unit</html>", css="a {}"):
+        return {"part2.html": text, "layout.css": css, "pulse.svg": b"<svg/>", "vivliostyle.config.json": "{}"}
+
+    def run_unit(self, files=None, start=11):
+        state = dict(start=start, parity="recto", label=str(start), counter=start, printed={})
+        job = self.cache.begin("part2.html", "final", files or self.files(), 15000, "source", state)
+        out = subprocess.run(job["argv"], env=self.env, capture_output=True, text=True, check=True)
+        log = self.tmp / "log"
+        log.write_text(out.stdout)
+        status = incremental.outcome(log)
+        reasons, unexplained, pdf = self.cache.finish(job, status, "content")
+        self.assertFalse(unexplained)
+        return status, job["entry"], reasons, pdf
+
+    def test_reuse_and_invalidation(self):
+        status, entry, reasons, pdf = self.run_unit()
+        self.assertEqual((status, entry, reasons), ("rendered", "missing", ["entry missing"]))
+        self.assertEqual(self.run_unit()[:3], ("reused", "intact", []))
+        self.assertEqual(self.run_unit(start=13)[:3], ("rendered", "intact", ["start 11->13", "label 11->13",
+                                                                              "counter 11->13"]))
+        self.assertEqual(self.run_unit(start=13)[0], "reused")
+        self.assertEqual(self.run_unit(self.files(css="b {}"), 13)[:3], ("rendered", "intact", ["style"]))
+        self.assertEqual(self.run_unit(self.files(text="<html>edited</html>", css="b {}"), 13)[:3],
+                         ("rendered", "intact", ["input files"]))
+        # Faults on the current entry: each is detected and rendered again.
+        current = self.files(text="<html>edited</html>", css="b {}")
+        data = bytearray(pdf.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        pdf.write_bytes(bytes(data))
+        self.assertEqual(self.run_unit(current, 13)[:2], ("rendered", "corrupted"))
+        pdf.unlink()
+        self.assertEqual(self.run_unit(current, 13)[:2], ("rendered", "missing"))
+        meta = pdf.with_name("final.pdf.cache.json")
+        meta.write_text(json.dumps(dict(json.loads(meta.read_text()), key="0" * 64)))
+        self.assertEqual(self.run_unit(current, 13)[:2], ("rendered", "foreign"))
+        self.assertEqual(self.run_unit(current, 13)[0], "reused")
+
+    def test_interrupted_render_publishes_nothing(self):
+        _, _, _, pdf = self.run_unit()
+        before = pdf.read_bytes()
+        meta = pdf.with_name("final.pdf.cache.json").read_text()
+        (self.tmp / "slow").touch()
+        state = dict(start=13, parity="recto", label="13", counter=13, printed={})
+        job = self.cache.begin("part2.html", "final", self.files(), 15000, "source", state)
+        proc = subprocess.Popen(job["argv"], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.monotonic() + 20
+        while not (self.tmp / "slow.started").exists():
+            self.assertLess(time.monotonic(), deadline, "stand-in renderer did not start")
+            time.sleep(0.05)
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=30)
+        self.assertNotEqual(proc.returncode, 0)
+        # The previous complete entry is untouched and no staging output remains.
+        self.assertEqual(pdf.read_bytes(), before)
+        self.assertEqual(pdf.with_name("final.pdf.cache.json").read_text(), meta)
+        self.assertEqual([p.name for p in pdf.parent.iterdir() if p.name.startswith(".booktool-render-")], [])
+        (self.tmp / "slow").unlink()
+        status, entry, reasons, _ = self.run_unit(start=13)
+        self.assertEqual((status, entry), ("rendered", "intact"))
+        self.assertEqual(reasons[0], "start 11->13")
+
+    def test_rejected_pdf_is_not_published(self):
+        (self.tmp / "unit.pdf").write_bytes(b"not a pdf")
+        state = dict(start=11, parity="recto", label="11", counter=11, printed={})
+        job = self.cache.begin("part2.html", "final", self.files(), 15000, "source", state)
+        out = subprocess.run(job["argv"], env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertFalse((self.cache.root / job["slot"]).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
