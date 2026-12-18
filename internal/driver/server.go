@@ -3,11 +3,13 @@ package driver
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,8 +58,14 @@ func serveFile(w http.ResponseWriter, r *http.Request, root, rel string) {
 	if t, ok := contentTypes[strings.ToLower(filepath.Ext(name))]; ok {
 		w.Header().Set("Content-Type", t)
 	}
-	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	// No validators: every render must read the files it serves, never a
+	// browser cache entry from another document at the same URL.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = io.Copy(w, f)
 }
 
 // startServer listens on localhost:port.

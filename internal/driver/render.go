@@ -202,6 +202,9 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		{"Page.enable", nil},
 		{"Runtime.enable", nil},
 		{"Network.enable", nil},
+		// A persistent browser renders many documents at the same URLs; the
+		// CLI starts every render with an empty profile, so no cache.
+		{"Network.setCacheDisabled", map[string]any{"cacheDisabled": true}},
 		{"Page.setLifecycleEventsEnabled", map[string]any{"enabled": true}},
 		// puppeteer's page.setViewport({width: 800, height: 600}).
 		{"Emulation.setDeviceMetricsOverride", map[string]any{"mobile": false, "width": 800, "height": 600,
