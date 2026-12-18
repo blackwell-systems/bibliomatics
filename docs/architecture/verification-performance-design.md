@@ -1,11 +1,11 @@
 # Verification performance: faster, reusable, parallel checks (design)
 
-**Status:** approved; items 1 to 5 are implemented (`visual --method
-ranges`, `--receipts`, `--reference-cache`, `visual --workers` and
-`appearances render --gate-workers`), with their acceptance tracked in
-issue #54; item 6 is not started. The admission of items 4 and 5 is shared
-(`internal/admit`). Measurements come from
-`examples/pagination/verifyprobe` on hosted runners (synthetic fixture
+**Status:** approved; items 1 to 6 are implemented (`visual --method
+ranges`, `--receipts`, `--reference-cache`, `visual --workers`,
+`appearances render --gate-workers`, and `units pages` with
+`visual --pages`), with their acceptance tracked in issue #54. The
+admission of items 4 and 5 is shared (`internal/admit`). Measurements come
+from `examples/pagination/verifyprobe` on hosted runners (synthetic fixture
 only).
 
 ## Problem
@@ -264,6 +264,13 @@ units acceptance runs `units pages` on an edit build against its cold
 build. The targeted set must contain every page whose full-report entry
 differs between the two builds' comparisons with the control, and the
 targeted entries must equal the full ones.
+
+*As built (be0d881, e55e86a, bbac494):* as designed above. A page no unit
+holds is always targeted (units leave no gaps, so it does not occur). The
+folio sheet is compared as a whole: when a build's growth makes the sheet
+itself change (as in the trim designs, whose sheets changed when two pages
+were added), every page is targeted; comparing the sheet page by page
+would narrow that.
 
 ## Order of work
 
