@@ -167,6 +167,13 @@ def slots(rules):
     return out
 
 
+def root_color(theme_slots):
+    """The color a theme sets on the root element (last html or :root rule)."""
+    found = [v for (ctx, prop), v in theme_slots.items() if prop == "color" and len(ctx) == 1
+             and {"html", ":root"} & {sel.strip() for sel in ctx[0].split(",")}]
+    return found[-1] if found else None
+
+
 def page_context(ctx):
     return bool(ctx) and ctx[0].startswith("@page")
 
@@ -212,6 +219,11 @@ def contract(primary, derived, images=None):
     for key in sorted(set(sa) | set(sb)):
         ctx, prop = key
         va, vb = sa.get(key), sb.get(key)
+        if page_context(ctx) and prop == "color":
+            # The page context inherits color from the root element: without an
+            # @page color, Core writes the root color on the page and margin
+            # boxes (run 50208476839 inventory, light theme).
+            va, vb = va or root_color(sa), vb or root_color(sb)
         if va == vb:
             continue
         if page_context(ctx):

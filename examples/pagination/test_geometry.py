@@ -56,7 +56,9 @@ class Contract(unittest.TestCase):
                              {("background-color", "rgb(24, 33, 42)"), ("color", "rgb(238, 242, 245)")})
             # Both directions are derivable; dark to light removes the page paint.
             back = contract(dark, light)
-            self.assertEqual({s["value"] for s in back["pageSet"]}, {None})
+            # The light page color is inherited from its root; the background is removed.
+            self.assertEqual({(s["property"], s["value"]) for s in back["pageSet"]},
+                             {("background-color", None), ("color", "rgb(23, 33, 43)")})
             self.assertIn("rgb(24, 33, 42)", back["residue"])
             # The dark page color is the light code background, so it is no residue.
             self.assertNotIn("rgb(238, 242, 245)", back["residue"])
