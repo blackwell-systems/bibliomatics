@@ -1,7 +1,6 @@
 package units
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
@@ -110,13 +109,5 @@ func TestViewTopFailsClosed(t *testing.T) {
 	}
 	if got, err := viewTop(0, 0, base, 596); err != nil || got != driver.FormatReal(base) {
 		t.Fatalf("page origin: %s %v", got, err)
-	}
-}
-
-// Assembly composes the measurement into its inspection script as a
-// function: the driver's script must stay an immediately invoked one.
-func TestShownTargetsScriptIsInvoked(t *testing.T) {
-	if !strings.HasPrefix(driver.ShownTargetsScript, "(() => {") || !strings.HasSuffix(driver.ShownTargetsScript, "})()") {
-		t.Fatal("driver.ShownTargetsScript is no longer an immediately invoked arrow function")
 	}
 }

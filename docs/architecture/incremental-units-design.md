@@ -659,10 +659,12 @@ reproduced all 56,732 checked destinations, units and controls, at four
 page geometries.
 
 **Assembly.** Every unit render measures its destination targets' tops
-(page map, `driver.ShownTargetsScript`: each page container shown on its
-own in the current media, nothing injected, every style attribute restored
-before the print, which leaves the printed PDF unchanged; the units-driver
-workflow checks that on every run).
+(page map, `positionsScript`: the viewer's print rules for page containers
+applied for the measurement and removed before the print, which leaves the
+printed PDF unchanged, the units-driver workflow checks that on every run;
+tops come out in unscaled CSS px on the 1/512 px grid. The driver's
+`ShownTargetsScript` reads the shown page in screen media, where the
+viewer's output scale multiplies every top, so it is not used here).
 Assembly reads B from each unit's document destination, and for every named
 destination:
 

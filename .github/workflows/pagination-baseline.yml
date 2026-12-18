@@ -1170,14 +1170,15 @@ jobs:
         if: always()
         run: |
           # Units renders measure every destination target before printing
-          # (driver.ShownTargetsScript). Print the cold
+          # (positionsScript, internal/units/pagemap.go). Print the cold
           # control's edition with the driver with and without that
           # measurement: the PDFs must be identical but for /ID and dates.
           test -f build/units/control/run0/book.html || { echo "::error::no control edition"; exit 1; }
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
-          awk '/^const ShownTargetsScript = `/ {f = 1; sub(/^const ShownTargetsScript = `/, ""); print; next}
-               f && /^}\)\(\)`$/ {print "})()"; exit} f {print}' internal/driver/targets.go > build/measure.js
+          awk '/^const positionsScript = `/ {f = 1; sub(/^const positionsScript = `/, ""); print; next}
+               f && /^}`$/ {print "}"; exit} f {print}' internal/units/pagemap.go > build/positions.js
+          { printf '('; cat build/positions.js; printf ')()'; } > build/measure.js
           for v in plain measured; do
             extra=(); [ "$v" = measured ] && extra=(--inspect build/measure.js)
             build/driverprobe --browser "$CHROME" --viewer-lib "$viewer" --entry build/units/control/run0/book.html \
