@@ -33,6 +33,11 @@ type Options struct {
 	// Set, if given, prints every listed appearance from the one layout
 	// instead of printing the document once.
 	Set *Set
+	// IsolatedContext renders in a browser context of its own (as an
+	// incognito window), created for the render and disposed after it, so
+	// concurrent renders never share a renderer process or storage. Its
+	// equivalence with the CLI must be proved before it is relied on.
+	IsolatedContext bool
 	// Server, if given, serves the render instead of a server of its own:
 	// the entry must be a file directly in the server's document directory,
 	// and Port and ViewerLib must be zero or the server's. Renders may share
@@ -181,7 +186,22 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 	var target struct {
 		TargetID string `json:"targetId"`
 	}
-	if err := b.conn.callContext(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &target); err != nil {
+	create := map[string]any{"url": "about:blank"}
+	if o.IsolatedContext {
+		var bc struct {
+			ID string `json:"browserContextId"`
+		}
+		if err := b.conn.callContext(ctx, "", "Target.createBrowserContext", map[string]any{"disposeOnDetach": true}, &bc); err != nil {
+			return nil, err
+		}
+		defer func() {
+			closing, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = b.conn.callContext(closing, "", "Target.disposeBrowserContext", map[string]any{"browserContextId": bc.ID}, nil)
+		}()
+		create["browserContextId"] = bc.ID
+	}
+	if err := b.conn.callContext(ctx, "", "Target.createTarget", create, &target); err != nil {
 		return nil, err
 	}
 	defer func() {

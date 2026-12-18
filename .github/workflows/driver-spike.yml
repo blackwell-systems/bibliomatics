@@ -66,6 +66,16 @@ jobs:
           python3 examples/pagination/driver_spike.py --browser "$CHROME" --out build/driver \
             --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
             --scale "$SCALE" --chapters "$CHAPTERS"
+      - name: Concurrent tabs in one browser, shared and isolated contexts
+        run: |
+          viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
+          for mode in shared isolated; do
+            flag=""; [ "$mode" = isolated ] && flag=--isolated
+            build/driverprobe --browser "$CHROME" --viewer-lib "$viewer" --entry build/driver/light/book.html \
+              --port 14572 --tabs 2 $flag --out "build/driver/tabs-$mode.pdf" --report "build/driver/tabs-$mode.json"
+            jq -c '{tabs, isolated, sequential_seconds, concurrent_seconds, concurrent_wall_seconds,
+                    process_types_idle, process_types_peak}' "build/driver/tabs-$mode.json"
+          done
       - name: Summary
         if: always()
         run: |
