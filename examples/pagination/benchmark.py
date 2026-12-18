@@ -478,7 +478,8 @@ def run(path, record, args):
     if args.footnotes == "paged":
         notes = {int(n): text for n, text in json.loads((path/"footnotes.json").read_text()).items()}
         record["footnote_pages"] = designs.footnote_placement(anchors, pages, notes)
-    terms = edits.terms(args.chapters, args.edit)
+    # Index terms of the (edited) fixture, with any a PL3 unit design adds.
+    terms = sorted(edits.terms(args.chapters, args.edit) + unitdesigns.terms(unitdesigns.parse(args.units_design)), key=str.lower)
     save(path/"manifest.json", expectations(pages, targets, args.port, names, args.chapters, printed.body or 1, terms))
     begin = time.monotonic()
     record["tagging"] = tagging.check(pdf)
