@@ -22,9 +22,9 @@ on:
         type: choice
         options: ['152.0.7977.75', '159.0.8154.112']
         default: '152.0.7977.75'
-      pages:
-        description: Printed page indices (0-based) to probe, comma-separated
-        default: '0,1,100,199,200,201,202,203,204'
+      probes:
+        description: "Probe sets, ';'-separated, each PAGES@BASE:COUNT (PAGES 'all' or 0-based indices)"
+        default: 'all@300:512;0,1,50,100,150@60:512;0,1,50,100,150@700:512'
       targets:
         description: Target fragments to report, comma-separated
         default: '_footnotedef_10,_footnotedef_23'
@@ -39,7 +39,7 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       CHROME_VERSION: ${{ inputs.chrome }}
-      PAGES: ${{ inputs.pages }}
+      PROBES: ${{ inputs.probes }}
       TARGETS: ${{ inputs.targets }}
       TZ: UTC
       LC_ALL: C.UTF-8
@@ -85,9 +85,10 @@ jobs:
           python3 examples/pagination/snap_probe.py --browser "$CHROME" --out build/snap/digits-control \
             --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
             --entry build/units/digits-control/run0/book.html --control-pdf build/units/digits-control/run0/book.pdf \
-            --pages "$PAGES" --targets "$TARGETS"
+            --probes "$PROBES" --targets "$TARGETS"
           jq '{document_top, destinations_equal: (.destinations_equal | del(.sample)), control_equal: (.control_equal // {} | del(.sample)),
-               shown_equal, probes_injected, offsets, targets_detail}' build/snap/digits-control/report.json
+               shown_equal, probes_injected, offsets_equal, offsets: (.offsets.cli | map([.page, .base, .lo_512, .hi_512])),
+               targets_detail}' build/snap/digits-control/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

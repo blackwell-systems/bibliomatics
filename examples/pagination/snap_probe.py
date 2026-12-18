@@ -43,18 +43,21 @@ def document_top(dests):
     return None
 
 
-def offsets(dests, base, top):
-    """Per page: the interval [lo, hi) of o_K consistent with every probe."""
-    pages = {}
+def offsets(dests, sets, top):
+    """Per page and probe set: the interval [lo, hi) of o_K consistent with
+    every probe (the floored px is the nearest integer to (top - y) / 0.75,
+    which removes the real formatting of the two tops)."""
+    found = {}
     for name, d in dests.items():
         if "snapprobe-" not in name:
             continue
-        k, j = map(int, name.split("snapprobe-", 1)[1].split("-"))
-        t = base + j / 512
-        f = (top - d[3]) / 0.75
-        lo, hi = pages.get(k, (float("-inf"), float("inf")))
-        pages[k] = (max(lo, f - t), min(hi, f + 1 - t))
-    return {k: dict(lo=lo, hi=hi, width=hi - lo, model=(k + 11) / 4096) for k, (lo, hi) in sorted(pages.items())}
+        k, s, j = map(int, name.split("snapprobe-", 1)[1].split("-"))
+        t = sets[s]["base"] + j / 512
+        f = round((top - d[3]) / 0.75)
+        lo, hi = found.get((k, s), (float("-inf"), float("inf")))
+        found[(k, s)] = (max(lo, f - t), min(hi, f + 1 - t))
+    return [dict(page=k, set=s, base=sets[s]["base"], lo=lo, hi=hi, lo_512=lo * 512, hi_512=hi * 512,
+                 model=(k + 11) / 4096) for (k, s), (lo, hi) in sorted(found.items())]
 
 
 def main():
@@ -66,11 +69,10 @@ def main():
     parser.add_argument("--entry", type=Path, required=True, help="the HTML entry to print")
     parser.add_argument("--single-doc", action="store_true", help="render only the entry (as units render a unit)")
     parser.add_argument("--port", type=int, default=14571)
-    parser.add_argument("--pages", default="", help="page indices (0-based) to probe, comma-separated")
+    parser.add_argument("--probes", default="", help="probe sets, ';'-separated, each PAGES@BASE:COUNT with PAGES "
+                        "'all' or comma-separated 0-based page indices (for example 'all@300:512;0,100@100:512')")
     parser.add_argument("--targets", default="", help="target fragments to report, comma-separated")
     parser.add_argument("--control-pdf", type=Path, help="optional: the entry's own earlier CLI render, to check this one reproduces it")
-    parser.add_argument("--base", type=float, default=300.0)
-    parser.add_argument("--count", type=int, default=1024)
     args = parser.parse_args()
     benchmark.use_renderer(geometry.RENDERER)
     browser = args.browser.resolve(strict=True)
@@ -79,18 +81,23 @@ def main():
     viewer_lib = renderer / "@vivliostyle/viewer/lib"
     out = args.out.resolve()
     out.mkdir(parents=True)
-    pages = [int(p) for p in args.pages.split(",") if p]
+    sets = []
+    for spec_text in filter(None, args.probes.split(";")):
+        where, rest = spec_text.split("@")
+        base, count = rest.split(":")
+        sets.append(dict(pages="all" if where == "all" else [int(p) for p in where.split(",")],
+                         base=float(base), count=int(count)))
     wanted = [t for t in args.targets.split(",") if t]
-    instrument = dict(pages=pages, base=args.base, count=args.count)
+    instrument = sets
     single = ["--single-doc"] if args.single_doc else []
-    report = dict(schema_version=1, entry=str(entry), single_doc=args.single_doc, port=args.port, pages=pages,
-                  base=args.base, count=args.count, targets=wanted)
+    report = dict(schema_version=1, entry=str(entry), single_doc=args.single_doc, port=args.port, probes=sets,
+                  targets=wanted)
     try:
         report["identity"] = benchmark.identity(browser)
         spec = out / "spec.json"
         spec.write_text(json.dumps(dict(chunk=geometry.CHUNK[0], sha256=geometry.CHUNK[1],
                                         report=str(out / "cli-measure.json"),
-                                        instrument=dict(instrument, output=str(out / "cli-probes.pdf")))))
+                                        instrument=dict(sets=instrument, output=str(out / "cli-probes.pdf")))))
         subprocess.run(["node", "--import", str(HERE / "origin_hook.mjs"),
                         str(renderer / "@vivliostyle/cli/dist/cli.js"), "build", entry.name, *single, "--port",
                         str(args.port), "--executable-browser", str(browser), "--timeout", "2147483",
@@ -120,8 +127,10 @@ def main():
         if args.control_pdf:
             report["control_equal"] = origin_probe.compare_dests(origin_probe.destinations(args.control_pdf.resolve()),
                                                                  dests["cli"])
-        report["offsets"] = dict(cli=offsets(dests["cli-probes"], args.base, tops["cli-probes"]),
-                                 driver=offsets(dests["driver-probes"], args.base, tops["driver-probes"]))
+        report["offsets"] = dict(cli=offsets(dests["cli-probes"], sets, tops["cli-probes"]),
+                                 driver=offsets(dests["driver-probes"], sets, tops["driver-probes"]))
+        report["offsets_equal"] = [(o["lo"], o["hi"]) for o in report["offsets"]["cli"]] == \
+            [(o["lo"], o["hi"]) for o in report["offsets"]["driver"]]
 
         def shown(m):
             return {suffix(t[0]): t for t in m["shown"]["targets"]}
@@ -134,12 +143,10 @@ def main():
                        cli_dest=dests["cli"].get(name), driver_dest=dests["driver"].get(name))
             if name and sc.get(frag):
                 k, t = sc[frag][1], sc[frag][2]
-                row["cli_floor"] = (tops["cli"] - dests["cli"][name][3]) / 0.75
+                row["cli_floor"] = round((tops["cli"] - dests["cli"][name][3]) / 0.75)
                 row["t"] = t
                 row["fraction_below_whole"] = (-t) % 1
-                o = report["offsets"]["cli"].get(k)
-                if o:
-                    row["cli_offset_interval"] = [o["lo"], o["hi"]]
+                row["cli_offset_intervals"] = [[o["base"], o["lo"], o["hi"]] for o in report["offsets"]["cli"] if o["page"] == k]
             rows.append(row)
         report["targets_detail"] = rows
     finally:
