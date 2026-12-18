@@ -91,3 +91,108 @@ gate. Run all existing PDF checks, theme comparisons, index checks and independe
 review on the actual artifacts. A cache hit is not verification. Do not share
 page-bound index outputs between repaginated editions. A real consumer benchmark
 and full release integration are still required.
+
+## Several appearances from one layout (preview)
+
+`bibliomatics appearances` renders N appearances of one edition, for example
+reading themes that differ only in color, from one layout. It lays the
+primary appearance out once in the renderer's viewer, prints it, then changes
+only the paint of the laid-out pages for each other appearance and prints
+again. Each derived PDF is meant to be the same PDF a separate render of that
+appearance would produce. An appearance that cannot share the layout is
+rendered separately by the same command, never derived. The design and its
+evidence are in [geometry reuse](../architecture/geometry-reuse-design.md).
+
+Requirements: Node, a pinned Vivliostyle CLI installation of a supported
+version (currently CLI 11.6.1 with Core 2.47.2 only), a trusted Chromium
+browser, and Poppler for the edition comparison gate. `bibliomatics` never
+installs or changes the renderer.
+
+Configuration (trusted operator input; relative paths are resolved against
+the file's directory):
+
+```json
+{
+  "schema_version": 1,
+  "renderer": {"dir": "node_modules", "browser": "/path/to/chrome", "node": "node"},
+  "port": 14571,
+  "primary": "light",
+  "appearances": [
+    {"name": "light", "entry": "build/light/book.html", "output": "build/book-light.pdf"},
+    {"name": "dark", "entry": "build/dark/book.html", "output": "build/book-dark.pdf"}
+  ],
+  "lanes": 1,
+  "mode": "release",
+  "cli_args": ["--size", "A5"],
+  "verify": {"preflight_manifest": "build/pdf-checks.json"}
+}
+```
+
+Each entry is the converted HTML a separate render of that appearance would
+consume, in its own directory with its own stylesheets and images. Every
+render, derived or separate, runs `node <cli.js> build <entry file name>
+--port PORT --executable-browser BROWSER --timeout SECONDS [cli_args] -o
+OUTPUT` in the entry's directory, so compare outputs only with separate
+renders made the same way on the same port (the renderer encodes the port in
+named destinations).
+
+The static contract (`appearances check`, no browser) accepts an appearance
+only when:
+
+* the linked stylesheets are equal after root custom properties are
+  substituted and paint is removed. Paint is a color-valued paint property,
+  a color-valued root custom property, or the color token of a `background`,
+  `border`, `outline`, `column-rule` or `text-decoration` shorthand;
+* the converted HTML is equal except for image `src` values, which must map
+  consistently to relative paths of images with the same intrinsic size (SVG
+  width, height and viewBox; PNG pixel size and density; JPEG pixel size
+  without EXIF). Theme images need distinct file names; a file whose content
+  differs under the same name is refused;
+* every primary color maps to exactly one derived color and is not also used
+  by paint that stays the same, by an inline `style` attribute or by a color
+  attribute;
+* page paint is limited to `@page` background and color.
+
+Anything else is a refusal with a reason: other `@page` selectors,
+margin-box paint, scoped custom properties, `@import`, background images,
+`srcset`, remote resources and unknown constructs.
+
+`appearances render` then:
+
+1. resolves the renderer against a compiled table of supported CLI versions
+   and the digest of the build chunk the embedded loader rewrites in memory.
+   An unknown version or digest renders every appearance separately;
+2. writes the embedded hook and loader to a new private scratch directory
+   and runs the primary render once with the hook preloaded. Before each
+   derived print the hook requires the laid-out geometry fingerprint to equal
+   the primary's, no primary-only color to remain and every theme image to
+   load; afterwards it restores the primary appearance and checks it;
+3. renders every refused appearance separately (or fails with
+   `--no-fallback`);
+4. runs the gates: `pdf-verify` on every output when a preflight manifest is
+   configured, and `pdf-compare --mode edition` of every derived output
+   against the primary output;
+5. publishes the outputs and writes the manifest: each output's SHA-256,
+   whether it was the primary, derived or rendered separately, any refusal
+   reason and every gate result. A gate not run is reported as `not-run`,
+   never as passed.
+
+The in-browser and edition gates prove shared geometry and text, not that
+every color is right. Periodically (for example on release builds) render
+one appearance separately and compare it with its derived output in full
+(edition, a raster of every page and an object comparison); the
+[acceptance workflow](../../.github/workflows/appearances-acceptance.yml)
+does this on a synthetic fixture.
+
+`lanes` (1 to 4, default 1) lays the publication out again in further tabs,
+in parallel, and shares the derived prints among tabs whose layout has the
+primary's exact fingerprint. It trades CPU and memory for wall time.
+
+`mode: draft-untagged` prints without a structure tree, which is faster and
+smaller. Outputs must end in `-draft.pdf`, the manifest marks them as drafts
+and `--release` refuses the mode. Never distribute draft output.
+
+Limits: the in-memory rewrite of the Vivliostyle CLI (AGPL-3.0) must be
+reviewed for licensing before any release that includes this command. Only
+the monolithic path is supported; incremental units and cache integration
+beyond running the command under `render-cache` are research.

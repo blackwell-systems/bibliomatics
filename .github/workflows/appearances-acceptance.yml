@@ -1,0 +1,94 @@
+name: Appearances acceptance
+# `bibliomatics appearances` on the synthetic fixture: five color-only
+# appearances with theme images, each compared with an independent separate
+# render on the same runner and port; a page-size refusal and an unsupported
+# renderer refusal.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'internal/appearance/**'
+      - 'cmd/bibliomatics/appearances.go'
+      - 'examples/pagination/appearances_acceptance.py'
+      - '.github/workflows/appearances-acceptance.yml'
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: Nominal workload (16, 100 or 500 nominal pages)
+        type: choice
+        options: ['16', '100', '500']
+        default: '16'
+      chapters:
+        description: Fixture chapters (48 groups four per sector; scales above 16)
+        type: choice
+        options: ['8', '48']
+        default: '8'
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale || '16' }}
+      CHAPTERS: ${{ inputs.chapters || '8' }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools, the supported and an unsupported renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/renderers/11.6.1/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Unit tests
+        run: |
+          go test ./internal/appearance/ ./cmd/bibliomatics/
+          node --check internal/appearance/assets/hook.mjs
+          node --check internal/appearance/assets/loader.mjs
+      - name: Render five appearances, compare with separate renders, require refusals
+        run: |
+          python3 examples/pagination/appearances_acceptance.py --browser "$CHROME" --out build/appearances \
+            --tool build/bibliomatics --renderer examples/pagination/renderers/11.6.1/node_modules \
+            --unsupported-renderer examples/pagination/node_modules --scale "$SCALE" --chapters "$CHAPTERS"
+      - name: Summary
+        if: always()
+        run: |
+          test -f build/appearances/report.json || exit 0
+          jq '{passed, checks, render_seconds, separate_total_seconds, wide_reason, unsupported_reason,
+               appearances: [.appearances[]? | {name, method, refused, gates}],
+               equivalence: (.equivalence // {} | map_values({passed, edition_exit, logical: .logical.passed,
+                 raster_differing: (.raster.differing | length), raster_pages: .raster.pages,
+                 structure_masked: .structure.masked_differing_lines}))}' build/appearances/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appearances-acceptance-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/appearances/report.json
+            build/appearances/*.json
+            build/appearances/commands.log
+            build/appearances/derived/*.pdf
+            build/appearances/separate/*.pdf
+            build/appearances/compare/
