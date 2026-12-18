@@ -1,0 +1,240 @@
+package units
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func requireQPDF(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("qpdf"); err != nil {
+		t.Skip("qpdf is required")
+	}
+}
+
+// writePDF writes a small classic PDF from object bodies (object n is bodies[n-1]).
+func writePDF(t *testing.T, path string, bodies []string, root int) {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("%PDF-1.7\n")
+	offsets := []int{}
+	for i, body := range bodies {
+		offsets = append(offsets, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, body)
+	}
+	start := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(bodies)+1)
+	for _, o := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(bodies)+1, root, start)
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func dest(port int, doc, anchor string) string {
+	return encodeDest(fmt.Sprintf("http://localhost:%d/vivliostyle/%s#%s", port, doc, anchor))
+}
+
+// unitPDF builds a tagged unit: one paragraph per page owning MCID 0, page
+// "n" has destination <letter><n> for kept pages, an optional URI link on the
+// first page with a Link element, and (direct) marked content owned by the
+// Document element itself.
+func unitPDF(t *testing.T, path string, port int, document string, pages, keep int, link string, direct bool) {
+	t.Helper()
+	var bodies []string
+	add := func(s string) int { bodies = append(bodies, s); return len(bodies) }
+	set := func(n int, s string) { bodies[n-1] = s }
+	catalog, tree, sroot, doc := add(""), add(""), add(""), add("")
+	var kids, elems []int
+	type num struct {
+		key int
+		val string
+	}
+	var nums []num
+	for n := 0; n < pages; n++ {
+		ops := fmt.Sprintf("/P <</MCID 0 >>BDC BT /F1 9 Tf (p%d) Tj ET EMC", n)
+		if direct && n == 0 {
+			ops += " /NonStruct <</MCID 1 >>BDC BT /F1 9 Tf (d) Tj ET EMC"
+		}
+		content := add(fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(ops), ops))
+		page := add("")
+		extraID := ""
+		if n == 0 {
+			extraID = " /ID (node1)"
+		}
+		elem := add(fmt.Sprintf("<< /Type /StructElem /S /P /P %d 0 R /Pg %d 0 R /K 0%s >>", doc, page, extraID))
+		elems = append(elems, elem)
+		annot := ""
+		if link != "" && n == 0 {
+			a := add(fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /StructParent %d /A << /S /URI /URI (%s) >> >>", pages, link))
+			le := add(fmt.Sprintf("<< /Type /StructElem /S /Link /P %d 0 R /K [<< /Type /OBJR /Obj %d 0 R /Pg %d 0 R >>] >>", doc, a, page))
+			elems = append(elems, le)
+			nums = append(nums, num{pages, fmt.Sprintf("%d 0 R", le)})
+			annot = fmt.Sprintf(" /Annots [%d 0 R]", a)
+		}
+		set(page, fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents %d 0 R /StructParents %d%s >>",
+			tree, content, n, annot))
+		kids = append(kids, page)
+		arr := fmt.Sprintf("[%d 0 R]", elem)
+		if direct && n == 0 {
+			arr = fmt.Sprintf("[%d 0 R %d 0 R]", elem, doc)
+		}
+		nums = append(nums, num{n, arr})
+	}
+	var flat []string
+	for _, x := range nums {
+		flat = append(flat, fmt.Sprintf("%d %s", x.key, x.val))
+	}
+	parent := add("<< /Nums [" + strings.Join(flat, " ") + "] >>")
+	ids := add(fmt.Sprintf("<< /Names [(node1) %d 0 R] >>", elems[0]))
+	var elemRefs []string
+	for _, e := range elems {
+		elemRefs = append(elemRefs, fmt.Sprintf("%d 0 R", e))
+	}
+	docKids := strings.Join(elemRefs, " ")
+	pg := ""
+	if direct {
+		docKids += " 1"
+		pg = fmt.Sprintf(" /Pg %d 0 R", kids[0])
+	}
+	set(doc, fmt.Sprintf("<< /Type /StructElem /S /Document /P %d 0 R /K [%s]%s >>", sroot, docKids, pg))
+	set(sroot, fmt.Sprintf("<< /Type /StructTreeRoot /K %d 0 R /ParentTree %d 0 R /ParentTreeNextKey %d /IDTree %d 0 R >>",
+		doc, parent, len(nums), ids))
+	var dests []string
+	for n := 0; n < keep; n++ {
+		dests = append(dests, fmt.Sprintf("/%s [%d 0 R /XYZ 0 100 0]", dest(port, document, fmt.Sprintf("%c%d", document[0], n)), kids[n]))
+	}
+	destsObj := add("<< " + strings.Join(dests, " ") + " >>")
+	var kidRefs []string
+	for _, k := range kids {
+		kidRefs = append(kidRefs, fmt.Sprintf("%d 0 R", k))
+	}
+	set(tree, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kidRefs, " "), pages))
+	set(catalog, fmt.Sprintf("<< /Type /Catalog /Pages %d 0 R /Dests %d 0 R /Lang (en) /MarkInfo << /Marked true >> /StructTreeRoot %d 0 R >>",
+		tree, destsObj, sroot))
+	writePDF(t, path, bodies, catalog)
+}
+
+func TestAssembleKeepsStructureAndLinks(t *testing.T) {
+	requireQPDF(t)
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	// Unit a keeps 2 of 3 pages (its sentinel is dropped); unit b keeps both.
+	unitPDF(t, a, 2, "a.html", 3, 2, "http://localhost:2/vivliostyle/b.html#b0", true)
+	unitPDF(t, b, 3, "b.html", 2, 2, "", false)
+	if r, err := CheckTags(a); err != nil || !r.Passed {
+		t.Fatal(r, err)
+	}
+	out := filepath.Join(dir, "out.pdf")
+	report, err := Assemble([]AssemblyUnit{{a, "a.html", 2}, {b, "b.html", 2}}, out, "http://localhost:9/vivliostyle/book.html", dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Pages != 4 || fmt.Sprint(report.Starts) != "[1 3]" || report.Links["cross_unit"] != 1 || !report.Tagged {
+		t.Fatal(report)
+	}
+	if report.Structure.RemovedElements != 1 || report.Structure.DroppedMarkedContent != 1 {
+		t.Fatal(report.Structure)
+	}
+	r, err := CheckTags(out)
+	if err != nil || !r.Passed {
+		t.Fatal(r, err)
+	}
+	if fmt.Sprint(r.Roles) != "map[/Document:1 /Link:1 /NonStruct:1 /P:4]" || r.MarkedContent != 5 {
+		t.Fatal(r)
+	}
+	g, err := loadGraph(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dests, err := unitDestinations(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := dests[dest(9, "book.html", "b1")]; !ok || d.page != 3 {
+		t.Fatal(dests)
+	}
+	keys := map[int]bool{}
+	for _, ref := range g.pages {
+		n, _ := number(g.getDict(ref)["/StructParents"])
+		keys[n] = true
+	}
+	if len(keys) != 4 {
+		t.Fatal("parent-tree keys collide", keys)
+	}
+	tree := g.getDict(g.root()["/StructTreeRoot"])
+	names := g.getList(g.getDict(tree["/IDTree"])["/Names"])
+	if fmt.Sprintln(names[0], names[2]) != "u:u0-node1 u:u1-node1\n" {
+		t.Fatal(names)
+	}
+	// The link annotation now points to the book's destination.
+	for _, ref := range g.pages[:1] {
+		for _, a := range g.getList(g.getDict(ref)["/Annots"]) {
+			if g.getDict(a)["/Dest"] != "/"+dest(9, "book.html", "b0") {
+				t.Fatal(g.getDict(a))
+			}
+		}
+	}
+}
+
+func TestAssembleFailsClosed(t *testing.T) {
+	requireQPDF(t)
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	unitPDF(t, a, 2, "a.html", 2, 2, "", false)
+	unitPDF(t, b, 3, "b.html", 2, 2, "", false)
+	out := filepath.Join(dir, "out.pdf")
+	for _, units := range [][]AssemblyUnit{
+		{{a, "a.html", 1}, {b, "b.html", 2}},
+		{{a, "a.html", 2}, {a, "a.html", 2}},
+		{{a, "b.html", 2}, {b, "a.html", 2}},
+	} {
+		if _, err := Assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true); err == nil {
+			t.Fatal("accepted", units)
+		}
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatal("wrote output after a refusal")
+	}
+}
+
+func TestArtifactsAndOverlay(t *testing.T) {
+	requireQPDF(t)
+	dir := t.TempDir()
+	sheet, art, book, out := filepath.Join(dir, "sheet.pdf"), filepath.Join(dir, "art.pdf"), filepath.Join(dir, "book.pdf"), filepath.Join(dir, "out.pdf")
+	unitPDF(t, sheet, 2, "s.html", 3, 1, "", false)
+	n, err := Artifacts(sheet, art, dir)
+	if err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	qdf, err := exec.Command("qpdf", "--qdf", "--object-streams=disable", art, "-").Output()
+	if err != nil || !strings.Contains(string(qdf), "/Artifact BMC") || strings.Contains(string(qdf), "/MCID") {
+		t.Fatal(err)
+	}
+	unitPDF(t, book, 2, "b.html", 2, 2, "", false)
+	if err := Overlay(book, art, 2, out); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := CheckTags(out); err != nil || !r.Passed {
+		t.Fatal(r, err)
+	}
+}
+
+func TestDestinationNames(t *testing.T) {
+	if dest(14571, "book.html", "unit-0") != "viv-id-http:003a:002f:002flocalhost:003a14571:002fvivliostyle:002fbook:002ehtml:0023unit-0" {
+		t.Fatal(dest(14571, "book.html", "unit-0"))
+	}
+	doc, frag, err := decodeDest(encodeDest("http://localhost:1/vivliostyle/a b.html#xé\U0001f600"))
+	if err != nil || doc != "http://localhost:1/vivliostyle/a b.html" || frag != "xé\U0001f600" || documentOf(doc) != "a b.html" {
+		t.Fatal(doc, frag, err)
+	}
+	if _, _, err := decodeDest("unit-0"); err == nil {
+		t.Fatal("decoded a bare name")
+	}
+}
