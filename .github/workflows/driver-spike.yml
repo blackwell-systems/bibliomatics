@@ -78,8 +78,8 @@ jobs:
         run: |
           python3 examples/pagination/origin_probe.py --browser "$CHROME" --out build/origin \
             --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
-            --scale "$SCALE" --chapters "$CHAPTERS"
-          jq '{cli_env: (.cli_env | {print, flip, pages, page_rules, inline}),
+            --scale "$SCALE" --chapters "$CHAPTERS" --knife 2000
+          jq '{knife, cli_env: (.cli_env | {print, flip, pages, page_rules, inline}),
                variants: (.variants // {} | map_values({destinations: (.destinations | del(.sample)),
                  env: .measure.env, written: (.measure.written | del(.first_difference)),
                  print_rules: (.measure.print_rules | {page_top_minus_cli, pitch_cli, pitch_minus_cli, target_in_page_minus_cli})}))}' \

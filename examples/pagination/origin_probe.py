@@ -74,11 +74,25 @@ def destinations(pdf):
     return out
 
 
+def knife(html, n):
+    """Append n empty linked targets, each 20 + 511/512 px tall, so their
+    tops step through every 1/512 px phase, including 1/512 below a whole
+    pixel, where a destination's floored top is most sensitive to the page
+    origin."""
+    blocks = "".join(f'<div id="knife-{i}" style="height:20.998046875px;margin:0;padding:0;border:0"></div>'
+                     for i in range(n))
+    links = " ".join(f'<a href="#knife-{i}">{i}</a>' for i in range(n))
+    text = html.read_text()
+    html.write_text(text.replace("</body>", f'<div class="knife-edge">{blocks}</div><p>{links}</p></body>', 1))
+
+
 def compare_dests(a, b):
     same = sum(1 for k in a if k in b and a[k] == b[k])
     differ = [(k, a[k], b[k]) for k in sorted(a) if k in b and a[k] != b[k]]
+    knife = [k for k in a if "knife-" in k]
     return dict(cli=len(a), other=len(b), only_cli=len(set(a) - set(b)), only_other=len(set(b) - set(a)),
-                same=same, differ=len(differ), sample=differ[:12])
+                same=same, differ=len(differ), knife=len(knife),
+                knife_differ=sum(1 for k in knife if k in b and a[k] != b[k]), sample=differ[:12])
 
 
 def stats(diffs):
@@ -139,6 +153,8 @@ def main():
     parser.add_argument("--scale", type=int, choices=geometry.SCALES, default=16)
     parser.add_argument("--chapters", type=int, default=8)
     parser.add_argument("--port", type=int, default=14571)
+    parser.add_argument("--knife", type=int, default=0,
+                        help="append this many linked knife-edge targets (tops stepping by 1/512 px below whole pixels)")
     args = parser.parse_args()
     benchmark.use_renderer(geometry.RENDERER)
     browser = args.browser.resolve(strict=True)
@@ -152,6 +168,9 @@ def main():
         assets = out / "assets"
         subprocess.run([str(benchmark.TOOL), "assets", "--dir", str(assets)], check=True)
         geometry.prepare(out / "light", assets, args.scale, "light", args.chapters, dict(stages=[]), "none")
+        if args.knife:
+            knife(out / "light" / "book.html", args.knife)
+        report["knife"] = args.knife
 
         spec = out / "origin-spec.json"
         spec.write_text(json.dumps(dict(chunk=geometry.CHUNK[0], sha256=geometry.CHUNK[1],
