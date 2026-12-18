@@ -276,8 +276,10 @@ def print_profile(directory, hook):
     for candidate, reference in profile.get("pairs", []):
         a, b = directory / f"{reference}.pdf", directory / f"{candidate}.pdf"
         if a.exists() and b.exists():
+            same = pages_of(a) == pages_of(b)
             record["comparisons"][f"{candidate} vs {reference}"] = dict(
-                structure=structure_diff(a, b, directory / "qdf"), pages=[pages_of(a), pages_of(b)])
+                structure=structure_diff(a, b, directory / "qdf"), pages=[pages_of(a), pages_of(b)],
+                raster=raster_diff(a, b, directory / "raster", 40) if same else None)
     record["sizes"] = {f.stem: f.stat().st_size for f in sorted(directory.glob("*.pdf"))}
     a, b = directory / "fingerprint-primary.txt", directory / "fingerprint-clone.txt"
     if a.exists() and b.exists():
