@@ -11,7 +11,8 @@ equivalent outputs, the draft mode to be refused under --release and
 without the -draft name and to produce labeled untagged outputs whose pages
 match the separate renders, a refusal for a page-size change (rendered
 separately by fallback, a failure with --no-fallback) and a refusal of an
-unsupported renderer installation.
+unsupported renderer installation. The unsupported-renderer cases render a
+small fixed fixture (16 nominal pages, 8 chapters) at every scale.
 
 Run on a hosted runner only (see .github/workflows/appearances-acceptance.yml).
 """
@@ -219,8 +220,18 @@ def main():
             a["method"] == "separate" for a in manifest["appearances"]) and all(
             d["edition_exit"] == 0 and d["logical"] and d["raster_differing"] == 0 and not d["unexplained"]
             for d in report["driver_equivalence"].values()))
+        # The unsupported-renderer cases only prove that the version is refused
+        # and falls back (or fails with --no-fallback); they render a small
+        # fixed fixture (16/8) at every scale, because the unsupported CLI
+        # predates the upstream fix for large page counts.
+        small = {}
+        for theme in ("light", "dark"):
+            small[theme] = out / f"small-{theme}"
+            geometry.prepare(small[theme], assets, 16, theme, 8, report["prepare"].setdefault(f"small-{theme}", dict(stages=[])),
+                             "svg")
+        report["unsupported_scale"] = dict(scale=16, chapters=8)
         old_driver = config(out / "driver-unsupported.json", unsupported, args.browser, args.port,
-                            [("light", out / "light"), ("dark", out / "dark")], out / "driver-unsupported-out",
+                            [("light", small["light"]), ("dark", small["dark"])], out / "driver-unsupported-out",
                             engine="driver")
         manifest, _ = run([tool, "appearances", "render", "--config", old_driver, "--manifest",
                            out / "driver-unsupported-manifest.json"], 0, log)
@@ -301,7 +312,7 @@ def main():
 
         # 3. An unsupported renderer installation derives nothing and renders separately.
         old = config(out / "unsupported.json", unsupported, args.browser, args.port,
-                     [("light", out / "light"), ("dark", out / "dark")], out / "unsupported-out")
+                     [("light", small["light"]), ("dark", small["dark"])], out / "unsupported-out")
         check, _ = run([tool, "appearances", "check", "--config", old], 1, log)
         report["unsupported_reason"] = check.get("renderer_refused")
         manifest, _ = run([tool, "appearances", "render", "--config", old, "--manifest",
