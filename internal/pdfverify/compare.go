@@ -28,6 +28,8 @@ type PDFEvidence struct {
 	SHA256       string         `json:"sha256"`
 	Pages        []PageEvidence `json:"pages"`
 	Destinations map[string]int `json:"destinations"`
+	// Reading holds the outline and catalog evidence of edition mode.
+	Reading *ReadingEvidence `json:"reading,omitempty"`
 }
 
 type Comparison struct {
@@ -64,6 +66,25 @@ func (e PDFEvidence) validate() error {
 
 func snapshot(ctx context.Context, file string) (PDFEvidence, error) {
 	return snapshotWith(ctx, file, diagnosticPolicy{emptyPages: true})
+}
+
+// editionSnapshot is snapshot plus the outline and catalog evidence.
+func editionSnapshot(ctx context.Context, file string) (PDFEvidence, error) {
+	e, err := snapshot(ctx, file)
+	if err != nil {
+		return e, err
+	}
+	if e.Reading, err = readingEvidence(ctx, file); err != nil {
+		return e, err
+	}
+	return e, nil
+}
+
+func snapshotFor(ctx context.Context, file, mode string) (PDFEvidence, error) {
+	if mode == "edition" {
+		return editionSnapshot(ctx, file)
+	}
+	return snapshot(ctx, file)
 }
 
 func snapshotWith(ctx context.Context, file string, policy diagnosticPolicy) (PDFEvidence, error) {
@@ -145,6 +166,12 @@ func compareEvidence(mode string, a, b PDFEvidence) (Comparison, error) {
 		add("byte-identity", 0, "PDF SHA-256 digests differ")
 	}
 	if mode == "edition" {
+		switch {
+		case a.Reading != nil && b.Reading != nil:
+			compareReading(a.Reading, b.Reading, add)
+		case (a.Reading == nil) != (b.Reading == nil):
+			return r, fmt.Errorf("only one PDF has outline and catalog evidence")
+		}
 		if len(a.Pages) != len(b.Pages) {
 			add("page-count", 0, "physical page counts differ")
 		}
@@ -197,11 +224,11 @@ func Compare(ctx context.Context, reference, candidate, mode string) (Comparison
 	if os.SameFile(infos[0], infos[1]) {
 		return zero, fmt.Errorf("comparison requires two distinct PDF files")
 	}
-	a, err := snapshot(ctx, paths[0])
+	a, err := snapshotFor(ctx, paths[0], mode)
 	if err != nil {
 		return zero, err
 	}
-	b, err := snapshot(ctx, paths[1])
+	b, err := snapshotFor(ctx, paths[1], mode)
 	if err != nil {
 		return zero, err
 	}
@@ -244,15 +271,16 @@ func DecodeComparison(b []byte) (Comparison, error) {
 	return r, nil
 }
 
-// Snapshot reads the evidence Compare uses from one trusted PDF file, so a
-// caller comparing one reference with several candidates can read the
-// reference once (see CompareWithSnapshot).
+// Snapshot reads the evidence an edition comparison uses from one trusted
+// PDF file (pages, text, destinations, outline and catalog), so a caller
+// comparing one reference with several candidates can read the reference
+// once (see CompareWithSnapshot).
 func Snapshot(ctx context.Context, file string) (PDFEvidence, error) {
 	abs, err := filepath.Abs(file)
 	if err != nil {
 		return PDFEvidence{}, err
 	}
-	return snapshot(ctx, abs)
+	return editionSnapshot(ctx, abs)
 }
 
 // CompareWithSnapshot is Compare with the reference's evidence already
@@ -279,7 +307,10 @@ func CompareWithSnapshot(ctx context.Context, reference string, ref PDFEvidence,
 	if os.SameFile(infos[0], infos[1]) {
 		return zero, fmt.Errorf("comparison requires two distinct PDF files")
 	}
-	b, err := snapshot(ctx, paths[1])
+	if mode != "edition" {
+		ref.Reading = nil
+	}
+	b, err := snapshotFor(ctx, paths[1], mode)
 	if err != nil {
 		return zero, err
 	}
