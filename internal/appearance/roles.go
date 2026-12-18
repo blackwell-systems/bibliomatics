@@ -45,6 +45,8 @@ type RoleSet struct {
 	// Images maps each appearance to its theme image map (primary src to
 	// that appearance's src).
 	Images map[string]map[string]string `json:"images"`
+	// Mixes lists every color-mix() with its sentinel and appearance values.
+	Mixes []Mix `json:"mixes,omitempty"`
 }
 
 // Replacements returns the sentinel-to-value pairs of one appearance,
@@ -539,6 +541,19 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 	if len(set.Roles) == 0 {
 		return nil, refuse("no paint roles found")
 	}
+	var sentinelSheets []Sheet
+	var appearanceSheets [][]Sheet
+	for _, sh := range primary.Sheets {
+		sentinelSheets = append(sentinelSheets, Sheet{Href: sh.Href, Text: set.Sheets[sh.Href]})
+	}
+	for _, d := range docs {
+		appearanceSheets = append(appearanceSheets, d.Sheets)
+	}
+	mixes, err := checkMixes(sentinelSheets, appearanceSheets, set.Sentinels(), forbidden)
+	if err != nil {
+		return nil, err
+	}
+	set.Mixes = mixes
 	return set, nil
 }
 

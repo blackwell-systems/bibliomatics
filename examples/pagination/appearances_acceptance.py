@@ -230,10 +230,11 @@ def main():
 
         # Role-based derivation on the driver: five themes in the roles style
         # (scoped properties, text-stroke, color-mix, color-scheme with a numeric
-        # diagram property, colliding colors, a color-mix() custom property of
-        # other roles, @page and margin-box paint, "./" theme images and a
-        # listing whose text looks like attributes), laid out once with
-        # sentinels; each must match the CLI's separate render of that theme.
+        # diagram property, colliding colors, color-mix() custom properties of
+        # roles declared once in a shared base stylesheet, @page and margin-box
+        # paint, "./" theme images and a listing whose text looks like
+        # attributes), laid out once with sentinels; each must match the CLI's
+        # separate render of that theme.
         roles_out, roles_sep = out / "roles-out", out / "roles-separate"
         roles_sep.mkdir()
         report["roles_separate_seconds"] = {}
@@ -246,6 +247,7 @@ def main():
                        [(t, out / f"roles-{t}") for t in THEMES], roles_out, engine="driver", derive="roles")
         check, _ = run([tool, "appearances", "check", "--config", roles], 0, log)
         report["roles"] = [{k: r[k] for k in ("property", "kind", "values")} for r in check["roles"]["roles"]]
+        report["roles_mixes"] = check["roles"].get("mixes", [])
         manifest, seconds = run([tool, "appearances", "render", "--config", roles, "--manifest",
                                  out / "roles-manifest.json"], 0, log)
         report["roles_render_seconds"] = seconds
@@ -264,7 +266,11 @@ def main():
                 raster_sample=e["raster"]["differing"][:3], raster_pages=e["raster"]["pages"],
                 unexplained=[list(d) for d in unexplained[:10]])
             benchmark.save(out / "report.json", report)
-        report["checks"]["roles"] = (manifest["passed"] and manifest.get("derive") == "roles" and all(
+        # The shared base stylesheet's two mixes are evaluated statically for
+        # every theme.
+        base_mixes = [m for m in report["roles_mixes"] if m["sheet"] == "base.css"]
+        report["checks"]["roles"] = (len(base_mixes) == 2 and all(len(m["values"]) == len(THEMES) for m in base_mixes)
+                                     and manifest["passed"] and manifest.get("derive") == "roles" and all(
             d["method"] in ("primary", "derived") and d["edition_exit"] == 0 and d["logical"]
             and d["raster_differing"] == 0 and not d["unexplained"] for d in report["roles_equivalence"].values()))
 

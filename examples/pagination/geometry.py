@@ -21,7 +21,7 @@ import shutil
 import statistics
 import subprocess
 
-from appearance import (EXTRA_THEMES, PAINT_PATTERN, ROLE_ADOC, THEME_STROKE, Refused, contract, custom_theme,
+from appearance import (EXTRA_THEMES, PAINT_PATTERN, ROLE_ADOC, ROLE_BASE, THEME_STROKE, Refused, contract, custom_theme,
                         pulse_png, role_theme)
 import benchmark
 import designs
@@ -56,6 +56,14 @@ def prepare(path, assets, scale, theme, chapters, record, images="none", style="
     measure(path, record, "convert", ["asciidoctor", "--failure-level", "WARN", "-r",
             assets / "print_index.rb", "-a", "stylesheet=layout.css", "-a", "linkcss",
             "-a", "webfonts!", "book.adoc"], env)
+    if style == "roles":
+        # A shared base stylesheet, linked before the theme's own.
+        (path / "base.css").write_text(ROLE_BASE)
+        html = (path / "book.html").read_text()
+        link = '<link rel="stylesheet"'
+        if link not in html:
+            raise ValueError("no stylesheet link to precede")
+        (path / "book.html").write_text(html.replace(link, '<link rel="stylesheet" href="base.css">\n' + link, 1))
     if images != "none":
         # The roles style writes theme image sources with a leading "./", as
         # Asciidoctor does with imagesdir=. .

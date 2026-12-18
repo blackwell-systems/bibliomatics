@@ -404,6 +404,17 @@ creation dates, structure node IDs, object order, cross-reference layout and
 file size (the driver rewrites the whole file as the CLI's mupdf save does,
 but not byte for byte).
 
+On Linux and macOS the driver's browser runs in its own process group, so a
+signal sent to the `bibliomatics` process group (a terminal interrupt, or a
+scheduler stopping a stage) does not reach the browser directly.
+`appearances render` and `units render` stop it on an interrupt or SIGTERM
+by cancelling the render, which kills the browser's whole group, helpers
+included; a browser that does not exit within 10 seconds of closing is
+killed the same way. If `bibliomatics` is killed outright (SIGKILL), Linux
+kills the browser with it (a parent-death signal); on macOS the browser is
+expected to exit when its DevTools pipe closes, and a render-cache batch
+still records and stops every descendant of a stage.
+
 With the driver, `derive: "roles"` (research preview) derives appearances
 whose stylesheets have the same rules and differ only in paint values,
 including root and scoped custom properties, colors inside
@@ -414,7 +425,14 @@ color custom properties through `var()`), `@page` and margin-box paint,
 It lays the publication out once with a sentinel value in every paint role
 (served in place of the primary's stylesheets, never written to disk) and
 prints every appearance, the primary included, after replacing each
-sentinel with that appearance's value. It refuses system colors,
+sentinel with that appearance's value. A `color-mix()` is not a role: it
+may be written once, for example in a shared base stylesheet, over color
+custom properties each theme defines. The browser evaluates it after the
+sentinels are replaced; the static check also evaluates it in Go with the
+sentinels and with every appearance's values (reported as `mixes`) and
+refuses a mix outside `srgb` or `srgb-linear`, of a color it cannot
+evaluate, or whose sentinel value cannot be told from a sentinel or a
+content color. It refuses system colors,
 `light-dark()`, color spaces other than sRGB, relative colors, `var()` inside
 `rgb()` or `hsl()`, form controls and any difference that is not a paint
 value; each print needs no sentinel left, every theme image swapped and

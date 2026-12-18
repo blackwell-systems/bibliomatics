@@ -455,18 +455,18 @@ def pulse_png(stroke):
 # admonition blocks, a color inside -webkit-text-stroke, color-mix(),
 # color-scheme with a numeric custom property consumed by a diagram, and
 # colors that coincide in one theme ("frost") where the others keep them apart.
-# Also patterns of real theme stylesheets: a color custom property defined by
-# color-mix() of other color roles, @page and margin-box paint (through var()
-# and as a literal), and (from appearances_acceptance.py) theme images whose
-# sources start with "./" and a listing whose text looks like attributes.
+# Also patterns of real theme stylesheets: color custom properties defined
+# once by color-mix() of color roles in a shared base stylesheet (ROLE_BASE)
+# while each theme stylesheet defines the roles, @page and margin-box paint
+# (through var() and as a literal), and (from appearances_acceptance.py)
+# theme images whose sources start with "./" and a listing whose text looks
+# like attributes.
 ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --link: {link}; --code: {code}; --heading-stroke: {stroke};
-  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted};
-  --rule-line: color-mix(in srgb, var(--text-muted) 30%, var(--canvas)); }}
+  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted}; }}
 @page {{ background: var(--canvas);
   @top-left {{ content: "Synthetic roles"; font: 8pt sans-serif; color: var(--text-muted); }}
   @bottom-center {{ color: {folio}; }}
   @bottom-right {{ content: "R"; font: 8pt sans-serif; color: var(--link); }} }}
-td {{ border-bottom: 0.5pt solid var(--rule-line); }}
 html, body {{ color: var(--text); background: var(--canvas); }}
 a {{ color: var(--link); }}
 pre {{ background: var(--code); box-shadow: 0 1px 2px #33445566; }}
@@ -474,6 +474,13 @@ h1 {{ -webkit-text-stroke: 0.4px var(--heading-stroke); }}
 tr:nth-child(even) td {{ background: color-mix(in srgb, var(--canvas) 85%, var(--text)); }}
 .admonitionblock {{ --box-bg: {box_bg}; --box-rule: {box_rule}; background: var(--box-bg); border-left: 2pt solid var(--box-rule); }}
 .diagram path {{ stroke: var(--diagram-ink); stroke-width: var(--diagram-weight); }}
+"""
+# The shared base stylesheet of the roles style, identical in every theme
+# and linked before the theme's own stylesheet.
+ROLE_BASE = """:root { --rule-line: color-mix(in srgb, var(--text-muted) 38%, var(--canvas));
+  --rule-fill: color-mix(in srgb, var(--text-muted) 13%, var(--canvas)); }
+td, th { border-bottom: 0.5pt solid var(--rule-line); }
+th { background: var(--rule-fill); }
 """
 ROLE_PALETTES = {
     "light": dict(text="#17212b", canvas="#ffffff", link="#075c85", code="#eef2f5", stroke="#0b3d5c",
