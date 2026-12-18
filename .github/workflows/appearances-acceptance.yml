@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       scale:
-        description: Nominal workload (16, 100 or 500 nominal pages)
+        description: Nominal workload (16, 100, 500 or 2000 nominal pages; 2000 is the full scale)
         type: choice
-        options: ['16', '100', '500']
+        options: ['16', '100', '500', '2000']
         default: '16'
       chapters:
         description: Fixture chapters (48 groups four per sector; scales above 16)
