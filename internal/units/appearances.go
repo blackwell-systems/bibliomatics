@@ -254,3 +254,23 @@ func pageCount(pdf string) (int, error) {
 	}
 	return strconv.Atoi(strings.TrimSpace(string(out)))
 }
+
+// sentinelLeak scans a printed PDF for the role set's sentinel colours with
+// the driver's colour scanner, the same scan the appearances command runs;
+// it describes the first hit ("" when none).
+func sentinelLeak(pdf string, targets [][3]float64) (string, error) {
+	b, err := os.ReadFile(pdf)
+	if err != nil {
+		return "", err
+	}
+	hits, err := driver.FindColors(b, targets)
+	if err != nil {
+		return "", fmt.Errorf("sentinel scan could not read %s: %w", pdf, err)
+	}
+	if len(hits) == 0 {
+		return "", nil
+	}
+	h := hits[0]
+	return fmt.Sprintf("%d sentinel colours printed (first in object %d, %s %.4f %.4f %.4f)", len(hits), h.Object, h.Where,
+		h.Color[0], h.Color[1], h.Color[2]), nil
+}

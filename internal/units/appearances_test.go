@@ -3,6 +3,7 @@ package units
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -91,5 +92,27 @@ func TestBBoxWordGeometry(t *testing.T) {
 	}
 	if !folio.overlaps(bboxWord{xMin: 204, yMin: 565, xMax: 230, yMax: 575}) || folio.overlaps(bboxWord{xMin: 300, yMin: 560, xMax: 320, yMax: 570}) {
 		t.Fatal("overlaps")
+	}
+}
+
+func TestSentinelLeakFindsAPrintedSentinel(t *testing.T) {
+	requireQPDF(t)
+	dir := t.TempDir()
+	pdf := func(name, ops string) string {
+		p := filepath.Join(dir, name)
+		writePDF(t, p, []string{
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 4 0 R >>",
+			"<< /Length " + strconv.Itoa(len(ops)) + " >>\nstream\n" + ops + "\nendstream",
+		}, 1)
+		return p
+	}
+	sentinel := [][3]float64{{0.5, 0.25, 0.75}}
+	if leak, err := sentinelLeak(pdf("clean.pdf", "0 0 0 rg 0 0 10 10 re f"), sentinel); err != nil || leak != "" {
+		t.Fatal(leak, err)
+	}
+	if leak, err := sentinelLeak(pdf("leak.pdf", "0.5 0.25 0.75 rg 0 0 10 10 re f"), sentinel); err != nil || leak == "" {
+		t.Fatal("missed a printed sentinel", err)
 	}
 }

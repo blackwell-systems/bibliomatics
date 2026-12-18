@@ -1015,6 +1015,18 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		a.gates["structure"] = "passed"
 		step("structure")
+		if aset != nil {
+			// Every appearance prints from a sentinel layout: no sentinel
+			// colour may reach the assembled output.
+			if leak, err := sentinelLeak(a.partial, aset.roles.SentinelColors()); err != nil {
+				return nil, err
+			} else if leak != "" {
+				a.failed = fmt.Errorf("sentinel_scan: %s: %s", name, leak)
+				return a, nil
+			}
+			a.gates["sentinel_scan"] = "passed"
+			step("sentinel_scan")
+		}
 		return a, nil
 	}
 	// The primary first, then the first derived appearance (its print
@@ -1054,8 +1066,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		if a.failed != nil {
 			gate := "structure"
-			if strings.HasPrefix(a.failed.Error(), "folios:") {
-				gate = "folios"
+			for _, g := range []string{"folios", "sentinel_scan"} {
+				if strings.HasPrefix(a.failed.Error(), g+":") {
+					gate = g
+				}
 			}
 			m.Gates[gate] = "failed: " + a.failed.Error()
 			return m, finish(a.failed)
@@ -1329,6 +1343,23 @@ func Verify(c *Config, manifestPath string) (*VerifyReport, error) {
 		}
 		for _, a := range m.Appearances {
 			digest("output "+a.Name, a.Output, a.OutputSHA256)
+		}
+		// The sentinel scan again, on the outputs as they are now (fail closed).
+		if m.Fallback == "" {
+			if set, err := loadAppearances(c); err != nil {
+				add("role contract: %v", err)
+			} else {
+				for _, a := range m.Appearances {
+					if a.Gates["sentinel_scan"] != "passed" {
+						add("appearance %s: gate sentinel_scan: %q", a.Name, a.Gates["sentinel_scan"])
+					}
+					if leak, err := sentinelLeak(a.Output, set.roles.SentinelColors()); err != nil {
+						add("appearance %s: sentinel scan: %v", a.Name, err)
+					} else if leak != "" {
+						add("appearance %s: %s", a.Name, leak)
+					}
+				}
+			}
 		}
 	}
 	if c.Render != nil {

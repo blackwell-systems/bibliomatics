@@ -310,7 +310,9 @@ and manifest without rendering or assembling (`reused`). With an
 and `render.output` is not used), the PL4 role contract runs once on the
 whole editions and every unit is laid out once under the role sentinels and
 printed once per appearance; each appearance is assembled from its own unit
-prints with its own folio sheet (see [units with
+prints with its own folio sheet, and every assembled output must pass the
+same printed sentinel colour scan as the appearances command
+(`sentinel_scan`, also in `units verify`) (see [units with
 appearances](../architecture/incremental-units-design.md#units-with-appearances-design)).
 Hidden working files (`.bibliomatics-unit*`)
 are written next to the entry and removed afterwards. Not accepted: use the

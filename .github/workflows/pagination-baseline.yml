@@ -1026,6 +1026,7 @@ jobs:
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
               assembly: [.manifest.appearances[]? | "\(.name): \(.assembly)"],
+              sentinel: [.manifest.appearances[]? | "\(.name): \(.gates.sentinel_scan)"],
               steps: [.manifest.appearances[]? | {(.name): (.seconds // {} | map_values(. * 100 | round / 100))}],
               failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
           done
