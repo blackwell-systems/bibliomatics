@@ -161,7 +161,9 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		return err
 	}
 	m.time("driver_set", &mark)
-	res, err := session.RenderSet(ctx, c.Path(order[0].Entry), prepared.Overlay, prepared.For(docs[0].HTML))
+	ds := prepared.For(docs[0].HTML)
+	ds.FullResidue = c.Residue == ResidueFull
+	res, err := session.RenderSet(ctx, c.Path(order[0].Entry), prepared.Overlay, ds)
 	if err != nil {
 		m.RolesRefused = "sentinel layout failed: " + err.Error()
 		for _, a := range order {
@@ -222,7 +224,12 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		}
 		detail := fmt.Sprintf("none of %d sentinel colors printed", len(targets))
 		if d.Checks != nil {
-			detail += fmt.Sprintf("; %d inline values and %d style rule values rewritten", d.Checks.Replaced, d.Checks.ReplacedRules)
+			mode := ResidueNarrow
+			if ds.FullResidue {
+				mode = ResidueFull
+			}
+			detail += fmt.Sprintf("; %d inline values and %d style rule values rewritten; residue check %s: %d narrow, %d in all",
+				d.Checks.Replaced, d.Checks.ReplacedRules, mode, d.Checks.NarrowCount, d.Checks.ResidueCount)
 		}
 		r.Gates[sentinelGate] = Gate{Status: "passed", Detail: detail}
 		r.Method = "derived"

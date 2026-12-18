@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
 	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
@@ -808,4 +810,59 @@ func writeConfig(t *testing.T, c Config) string {
 		t.Fatal(err)
 	}
 	return name
+}
+
+func TestResidueModeAndCompareWorkers(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	fakeViewer(t, r, true)
+	themes := []string{"roles-light", "roles-dark", "roles-collide"}
+	for _, mode := range []string{"", ResidueFull} {
+		c := rolesProject(t, r, themes, func(c *Config) { c.Residue = mode })
+		session := &fakeSession{}
+		var mu sync.Mutex
+		inFlight, most, calls := 0, 0, 0
+		o := Options{Runner: &fakeRunner{}, CompareWorkers: 2,
+			NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) { return session, nil },
+			Compare: func(context.Context, string, string) (pdfverify.Comparison, error) {
+				mu.Lock()
+				inFlight++
+				calls++
+				most = max(most, inFlight)
+				mu.Unlock()
+				time.Sleep(20 * time.Millisecond)
+				mu.Lock()
+				inFlight--
+				mu.Unlock()
+				return pdfverify.Comparison{Passed: true}, nil
+			},
+			Preflight: func(context.Context, string, pdfverify.Manifest) (pdfverify.Report, error) {
+				return pdfverify.Report{Passed: true}, nil
+			}}
+		m, err := Render(context.Background(), c, o)
+		if err != nil || !m.Passed {
+			t.Fatalf("%+v %v", m, err)
+		}
+		if got := session.sets[0].FullResidue; got != (mode == ResidueFull) {
+			t.Fatalf("residue %q: FullResidue %v", mode, got)
+		}
+		if calls != 2 || most != 2 {
+			t.Fatalf("comparisons: %d calls, %d at once", calls, most)
+		}
+		for _, name := range themes[1:] {
+			if method(m, name).Gates["edition"].Status != "passed" {
+				t.Fatalf("%s: %+v", name, method(m, name).Gates)
+			}
+		}
+	}
+	// residue is only for derive roles, and only narrow or full.
+	for _, bad := range []Config{
+		{SchemaVersion: 1, Renderer: RendererSpec{Dir: r, Browser: "/bin/chrome", Driver: EngineDriver}, Port: 14571, Primary: "a",
+			Derive: DeriveRoles, Residue: "some", Appearances: []Spec{{Name: "a", Entry: "a.html", Output: "a.pdf"}, {Name: "b", Entry: "b.html", Output: "b.pdf"}}},
+		{SchemaVersion: 1, Renderer: RendererSpec{Dir: r, Browser: "/bin/chrome"}, Port: 14571, Primary: "a",
+			Residue: ResidueFull, Appearances: []Spec{{Name: "a", Entry: "a.html", Output: "a.pdf"}, {Name: "b", Entry: "b.html", Output: "b.pdf"}}},
+	} {
+		if _, err := ReadConfig(writeConfig(t, bad)); err == nil || !strings.Contains(err.Error(), "residue") {
+			t.Fatalf("accepted residue %q: %v", bad.Residue, err)
+		}
+	}
 }

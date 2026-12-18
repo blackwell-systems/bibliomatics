@@ -62,9 +62,11 @@ const fingerprintScript = `(function (selector) {
 // sentinel colors by value as well as by text (the renderer writes list
 // marker colors into a custom property, --viv-marker-color, in its own
 // serialization, which the browser keeps as written), swaps theme images, records an undo log and reports any sentinel
-// left in inline values, style rules or computed paint values of elements
-// and their ::marker, ::before, ::after and ::first-letter boxes.
-const transformScript = `(async function ({ selector, replace, images, sentinels }) {
+// left in inline values or style rules (and, for numeric or keyword roles,
+// computed non-color paint); with full set, also in the computed paint of
+// every element and of its ::marker, ::before, ::after and ::first-letter
+// boxes.
+const transformScript = `(async function ({ selector, replace, images, sentinels, full }) {
   const pages = [...document.querySelectorAll(selector)];
   const undo = window.__bibliomaticsUndo = [];
   // Sentinel colors are also matched by value: the renderer may write a
@@ -178,12 +180,20 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
   const residue = [];
   let count = 0;
   const report = (text) => { count++; if (residue.length < 20) residue.push(text); };
-  const paint = ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color",
+  // Narrow checks: every inline value and style rule, and, when a sentinel
+  // is not a color (a numeric or keyword role), the computed non-color
+  // paint of every element. Full mode adds the computed color paint of
+  // every element and of its ::marker, ::before, ::after and ::first-letter
+  // boxes. Printed colors are also checked in the PDF.
+  const nonColor = ["color-scheme", "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "stroke-width"];
+  const colorPaint = ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color",
     "border-left-color", "outline-color", "text-decoration-color", "text-emphasis-color", "column-rule-color",
     "caret-color", "-webkit-text-stroke-color", "-webkit-text-fill-color", "fill", "stroke", "stop-color",
-    "flood-color", "lighting-color", "box-shadow", "text-shadow", "color-scheme", "opacity", "stroke-width"];
-  const checkStyle = (cs, where) => {
-    for (const p of paint) {
+    "flood-color", "lighting-color", "box-shadow", "text-shadow"];
+  const paint = [...colorPaint, ...nonColor];
+  const nonColorRoles = sentinels.some((s) => !asRGB.test(s));
+  const checkStyle = (cs, where, props) => {
+    for (const p of props) {
       const v = cs.getPropertyValue(p);
       if (v && has(v)) report(where + " " + p + ": " + v);
     }
@@ -191,6 +201,7 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
   for (const rule of rules) {
     if (rule.style && has(rule.style.cssText)) report("rule " + (rule.selectorText || rule.cssText.slice(0, 60)));
   }
+  const boxes = [];
   for (const page of pages) {
     for (const el of [page, ...page.querySelectorAll("*")]) {
       for (const p of [...el.style]) {
@@ -198,21 +209,29 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
         if (has(v)) report("inline " + el.localName + " " + p + ": " + v);
       }
     }
-    for (const el of page.querySelectorAll("[data-vivliostyle-bleed-box], [data-vivliostyle-bleed-box] *")) {
+    boxes.push(...page.querySelectorAll("[data-vivliostyle-bleed-box], [data-vivliostyle-bleed-box] *"));
+  }
+  if (nonColorRoles) {
+    for (const el of boxes) checkStyle(getComputedStyle(el), "computed " + el.localName, nonColor);
+  }
+  const narrowCount = count;
+  const t3 = performance.now();
+  if (full) {
+    for (const el of boxes) {
       const cs = getComputedStyle(el);
-      checkStyle(cs, "computed " + el.localName);
-      if (cs.display.includes("list-item")) checkStyle(getComputedStyle(el, "::marker"), "computed " + el.localName + "::marker");
+      checkStyle(cs, "computed " + el.localName, colorPaint);
+      if (cs.display.includes("list-item")) checkStyle(getComputedStyle(el, "::marker"), "computed " + el.localName + "::marker", paint);
       for (const pseudo of ["::before", "::after", "::first-letter"]) {
         const ps = getComputedStyle(el, pseudo);
         if (pseudo === "::first-letter" || (ps.content && ps.content !== "none" && ps.content !== "normal")) {
-          checkStyle(ps, "computed " + el.localName + pseudo);
+          checkStyle(ps, "computed " + el.localName + pseudo, paint);
         }
       }
     }
   }
-  const t3 = performance.now();
+  const t4 = performance.now();
   return { replaced, replaced_rules: replacedRules, images: swapped, image_errors: errors, residue, residue_count: count,
-    ms: { swap: t1 - t0, images: t2 - t1, residue: t3 - t2 } };
+    narrow_count: narrowCount, ms: { swap: t1 - t0, images: t2 - t1, residue: t3 - t2, residue_full: t4 - t3 } };
 })`
 
 // restoreScript undoes the last transform.

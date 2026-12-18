@@ -14,6 +14,11 @@ import (
 type Set struct {
 	Sentinels   []string
 	Appearances []Appearance
+	// FullResidue also walks the computed color paint of every element and
+	// of its ::marker, ::before, ::after and ::first-letter boxes; by
+	// default the residue check covers inline values, style rules and, when
+	// a sentinel is not a color, computed non-color paint.
+	FullResidue bool
 }
 
 // Appearance is one appearance's replacements.
@@ -52,6 +57,9 @@ type Checks struct {
 	ImageErrors   []string `json:"image_errors"`
 	Residue       []string `json:"residue"`
 	ResidueCount  int      `json:"residue_count"`
+	// NarrowCount is what the narrow checks alone found (equal to
+	// ResidueCount in narrow mode).
+	NarrowCount int `json:"narrow_count"`
 	// Milliseconds times the in-page steps: swap (inline values and style
 	// rules), images (swap and decode) and residue.
 	Milliseconds map[string]float64 `json:"ms"`
@@ -111,7 +119,8 @@ func renderSet(p *page, o Options, res *Result, lap func(string)) error {
 	res.Geometry = base
 	res.Appearances = map[string]*Derived{}
 	lap("fingerprint")
-	for _, a := range o.Set.Appearances {
+	for i, a := range o.Set.Appearances {
+		last := i == len(o.Set.Appearances)-1
 		began := time.Now()
 		d := &Derived{Checks: &Checks{}, Phases: map[string]float64{}}
 		mark := time.Now()
@@ -121,7 +130,7 @@ func renderSet(p *page, o Options, res *Result, lap func(string)) error {
 		}
 		res.Appearances[a.Name] = d
 		arg := map[string]any{"selector": pageSelector, "replace": a.Replace, "images": a.Images,
-			"sentinels": o.Set.Sentinels}
+			"sentinels": o.Set.Sentinels, "full": o.Set.FullResidue}
 		if err := p.evaluate(callScript(transformScript, arg), true, d.Checks); err != nil {
 			return fmt.Errorf("%s: transform: %w", a.Name, err)
 		}
@@ -156,17 +165,21 @@ func renderSet(p *page, o Options, res *Result, lap func(string)) error {
 			}
 			phase("postprocess")
 		}
-		if err := p.evaluate(restoreScript, true, nil); err != nil {
-			return fmt.Errorf("%s: restore: %w", a.Name, err)
-		}
-		phase("restore")
-		restored, err := p.fingerprint()
-		if err != nil {
-			return err
-		}
-		phase("restore_fingerprint")
-		if restored.SHA256 != base.SHA256 {
-			return fmt.Errorf("%s: restoring the sentinel layout changed its geometry", a.Name)
+		// Nothing prints from the layout after the last appearance, so it
+		// is not restored.
+		if !last {
+			if err := p.evaluate(restoreScript, true, nil); err != nil {
+				return fmt.Errorf("%s: restore: %w", a.Name, err)
+			}
+			phase("restore")
+			restored, err := p.fingerprint()
+			if err != nil {
+				return err
+			}
+			phase("restore_fingerprint")
+			if restored.SHA256 != base.SHA256 {
+				return fmt.Errorf("%s: restoring the sentinel layout changed its geometry", a.Name)
+			}
 		}
 		if e := p.firstError(); e != "" {
 			return fmt.Errorf("%s: %s", a.Name, e)

@@ -40,7 +40,7 @@ def run(argv, expect, log):
 
 
 def config(path, renderer, browser, port, appearances, out, preflight=None, lanes=1, mode="release", suffix=".pdf",
-           engine="cli", derive=None):
+           engine="cli", derive=None, residue=None):
     out.mkdir(exist_ok=True)
     data = dict(schema_version=1, renderer=dict(dir=str(renderer), browser=str(browser), node="node", driver=engine),
                 port=port, primary=appearances[0][0], lanes=lanes, mode=mode,
@@ -50,6 +50,8 @@ def config(path, renderer, browser, port, appearances, out, preflight=None, lane
         data["verify"] = dict(preflight_manifest=str(preflight))
     if derive:
         data["derive"] = derive
+    if residue:
+        data["residue"] = residue
     path.write_text(json.dumps(data, indent=2) + "\n")
     return path
 
@@ -255,7 +257,10 @@ def main():
             report["roles_separate_seconds"][theme] = separate(out / f"roles-{theme}", renderer, args,
                                                                roles_sep / f"book-{theme}.pdf")
         roles = config(out / "roles.json", renderer, args.browser, args.port,
-                       [(t, out / f"roles-{t}") for t in THEMES], roles_out, engine="driver", derive="roles")
+                       [(t, out / f"roles-{t}") for t in THEMES], roles_out, engine="driver", derive="roles",
+                       # Full residue mode keeps the computed-style walk exercised; its
+                       # gate detail records what the narrow checks alone found.
+                       residue="full")
         check, _ = run([tool, "appearances", "check", "--config", roles], 0, log)
         report["roles"] = [{k: r[k] for k in ("property", "kind", "values")} for r in check["roles"]["roles"]]
         report["roles_mixes"] = check["roles"].get("mixes", [])

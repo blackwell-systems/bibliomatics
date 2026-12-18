@@ -94,7 +94,7 @@ func appearancesCommand(args []string, out, errOut io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	manifest, err := appearance.Render(ctx, config, appearance.Options{
-		NoFallback: *opts.noFallback, Release: *opts.release, Log: errOut})
+		NoFallback: *opts.noFallback, Release: *opts.release, Log: errOut, CompareWorkers: *opts.compare})
 	if err != nil {
 		fmt.Fprintf(errOut, "appearances: %v\n", err)
 		return 2
@@ -128,6 +128,7 @@ type cliAppearancesOptions struct {
 	manifest   *string
 	noFallback *bool
 	release    *bool
+	compare    *int
 }
 
 func bindAppearancesFlags(f *flag.FlagSet, action string) cliAppearancesOptions {
@@ -144,6 +145,7 @@ func bindAppearancesFlags(f *flag.FlagSet, action string) cliAppearancesOptions 
 	}
 	o.manifest = f.String("manifest", "", "write the render manifest to this file")
 	o.noFallback = f.Bool("no-fallback", false, "fail instead of rendering refused appearances separately")
+	o.compare = f.Int("compare-workers", 1, "edition comparisons of derived outputs to run at once (text extraction, not browsers)")
 	o.release = f.Bool("release", false, "release profile: refuse draft-untagged output")
 	return o
 }

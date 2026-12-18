@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
@@ -47,6 +48,31 @@ type Options struct {
 	Preflight func(ctx context.Context, file string, m pdfverify.Manifest) (pdfverify.Report, error)
 	// NewDriver starts the renderer driver's browser (renderer.driver).
 	NewDriver func(ctx context.Context, c *Config, inst driver.Installation) (DriverSession, error)
+	// CompareWorkers runs up to this many edition comparisons of derived
+	// outputs at once (text extraction processes, not browsers); 0 or 1
+	// compares one at a time.
+	CompareWorkers int
+}
+
+// editionComparer is the native edition comparison, reading each
+// reference's text once however many candidates are compared with it.
+func editionComparer() func(ctx context.Context, reference, candidate string) (pdfverify.Comparison, error) {
+	var mu sync.Mutex
+	refs := map[string]pdfverify.PDFEvidence{}
+	return func(ctx context.Context, reference, candidate string) (pdfverify.Comparison, error) {
+		mu.Lock()
+		ref, ok := refs[reference]
+		if !ok {
+			var err error
+			if ref, err = pdfverify.Snapshot(ctx, reference); err != nil {
+				mu.Unlock()
+				return pdfverify.Comparison{}, err
+			}
+			refs[reference] = ref
+		}
+		mu.Unlock()
+		return pdfverify.CompareWithSnapshot(ctx, reference, ref, candidate, "edition")
+	}
 }
 
 // Gate is the outcome of one verification gate: passed, failed or not-run.
@@ -303,9 +329,7 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 		o.Log = io.Discard
 	}
 	if o.Compare == nil {
-		o.Compare = func(ctx context.Context, a, b string) (pdfverify.Comparison, error) {
-			return pdfverify.Compare(ctx, a, b, "edition")
-		}
+		o.Compare = editionComparer()
 	}
 	if o.Preflight == nil {
 		o.Preflight = pdfverify.Verify
@@ -545,6 +569,7 @@ func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[s
 		}
 	}
 	primary := results[c.Primary]
+	var derived []string
 	for _, a := range c.Appearances {
 		r := results[a.Name]
 		if r.Method == "none" {
@@ -566,28 +591,48 @@ func gates(ctx context.Context, c *Config, o Options, m *Manifest, results map[s
 			r.Gates["preflight"] = Gate{Status: "not-run", Detail: "no preflight manifest configured"}
 		}
 		m.time(a.Name+".preflight", &mark)
-		if r.Method != "derived" {
-			continue
+		if r.Method == "derived" {
+			derived = append(derived, a.Name)
 		}
+	}
+	// Edition comparisons of derived outputs with the primary, one at a
+	// time unless CompareWorkers allows more.
+	workers := max(o.CompareWorkers, 1)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	slots := make(chan struct{}, workers)
+	for _, name := range derived {
+		r := results[name]
 		if primary.Method == "none" {
 			r.Gates["edition"] = Gate{Status: "failed", Detail: "no primary output to compare with"}
 			continue
 		}
-		cmp, err := o.Compare(ctx, partialPath(primary.Output), file)
-		m.time(a.Name+".edition", &mark)
-		switch {
-		case err != nil:
-			r.Gates["edition"] = Gate{Status: "failed", Detail: err.Error()}
-		case !cmp.Passed:
-			rules := []string{}
-			for _, f := range cmp.Findings {
-				rules = append(rules, f.Rule)
+		wg.Add(1)
+		slots <- struct{}{}
+		go func(name string, r *Result) {
+			defer func() { <-slots; wg.Done() }()
+			mark := time.Now()
+			cmp, err := o.Compare(ctx, partialPath(primary.Output), partialPath(r.Output))
+			var gate Gate
+			switch {
+			case err != nil:
+				gate = Gate{Status: "failed", Detail: err.Error()}
+			case !cmp.Passed:
+				rules := []string{}
+				for _, f := range cmp.Findings {
+					rules = append(rules, f.Rule)
+				}
+				gate = Gate{Status: "failed", Detail: "edition comparison with the primary: " + strings.Join(rules, ", ")}
+			default:
+				gate = Gate{Status: "passed"}
 			}
-			r.Gates["edition"] = Gate{Status: "failed", Detail: "edition comparison with the primary: " + strings.Join(rules, ", ")}
-		default:
-			r.Gates["edition"] = Gate{Status: "passed"}
-		}
+			mu.Lock()
+			r.Gates["edition"] = gate
+			m.time(name+".edition", &mark)
+			mu.Unlock()
+		}(name, r)
 	}
+	wg.Wait()
 }
 
 // finish publishes every produced output and completes the manifest.

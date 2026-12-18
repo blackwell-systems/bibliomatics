@@ -21,6 +21,9 @@ const (
 	EngineCLI    = "cli"
 	EngineDriver = "driver"
 	DeriveRoles  = "roles"
+	// ResidueNarrow and ResidueFull are the in-page residue check modes.
+	ResidueNarrow = "narrow"
+	ResidueFull   = "full"
 )
 
 // Config is trusted operator input describing one edition's appearances.
@@ -35,7 +38,15 @@ type Config struct {
 	// Derive "roles" (renderer driver only) lays out once with a sentinel
 	// palette and derives every appearance by paint role.
 	Derive string `json:"derive,omitempty"`
-	Mode   string `json:"mode,omitempty"`
+	// Residue selects the in-page residue check of derive "roles": "narrow"
+	// (default) checks every inline value and style rule, plus the
+	// computed non-color paint of elements when there are numeric or
+	// keyword roles; the printed-PDF sentinel scan then catches any color
+	// left only in computed styles, after printing. "full" also walks the
+	// computed color paint of every element and of its ::marker,
+	// ::before, ::after and ::first-letter boxes before printing.
+	Residue string `json:"residue,omitempty"`
+	Mode    string `json:"mode,omitempty"`
 	// CLIArgs are passed to every build, derived or separate, before -o.
 	CLIArgs []string     `json:"cli_args,omitempty"`
 	Verify  VerifyConfig `json:"verify,omitempty"`
@@ -126,6 +137,12 @@ func (c *Config) validate() error {
 	}
 	if c.Derive == DeriveRoles && c.Renderer.Driver != EngineDriver {
 		return fmt.Errorf("derive %q needs renderer.driver %q", DeriveRoles, EngineDriver)
+	}
+	if c.Residue != "" && c.Residue != ResidueNarrow && c.Residue != ResidueFull {
+		return fmt.Errorf("residue must be %q or %q", ResidueNarrow, ResidueFull)
+	}
+	if c.Residue != "" && c.Derive != DeriveRoles {
+		return fmt.Errorf("residue applies to derive %q only", DeriveRoles)
 	}
 	if c.Renderer.Node == "" {
 		c.Renderer.Node = "node"

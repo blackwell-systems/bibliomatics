@@ -509,13 +509,25 @@ sentinel colors by value as well as by text, in inline styles, custom
 properties (the renderer carries list marker colors in its own
 `--viv-marker-color`) and style rules, and needs no sentinel left in any
 element's or `::marker`, `::before`, `::after` or `::first-letter` box's
-paint, every theme image swapped and the sentinel layout's geometry. As a
+paint, every theme image swapped and the sentinel layout's geometry. The
+in-page residue check has two modes (`residue` in the configuration). In
+`narrow` (the default) it checks every inline value and style rule, by text
+and by color value, plus the computed non-color paint of every element when
+a role is numeric or a keyword; a sentinel color left only in a computed
+style is then caught by the printed-PDF scan below, after printing: the
+appearance is still refused, at the cost of one print. `full` also walks
+the computed color paint of every element and of its pseudo-element boxes
+before printing (about 17 s per appearance at 2,021 pages). The gate
+detail records both counts. As a
 last check every printed PDF is scanned for sentinel colors (page contents,
 form XObjects, Type 3 glyphs, annotation appearances and shading colors);
 a hit refuses the appearance, and a passed scan is recorded as the
 `sentinel_scan` gate. `appearances verify` requires that gate and scans the
 outputs again. Refused appearances are rendered separately by the driver
-(or fail with `--no-fallback`).
+(or fail with `--no-fallback`). Each derived output's edition comparison with
+the primary reads the primary's text once; `--compare-workers N` runs up
+to N comparisons at once (text extraction processes, not browsers; one at
+a time by default).
 
 Supporting a new Vivliostyle or Chrome for Testing release, and what to do
 on a security release, is described in
