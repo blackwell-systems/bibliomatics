@@ -67,7 +67,7 @@ func Verify(c *Config, manifestPath string, release bool) (*VerifyReport, error)
 			add("the renderer driver's viewer is no longer supported here: %s", refusal.Reason)
 		case err != nil:
 			return nil, err
-		case m.Driver == nil || m.Driver.Viewer != inst.Viewer:
+		case m.Driver == nil || !inst.Supports(m.Driver.Viewer):
 			add("the manifest was written with another viewer")
 		}
 	default:

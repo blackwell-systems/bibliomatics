@@ -400,8 +400,9 @@ appearance separately with the [renderer driver](../architecture/renderer-driver
 instead of the CLI: one persistent Chrome for Testing browser lays out each
 appearance with the unmodified Vivliostyle viewer and `bibliomatics` prints
 and post-processes it, with no Node or CLI process per render. It supports
-only viewer and core 2.47.2 with Chrome 152.0.7977.75 (the build its
-equivalence with CLI 11.6.1 was proved on), release mode and no `cli_args`;
+only viewer and core 2.47.2 with Chrome for Testing 152.0.7977.75 or
+159.0.8154.112 (the builds its equivalence with CLI 11.6.1 on the same
+browser was proved on; the manifest records which), release mode and no `cli_args`;
 anything else falls back to the CLI path, recorded as `driver_refused` in the
 manifest (or fails with `--no-fallback`). Its PDFs match the CLI's in
 edition, anchors, real numbers and every page's raster; they differ in

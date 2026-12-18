@@ -43,12 +43,16 @@ func (s *browserSession) RenderSet(ctx context.Context, entry string, overlay ma
 
 func (s *browserSession) Close() { s.b.Close() }
 
+// Installation is the supported viewer entry for the session's browser.
+func (s *browserSession) Installation() driver.Installation { return s.inst }
+
 func newBrowserSession(ctx context.Context, c *Config, inst driver.Installation) (DriverSession, error) {
 	b, err := driver.Launch(ctx, c.Command(c.Renderer.Browser))
 	if err != nil {
 		return nil, err
 	}
-	if err := inst.CheckBrowser(b); err != nil {
+	inst, err = inst.ForBrowser(b)
+	if err != nil {
 		b.Close()
 		return nil, err
 	}
@@ -85,6 +89,10 @@ func renderWithDriver(ctx context.Context, c *Config, o Options, m *Manifest, re
 		return refuse(fmt.Sprintf("browser: %v", err))
 	}
 	defer session.Close()
+	// The entry for the browser actually running, when the session knows it.
+	if known, ok := session.(interface{ Installation() driver.Installation }); ok {
+		inst = known.Installation()
+	}
 	m.Engine, m.Driver = EngineDriver, &inst
 	if c.Derive == DeriveRoles {
 		if err := deriveRoles(ctx, c, o, m, results, session); err != nil {

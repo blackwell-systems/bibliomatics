@@ -98,3 +98,31 @@ func TestBrowserCloses(t *testing.T) {
 		t.Fatal("close waited for the timeout")
 	}
 }
+
+func TestForBrowserPicksTheProvedEntry(t *testing.T) {
+	saved := SupportedViewers
+	defer func() { SupportedViewers = saved }()
+	build := Viewer{Viewer: "9.9.9", Core: "9.9.9", IndexSHA256: "i", BundleSHA256: "b", Reference: "0"}
+	a, fake := build, build
+	a.Browser, fake.Browser = "Other/1", "Fake/1"
+	SupportedViewers = append(append([]Viewer{}, saved...), a, fake)
+	inst := Installation{Viewer: a, Lib: "/lib"}
+	b := fakeLaunch(t, "ok")
+	defer b.Close()
+	got, err := inst.ForBrowser(b)
+	if err != nil || got.Viewer != fake || got.Lib != "/lib" {
+		t.Fatal(got, err)
+	}
+	if !inst.Supports(fake) || !inst.Supports(a) || inst.Supports(saved[0]) {
+		t.Fatal("Supports")
+	}
+	SupportedViewers = append(append([]Viewer{}, saved...), a)
+	if _, err := inst.ForBrowser(b); err == nil || !strings.Contains(err.Error(), "Other/1") {
+		t.Fatal(err)
+	}
+	// Both proved browsers of the pinned viewer are supported.
+	if len(saved) < 2 || saved[0].Browser != "Chrome/152.0.7977.75" || saved[1].Browser != "Chrome/159.0.8154.112" ||
+		!sameBuild(saved[0], saved[1]) {
+		t.Fatal(saved)
+	}
+}
