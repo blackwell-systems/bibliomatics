@@ -20,7 +20,7 @@ It can:
 - check rendered PDFs: pages, fonts, links, bookmarks and printed index page numbers, comparing page ranges in parallel and reusing verified results when the inputs are unchanged;
 - bind verified claims and reviews to the exact section content, examples and figures they covered, so an edit makes only what it touched stale;
 - seal the results in a receipt tied to the exact inputs, so you can see when they go stale;
-- (experimental) render and verify a large book several times faster, with every shortcut proven against an ordinary whole-book render; see [fast, and provably exact](#fast-and-provably-exact).
+- (experimental) render and verify a large book faster, with every shortcut proven against an ordinary whole-book render; see [fast, and provably exact](#fast-and-provably-exact).
 
 Authors, CI pipelines and AI agents read the same results through the command line, a local browser workbench (Studio) or an optional read-only MCP adapter. Bibliomatics is a single Go binary with no third-party dependencies, and it runs on your own machine. It works with the editor, Git repository and renderer you already use; nothing moves into a special service. AsciiDoc is the supported manuscript format.
 
