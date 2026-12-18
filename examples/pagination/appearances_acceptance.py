@@ -332,11 +332,11 @@ def main():
         receipts_dir = out / "receipts"
         report["receipts"] = {}
         for name, (a, b) in pairs.items():
-            for check, args in (("visual", ["--dpi", "96"]), ("pdf-compare", ["--mode", "edition"])):
+            for check, check_args in (("visual", ["--dpi", "96"]), ("pdf-compare", ["--mode", "edition"])):
                 outputs = []
                 for extra in ([], ["--receipts", str(receipts_dir)], ["--receipts", str(receipts_dir)],
                               ["--receipts", str(receipts_dir), "--fresh"]):
-                    p = subprocess.run([str(tool), check, "--reference", str(a), "--candidate", str(b), *args, *extra],
+                    p = subprocess.run([str(tool), check, "--reference", str(a), "--candidate", str(b), *check_args, *extra],
                                        capture_output=True, text=True)
                     outputs.append(dict(exit=p.returncode, out=p.stdout,
                                         receipt=("reused" if "reused receipt" in p.stderr else
@@ -350,11 +350,11 @@ def main():
         cache_dir = out / "reference-cache"
         report["reference_cache"] = {}
         for name, (a, b) in pairs.items():
-            for check, args in (("visual", ["--dpi", "96"]), ("pdf-compare", ["--mode", "edition"])):
+            for check, check_args in (("visual", ["--dpi", "96"]), ("pdf-compare", ["--mode", "edition"])):
                 outputs = []
                 for extra in ([], ["--reference-cache", str(cache_dir)], ["--reference-cache", str(cache_dir)]):
                     begin = time.monotonic()
-                    p = subprocess.run([str(tool), check, "--reference", str(a), "--candidate", str(b), *args, *extra],
+                    p = subprocess.run([str(tool), check, "--reference", str(a), "--candidate", str(b), *check_args, *extra],
                                        capture_output=True, text=True)
                     outputs.append(dict(exit=p.returncode, out=p.stdout, seconds=round(time.monotonic() - begin, 2)))
                 report["reference_cache"][f"{check}-{name}"] = dict(
