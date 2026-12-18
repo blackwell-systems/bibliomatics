@@ -64,7 +64,7 @@ on:
       unit_workers:
         description: Concurrent unit renders in the incremental experiment
         type: choice
-        options: ['2', '3', '4']
+        options: ['1', '2', '3', '4']
         default: '2'
       unit_browsers:
         description: Browsers sharing the concurrent tabs in units-driver (at most unit_workers)

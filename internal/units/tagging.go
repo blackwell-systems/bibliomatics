@@ -23,6 +23,11 @@ type MergeReport struct {
 	JoinedWrappers int `json:"joined_wrappers"`
 	// JoinSkipped says, per unit, why its top level was not joined.
 	JoinSkipped []string `json:"join_skipped,omitempty"`
+	// Tops records, per unit, the chain of single-kid groupings from the
+	// unit's Document down to the first element with several kids (role and
+	// kid count at each level): a diagnostic of the renderer's top-level
+	// grouping depth.
+	Tops []string `json:"tops,omitempty"`
 }
 
 var structRootKeys = map[string]bool{"/Type": true, "/K": true, "/ParentTree": true, "/ParentTreeNextKey": true,
@@ -160,6 +165,7 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 			return nil, "", nil, nil, fmt.Errorf("%s: structure root is not one Document element", unit.Document)
 		}
 		unitKids := elementKids(g.objects, document)
+		report.Tops = append(report.Tops, unit.Document+": "+topChain(g.objects, document))
 		var direct []any
 		for _, k := range unitKids {
 			if !isElement(g.objects, k) {
@@ -761,4 +767,27 @@ func holdsAside(objects map[string]any, el dict) bool {
 		}
 	}
 	return false
+}
+
+// topChain describes el and, while an element has exactly one kid that is
+// an element, that kid: each level's role and kid count.
+func topChain(objects map[string]any, el dict) string {
+	var parts []string
+	for depth := 0; depth < 8; depth++ {
+		kids := elementKids(objects, el)
+		parts = append(parts, fmt.Sprintf("%v(%d)", el["/S"], len(kids)))
+		if len(kids) != 1 || !isElement(objects, kids[0]) {
+			break
+		}
+		next, ok := kids[0].(string)
+		if !ok {
+			break
+		}
+		entry, _ := objects["obj:"+next].(dict)
+		el, _ = entry["value"].(dict)
+		if el == nil {
+			break
+		}
+	}
+	return strings.Join(parts, " > ")
 }
