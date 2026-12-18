@@ -137,7 +137,18 @@ func loadAppearances(c *Config) (*appearanceSet, error) {
 
 // driverSet is the Set that prints every appearance of one document (a
 // unit, probe or folio chunk) from its sentinel layout.
-func (a *appearanceSet) driverSet(html string) *driver.Set { return a.ds.For(html) }
+func (a *appearanceSet) driverSet(html string) *driver.Set {
+	s := a.ds.For(html)
+	if os.Getenv("BIBLIOMATICS_UNITS_SETTLE_PRINT") == "1" && len(s.Appearances) > 0 {
+		// Research only: print the primary once more before the real prints
+		// and discard it, to test whether the first print of a layout
+		// differs in structure because of one-time steps before it.
+		settle := s.Appearances[0]
+		settle.Name = "settle-print"
+		s.Appearances = append([]driver.Appearance{settle}, s.Appearances...)
+	}
+	return s
+}
 
 // setRecord is the render-cache output of a Set render: one PDF per
 // appearance, written beside the record, with its digest.
