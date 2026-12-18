@@ -10,7 +10,30 @@ module TechnicalBookPrintIndex
 
   def self.state(doc)
     doc.instance_variable_get(STATE) ||
-      doc.instance_variable_set(STATE, { count: 0, entries: {}, anchors: {} })
+      doc.instance_variable_set(STATE, { count: 0, entries: {}, anchors: {}, ordinals: {} })
+  end
+
+  # Occurrence anchor naming, chosen by the :tbk-index-anchors: document
+  # attribute. "sequence" (the default) numbers occurrences document-wide.
+  # "section" names each occurrence after its owning section and its ordinal
+  # within that section (tbk-ix-<section id>-<k>; "front" outside any
+  # section), so an edit renames anchors only inside the edited section, as
+  # incremental layout units require. Section mode fails closed on a section
+  # without an ID or an anchor that is already taken.
+  def self.mode(doc)
+    mode = doc.attr('tbk-index-anchors', 'sequence').to_s
+    raise "tbk-index-anchors must be sequence or section, not #{mode}" unless %w[sequence section].include?(mode)
+    mode
+  end
+
+  def self.section_anchor(doc, state, section)
+    owner = section ? section.id : 'front'
+    raise 'section-local index anchors need an ID on every section that contains a term' if owner.nil? || owner.empty?
+    state[:ordinals][owner] = (state[:ordinals][owner] || 0) + 1
+    id = "tbk-ix-#{owner}-#{state[:ordinals][owner]}"
+    raise "index anchor #{id} is already in use" if doc.catalog[:refs].key?(id) || state[:anchors].key?(id)
+    state[:anchors][id] = true
+    id
   end
 
   def self.anchor(doc, state)
@@ -60,9 +83,13 @@ module TechnicalBookPrintIndex
       term = (node.attr('terms') || [node.text]).first.to_s
       return node.type == :visible ? node.text : '' if term.empty?
 
-      id = TechnicalBookPrintIndex.anchor(doc, state)
       section = node.parent
       section = section.parent while section && section.context != :section
+      id = if TechnicalBookPrintIndex.mode(doc) == 'section'
+             TechnicalBookPrintIndex.section_anchor(doc, state, section)
+           else
+             TechnicalBookPrintIndex.anchor(doc, state)
+           end
       # Section identity, rather than title text, keeps distinct sections
       # with identical headings separate. No-section terms share a bucket.
       section_key = section ? section.object_id : :front_matter

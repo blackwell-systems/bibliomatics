@@ -33,3 +33,17 @@ bibliomatics pdf-verify --input build/book.pdf \
 The checker derives each expected printed number from the actual named PDF destination and compares it with the extracted row. It does not estimate page numbers from source lines or accept fallback occurrence numbers. The PDF renderer must preserve named destinations. Exact names and single extracted lines remain defaults; the verifier supports opt-in source-anchor resolution and explicit labelled/wrapped syntax for compatible renderers and layouts. See [PDF verification](pdf-verification.md) for exact contracts and limits.
 
 Tests verify visible and invisible markers, anchors, per-section deduplication, alphabetical order, and independent document state using the real Asciidoctor parser. The converter sidecar and HTML anchors are tested together. The PDF preflight is tested with real synthetic PDFs; integration with a particular paged-media renderer and its page numbering remains a consumer gate. PDF/EPUB rendering, page-number semantics across front matter, and multi-volume index design remain consumer responsibilities.
+
+## Section-local occurrence anchors
+
+By default the extension numbers occurrence anchors in document order
+(`tbk-index-occurrence-N`), so adding one term renames every later anchor.
+Set the document attribute `tbk-index-anchors` to `section` (for example
+`-a tbk-index-anchors=section`) to name each occurrence after its owning
+section and its ordinal within that section: `tbk-ix-<section id>-<k>`, or
+`tbk-ix-front-<k>` before the first section. An edit then renames anchors only
+inside the edited section, which [incremental layout units](../architecture/incremental-units-design.md)
+require. Section mode fails the conversion when a section containing a term
+has no ID (keep `sectids` or give explicit IDs) or when an anchor name is
+already taken. `sequence` is the default; any other value fails. Index
+entries, target sidecars and printed page numbers are otherwise unchanged.
