@@ -24,15 +24,19 @@ const ShownTargetsScript = `(() => {
   const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
   const saved = pages.map((p) => p.getAttribute("style"));
   const out = [];
-  pages.forEach((p) => { p.style.display = "none"; });
+  // Toggle through the attribute text, never the CSSOM: after a CSSOM
+  // change, removing the attribute still left an empty one behind in
+  // Chrome (TestShownTargetsScriptRestoresStyles).
+  const set = (p, i, d) => p.setAttribute("style", (saved[i] ?? "") + "; display: " + d + " !important");
+  pages.forEach((p, i) => set(p, i, "none"));
   pages.forEach((p, i) => {
-    p.style.display = "block";
+    set(p, i, "block");
     const pr = p.getBoundingClientRect();
     for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
       const r = el.getBoundingClientRect();
       out.push([el.id, i, r.top - pr.top, r.left - pr.left]);
     }
-    p.style.display = "none";
+    set(p, i, "none");
   });
   pages.forEach((p, i) => { if (saved[i] === null) p.removeAttribute("style"); else p.setAttribute("style", saved[i]); });
   return out;

@@ -71,16 +71,20 @@
   // to its page container, with no rules injected.
   const shown = { targets: [], pages: [] };
   const saved = pages.map((p) => p.getAttribute("style"));
-  pages.forEach((p) => { p.style.display = "none"; });
+  // Toggle through the attribute text, never the CSSOM: after a CSSOM
+  // change, removing the attribute still left an empty one behind in
+  // Chrome (TestShownTargetsScriptRestoresStyles).
+  const set = (p, i, d) => p.setAttribute("style", (saved[i] ?? "") + "; display: " + d + " !important");
+  pages.forEach((p, i) => set(p, i, "none"));
   pages.forEach((p, i) => {
-    p.style.display = "block";
+    set(p, i, "block");
     const pr = p.getBoundingClientRect();
     shown.pages.push([pr.top, pr.left, pr.height, pr.width]);
     for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
       const r = el.getBoundingClientRect();
       shown.targets.push([el.id, i, r.top - pr.top, r.top, r.left - pr.left]);
     }
-    p.style.display = "none";
+    set(p, i, "none");
   });
   pages.forEach((p, i) => { if (saved[i] === null) p.removeAttribute("style"); else p.setAttribute("style", saved[i]); });
   const rules = document.createElement("style");
