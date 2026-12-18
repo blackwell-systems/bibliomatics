@@ -54,12 +54,17 @@ func customReferences(text string, counts map[string]int) error {
 			}
 		}
 	}
-	for _, m := range customName.FindAllStringIndex(text, -1) {
-		if m[0] > 0 && isNameChar(text[m[0]-1]) {
+	// Mentions inside comments are not references.
+	blank, err := blankComments(text)
+	if err != nil {
+		return refuse("%v", err)
+	}
+	for _, m := range customName.FindAllStringIndex(blank, -1) {
+		if m[0] > 0 && isNameChar(blank[m[0]-1]) {
 			continue
 		}
 		if !names[m[0]] {
-			counts[text[m[0]:m[1]]]++
+			counts[blank[m[0]:m[1]]]++
 		}
 	}
 	return nil
@@ -160,7 +165,13 @@ func pageBackgrounds(text string) ([]pageRule, string) {
 	var rules []pageRule
 	var b strings.Builder
 	at := 0
-	for _, m := range pageBackgroundRule.FindAllStringSubmatchIndex(text, -1) {
+	// Match on a copy with comments blanked, so a comment inside or around
+	// the rule neither hides nor fakes one.
+	blank, err := blankComments(text)
+	if err != nil {
+		return nil, text
+	}
+	for _, m := range pageBackgroundRule.FindAllStringSubmatchIndex(blank, -1) {
 		// Only a top-level rule (not inside another block or a string).
 		ends := statementEnds(text[:m[0]])
 		depth := 0
@@ -178,7 +189,7 @@ func pageBackgrounds(text string) ([]pageRule, string) {
 		b.WriteString(text[at:m[0]])
 		reduced := b.String()
 		rules = append(rules, pageRule{start: m[0], end: m[1], after: len(canonicalEnds(reduced)),
-			value: strings.TrimSpace(text[m[2]:m[3]]), text: text[m[0]:m[1]]})
+			value: strings.TrimSpace(blank[m[2]:m[3]]), text: text[m[0]:m[1]]})
 		at = m[1]
 	}
 	b.WriteString(text[at:])

@@ -643,7 +643,11 @@ func unchangedHTMLColors(html string) map[string]bool {
 		for _, a := range t.Attrs {
 			switch a.Name {
 			case "style":
-				decls, err := declarations(a.Value)
+				value, err := stripComments(a.Value)
+				if err != nil {
+					continue
+				}
+				decls, err := declarations(value)
 				if err != nil {
 					continue
 				}

@@ -103,64 +103,55 @@ type declSpan struct {
 	nameStart  int // where the declaration's statement begins
 }
 
-// declarations lists every declaration's property and value span, skipping
-// comments and strings; selectors and at-rule preludes are not values.
+// declarationSpans lists every declaration's property and value span.
+// Comments are blanked first (offsets kept), so a comment before, between
+// or inside declarations, even one holding ':', ';' or braces, is never
+// read as part of a property name or as a statement boundary; strings are
+// skipped. Selectors and at-rule preludes are not values. Value spans may
+// still contain comments; callers strip them.
 func declarationSpans(text string) ([]declSpan, error) {
+	blank, err := blankComments(text)
+	if err != nil {
+		return nil, err
+	}
 	var out []declSpan
 	segStart := 0
 	depth := 0
-	flush := func(end int, isDecl bool) {
-		if !isDecl || depth == 0 {
+	flush := func(end int) {
+		if depth == 0 {
 			return
 		}
-		seg := text[segStart:end]
+		seg := blank[segStart:end]
 		colon := strings.IndexByte(seg, ':')
 		if colon < 0 {
 			return
 		}
-		name := strings.TrimSpace(stripCSSComments(seg[:colon]))
+		name := strings.TrimSpace(seg[:colon])
 		if name == "" || strings.HasPrefix(name, "@") {
 			return
 		}
 		if !strings.HasPrefix(name, "--") {
 			name = strings.ToLower(name)
 		}
-		out = append(out, declSpan{property: name, start: segStart + colon + 1, end: end, nameStart: segStart})
+		lead := len(seg[:colon]) - len(strings.TrimLeft(seg[:colon], " \t\n\r\f"))
+		out = append(out, declSpan{property: name, start: segStart + colon + 1, end: end, nameStart: segStart + lead})
 	}
-	for i := 0; i < len(text); i++ {
-		c := text[i]
+	for i := 0; i < len(blank); i++ {
+		c := blank[i]
 		switch {
-		case c == '/' && i+1 < len(text) && text[i+1] == '*':
-			end := strings.Index(text[i+2:], "*/")
-			if end < 0 {
-				return nil, fmt.Errorf("unterminated comment")
-			}
-			i += end + 3
 		case c == '"' || c == '\'':
-			j := i + 1
-			for j < len(text) && text[j] != c {
-				if text[j] == '\\' {
-					j++
-				}
-				j++
-			}
-			i = j
+			i = stringEnd(blank, i)
 		case c == '(':
 			// Skip a parenthesized group (url(), functions) as a unit.
 			level := 0
-			for j := i; j < len(text); j++ {
-				switch text[j] {
+			for j := i; j < len(blank); j++ {
+				switch blank[j] {
 				case '(':
 					level++
 				case ')':
 					level--
 				case '"', '\'':
-					q := text[j]
-					for j++; j < len(text) && text[j] != q; j++ {
-						if text[j] == '\\' {
-							j++
-						}
-					}
+					j = stringEnd(blank, j)
 				}
 				if level == 0 {
 					i = j
@@ -171,15 +162,40 @@ func declarationSpans(text string) ([]declSpan, error) {
 			depth++
 			segStart = i + 1
 		case c == '}':
-			flush(i, true)
+			flush(i)
 			depth--
 			segStart = i + 1
 		case c == ';':
-			flush(i, true)
+			flush(i)
 			segStart = i + 1
 		}
 	}
 	return out, nil
+}
+
+// blankComments replaces every /* */ comment outside strings with spaces,
+// keeping every offset.
+func blankComments(text string) (string, error) {
+	b := []byte(text)
+	for i := 0; i < len(b); i++ {
+		switch {
+		case b[i] == '"' || b[i] == '\'':
+			i = stringEnd(text, i)
+		case b[i] == '/' && i+1 < len(b) && b[i+1] == '*':
+			end := strings.Index(text[i+2:], "*/")
+			if end < 0 {
+				return "", fmt.Errorf("unterminated comment")
+			}
+			stop := i + 2 + end + 2
+			for k := i; k < stop; k++ {
+				if b[k] != '\n' {
+					b[k] = ' '
+				}
+			}
+			i = stop - 1
+		}
+	}
+	return string(b), nil
 }
 
 func stripCSSComments(s string) string {

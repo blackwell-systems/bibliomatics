@@ -466,7 +466,7 @@ def pulse_png(stroke):
 # dark themes declare an @page background-color rule.
 ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --hyperlink: {hyperlink}; --code: {code}; --heading-stroke: {stroke};
   --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted};
-  --scheme-hint: {scheme}; {inert}}}
+  /* Note: a hint for tools; nothing reads it. */ --scheme-hint: {scheme}; {inert}}}
 @page {{
   @top-left {{ content: "Synthetic roles"; font: 8pt sans-serif; color: var(--text-muted); }}
   @bottom-center {{ color: {folio}; }}

@@ -92,3 +92,51 @@ func TestRolesMaterializePageBackground(t *testing.T) {
 	_, err = CheckRoles(prepareDocs(t, preparePage, light, dark+".x { background-color: #000000; }\n"), names[:2])
 	refused(t, err, `light has nothing where dark has ".x{"`)
 }
+
+func TestCommentsDoNotBreakDeclarations(t *testing.T) {
+	text := `:root{ --a: #fff; /* Note: a comment */ --p: light; --q: #000; }
+/* before { a: b; } */ html { /* x: y; } */ color: /* inside: ; { } */ var(--a) /* after; */; --r /* name: */ : 1 }
+@page { /* margin: {} */ @top-left { /* c: d */ color: #123; } }`
+	spans, err := declarationSpans(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var props []string
+	for _, d := range spans {
+		props = append(props, d.property)
+		if d.property == "--p" && text[d.nameStart:d.nameStart+3] != "--p" {
+			t.Fatalf("--p starts at %q", text[d.nameStart:])
+		}
+	}
+	if got := strings.Join(props, ","); got != "--a,--p,--q,color,--r,color" {
+		t.Fatalf("properties %s", got)
+	}
+	counts := map[string]int{}
+	if err := customReferences(text+"/* var(--p) */", counts); err != nil {
+		t.Fatal(err)
+	}
+	if counts["--p"] != 0 || counts["--a"] != 1 {
+		t.Fatalf("references %v", counts)
+	}
+}
+
+// An unconsumed custom property after a comment holding a colon is inert;
+// its differing keyword value does not refuse the roles check.
+func TestInertPropertyAfterComment(t *testing.T) {
+	light := ":root{ --a: #ffffff; /* Note: a comment */ --p: light; --q: #000000; }\nhtml { color: var(--a); background: var(--q); }\n"
+	dark := ":root{ --a: #101010; /* Note: a comment */ --p: dark; --q: #eeeeee; }\nhtml { color: var(--a); background: var(--q); }\n"
+	set, err := CheckRoles(prepareDocs(t, preparePage, light, dark), []string{"light", "dark"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Ignored) != 1 || set.Ignored[0].Property != "--p" || strings.Join(set.Ignored[0].Values, ",") != "light,dark" ||
+		len(set.Roles) != 2 {
+		t.Fatalf("ignored %+v roles %+v", set.Ignored, set.Roles)
+	}
+	// A page background rule with comments is still recognized.
+	pageDark := dark + "@page { /* page: dark */ background-color: /* x; */ #18212a; }\n"
+	set, err = CheckRoles(prepareDocs(t, preparePage, light, pageDark), []string{"light", "dark"})
+	if err != nil || len(set.Materialized) != 1 {
+		t.Fatalf("%v %+v", err, set)
+	}
+}
