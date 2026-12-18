@@ -50,7 +50,7 @@ func resultFor(pages int) *Result {
 	bo, bs := 0.0, 0.0
 	sizes := make([]PageSize, pages)
 	for i := range sizes {
-		sizes[i] = PageSize{MediaWidth: 419.5275590551181, MediaHeight: 595.2755905511812, BleedOffset: &bo, BleedSize: &bs}
+		sizes[i] = PageSize{Width: 419.5275590551181, Height: 595.2755905511812, BleedInset: &bo, Bleed: &bs}
 	}
 	meta, _ := json.Marshal(map[string]any{
 		"http://purl.org/dc/terms/title":    []map[string]string{{"v": "Field instruments"}},
@@ -84,7 +84,7 @@ func TestPostProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := pages(d, root)
+	list, err := pageLeaves(d, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,8 +98,8 @@ func TestPostProcess(t *testing.T) {
 	box := list[0].dict.vals["MediaBox"].(pdfArray)
 	x1, _ := number(box[2])
 	y0, _ := number(box[1])
-	// Single-precision reads and writes, double-precision arithmetic, as
-	// mupdf and the CLI do.
+	// The sheet is read in single precision, placed in double precision and
+	// written in single precision.
 	top, height := float64(float32(595.2)), 595.2755905511812
 	x0, _ := number(box[0])
 	if x0 != 0 || float32(x1) != float32(419.5275590551181) || float32(y0) != float32(top-height) {
@@ -152,14 +152,14 @@ func TestPostProcessRefusesOtherShapes(t *testing.T) {
 	if _, err := PostProcess(xrefStream, resultFor(1)); err == nil {
 		t.Fatal("accepted an unknown cross-reference form")
 	}
-	// Page counts that do not match leave the boxes alone, as the CLI does.
+	// Page counts that do not match leave the boxes as printed.
 	out, err := PostProcess(samplePDF(3), resultFor(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	d, _ := parseDocument(out)
 	root, _ := d.dict(d.trailer.vals["Root"])
-	list, _ := pages(d, root)
+	list, _ := pageLeaves(d, root)
 	if len(list) != 3 || list[0].dict.vals["TrimBox"] != nil {
 		t.Fatal("boxes applied with mismatched page counts")
 	}

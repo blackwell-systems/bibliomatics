@@ -3,10 +3,11 @@
 // serves the document and the viewer with a static HTTP server, drives the
 // browser over the Chrome DevTools Protocol on --remote-debugging-pipe,
 // talks to the viewer only through its URL parameters, its coreViewer
-// global and the DOM, prints with Page.printToPDF and applies the CLI's
-// page box, metadata and outline post-processing, writing the whole file as
-// the CLI's mupdf save does. One Browser may run several renders at once,
-// each in its own tab, and renders may share one Server.
+// global and the DOM, prints with Page.printToPDF and completes the printed
+// PDF itself (page boundaries, document information, catalog entries and
+// the outline; see PostProcess), writing the whole file anew. One Browser
+// may run several renders at once, each in its own tab, and renders may
+// share one Server.
 //
 // Research preview (D0 of docs/architecture/renderer-driver-design.md): it
 // is used only when a configuration opts in.

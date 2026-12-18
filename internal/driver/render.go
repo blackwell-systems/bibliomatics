@@ -64,13 +64,16 @@ type Result struct {
 	Geometry *Fingerprint `json:"geometry,omitempty"`
 }
 
-// PageSize is one page container's size data, as the CLI reads it.
+// PageSize is one laid-out page as the viewer sized it, in PDF points.
+// BleedInset and Bleed are nil when the viewer gave the page no bleed box.
 type PageSize struct {
-	MediaWidth  float64  `json:"mediaWidth"`
-	MediaHeight float64  `json:"mediaHeight"`
-	BleedOffset *float64 `json:"bleedOffset"`
-	BleedSize   *float64 `json:"bleedSize"`
-	Orientation string   `json:"orientation,omitempty"`
+	Width      float64  `json:"width"`       // the whole page, crop mark area included
+	Height     float64  `json:"height"`      // the whole page, crop mark area included
+	BleedInset *float64 `json:"bleed_inset"` // from the page edge to the bleed box
+	Bleed      *float64 `json:"bleed"`       // from the bleed box to the trim box
+	// Rotation is "rotate-left" or "rotate-right" for a page the viewer
+	// prints turned (CSS page-orientation), and empty otherwise.
+	Rotation string `json:"rotation,omitempty"`
 }
 
 type page struct {
@@ -119,13 +122,16 @@ func (p *page) evaluate(expr string, await bool, result any) error {
 	return nil
 }
 
-// ViewerURL is the CLI's viewer URL for a single entry served on port.
+// ViewerURL is the viewer URL for a single entry served on port, in book
+// mode.
 func ViewerURL(port int, entry string) string {
 	return viewerURL(port, entry, false)
 }
 
-// viewerURL builds the viewer URL as the CLI's getViewerParams does, with
-// bookMode=false for a single document (the CLI's --single-doc).
+// viewerURL builds the viewer URL from the viewer's documented hash
+// parameters: src (the document URL, with "&" escaped), bookMode (false for
+// a single document, so the viewer does not follow the entry's table of
+// contents into other documents) and renderAllPages=true.
 func viewerURL(port int, entry string, single bool) string {
 	root := fmt.Sprintf("http://localhost:%d", port)
 	src := root + DocumentBase + "/" + url.PathEscape(filepath.Base(entry))
@@ -133,11 +139,84 @@ func viewerURL(port int, entry string, single bool) string {
 		fmt.Sprintf("&bookMode=%t&renderAllPages=true", !single)
 }
 
-// The table of contents and page size scripts are not available in this
-// revision; evaluating them fails the render.
-const tocScript = `Promise.reject(new Error("the table of contents script is not available in this revision"))`
+// contentsScript reads the viewer's table of contents. coreViewer.getTOC()
+// returns the structure only once the table of contents has been shown, so
+// the script asks the viewer to show it, waits for the viewer's "done" event
+// for its "toc" action, reads the structure, and asks the viewer to hide the
+// table of contents again before anything is printed.
+const contentsScript = `(() => {
+  const viewer = window.coreViewer;
+  return new Promise((deliver) => {
+    const whenShown = (event) => {
+      if (event.a === "toc") {
+        viewer.removeListener("done", whenShown);
+        const items = viewer.getTOC();
+        viewer.showTOC(false);
+        deliver(items);
+      }
+    };
+    viewer.addListener("done", whenShown);
+    viewer.showTOC(true);
+  });
+})()`
 
-const pageSizeScript = `(() => { throw new Error("the page size script is not available in this revision"); })()`
+// pageMeasureScript reports each page container's inline width and height
+// and its bleed box's inline left offset and left padding, as numbers of
+// CSS px (null when the box or the value is missing), and the container's
+// page orientation attribute. Its argument is the page container selector.
+const pageMeasureScript = `(function (selector) {
+  const px = (text) => {
+    const value = parseFloat(text);
+    return Number.isNaN(value) ? null : value;
+  };
+  return Array.from(document.querySelectorAll(selector), (container) => {
+    const bleed = container.querySelector("div[data-vivliostyle-bleed-box]");
+    return {
+      width: px(container.style.width),
+      height: px(container.style.height),
+      bleedLeft: bleed ? px(bleed.style.left) : null,
+      bleedPadding: bleed ? px(bleed.style.paddingLeft) : null,
+      orientation: container.getAttribute("data-vivliostyle-page-orientation"),
+    };
+  });
+})`
+
+// pageMeasure is one page container as pageMeasureScript reports it.
+type pageMeasure struct {
+	Width        *float64 `json:"width"`
+	Height       *float64 `json:"height"`
+	BleedLeft    *float64 `json:"bleedLeft"`
+	BleedPadding *float64 `json:"bleedPadding"`
+	Orientation  *string  `json:"orientation"`
+}
+
+// pointsPerPx converts CSS px to PDF points: an inch is 96 CSS px (CSS
+// Values and Units 4, absolute lengths) and 72 points (ISO 32000-1 8.3.2.3).
+const pointsPerPx = 72.0 / 96
+
+// pageSize converts a measurement to points. A missing width or height
+// becomes 0, which PostProcess treats as unmeasured.
+func (m pageMeasure) pageSize() PageSize {
+	pt := func(px *float64) *float64 {
+		if px == nil {
+			return nil
+		}
+		v := *px * pointsPerPx
+		return &v
+	}
+	var s PageSize
+	if w := pt(m.Width); w != nil {
+		s.Width = *w
+	}
+	if h := pt(m.Height); h != nil {
+		s.Height = *h
+	}
+	s.BleedInset, s.Bleed = pt(m.BleedLeft), pt(m.BleedPadding)
+	if m.Orientation != nil && (*m.Orientation == "rotate-left" || *m.Orientation == "rotate-right") {
+		s.Rotation = *m.Orientation
+	}
+	return s
+}
 
 var versionText = regexp.MustCompile(`^.*?: (\d[-+.\w]+).*$`)
 
@@ -400,11 +479,16 @@ func Render(ctx context.Context, b *Browser, o Options) (_ *Result, err error) {
 	if err := p.evaluate(`window.coreViewer.getMetadata()`, false, &res.Metadata); err != nil {
 		return nil, err
 	}
-	if err := p.evaluate(tocScript, true, &res.TOC); err != nil {
+	if err := p.evaluate(contentsScript, true, &res.TOC); err != nil {
 		return nil, err
 	}
-	if err := p.evaluate(pageSizeScript, false, &res.PageSizes); err != nil {
+	var measures []pageMeasure
+	if err := p.evaluate(callScript(pageMeasureScript, pageSelector), false, &measures); err != nil {
 		return nil, err
+	}
+	res.PageSizes = make([]PageSize, len(measures))
+	for i, m := range measures {
+		res.PageSizes[i] = m.pageSize()
 	}
 	if res.BrowserVersion, err = b.Version(); err != nil {
 		return nil, err
