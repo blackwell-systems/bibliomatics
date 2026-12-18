@@ -216,6 +216,34 @@ type AppearanceRecord struct {
 	// appearance's concatenated prints) or full with the first difference
 	// that refused the reuse.
 	Assembly string `json:"assembly"`
+	// Seconds are cumulative step times of this appearance's assembly.
+	Seconds map[string]float64 `json:"seconds,omitempty"`
+}
+
+// artifactsPath is where the artifact version of a folio sheet is cached.
+func artifactsPath(sheet string) string { return strings.TrimSuffix(sheet, ".pdf") + ".artifacts.pdf" }
+
+// cachedArtifacts returns the folio sheet with its folios marked as
+// artifacts, converting it once per sheet (sheets are cached across builds).
+func cachedArtifacts(sheet, work string) (string, error) {
+	cached := artifactsPath(sheet)
+	if sum, err := os.ReadFile(cached + ".sha256"); err == nil {
+		if want, err := fileSHA(sheet); err == nil && string(sum) == want {
+			return cached, nil
+		}
+	}
+	out := filepath.Join(work, "folios.pdf")
+	if _, err := Artifacts(sheet, out, work); err != nil {
+		return "", err
+	}
+	want, err := fileSHA(sheet)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(out, cached); err != nil {
+		return "", err
+	}
+	return cached, os.WriteFile(cached+".sha256", []byte(want), 0o644)
 }
 
 // pageCount is a PDF's page count, from qpdf.

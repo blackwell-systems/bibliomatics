@@ -13,9 +13,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/appearance"
@@ -923,9 +925,23 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		m.Units = append(m.Units, rec)
 	}
 	m.FolioPages = len(stamped)
-	partials := make([]string, len(names))
+	// assembleOne assembles one appearance into its partial output and
+	// checks it; a derived appearance first tries the primary's assembly.
+	type assembled struct {
+		partial, method string
+		sheet           *UnitRecord
+		assembly        *AssemblyReport
+		tags            *TagReport
+		gates           map[string]string
+		seconds         map[string]float64
+		failed          error // a gate failure (as opposed to an error)
+	}
 	primaryWork := ""
-	for ai, name := range names {
+	assembleOne := func(ai int) (*assembled, error) {
+		name := names[ai]
+		a := &assembled{method: "primary", gates: map[string]string{}, seconds: map[string]float64{}}
+		t0 := time.Now()
+		step := func(k string) { a.seconds[k] = time.Since(t0).Seconds() }
 		res := map[string]unitResult{}
 		for id, r := range sheetRes {
 			res[id] = pick(r, name)
@@ -934,71 +950,116 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		if err != nil {
 			return nil, err
 		}
-		used[filepath.Base(sheet.pdf)] = true
+		sheetSHA, _ := fileSHA(sheet.pdf)
+		a.sheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
+		step("sheet")
 		work, err := os.MkdirTemp(cacheDir, ".assemble-")
 		if err != nil {
 			return nil, err
 		}
-		defer os.RemoveAll(work)
 		var parts []AssemblyUnit
 		for i := 0; i < count; i++ {
 			parts = append(parts, AssemblyUnit{PDF: pick(finals[i], name).pdf, Document: docs[i].Name, Pages: lengths[i],
 				Skip: finals[i].skip, FreeStart: docs[i].FreeStart})
 		}
-		sheetSHA, _ := fileSHA(sheet.pdf)
-		sheetRec := &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
 		stage := filepath.Join(work, "unfolioed.pdf")
-		// A derived appearance reuses the primary's assembly when its
-		// concatenated prints have the primary's object graph.
-		method := "primary"
-		var assembly *AssemblyReport
 		if ai > 0 {
 			diff, err := AssembleLike(parts, primaryWork, stage, work)
 			if err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
-			method = "reused"
+			a.method = "reused"
 			if len(diff) > 0 {
-				method = "full: " + diff[0]
+				a.method = "full: " + diff[0]
 			}
 		}
-		if method != "reused" {
-			if assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
+		if a.method != "reused" {
+			if a.assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
 		}
 		if ai == 0 {
 			primaryWork = work
 		}
-		artifacts := filepath.Join(work, "folios.pdf")
-		if _, err := Artifacts(sheet.pdf, artifacts, work); err != nil {
-			return nil, err
-		}
-		partials[ai] = outs[ai] + ".partial"
-		if err := Overlay(stage, artifacts, stamped, partials[ai]); err != nil {
-			return nil, err
-		}
-		gates := map[string]string{}
-		if err := checkPrintedFolios(partials[ai], sheet.pdf, total, stamped); err != nil {
-			m.Gates["folios"] = "failed: " + name + ": " + err.Error()
-			return m, finish(err)
-		}
-		gates["folios"] = "passed"
-		tags, err := CheckTags(partials[ai])
+		step("assemble")
+		artifacts, err := cachedArtifacts(sheet.pdf, work)
 		if err != nil {
 			return nil, err
 		}
-		if !tags.Passed {
-			m.Gates["structure"] = "failed: " + name
-			return m, finish(fmt.Errorf("structure check failed (%s): %v", name, tags.Findings))
+		step("artifacts")
+		a.partial = outs[ai] + ".partial"
+		if err := Overlay(stage, artifacts, stamped, a.partial); err != nil {
+			return nil, err
 		}
-		gates["structure"] = "passed"
+		step("overlay")
+		if err := checkPrintedFolios(a.partial, sheet.pdf, total, stamped); err != nil {
+			a.failed = fmt.Errorf("folios: %s: %w", name, err)
+			return a, nil
+		}
+		a.gates["folios"] = "passed"
+		step("folios")
+		if a.tags, err = CheckTags(a.partial); err != nil {
+			return nil, err
+		}
+		if !a.tags.Passed {
+			a.failed = fmt.Errorf("structure check failed (%s): %v", name, a.tags.Findings)
+			return a, nil
+		}
+		a.gates["structure"] = "passed"
+		step("structure")
+		return a, nil
+	}
+	// The primary first (derived appearances reuse its assembly), then the
+	// others concurrently.
+	built := make([]*assembled, len(names))
+	errs := make([]error, len(names))
+	built[0], errs[0] = assembleOne(0)
+	if errs[0] == nil {
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, max(1, runtime.NumCPU()))
+		for ai := 1; ai < len(names); ai++ {
+			wg.Add(1)
+			go func(ai int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				built[ai], errs[ai] = assembleOne(ai)
+			}(ai)
+		}
+		wg.Wait()
+	}
+	defer func() {
+		matches, _ := filepath.Glob(filepath.Join(cacheDir, ".assemble-*"))
+		for _, d := range matches {
+			_ = os.RemoveAll(d)
+		}
+	}()
+	partials := make([]string, len(names))
+	for ai, a := range built {
+		if errs[ai] != nil {
+			return nil, errs[ai]
+		}
+		if a.failed != nil {
+			gate := "structure"
+			if strings.HasPrefix(a.failed.Error(), "folios:") {
+				gate = "folios"
+			}
+			m.Gates[gate] = "failed: " + a.failed.Error()
+			return m, finish(a.failed)
+		}
+		partials[ai] = a.partial
+		used[filepath.Base(a.sheet.PDF)] = true
+		used[filepath.Base(artifactsPath(a.sheet.PDF))] = true
 		if ai == 0 {
-			m.FolioSheet, m.Assembly, m.Tagging = sheetRec, assembly, tags
+			m.FolioSheet, m.Assembly, m.Tagging = a.sheet, a.assembly, a.tags
 		}
 		if aset != nil {
-			m.Appearances = append(m.Appearances, AppearanceRecord{Name: name, Output: outs[ai], FolioSheetSHA256: sheetSHA,
-				Pages: total, Gates: gates, Assembly: method})
+			m.Appearances = append(m.Appearances, AppearanceRecord{Name: names[ai], Output: outs[ai], FolioSheetSHA256: a.sheet.PDFSHA256,
+				Pages: total, Gates: a.gates, Assembly: a.method, Seconds: a.seconds})
+		} else {
+			for k, v := range a.seconds {
+				m.Seconds["assemble_"+k] = v
+			}
 		}
 	}
 	lap("assemble")

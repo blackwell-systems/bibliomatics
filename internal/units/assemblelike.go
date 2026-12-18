@@ -1,7 +1,9 @@
 package units
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -69,28 +71,53 @@ func sameShape(a, b any, at string, limit int) []string {
 	return []string{fmt.Sprintf("%s: %.60v differs from %.60v", at, a, b)}
 }
 
-// stageDifferences lists where two concatenated stages differ in anything
-// but stream data, stream lengths, the trailer ID, node IDs and dates.
-func stageDifferences(reference, candidate *graph, limit int) []string {
-	if fmt.Sprint(reference.header) != fmt.Sprint(candidate.header) {
-		return []string{"header"}
-	}
+// stageDifferences lists where a derived appearance's concatenated stage
+// differs from the primary's in what the primary's rewrite relies on: the
+// same object numbering, the objects the rewrite replaces, and the objects
+// those reference, compared up to stream data, stream lengths, node IDs and
+// dates. Paint-only resources (graphics states, shadings, functions and
+// patterns) may differ, since the rewrite never touches them and the
+// appearance's own values must stay. Objects the rewrite neither writes nor
+// references are not compared; every output still passes the full gates.
+func stageDifferences(reference, candidate *graph, rewritten map[string]any, limit int) []string {
 	if len(reference.objects) != len(candidate.objects) {
 		return []string{fmt.Sprintf("objects: %d and %d", len(reference.objects), len(candidate.objects))}
 	}
-	keys := make([]string, 0, len(reference.objects))
 	for k := range reference.objects {
+		if _, ok := candidate.objects[k]; !ok {
+			return []string{"object numbering differs at " + k}
+		}
+	}
+	compare := map[string]bool{}
+	for key, v := range rewritten {
+		if _, ok := reference.objects[key]; ok {
+			compare[key] = true
+		}
+		for _, r := range objectRefs(v, nil) {
+			if _, done := rewritten["obj:"+r]; !done {
+				compare["obj:"+r] = true
+			}
+		}
+		if orig, ok := reference.objects[key]; ok {
+			for _, r := range objectRefs(orig, nil) {
+				if _, done := rewritten["obj:"+r]; !done {
+					compare["obj:"+r] = true
+				}
+			}
+		}
+	}
+	keys := make([]string, 0, len(compare))
+	for k := range compare {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	var out []string
 	for _, key := range keys {
-		y, ok := candidate.objects[key]
-		if !ok {
-			return append(out, key+": missing")
-		}
 		xe, _ := reference.objects[key].(map[string]any)
-		ye, _ := y.(map[string]any)
+		ye, _ := candidate.objects[key].(map[string]any)
+		if xe == nil || ye == nil {
+			continue
+		}
 		var a, b any
 		switch {
 		case key == "trailer":
@@ -100,8 +127,14 @@ func stageDifferences(reference, candidate *graph, limit int) []string {
 		case xe["stream"] != nil:
 			xs, _ := xe["stream"].(map[string]any)
 			ys, _ := ye["stream"].(map[string]any)
+			if paintOnly(xs["dict"]) && paintOnly(ys["dict"]) {
+				continue
+			}
 			a, b = without(xs["dict"], "/Length"), without(ys["dict"], "/Length")
 		default:
+			if paintOnly(xe["value"]) && paintOnly(ye["value"]) {
+				continue
+			}
 			a, b = xe["value"], ye["value"]
 		}
 		if out = append(out, sameShape(a, b, key, limit)...); len(out) >= limit {
@@ -109,6 +142,45 @@ func stageDifferences(reference, candidate *graph, limit int) []string {
 		}
 	}
 	return out
+}
+
+var objectRef = regexp.MustCompile(`^([0-9]+ [0-9]+ R)$`)
+
+// objectRefs collects the indirect references in a qpdf JSON value.
+func objectRefs(v any, out []string) []string {
+	switch x := v.(type) {
+	case string:
+		if objectRef.MatchString(x) {
+			out = append(out, x)
+		}
+	case map[string]any:
+		for _, y := range x {
+			out = objectRefs(y, out)
+		}
+	case []any:
+		for _, y := range x {
+			out = objectRefs(y, out)
+		}
+	}
+	return out
+}
+
+// paintOnly reports whether a dictionary is a paint-only resource: a
+// graphics state, shading, function or pattern.
+func paintOnly(v any) bool {
+	d, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	if d["/Type"] == "/ExtGState" || d["/Type"] == "/Pattern" {
+		return true
+	}
+	for _, k := range []string{"/ShadingType", "/FunctionType", "/PatternType"} {
+		if _, ok := d[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func without(v any, key string) any {
@@ -151,10 +223,29 @@ func AssembleLike(units []AssemblyUnit, primaryWork, out, work string) ([]string
 			return nil, err
 		}
 	}
-	if diff := stageDifferences(reference, candidate, 10); len(diff) > 0 {
+	rewrite := filepath.Join(primaryWork, "assemble.json")
+	var update struct {
+		Qpdf []json.RawMessage `json:"qpdf"`
+	}
+	b, err := os.ReadFile(rewrite)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &update); err != nil || len(update.Qpdf) != 2 {
+		return nil, fmt.Errorf("unreadable primary rewrite %s", rewrite)
+	}
+	var rewritten map[string]any
+	if err := json.Unmarshal(update.Qpdf[1], &rewritten); err != nil {
+		return nil, err
+	}
+	// The rewrite's new objects take numbers after the primary stage's last.
+	if candidate.maxObject() > reference.maxObject() {
+		return []string{fmt.Sprintf("objects: %d and %d", reference.maxObject(), candidate.maxObject())}, nil
+	}
+	if diff := stageDifferences(reference, candidate, rewritten, 10); len(diff) > 0 {
 		return diff, nil
 	}
-	if err := runQPDF(stage, "--update-from-json="+filepath.Join(primaryWork, "assemble.json"), out); err != nil {
+	if err := runQPDF(stage, "--update-from-json="+rewrite, out); err != nil {
 		return nil, err
 	}
 	return nil, checkPDF(out)
