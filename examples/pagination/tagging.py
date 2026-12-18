@@ -96,6 +96,16 @@ def merge(units, graphs, merged, first, alloc):
         unit_ids = {key for key, _ in tree_items(graph.get, tree["/IDTree"], "/Names")} if "/IDTree" in tree else set()
         prefix = f"u{u}-"
         copies = {}
+        document_ref = tree["/K"]
+        document = graph.get(document_ref)
+        if not is_ref(document_ref) or not isinstance(document, dict) or document.get("/S") != "/Document":
+            raise ValueError(f"{unit['document']}: structure root is not one Document element")
+        unit_kids = graph.get(document.get("/K", []))
+        unit_kids = unit_kids if isinstance(unit_kids, list) else [unit_kids]
+        direct = [k for k in unit_kids if not is_ref(k)]
+        # Marked content directly under a unit's Document moves to one element of its own,
+        # which then also owns the parent-tree entries that named the unit's Document.
+        holder = alloc() if direct else doc_ref
 
         def copy(value, key=None):
             if is_ref(value):
@@ -107,6 +117,8 @@ def merge(units, graphs, merged, first, alloc):
                     return DROPPED
                 if value == root["/StructTreeRoot"]:
                     return root_ref
+                if value == document_ref:
+                    return holder
                 if value not in copies:
                     entry = graph.objects["obj:" + value]
                     if "value" not in entry:
@@ -121,16 +133,18 @@ def merge(units, graphs, merged, first, alloc):
             if key in ("/ID", "/Headers") and value in unit_ids:
                 return prefixed(value, prefix)
             return value
-        document = graph.get(tree["/K"])
-        if not isinstance(document, dict) or document.get("/S") != "/Document":
-            raise ValueError(f"{unit['document']}: structure root is not one Document element")
         if u == 0:
             lang = document.get("/Lang")
-        unit_kids = graph.get(document.get("/K", []))
-        unit_kids = unit_kids if isinstance(unit_kids, list) else [unit_kids]
         for kid in unit_kids:
             if not is_ref(kid):
-                raise ValueError(f"{unit['document']}: Document has marked content directly")
+                if holder not in kids:
+                    element = {"/Type": "/StructElem", "/S": "/NonStruct", "/P": doc_ref,
+                               "/K": [copy(k) for k in direct]}
+                    if "/Pg" in document:
+                        element["/Pg"] = copy(document["/Pg"])
+                    objects[holder] = element
+                    kids.append(holder)
+                continue
             new = copy(kid)
             objects[new] = dict(objects[new], **{"/P": doc_ref})
             kids.append(new)

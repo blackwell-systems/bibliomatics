@@ -437,13 +437,16 @@ class ProcessOwnership(unittest.TestCase):
             self.assertEqual(processes.stop(grace=2), {})
 
 
-def tagged_pdf(path, port, document, pages, link=None):
+def tagged_pdf(path, port, document, pages, link=None, direct=False):
     """A tagged unit PDF: one paragraph element per page, the last page a sentinel.
 
     Page ``n`` has marked content MCID 0 owned by a /P element with ID
     ``node1`` on the first page (as every renderer document numbers its nodes
-    from the start); the first page has destination ``<first letter of document>0``; ``link`` adds a URI link on
-    the first page with a /Link element and an object reference.
+    from the start); the first page has destination ``<first letter of
+    document>0``; ``link`` adds a URI link on the first page with a /Link
+    element and an object reference; ``direct`` adds marked content (MCID 1
+    on the first page) owned by the Document element itself, as a contents
+    document has.
     """
     objects = []
 
@@ -454,6 +457,8 @@ def tagged_pdf(path, port, document, pages, link=None):
     kids, elems, nums, annots = [], [], [], []
     for n in range(pages):
         ops = f"/P <</MCID 0 >>BDC BT /F1 9 Tf (p{n}) Tj ET EMC"
+        if direct and n == 0:
+            ops += " /NonStruct <</MCID 1 >>BDC BT /F1 9 Tf (d) Tj ET EMC"
         content = add(f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream")
         page = add(None)
         elem = add(None)
@@ -471,11 +476,13 @@ def tagged_pdf(path, port, document, pages, link=None):
         objects[page - 1] = (f"<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 100 100] /Resources << >> "
                              f"/Contents {content} 0 R /StructParents {n}{annot} >>")
         kids.append(page)
-        nums.append((n, f"[{elem} 0 R]"))
+        nums.append((n, f"[{elem} 0 R{f' {doc} 0 R' if direct and n == 0 else ''}]"))
     nums += [(k, f"{e} 0 R") for k, e in annots]
     parent = add(f"<< /Nums [{' '.join(f'{k} {v}' for k, v in nums)}] >>")
     ids = add(f"<< /Names [(node1) {elems[0]} 0 R] >>")
-    objects[doc - 1] = f"<< /Type /StructElem /S /Document /P {sroot} 0 R /K [{' '.join(f'{e} 0 R' for e in elems)}] >>"
+    extra = f" 1] /Pg {kids[0]} 0 R" if direct else "]"
+    objects[doc - 1] = (f"<< /Type /StructElem /S /Document /P {sroot} 0 R "
+                        f"/K [{' '.join(f'{e} 0 R' for e in elems)}{extra} >>")
     objects[sroot - 1] = (f"<< /Type /StructTreeRoot /K {doc} 0 R /ParentTree {parent} 0 R "
                           f"/ParentTreeNextKey {len(nums)} /IDTree {ids} 0 R >>")
     dests = add("<< " + " ".join(f"/{assemble.encode(f'http://localhost:{port}/vivliostyle/{document}#{document[0]}{n}')} "
@@ -500,7 +507,7 @@ class Tagging(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             # Unit a keeps 2 of 3 pages (its sentinel is dropped); unit b keeps all 2.
-            tagged_pdf(tmp / "a.pdf", 2, "a.html", 3, link="http://localhost:2/vivliostyle/b.html#b0")
+            tagged_pdf(tmp / "a.pdf", 2, "a.html", 3, link="http://localhost:2/vivliostyle/b.html#b0", direct=True)
             tagged_pdf(tmp / "b.pdf", 3, "b.html", 2)
             units = [dict(pdf=tmp / "a.pdf", document="a.html", pages=2),
                      dict(pdf=tmp / "b.pdf", document="b.html", pages=2)]
@@ -513,8 +520,9 @@ class Tagging(unittest.TestCase):
             self.assertEqual(report["structure"]["dropped_marked_content"], 1)
             result = tagging.check(tmp / "out.pdf")
             self.assertTrue(result["passed"], result)
-            self.assertEqual(result["roles"], {"/Document": 1, "/P": 4, "/Link": 1})
-            self.assertEqual(result["marked_content"], 4)
+            self.assertEqual(result["roles"], {"/Document": 1, "/P": 4, "/Link": 1, "/NonStruct": 1})
+            self.assertEqual(result["marked_content"], 5)
+            self.assertEqual(report["structure"]["elements"], 6)  # Without the new Document.
             graph = assemble.Graph(tmp / "out.pdf")
             keys = [graph.get(ref)["/StructParents"] for ref in graph.pages]
             self.assertEqual(len(set(keys)), 4)

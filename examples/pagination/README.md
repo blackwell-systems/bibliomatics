@@ -191,10 +191,20 @@ when no final is ready; `two-pass` measures every unit before any final.
 `assemble.py` concatenates the kept pages with qpdf and rewrites one `/Dests`
 dictionary named as the control's `book.html` on the same port, every
 cross-unit `/URI` link and renamed destination as a named destination, and
-the contents outline. The structure tree is removed (only the first file's
-tree would survive concatenation, with wrong parent keys), so the assembled
-PDF is untagged where the control is tagged. Font subsets are repeated per
-unit. The workflow's `assembled` variant runs the control, the chapter-split
+the contents outline. Concatenation alone keeps only the first file's
+structure tree, with wrong parent keys, so `tagging.py` rebuilds one tree when
+every unit is tagged: one `Document` element holding every unit's top-level
+elements in order, every structure element copied under a new object number
+with page and annotation references mapped, parent-tree keys offset (page
+`/StructParents` and annotation `/StructParent` values with them), per-unit
+element IDs prefixed (each renderer document numbers its nodes from the start,
+and table `/Headers` attributes refer to them), and marked content on dropped
+sentinel pages removed. Mixed tagged and untagged units are refused. Every run
+checks the result: the catalog is marked, every page's marked-content IDs and
+every annotation key resolve through the parent tree to a reachable element
+whose parent links back, and assembled units have the control's counts of
+headings, tables, rows, cells, figures, lists, code and asides. Font subsets
+are repeated per unit. The workflow's `assembled` variant runs the control, the chapter-split
 reconciled spine, and pipelined one and two workers plus two-pass two workers.
 
 `--reference` names an independent monolithic PDF rendered on the same host,
@@ -251,11 +261,53 @@ convergence exceeds its bound, the run refuses the units and renders the
 sequential edition (`incremental.fallback`).
 
 Body layout does not read the page number, but every page prints its folio.
-A unit whose start changes is therefore rendered again even though its
-geometry is unchanged; reusing geometry would need folios painted separately,
-which this prototype does not attempt. Every unit starts on a recto, so a
-parity change never crosses a unit boundary: a blank inside the unit appears
-or disappears and later units shift by 0 or 2 pages.
+With inline folios (the default) a unit whose start changes is therefore
+rendered again even though its geometry is unchanged. Every unit starts on a
+recto, so a parity change never crosses a unit boundary: a blank inside the
+unit appears or disappears and later units shift by 0 or 2 pages. A book whose
+units may start on either side would need each unit keyed by its starting
+side as well (a verso start rendered after a discarded leading page); the
+fixture never needs it, so it is not implemented.
+
+`--unit-folios overlay` separates folios from layout. Every unit is rendered
+once with `@page { @bottom-center { content: none } }` and no page-counter
+reset, so its PDF depends only on its own content and is reused after edits
+that only move it; there are no measuring renders. All body units render at
+once; the contents and index then render with literal global pages, again
+until the contents keeps the length assumed (from its cached PDF when there is
+one). A folio sheet (the book's head and stylesheet, one empty page per folio,
+transparent page background, no running head) is rendered once at the next
+power of two of the page count and cached, its marked content is turned into
+`/Artifact` marked content, and `qpdf --overlay` draws page `n` of the sheet
+over page `n` of the assembled book. The assembled book's folios are then
+checked page by page, and the usual edition, logical and raster gates apply.
+The overlay supports continuous decimal folios on every page only
+(`--page-labels decimal`, `--blank-folios numbered`). The contents and index
+still render again whenever a page number they print changes.
+
+`--unit-browser shared` (renderer 11.6.1) starts one long-lived Chromium with
+the CLI's own headless build arguments (`browser_server.mjs`; a test checks
+them against the installed CLI source) and passes `--browser-url` to every
+unit build. Each build opens and closes its own browser context. If the
+browser exits it is launched again on the same DevTools port and the unit is
+rendered once more. The launcher's digest is part of every unit identity.
+
+`--stable-index-ids` (control and candidate alike, `stableids.py`) renames each
+index occurrence anchor after its owning section and its ordinal within that
+section (`tbk-ix-<section id>-<k>`) in the converted HTML and the index target
+sidecar. The print-index extension numbers occurrences document-wide, so
+without this an added term renames every later occurrence anchor and changes
+every later unit. A consumer's converter gives the same locality if occurrence
+anchors derive from an edit-stable section identity plus a section-local
+ordinal.
+
+The benchmark owns every process it starts. On Linux it is a child subreaper,
+so a browser that the renderer's launcher detached into its own session is
+reparented to the benchmark when its render is interrupted, fails or times out
+(`--unit-timeout`), and is stopped by ancestry, never by name. SIGTERM stops
+the render-cache commands first (each cancels its renderer and removes its
+staging directory) and then every remaining descendant. The report records
+the processes left at the end and those still alive after cleanup.
 
 `--edit` applies one deterministic edit to the generated fixture (control and
 candidate alike, `edits.py`); the edited chapter is the middle one:
@@ -268,6 +320,12 @@ candidate alike, `edits.py`); the edited chapter is the middle one:
 | `anchor` | index occurrences move to the chapter's last station | the edited unit and the index (printed pages) |
 | `index` | one added index term | the edited unit, the index, and every later unit, because the converter numbers occurrence anchors in document order |
 | `style` | a shared stylesheet rule | every unit |
+
+With `--unit-folios overlay` a shift no longer renders later body units:
+`grow` and `parity` render the edited unit plus the contents and index when a
+printed page changes, and with `--stable-index-ids` `index` renders only the
+edited unit and the index. A style change still invalidates every unit; a
+color-only change could later route to the PL4 derived-appearance path.
 
 `python3 incremental.py DIR --fault missing=part1.html ...` damages cached
 finals (`missing`, `corrupted`, `stale`: another unit's complete entry,
@@ -284,7 +342,16 @@ interrupted after its first unit is published and then resumed. Every run must
 be equivalent; `length` must render only the edited unit, `style` must reuse
 nothing, recovery must render exactly the damaged finals and the resumed run
 must reuse at least one unit. The `renderer` input selects 11.3.3 or 11.6.1;
-`renderer_patch` applies to 11.3.3 only.
+`renderer_patch` applies to 11.3.3 only. `incremental_mode` selects `baseline`,
+`shared` (one browser), `overlay` (shared plus folio overlay) or
+`overlay-stable` (overlay plus stable index anchors; 11.6.1 only for the last
+three), and `unit_split` selects part or chapter units. The overlay modes also
+require every body unit after the edit to be reused for `grow`, `parity` and
+`anchor` (and `index` with stable anchors). The interrupt signals only the
+benchmark; a further run with a one-second unit timeout must fail; and in
+every case no browser, launcher or render-cache process may remain. Every
+assembled run must also pass the tagging check and match the control's
+semantic element counts.
 
 ## Opt-in fixture designs (PL0 controls)
 

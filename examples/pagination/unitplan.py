@@ -509,6 +509,11 @@ SHEET_STYLE = ("\n/* PL3 folio sheet: folios only, nothing else painted */\n"
 SHEET_MIN = 64
 
 
+def inspect_pages(pdf):
+    info = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
+    return int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
+
+
 def sheet_size(pages):
     """Pages in the folio sheet: the next power of two, so small edits reuse it."""
     size = SHEET_MIN
@@ -592,6 +597,35 @@ def build_overlay(path, record, args, cli, cache, browser=None):
         state = dict(printed={a: p for a, p in pages.items() if a in linked})
         return render(i, text, literal, state)
 
+    head = html[:html.index("<body")] + "<body>"
+    sheets = []
+
+    def folio_sheet(size):
+        """Render (or reuse) the folio sheet of ``size`` pages."""
+        sheet_html, sheet_css = sheet(head, css.replace(FOLIO_OFF, ""), size)
+        sheet_dir = path / f"folio-sheet-{size}"
+        sheet_dir.mkdir()
+        job = cache.begin("folios.html", "sheet", {"folios.html": sheet_html, "layout.css": sheet_css,
+                          "pulse.svg": svg, "vivliostyle.config.json": json.dumps(dict(
+                              title="Field instruments", entry=["folios.html"], workspaceDir="."))},
+                          args.port + 1 + count, incremental.digest(sheet_html), dict(pages=size))
+        stages = dict(stages=[])
+        if browser is not None:
+            browser.ensure()
+        measured(sheet_dir, stages, "unit-render", job["argv"], progress=True, timeout=getattr(args, "unit_timeout", None))
+        status = incremental.outcome(sheet_dir / "unit-render.log")
+        reasons, unexplained, pdf = cache.finish(job, status, incremental.digest(sheet_html))
+        events.append(dict(unit=count, document="folios.html", kind="sheet", attempt=len(sheets) + 1, status=status,
+                           entry=job["entry"], reasons=reasons, unexplained=unexplained,
+                           seconds=stages["stages"][0]["seconds"], phases=stages["stages"][0].get("phase_seconds")))
+        sheets.append(dict(pages=size, status=status, seconds=stages["stages"][0]["seconds"], pdf=pdf))
+        return sheets[-1]
+
+    def probe():
+        """The contents length, rendered with four-digit placeholders while the bodies render."""
+        text = LINK.sub(lambda m: f'<a{m.group(1)} data-tbk-page="8888" href="{m.group(2)}#{m.group(3)}"', base[names[0]])
+        return direct(0, "probe", text, literal, dict(printed={"*": 8888}), args.port + 2 + count)
+
     begin = time.monotonic()
     timeline = []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
@@ -601,12 +635,24 @@ def build_overlay(path, record, args, cli, cache, browser=None):
             timeline.append(dict(kind=kind, unit=i, start=started, end=time.monotonic() - begin))
             return result
         middle = list(range(1, last))
-        known = dict(zip(middle, pool.map(lambda i: timed("body", i, render, i, base[names[i]], css), middle)))
-        # The contents length is assumed from its cached PDF when there is one.
+        # The contents length is assumed from its cached PDF, or probed alongside the bodies.
         latest = cache.latest(names[0], "final")
+        probing = None if latest else pool.submit(timed, "probe", 0, probe)
+        bodies = {i: pool.submit(timed, "body", i, render, i, base[names[i]], css) for i in middle}
+        cached_sheet = cache.latest("folios.html", "sheet")
+        early = None
+        if cached_sheet:
+            # Usually reused: start it with the bodies.
+            early = pool.submit(timed, "sheet", count, folio_sheet, inspect_pages(cached_sheet))
+        known = {i: future.result() for i, future in bodies.items()}
         known[0] = (dict(inspect(0, latest, latest), unit="cached contents") if latest
-                    else dict(length=2, anchors={}, unit="assumed"))
+                    else dict(probing.result(), unit="probe"))
         assumed, attempts = known[0], 0
+        if early is None:
+            # Estimate the page count before the contents and index exist; checked below.
+            index_guess = inspect_pages(cache.latest(names[last], "final")) if cache.latest(names[last], "final") else 8
+            estimate = sum(known[i]["length"] for i in range(last)) + index_guess
+            early = pool.submit(timed, "sheet", count, folio_sheet, sheet_size(estimate))
         for attempts in range(1, ATTEMPTS + 1):
             front, index = pool.map(lambda i: timed("consumer", i, consumer, i, known), (0, last))
             if (front["length"], front["anchors"]) == (known[0]["length"], known[0]["anchors"]):
@@ -617,34 +663,20 @@ def build_overlay(path, record, args, cli, cache, browser=None):
         finals = {**known, 0: front, last: index}
         lengths = [finals[i]["length"] for i in range(count)]
         total = sum(lengths)
-        size = sheet_size(total)
-        sheet_html, sheet_css = sheet(html[:html.index("<body")] + "<body>", css.replace(FOLIO_OFF, ""), size)
-        sheet_dir = path / "folio-sheet"
-        sheet_dir.mkdir()
-        job = cache.begin("folios.html", "sheet", {"folios.html": sheet_html, "layout.css": sheet_css,
-                          "pulse.svg": svg, "vivliostyle.config.json": json.dumps(dict(
-                              title="Field instruments", entry=["folios.html"], workspaceDir="."))},
-                          args.port + 1 + count, incremental.digest(sheet_html), dict(pages=size))
-        stages = dict(stages=[])
-        if browser is not None:
-            browser.ensure()
-        started = time.monotonic() - begin
-        measured(sheet_dir, stages, "unit-render", job["argv"], progress=True)
-        timeline.append(dict(kind="sheet", unit=count, start=started, end=time.monotonic() - begin))
-        status = incremental.outcome(sheet_dir / "unit-render.log")
-        reasons, unexplained, folios_pdf = cache.finish(job, status, incremental.digest(sheet_html))
-        events.append(dict(unit=count, document="folios.html", kind="sheet", attempt=1, status=status,
-                           entry=job["entry"], reasons=reasons, unexplained=unexplained,
-                           seconds=stages["stages"][0]["seconds"], phases=stages["stages"][0].get("phase_seconds")))
+        chosen = early.result()
+        if chosen["pages"] < total:
+            chosen = timed("sheet", count, folio_sheet, sheet_size(total))
+        folios_pdf, size, status = chosen["pdf"], chosen["pages"], chosen["status"]
+        stages = dict(stages=[dict(seconds=sum(x["seconds"] for x in sheets))])
     rendered = time.monotonic()
     units = [dict(pdf=finals[i]["pdf"], document=names[i], pages=lengths[i]) for i in range(count)]
     stage = path / "unfolioed.pdf"
     report = assemble.assemble(units, stage, f"http://localhost:{args.port}/vivliostyle/book.html", path)
     partial = path / "book.pdf.partial"
     overlaid = time.monotonic()
-    marked = path / "folio-sheet" / "artifacts.pdf"
+    marked = path / f"folio-sheet-{size}" / "artifacts.pdf"
     # Overlaid folios are pagination artifacts; the sheet's own tags are discarded.
-    report["folio_artifacts"] = tagging.artifacts(folios_pdf, marked, path / "folio-sheet")
+    report["folio_artifacts"] = tagging.artifacts(folios_pdf, marked, marked.parent)
     overlay(stage, marked, total, partial)
     report["overlay_seconds"] = time.monotonic() - overlaid
     folios(partial, 1, total)
@@ -660,7 +692,8 @@ def build_overlay(path, record, args, cli, cache, browser=None):
                       renders=len(timeline)),
         units=[dict({k: finals[i][k] for k in keep if k in finals[i]}, start=first[i], label=str(first[i]))
                for i in range(count)],
-        folio_sheet=dict(pages=size, status=status, seconds=stages["stages"][0]["seconds"]),
+        folio_sheet=dict(pages=size, status=status, seconds=stages["stages"][0]["seconds"],
+                         renders=[{k: v for k, v in x.items() if k != "pdf"} for x in sheets]),
         assembly=dict(report, seconds=done - rendered),
         units_wall_seconds=rendered - begin, assembled=True)
     record["incremental"] = incremental_record(cache, names, events)

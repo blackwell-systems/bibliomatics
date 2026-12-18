@@ -9,6 +9,8 @@ import time
 MARKERS = (("Launching PDF build environment", "browser"),
            ("Building pages", "layout"), ("Building PDF", "export"),
            ("Processing PDF", "finalize"), ("Finished building", "shutdown"))
+# Printed by newer CLIs before configuration and server setup; optional.
+EXTRA = (("Start building", "cli"),)
 PROC = Path("/proc")
 # Process group leaders of commands currently measured, for interrupt cleanup.
 RUNNING = set()
@@ -75,7 +77,7 @@ class Progress:
     """Copy a child's output to its log and time each marker on arrival."""
 
     def __init__(self, stream, log, start, watch, on_marker=None):
-        self.marks, self.text, self.on_marker = {}, "", on_marker
+        self.marks, self.extra, self.text, self.on_marker = {}, {}, "", on_marker
         self.thread = threading.Thread(target=self.read, args=(stream, log, start, watch), daemon=True)
         self.thread.start()
 
@@ -87,6 +89,9 @@ class Progress:
                 out.flush()
                 self.text += chunk.decode(errors="replace")
                 if watch:
+                    for marker, key in EXTRA:
+                        if key not in self.extra and marker in self.text:
+                            self.extra[key] = arrived
                     for marker, key in MARKERS:
                         if key not in self.marks and marker in self.text:
                             self.marks[key] = arrived
@@ -177,6 +182,10 @@ def measure(path, report, stage, argv, env=None, on_marker=None, progress=False,
         times = [0, *[marks[key] for key in keys[1:]], elapsed]
         if times == sorted(times):
             record["phase_seconds"] = {k: times[i+1] - times[i] for i, k in enumerate(keys)}
+            if "cli" in progress.extra:
+                # Split startup: process launch to the CLI's first line, then setup.
+                record["phase_seconds"]["startup_cli"] = progress.extra["cli"]
+                record["phase_seconds"]["startup_setup"] = marks["browser"] - progress.extra["cli"]
     if render:
         if set(marks) != {key for _, key in MARKERS}:
             raise RuntimeError("missing pinned renderer progress markers")
