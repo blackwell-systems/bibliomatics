@@ -213,7 +213,7 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     if manifest is not None and not manifest.get("fallback"):
         measured = viewlaw.unit_targets(manifest)
         base = theirs_d[""][1][2]
-        heights = page_heights(control)
+        paper = viewlaw.paper(page_heights(control))
         missing, wrong, checked = [], [], 0
         for anchor, (page, view) in sorted(theirs_d.items()):
             if anchor == "" or view[0] != "/XYZ":
@@ -222,7 +222,7 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
                 missing.append(anchor)
                 continue
             checked += 1
-            want = viewlaw.top(float(base), measured[anchor], page - 1, heights[page - 1])
+            want = viewlaw.top(float(base), measured[anchor], page - 1, paper)
             if want != view[2]:
                 wrong.append([anchor, page, view[2], want])
         gate("view-law", not missing and not wrong, checked=checked, missing=missing[:5], wrong=len(wrong), sample=wrong[:5])

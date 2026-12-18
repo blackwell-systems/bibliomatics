@@ -5,7 +5,8 @@ The pinned Chrome writes a named destination's top as
 page container (CSS px), k the 0-based page index in the printed document,
 B the top of the document destination (the empty name) and
 ``o(k) = 2^(floor(log2(k * P)) - 21)`` px for ``k * P >= 4096`` (below
-1/512 px otherwise), P the page pitch. The text is the CLI's real format
+1/512 px otherwise), P the paper height in CSS px (the tallest page rounded
+up to whole points). The text is the CLI's real format
 (single precision, the shortest prefix of the upper rounding boundary;
 ``driver.FormatReal``). ``units render`` applies the same law in assembly
 (internal/units/views.go); this independent copy checks it against every
@@ -56,16 +57,15 @@ def offset(k, pitch):
     return Fraction(0) if x < 4096 else Fraction(2) ** (math.floor(math.log2(x)) - 21)
 
 
-def pitches(height):
-    """The viewer's paper pitch (@page height rounded up to whole points) and its page container height, CSS px."""
-    return [math.ceil(height - 1e-4) * 4 / 3, round(height * 4 / 3, 3)]
+def paper(heights):
+    """The paper the viewer prints on: the tallest page height rounded up to whole points."""
+    return math.ceil(max(heights) - 1e-4)
 
 
-def top(base, t, k, height):
-    """The view top for a target at top t on page k; None when the pitch readings disagree."""
-    t = Fraction(t)
-    tops = {real(f32(f32(base) - f32(0.75 * math.floor(t + offset(k, p))))) for p in pitches(height)}
-    return tops.pop() if len(tops) == 1 else None
+def top(base, t, k, paper_pt):
+    """The view top for a target at top t (CSS px) on page k."""
+    m = math.floor(Fraction(t) + offset(k, paper_pt * 4 / 3))
+    return real(f32(f32(base) - f32(0.75 * m)))
 
 
 def unit_targets(manifest):

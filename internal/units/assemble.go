@@ -198,8 +198,15 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 		return nil, fmt.Errorf("some units have measured destination targets and some do not")
 	}
 	var views *ViewReport
+	papers := make([]float64, len(units))
 	if measured > 0 {
 		views = &ViewReport{Rule: viewRule}
+		for i := range units {
+			if papers[i], err = paperHeight(graphs[i]); err != nil {
+				return nil, fmt.Errorf("%s: %w", units[i].Document, err)
+			}
+			views.Paper = max(views.Paper, papers[i])
+		}
 	}
 	anchors, names := map[string]string{}, map[string]destination{}
 	for i, u := range units {
@@ -248,7 +255,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 			anchors[anchor] = target
 			page := first[i] - 1 + d.page - u.Skip
 			if views != nil {
-				if d.view, err = monolithicView(graphs[i], u, name, d, page, base, views); err != nil {
+				if d.view, err = monolithicView(u, name, d, page, base, papers[i], views); err != nil {
 					return nil, fmt.Errorf("%s: destination %s: %w", u.Document, anchor, err)
 				}
 			}

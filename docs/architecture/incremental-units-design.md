@@ -635,7 +635,9 @@ The outline, logical and edition comparisons read the same destinations.
 * B is the top of the document's own destination (the empty name), which
   every render carries on its first page;
 * o(k) = 2^(floor(log2(k * P)) - 21) px when k * P >= 4096, and below
-  1/512 px otherwise, where P is the page pitch in CSS px. It is a power of
+  1/512 px otherwise, where P is the paper height in CSS px (the viewer
+  prints on its tallest page size rounded up to whole points;
+  `driver.DestinationOffset`). It is a power of
   two that grows with the page's origin in the printed document and does
   not depend on t (a staircase: 0 up to page 5 of an A5 document, 1/512 px
   to page 10, 1/256 to page 20, and so on, 1/2 px near page 2,000).
@@ -654,12 +656,13 @@ geometry; taking unit renders at their own page index and controls at the
 global one, 76,732 rows admitted one function of the page index, the
 staircase above. The same law with t from the units' measurement then
 reproduced all 56,732 checked destinations, units and controls, at four
-page geometries, for either reading of P below.
+page geometries.
 
 **Assembly.** Every unit render measures its destination targets' tops
-(page map, `positionsScript`: the viewer's print rules for page containers
-applied for the measurement and removed before the print, which leaves the
-printed PDF unchanged; the units-driver workflow checks that on every run).
+(page map, `driver.ShownTargetsScript`: each page container shown on its
+own in the current media, nothing injected, every style attribute restored
+before the print, which leaves the printed PDF unchanged; the units-driver
+workflow checks that on every run).
 Assembly reads B from each unit's document destination, and for every named
 destination:
 
@@ -670,12 +673,10 @@ destination:
 
 The outline points to the same named destinations. Assembly fails instead
 of guessing when a destination has no measured target or one measured on
-another page, a top is off the 1/512 px lattice, units disagree on B, the
-law misses a unit's own top, or the two readings of the pitch (the
-viewer's paper, its @page height rounded up to a whole point, and its page
-container height; they first disagree near 2^17 px) give different tops.
-The manifest's assembly report records the rule, B, the pitches, the
-destinations checked and those adjusted.
+another page, a top is off the 1/512 px lattice, units disagree on B, or
+the law misses a unit's own top. The manifest's assembly report records
+the rule, B, the paper height, the destinations checked and those
+adjusted.
 
 **Fidelity gate.** The units acceptance applies an independent copy of the
 law (`examples/pagination/viewlaw.py`) to every destination of each

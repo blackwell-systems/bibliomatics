@@ -22,10 +22,12 @@ import (
 //
 //	o(k) = 2^(floor(log2(k*P)) - 21) px  when k*P >= 4096, else below 1/512 px
 //
-// with P the page pitch in CSS px. The law was measured directly in the
-// pinned Chrome (the driver's snap probe; the CLI and the driver agree on
-// every page) and reproduced every destination of the synthetic acceptance,
-// unit renders and monolithic controls, at four page geometries. A unit
+// with P the paper height in CSS px: the viewer prints on @page {size: ...}
+// with the largest page size rounded up to whole points
+// (driver.DestinationOffset). The law was measured directly in Chrome (the
+// driver's snap probe; the CLI and the driver agree on every page) and
+// reproduced every destination of the synthetic acceptance, unit renders
+// and monolithic controls, at four page geometries. A unit
 // render prints the edition's page K as its own page k < K, so its offset
 // can be smaller and its top one CSS px higher; assembly rewrites every
 // destination's top to the edition's value from the target's measured top
@@ -36,7 +38,6 @@ import (
 // integer arithmetic; an offset below 1/512 px never moves the floor of a
 // lattice value. Assembly fails instead of guessing when a top is off the
 // lattice, a destination has no measured target or one on another page,
-// the two pitch readings (paper and page container) give different tops,
 // units disagree on B, or the law does not reproduce a unit render's own
 // top for the destination at its own page index (a check on every build
 // that the measurement and the law still hold for the renderer in use).
@@ -53,17 +54,16 @@ type TargetPosition struct {
 // ViewReport records the destination view rewrite of an assembly.
 type ViewReport struct {
 	Rule string `json:"rule"`
-	// Base is B as written; Pitches the page pitches (CSS px) the rewrite
-	// required to agree.
-	Base    string    `json:"base"`
-	Pitches []float64 `json:"pitches"`
+	// Base is B as written; Paper the edition's paper height in points.
+	Base  string  `json:"base"`
+	Paper float64 `json:"paper"`
 	// Checked counts destinations whose unit render top the law reproduced
 	// and whose edition top it computed; Adjusted, those whose top changed.
 	Checked  int `json:"checked"`
 	Adjusted int `json:"adjusted"`
 }
 
-const viewRule = "top = B - 0.75*floor(t + o(k)), o(k) = 2^(floor(log2(k*P)) - 21) px for k*P >= 4096"
+const viewRule = "top = B - 0.75*floor(t + o(k)), o(k) = 2^(floor(log2(k*P)) - 21) px for k*P >= 4096, P the paper height"
 
 // parseTargets reads a page map's target rows ([id, page, top, ...]) into
 // destination name -> position.
@@ -91,22 +91,18 @@ func parseTargets(raw json.RawMessage) (map[string]TargetPosition, error) {
 	return out, nil
 }
 
-// pageOffset is o(k) in 1/512 px units, rounded down: 0 below 1/512 px.
-func pageOffset(k int, pitch float64) int64 {
-	x := float64(k) * pitch
-	if x < 4096 {
-		return 0
-	}
-	_, exp := math.Frexp(x) // x = f * 2^exp, f in [0.5, 1): floor(log2 x) = exp-1
-	return int64(1) << uint(exp-1-21+9)
+// pageOffset is o(k) in 1/512 px units (0 below 1/512 px), for paper
+// paperPt points tall.
+func pageOffset(k int, paperPt float64) int64 {
+	return int64(driver.DestinationOffset(k, paperPt) * viewLattice)
 }
 
 // snapStep is floor(t + o(k)) for a target at top t (CSS px) on page k.
-func snapStep(t float64, k int, pitch float64) (int64, error) {
+func snapStep(t float64, k int, paperPt float64) (int64, error) {
 	if t*viewLattice != math.Trunc(t*viewLattice) || math.Abs(t) > 1<<30 {
 		return 0, fmt.Errorf("measured top %v is not a multiple of 1/%d px", t, viewLattice)
 	}
-	v := int64(t*viewLattice) + pageOffset(k, pitch)
+	v := int64(t*viewLattice) + pageOffset(k, paperPt)
 	m := v / viewLattice
 	if v%viewLattice != 0 && v < 0 {
 		m--
@@ -114,29 +110,27 @@ func snapStep(t float64, k int, pitch float64) (int64, error) {
 	return m, nil
 }
 
-// viewTop is the /XYZ top text for a target at top t on page k, with base B,
-// required to be the same for every pitch reading.
-func viewTop(t float64, k int, base float32, pitches []float64) (string, error) {
-	var top string
-	for i, p := range pitches {
-		m, err := snapStep(t, k, p)
-		if err != nil {
-			return "", err
-		}
-		s := driver.FormatReal(base - float32(0.75*float64(m)))
-		if i > 0 && s != top {
-			return "", fmt.Errorf("page pitches %v give different tops on page %d (%s, %s)", pitches, k+1, top, s)
-		}
-		top = s
+// viewTop is the /XYZ top text for a target at top t on page k, with base B.
+func viewTop(t float64, k int, base float32, paperPt float64) (string, error) {
+	m, err := snapStep(t, k, paperPt)
+	if err != nil {
+		return "", err
 	}
-	return top, nil
+	return driver.FormatReal(base - float32(0.75*float64(m))), nil
 }
 
-// pagePitches are the two readings of the page pitch from a page's media
-// box height (points): the viewer's paper (its @page height rounded up to a
-// whole point) and its page container (the height in CSS px to 0.001 px).
-func pagePitches(height float64) []float64 {
-	return []float64{math.Ceil(height-1e-4) * 4 / 3, math.Round(height*4/3*1000) / 1000}
+// paperHeight is the height the viewer prints a document on: its tallest
+// page's media box height rounded up to a whole point.
+func paperHeight(g *graph) (float64, error) {
+	tallest := 0.0
+	for i := range g.pages {
+		h, err := pageHeight(g, i)
+		if err != nil {
+			return 0, err
+		}
+		tallest = max(tallest, h)
+	}
+	return math.Ceil(tallest - 1e-4), nil
 }
 
 // documentBase reads B from a unit's document destination (the empty name):
@@ -183,10 +177,10 @@ func pageHeight(g *graph, page int) (float64, error) {
 }
 
 // monolithicView checks that the law reproduces a unit destination's own
-// top at its page in the unit render, and returns its view with the top the
-// edition gives it on edition page (0-based), counting the check and any
-// change in report.
-func monolithicView(g *graph, u AssemblyUnit, name string, d destination, page int, base float32, report *ViewReport) ([]any, error) {
+// top at its page in the unit render (printed on unitPaper), and returns its
+// view with the top the edition (printed on report.Paper) gives it on
+// edition page (0-based), counting the check and any change in report.
+func monolithicView(u AssemblyUnit, name string, d destination, page int, base float32, unitPaper float64, report *ViewReport) ([]any, error) {
 	at, ok := u.Targets[name]
 	if !ok {
 		return nil, fmt.Errorf("no measured target")
@@ -197,13 +191,7 @@ func monolithicView(g *graph, u AssemblyUnit, name string, d destination, page i
 	if len(d.view) != 4 || d.view[0] != "/XYZ" {
 		return nil, fmt.Errorf("unsupported view %v", d.view)
 	}
-	height, err := pageHeight(g, d.page)
-	if err != nil {
-		return nil, err
-	}
-	pitches := pagePitches(height)
-	report.Pitches = pitches
-	own, err := viewTop(at.Top, d.page, base, pitches)
+	own, err := viewTop(at.Top, d.page, base, unitPaper)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +200,7 @@ func monolithicView(g *graph, u AssemblyUnit, name string, d destination, page i
 		return nil, fmt.Errorf("the destination law gives top %s at the unit render's page %d, the render wrote %s (t = %v)",
 			own, d.page+1, old, at.Top)
 	}
-	top, err := viewTop(at.Top, page, base, pitches)
+	top, err := viewTop(at.Top, page, base, report.Paper)
 	if err != nil {
 		return nil, err
 	}

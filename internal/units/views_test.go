@@ -74,9 +74,8 @@ var observedViews = []struct {
 
 func TestViewTopReproducesObservedControls(t *testing.T) {
 	base := float32(595.92)
-	pitches := pagePitches(595.276)
 	for _, v := range observedViews {
-		got, err := viewTop(v.t, v.k, base, pitches)
+		got, err := viewTop(v.t, v.k, base, 596)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,40 +93,30 @@ func TestPageOffsetStaircase(t *testing.T) {
 		units       int64
 	}{{0, 5, 0}, {6, 10, 1}, {11, 20, 2}, {21, 41, 4}, {42, 82, 8}, {83, 154, 16}} {
 		for k := c.first; k <= c.last; k++ {
-			for _, p := range pagePitches(595.276) {
-				if got := pageOffset(k, p); got != c.units {
-					t.Errorf("page %d pitch %v: offset %d/512, want %d/512", k, p, got, c.units)
-				}
+			if got := pageOffset(k, 596); got != c.units {
+				t.Errorf("page %d: offset %d/512, want %d/512", k, got, c.units)
 			}
 		}
 	}
-	if got := pageOffset(2015, 794.6666666666666); got != 256 { // 2^(20-21) px
+	if got := pageOffset(2015, 596); got != 256 { // 2^(20-21) px
 		t.Errorf("page 2015: offset %d/512", got)
 	}
 }
 
 func TestViewTopFailsClosed(t *testing.T) {
 	base := float32(595.92)
-	if _, err := viewTop(100+1.0/1024, 3, base, pagePitches(595.276)); err == nil {
+	if _, err := viewTop(100+1.0/1024, 3, base, 596); err == nil {
 		t.Fatal("a top off the 1/512 px lattice was accepted")
 	}
-	// Page 165 (0-based) is past 2^17 px on the paper pitch, not on the
-	// container pitch: a target just under a pixel edge snaps differently.
-	if _, err := viewTop(10-20.0/512, 165, base, pagePitches(595.276)); err == nil || !strings.Contains(err.Error(), "different tops") {
-		t.Fatalf("ambiguous pitch accepted: %v", err)
-	}
-	if got, err := viewTop(0, 0, base, pagePitches(595.276)); err != nil || got != driver.FormatReal(base) {
+	if got, err := viewTop(0, 0, base, 596); err != nil || got != driver.FormatReal(base) {
 		t.Fatalf("page origin: %s %v", got, err)
 	}
 }
 
-func TestPagePitches(t *testing.T) {
-	for _, c := range []struct{ height, paper, container float64 }{
-		{595.276, 596 * 4.0 / 3, 793.701}, {648, 864, 864}, {680.315, 681 * 4.0 / 3, 907.087},
-	} {
-		p := pagePitches(c.height)
-		if p[0] != c.paper || p[1] != c.container {
-			t.Errorf("height %v: pitches %v", c.height, p)
-		}
+// Assembly composes the measurement into its inspection script as a
+// function: the driver's script must stay an immediately invoked one.
+func TestShownTargetsScriptIsInvoked(t *testing.T) {
+	if !strings.HasPrefix(driver.ShownTargetsScript, "(() => {") || !strings.HasSuffix(driver.ShownTargetsScript, "})()") {
+		t.Fatal("driver.ShownTargetsScript is no longer an immediately invoked arrow function")
 	}
 }
