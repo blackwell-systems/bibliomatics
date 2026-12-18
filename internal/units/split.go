@@ -1,0 +1,338 @@
+package units
+
+import (
+	"fmt"
+	"html"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// Splitting a converted edition into unit documents (ported from the PL2 and
+// PL3 research harness, examples/pagination/partition.py and unitplan.py).
+// Conversion runs once on the unchanged manuscript, so anchors, numbering,
+// contents and index are identical to the monolithic edition.
+
+var (
+	partHeading  = regexp.MustCompile(`<h1 id="[^"]*" class="sect0">`)
+	indexSection = regexp.MustCompile(`<div class="sect1 tbk-print-index"`)
+	bodyOpen     = regexp.MustCompile(`(?s)\A(.*?<body[^>]*>)`)
+	anchorAttr   = regexp.MustCompile(`\sid="([^"]+)"`)
+	localLink    = regexp.MustCompile(`href="#([^"]+)"`)
+	anyLink      = regexp.MustCompile(`<a\b([^>]*?)\shref="([^"#]*)#([^"]+)"`)
+)
+
+// closing is how the converter ends a body: the content wrapper, then the body.
+const closing = "</div>\n</body>\n</html>\n"
+
+// Hidden target links and the end sentinel that every non-final unit gets.
+const (
+	unitStyle = "<style>.tbk-unit-target { visibility: hidden; }\n" +
+		".tbk-unit-end { break-before: right; height: 1px; }</style>"
+	sentinel = "<div class=\"tbk-unit-end\"></div>\n"
+)
+
+// Document is one unit's prepared HTML before any page numbers are applied.
+type Document struct {
+	Name   string // the unit's file name, also the document name in its URL
+	Kind   string // front, part or index
+	HTML   string
+	First  string          // the unit's first anchor
+	Owned  map[string]bool // anchors in this unit
+	Target map[string]bool // anchors in this unit that other units link to
+}
+
+// SplitEdition cuts the converted HTML before each part heading and before the print
+// index, rewrites links that cross units, carries the declared running
+// strings, exposes targets that only other units link to, and ends every unit
+// but the last with a forced recto sentinel. Names are prefix-0.html,
+// prefix-1.html and so on.
+func SplitEdition(c *Config, source, prefix string) ([]Document, error) {
+	head := bodyOpen.FindStringSubmatch(source)
+	content := strings.Index(source, `<div id="content">`)
+	parts := partHeading.FindAllStringIndex(source, -1)
+	if head == nil || content < 0 || len(parts) == 0 || content > parts[0][0] {
+		return nil, fmt.Errorf("unsupported converter output: missing body, content or part headings")
+	}
+	cuts := []int{}
+	for _, p := range parts {
+		cuts = append(cuts, p[0])
+	}
+	if c.Split.IsolateIndex {
+		idx := indexSection.FindAllStringIndex(source, -1)
+		if len(idx) != 1 {
+			return nil, fmt.Errorf("isolate_index needs exactly one print index section")
+		}
+		cuts = append(cuts, idx[0][0])
+	}
+	sort.Ints(cuts)
+	opening := head[1] + "\n"
+	bounds := append(append([]int{len(head[0])}, cuts...), len(source))
+	var texts []string
+	for i := 0; i+1 < len(bounds); i++ {
+		body := source[bounds[i]:bounds[i+1]]
+		var text string
+		switch {
+		case i == 0:
+			text = opening + body + closing
+		case i == len(bounds)-2:
+			text = opening + "<div id=\"content\">\n" + body
+		default:
+			text = opening + "<div id=\"content\">\n" + body + closing
+		}
+		texts = append(texts, text)
+	}
+	docs := make([]Document, len(texts))
+	owner := map[string]int{}
+	for i, text := range texts {
+		kind := "part"
+		switch {
+		case i == 0:
+			kind = "front"
+		case c.Split.IsolateIndex && i == len(texts)-1:
+			kind = "index"
+		}
+		docs[i] = Document{Name: fmt.Sprintf("%s-%d.html", prefix, i), Kind: kind, Owned: map[string]bool{},
+			Target: map[string]bool{}}
+		for _, m := range anchorAttr.FindAllStringSubmatch(text, -1) {
+			if m[1] == "content" {
+				continue // Each unit repeats the converter's content wrapper.
+			}
+			if j, dup := owner[m[1]]; dup {
+				return nil, fmt.Errorf("anchor %s in units %d and %d", m[1], j, i)
+			}
+			owner[m[1]] = i
+			docs[i].Owned[m[1]] = true
+			if docs[i].First == "" {
+				docs[i].First = m[1]
+			}
+		}
+		if docs[i].First == "" {
+			return nil, fmt.Errorf("unit %d has no anchor", i)
+		}
+	}
+	for i := range texts {
+		var err error
+		texts[i] = localLink.ReplaceAllStringFunc(texts[i], func(m string) string {
+			anchor := localLink.FindStringSubmatch(m)[1]
+			j, ok := owner[anchor]
+			if !ok {
+				err = fmt.Errorf("link to unknown anchor %s", anchor)
+				return m
+			}
+			if j == i {
+				return m
+			}
+			docs[j].Target[anchor] = true
+			return fmt.Sprintf(`href="%s#%s"`, docs[j].Name, anchor)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	texts = carry(c, texts)
+	for i := range texts {
+		text, err := expose(withStyle(texts[i]), docs[i].Target)
+		if err != nil {
+			return nil, fmt.Errorf("unit %d: %w", i, err)
+		}
+		if i < len(texts)-1 {
+			if !strings.HasSuffix(text, closing) {
+				return nil, fmt.Errorf("unit %d: unexpected end", i)
+			}
+			text = text[:len(text)-len(closing)] + sentinel + closing
+		}
+		docs[i].HTML = text
+	}
+	return docs, nil
+}
+
+func withStyle(text string) string {
+	return strings.Replace(text, "</head>", unitStyle+"\n</head>", 1)
+}
+
+// carry applies, for each declared running string, the value last set before
+// a cut to the next unit's first part heading, as a literal string-set. The
+// renderer does not carry named strings from one document to the next.
+func carry(c *Config, texts []string) []string {
+	out := append([]string{}, texts...)
+	for _, s := range c.RunningStrings {
+		source := regexp.MustCompile(`(?s)<` + regexp.QuoteMeta(s.From) + `\b[^>]*>(.*?)</` + regexp.QuoteMeta(s.From) + `>`)
+		last := ""
+		for i, text := range texts {
+			heading := partHeading.FindStringIndex(out[i])
+			wrapper := strings.Index(out[i], `<div id="content">`)
+			base := 0
+			if wrapper >= 0 {
+				base = wrapper + len(`<div id="content">`)
+			}
+			if last != "" && heading != nil && strings.TrimSpace(out[i][base:heading[0]]) == "" {
+				value := strings.Join(strings.Fields(html.UnescapeString(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(last, ""))), " ")
+				literal := strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `'`, `\'`)
+				style := html.EscapeString(fmt.Sprintf("string-set: %s '%s'", s.Name, literal))
+				end := heading[1] - 1
+				out[i] = out[i][:end] + ` style="` + style + `">` + out[i][end+1:]
+			}
+			if found := source.FindAllStringSubmatch(text, -1); len(found) > 0 {
+				last = found[len(found)-1][1]
+			}
+		}
+	}
+	return out
+}
+
+// expose inserts a hidden empty same-document link to each anchor, so that
+// the renderer emits a named destination for it. The link goes at the start
+// of the anchored element's content, or after the element when it is itself
+// a link; it has no text and is hidden, so it paints nothing.
+func expose(text string, anchors map[string]bool) (string, error) {
+	var names []string
+	for a := range anchors {
+		names = append(names, a)
+	}
+	sort.Strings(names)
+	for _, anchor := range names {
+		re := regexp.MustCompile(`<([a-zA-Z][a-zA-Z0-9]*)\b[^>]*\sid="` + regexp.QuoteMeta(anchor) + `"[^>]*>`)
+		loc := re.FindStringSubmatchIndex(text)
+		if loc == nil {
+			return "", fmt.Errorf("anchor %s not found", anchor)
+		}
+		tag := strings.ToLower(text[loc[2]:loc[3]])
+		if voidTags[tag] || strings.HasSuffix(text[loc[0]:loc[1]], "/>") {
+			return "", fmt.Errorf("cannot expose void element %s %s", tag, anchor)
+		}
+		link := `<a class="tbk-unit-target" href="#` + html.EscapeString(anchor) + `" aria-hidden="true" tabindex="-1"></a>`
+		rest := text[loc[1]:]
+		at := loc[1] + len(rest) - len(strings.TrimLeft(rest, " \t\r\n"))
+		if tag == "a" {
+			end := strings.Index(text[at:], "</a>")
+			if end < 0 {
+				return "", fmt.Errorf("unterminated link %s", anchor)
+			}
+			at += end + len("</a>")
+		}
+		text = text[:at] + link + text[at:]
+	}
+	return text, nil
+}
+
+// pages looks up a target's page in a map or the placeholder.
+func pageOf(pages map[string]int, anchor string) (int, bool) {
+	if pages == nil {
+		return 8888, true
+	}
+	p, ok := pages[anchor]
+	return p, ok
+}
+
+var (
+	printSpan = regexp.MustCompile(`(?s)<span class="(pageref|tbk-digit-box)">.*?</span>`)
+	divTag    = regexp.MustCompile(`<div\b|</div>`)
+)
+
+// pseudoPage mirrors the renderer's structure for a generated page reference:
+// a pseudo-element span holding the text and a span for the number.
+const pseudoPage = `<span class="tbk-ref-after">%s<span class="tbk-ref-page">%d</span>%s</span>`
+
+// Reference is a declared page-reference form whose text is materialized.
+type Reference struct {
+	Span   string // the class of the span holding the link
+	Before string // generated text before the number
+	After  string // generated text after the number
+}
+
+// NumberPrinted gives every link that prints its target's page the global
+// page (nil pages: the four-digit placeholder) and returns the pages it
+// printed. Links in materialized reference spans get the renderer's own
+// structure as elements; links in the contents, digit boxes and index get
+// a data-tbk-page attribute for the literal stylesheet.
+func NumberPrinted(text string, pages map[string]int, materialized []Reference) (string, map[string]int, error) {
+	shown := map[string]int{}
+	var err error
+	for _, ref := range materialized {
+		span := regexp.MustCompile(`(?s)(<span class="` + regexp.QuoteMeta(ref.Span) + `">)(<a\b[^>]*\shref="[^"#]*#([^"]+)"[^>]*>.*?)(</a>)(</span>)`)
+		text = span.ReplaceAllStringFunc(text, func(m string) string {
+			g := span.FindStringSubmatch(m)
+			p, ok := pageOf(pages, g[3])
+			if !ok {
+				err = fmt.Errorf("no page for link target %s", g[3])
+				return m
+			}
+			shown[g[3]] = p
+			return g[1] + g[2] + fmt.Sprintf(pseudoPage, html.EscapeString(ref.Before), p, html.EscapeString(ref.After)) + g[4] + g[5]
+		})
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	regions := printingRegions(text, materialized)
+	text = replaceIndexed(anyLink, text, func(start int, g []string) string {
+		inside := strings.Contains(g[1], "tbk-index-page")
+		for _, r := range regions {
+			if r[0] <= start && start < r[1] {
+				inside = true
+			}
+		}
+		if !inside {
+			return g[0]
+		}
+		p, ok := pageOf(pages, g[3])
+		if !ok {
+			err = fmt.Errorf("no page for link target %s", g[3])
+			return g[0]
+		}
+		shown[g[3]] = p
+		return fmt.Sprintf(`<a%s data-tbk-page="%d" href="%s#%s"`, g[1], p, g[2], g[3])
+	})
+	return text, shown, err
+}
+
+// printingRegions are the contents list and the page-printing spans whose
+// links take a data-tbk-page attribute (materialized spans already carry
+// their number as elements).
+func printingRegions(text string, materialized []Reference) [][2]int {
+	var out [][2]int
+	skip := map[string]bool{}
+	for _, r := range materialized {
+		skip[r.Span] = true
+	}
+	for _, m := range printSpan.FindAllStringSubmatchIndex(text, -1) {
+		if !skip[text[m[2]:m[3]]] {
+			out = append(out, [2]int{m[0], m[1]})
+		}
+	}
+	if toc := strings.Index(text, `<div id="toc"`); toc >= 0 {
+		depth := 0
+		for _, m := range divTag.FindAllStringIndex(text[toc:], -1) {
+			if text[toc+m[0]:toc+m[1]] == "<div" {
+				depth++
+			} else {
+				depth--
+			}
+			if depth == 0 {
+				out = append(out, [2]int{toc, toc + m[1]})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// replaceIndexed is ReplaceAllStringFunc with the match offset and groups.
+func replaceIndexed(re *regexp.Regexp, s string, f func(start int, groups []string) string) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range re.FindAllStringSubmatchIndex(s, -1) {
+		b.WriteString(s[last:loc[0]])
+		groups := make([]string, len(loc)/2)
+		for i := range groups {
+			if loc[2*i] >= 0 {
+				groups[i] = s[loc[2*i]:loc[2*i+1]]
+			}
+		}
+		b.WriteString(f(loc[0], groups))
+		last = loc[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}

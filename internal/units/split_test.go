@@ -1,0 +1,115 @@
+package units
+
+import (
+	"strings"
+	"testing"
+)
+
+const converted = `<!DOCTYPE html>
+<html lang="en">
+<head><title>T</title><link rel="stylesheet" href="layout.css"></head>
+<body class="book">
+<div id="header"><h1>T</h1><div id="toc"><ul><li><a href="#unit-0">U0</a></li><li><a href="#unit-1">U1</a></li></ul></div></div>
+<div id="content">
+<h1 id="_sector_1" class="sect0">Sector 1</h1>
+<div class="sect1"><h2 id="unit-0">U0</h2><p>See <span class="pageref"><a href="#unit-1">next</a></span>.<a id="_footnoteref_1" href="#_footnotedef_1">1</a></p></div>
+<h1 id="_sector_2" class="sect0">Sector 2</h1>
+<div class="sect1"><h2 id="unit-1">U1</h2><p><span id="tbk-ix-unit-1-1"></span>See <a href="#unit-0">previous</a>.</p></div>
+</div>
+<div id="footnotes"><div class="footnote" id="_footnotedef_1"><a href="#_footnoteref_1">1</a>. Note.</div>
+<div class="sect1 tbk-print-index"><h2 id="tbk-print-index">Index</h2><a class="tbk-index-page" href="#tbk-ix-unit-1-1"></a></div>
+</div>
+<div id="footer"></div>
+</body>
+</html>
+`
+
+func splitFixture(t *testing.T) []Document {
+	t.Helper()
+	c := &Config{Split: Split{By: "part", IsolateIndex: true}, RunningStrings: []RunningString{{Name: "instrument", From: "h2"}}}
+	docs, err := SplitEdition(c, converted, "unit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return docs
+}
+
+func TestSplitEdition(t *testing.T) {
+	docs := splitFixture(t)
+	var kinds []string
+	for _, d := range docs {
+		kinds = append(kinds, d.Name+":"+d.Kind+":"+d.First)
+	}
+	if strings.Join(kinds, " ") != "unit-0.html:front:header unit-1.html:part:_sector_1 unit-2.html:part:_sector_2 unit-3.html:index:tbk-print-index" {
+		t.Fatal(kinds)
+	}
+	// Cross-unit links name the other unit; same-unit links stay local.
+	if !strings.Contains(docs[0].HTML, `href="unit-1.html#unit-0"`) || !strings.Contains(docs[1].HTML, `href="unit-2.html#unit-1"`) ||
+		!strings.Contains(docs[3].HTML, `href="unit-2.html#tbk-ix-unit-1-1"`) {
+		t.Fatal("cross-unit links not rewritten")
+	}
+	// Targets that only other units link to get a hidden link in their own unit.
+	hidden := `<a class="tbk-unit-target" href="#unit-1" aria-hidden="true" tabindex="-1"></a>`
+	if !strings.Contains(docs[2].HTML, `<h2 id="unit-1">`+hidden+`U1</h2>`) || !docs[2].Target["tbk-ix-unit-1-1"] {
+		t.Fatal(docs[2].HTML)
+	}
+	// Every unit but the last ends with the recto sentinel.
+	for i, d := range docs {
+		if strings.HasSuffix(d.HTML, sentinel+closing) != (i < len(docs)-1) || !strings.Contains(d.HTML, unitStyle) {
+			t.Fatal(i, d.HTML[len(d.HTML)-80:])
+		}
+	}
+	// The running string current at the second cut is carried to its part heading.
+	if !strings.Contains(docs[2].HTML, `<h1 id="_sector_2" class="sect0" style="string-set: instrument &#39;U0&#39;">`) {
+		t.Fatal(docs[2].HTML)
+	}
+	if strings.Contains(docs[1].HTML, "string-set") {
+		t.Fatal("the first part has no earlier value to carry")
+	}
+}
+
+func TestNumberPrinted(t *testing.T) {
+	docs := splitFixture(t)
+	refs := []Reference{{Span: "pageref", Before: " (p. ", After: ")"}}
+	pages := map[string]int{"unit-0": 3, "unit-1": 7, "tbk-ix-unit-1-1": 8}
+	text, shown, err := NumberPrinted(docs[1].HTML, pages, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<a href="unit-2.html#unit-1">next<span class="tbk-ref-after"> (p. <span class="tbk-ref-page">7</span>)</span></a>`
+	if !strings.Contains(text, want) || len(shown) != 1 || shown["unit-1"] != 7 {
+		t.Fatal(text, shown)
+	}
+	// Footnote and hidden links print nothing and are unchanged.
+	if strings.Contains(text, `data-tbk-page`) {
+		t.Fatal(text)
+	}
+	front, shown, err := NumberPrinted(docs[0].HTML, pages, refs)
+	if err != nil || !strings.Contains(front, `<a data-tbk-page="7" href="unit-2.html#unit-1">`) || len(shown) != 2 {
+		t.Fatal(front, shown, err)
+	}
+	index, _, err := NumberPrinted(docs[3].HTML, pages, refs)
+	if err != nil || !strings.Contains(index, `<a class="tbk-index-page" data-tbk-page="8" href="unit-2.html#tbk-ix-unit-1-1"`) {
+		t.Fatal(index, err)
+	}
+	probe, _, err := NumberPrinted(docs[0].HTML, nil, refs)
+	if err != nil || strings.Count(probe, `data-tbk-page="8888"`) != 2 {
+		t.Fatal(probe, err)
+	}
+	if _, _, err := NumberPrinted(docs[0].HTML, map[string]int{"unit-0": 3}, refs); err == nil {
+		t.Fatal("accepted a missing page")
+	}
+}
+
+func TestSplitRefusals(t *testing.T) {
+	c := &Config{Split: Split{By: "part", IsolateIndex: true}}
+	for _, html := range []string{
+		strings.ReplaceAll(converted, `class="sect0"`, `class="other"`),
+		strings.Replace(converted, `<div class="sect1 tbk-print-index">`, `<div class="sect1">`, 1),
+		strings.Replace(converted, `href="#unit-0">previous`, `href="#gone">previous`, 1),
+	} {
+		if _, err := SplitEdition(c, html, "unit"); err == nil {
+			t.Fatal("accepted")
+		}
+	}
+}
