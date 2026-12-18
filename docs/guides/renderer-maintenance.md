@@ -176,7 +176,9 @@ browser upgrade, run `snap-probe.yml` with `control` `plain`, at `scale`
 around the power-of-two boundaries (for A5:
 `160,...,170,325,...,335@300:512;165,166,330,331@60:512;165,166,330,331@700:512`).
 In the report, `offsets_equal` and `exported_script_equal` must be true,
-`destinations_equal.differ` 0, and every `offsets` interval must start at
+`destinations_equal.differ` 0, `law.matched` equal to `law.checked`,
+`tops_equal.on_grid` equal to `tops_equal.targets`, and every `offsets`
+interval must start at
 `DestinationOffset(K, paper height in pt) * 512` (its unit test lists the
 measured values). If they do not, record the new law in the design and in
 `DestinationOffset` before adopting the browser.

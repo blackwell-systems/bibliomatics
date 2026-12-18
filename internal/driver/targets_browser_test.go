@@ -2,17 +2,17 @@ package driver
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"testing"
 	"time"
 )
 
 // With a real browser (BIBLIOMATICS_TEST_CHROME, set by the driver spike
-// workflow), ShownTargetsScript measures every page's targets and leaves
-// every page container's style attribute byte-identical: absent, without a
-// display, with an important display and with unusual spacing and case.
-func TestShownTargetsScriptRestoresStyles(t *testing.T) {
+// workflow), TargetTopsScript returns every target's top in layout px
+// relative to its page container, also on hidden pages and while the
+// spread is scaled for the screen as the viewer scales it, and leaves the
+// document exactly as it was.
+func TestTargetTopsScriptLayoutPx(t *testing.T) {
 	chrome := os.Getenv("BIBLIOMATICS_TEST_CHROME")
 	if chrome == "" {
 		t.Skip("BIBLIOMATICS_TEST_CHROME not set")
@@ -37,18 +37,19 @@ func TestShownTargetsScriptRestoresStyles(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &page{b: b, ctx: ctx, session: attached.SessionID}
-	styles := []*string{nil, ptr("width: 100px; height: 50px;"), ptr("display: block !important; width: 100px;"),
-		ptr("display:none;  WIDTH:100px ;height: 40px"), ptr("visibility: visible; width: 100px; display: none; page: p;")}
-	b2, _ := json.Marshal(styles)
+	// The viewer on screen: output pixel ratio 8, the spread zoomed by 8 and
+	// scaled to 1.3304788 overall; one page shown, the others hidden; page
+	// containers with and without a style attribute.
 	setup := `(() => {
-  const styles = ` + string(b2) + `;
-  document.body.innerHTML = '<div id="vivliostyle-viewer-viewport"><div><div></div></div></div>';
-  const spread = document.querySelector("#vivliostyle-viewer-viewport > div > div");
+  document.body.innerHTML = '<div id="vivliostyle-viewer-viewport" style="--viv-outputPixelRatio: 8; --viv-outputScale: 1.3304788200032482;">' +
+    '<div data-vivliostyle-outer-zoom-box=""><div data-vivliostyle-spread-container="" style="zoom: 8; transform: scale(0.16630985250040603); transform-origin: 0 0;"></div></div></div>';
+  const spread = document.querySelector("[data-vivliostyle-spread-container]");
+  const styles = [null, "width: 100px; height: 50px; display: block;", "display:none;  WIDTH:100px ;height: 40px", "visibility: visible; display: none; page: p;"];
   styles.forEach((s, i) => {
     const c = document.createElement("div");
     c.setAttribute("data-vivliostyle-page-container", "");
     if (s !== null) c.setAttribute("style", s);
-    c.innerHTML = '<div style="height: ' + (10 + i) + '.5px"></div><p style="margin: 0" id="viv-id-t' + i + '">x</p>';
+    c.innerHTML = '<div style="height: ' + (10 + i) + '.0078125px"></div><p style="margin: 0" id="viv-id-t' + i + '">x</p>';
     spread.append(c);
   });
   return true;
@@ -56,42 +57,36 @@ func TestShownTargetsScriptRestoresStyles(t *testing.T) {
 	if err := p.evaluate(setup, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	attrs := `[...document.querySelectorAll("[data-vivliostyle-page-container]")].map((c) => c.getAttribute("style"))`
-	var before, after []*string
-	if err := p.evaluate(attrs, false, &before); err != nil {
+	var before, after string
+	html := `document.documentElement.outerHTML`
+	if err := p.evaluate(html, false, &before); err != nil {
 		t.Fatal(err)
+	}
+	// On screen the spread is scaled: a plain measurement is not in layout px.
+	var plain float64
+	if err := p.evaluate(`(() => { const c = document.querySelectorAll("[data-vivliostyle-page-container]")[1];
+  return document.getElementById("viv-id-t1").getBoundingClientRect().top - c.getBoundingClientRect().top; })()`, false, &plain); err != nil {
+		t.Fatal(err)
+	}
+	if plain == 11.0078125 {
+		t.Fatal("the screen scaling is not in effect; the test proves nothing")
 	}
 	var measured [][]any
-	if err := p.evaluate(ShownTargetsScript, false, &measured); err != nil {
+	if err := p.evaluate(TargetTopsScript, false, &measured); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.evaluate(attrs, false, &after); err != nil {
+	if err := p.evaluate(html, false, &after); err != nil {
 		t.Fatal(err)
 	}
-	if len(before) != len(styles) || len(after) != len(before) {
-		t.Fatalf("containers: %d before, %d after", len(before), len(after))
+	if after != before {
+		t.Errorf("the document changed:\n%s\n%s", before, after)
 	}
-	for i := range before {
-		if (before[i] == nil) != (after[i] == nil) || (before[i] != nil && *before[i] != *after[i]) {
-			t.Errorf("container %d: style %v became %v", i, deref(before[i]), deref(after[i]))
-		}
-	}
-	if len(measured) != len(styles) {
+	if len(measured) != 4 {
 		t.Fatalf("measured %v", measured)
 	}
 	for i, m := range measured {
-		// Each target sits below its page's spacer, on every page, hidden or not.
-		if m[1].(float64) != float64(i) || m[2].(float64) != float64(10+i)+0.5 {
-			t.Errorf("target %d: %v", i, m)
+		if m[1].(float64) != float64(i) || m[2].(float64) != float64(10+i)+0.0078125 {
+			t.Errorf("target %d: %v, want top %v", i, m, float64(10+i)+0.0078125)
 		}
 	}
-}
-
-func ptr(s string) *string { return &s }
-
-func deref(s *string) any {
-	if s == nil {
-		return nil
-	}
-	return *s
 }

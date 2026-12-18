@@ -527,7 +527,8 @@ page 165; 1/8 px from page 330). It does not depend on the target's height
 on its page (the same at t of about 60, 300 and 700 px), only on the page's
 origin. t lies on the viewer's layout grid (1/512 px inside its 8x zoomed
 pages) and each measured offset is in [o_K, o_K + 1/512), so
-floor(t + o_K) is exact. `driver.DestinationOffset` returns o_K.
+floor(t + o_K) is exact. `driver.DestinationOffset` returns o_K and
+`driver.TargetTopsScript` measures t.
 
 Consequences: the same page content printed at a different index can snap
 to a different pixel when its target lies within o_K of a whole pixel. A
@@ -539,11 +540,14 @@ How it was measured: `examples/pagination/snap_probe.py`
 into chosen page containers, absolutely positioned zero-height targets at
 t = base + j/512 px, each with a link so Chrome names it. Where their
 floored tops jump bounds o_K to an interval 1/512 px wide; the page's own
-layout does not change. The probe measures t right before printing with
-each page container shown on its own and nothing injected
-(`driver.ShownTargetsScript`); measuring under injected print rules in
-screen media gives different tops (the spread container stays a flex box
-and containers are capped at the viewport height). The CLI lays out and
+layout does not change. t is in layout CSS px relative to the page
+container, measured right before printing under the viewer's own print
+rules for page containers, added for the measurement and removed again
+(`driver.TargetTopsScript`): in screen media the viewer scales the spread
+to fit the window, so a plain measurement returns tops multiplied by its
+output scale (1.33 for A5 in the CLI's 800 by 600 window). Under the rules
+every top lies on the 1/512 px grid, and the probe checks the law against
+every destination of the entry's own print. The CLI lays out and
 prints in screen media, as the driver does. Runs: 50369736573 (155 pages,
 every page), 50370673344 and 50370687763 (515 pages, pages around the
 boundaries at 2^17 and 2^18, on 152 and 159).

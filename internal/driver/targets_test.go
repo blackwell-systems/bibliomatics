@@ -18,9 +18,9 @@ func TestDestinationOffset(t *testing.T) {
 	}
 }
 
-func TestShownTargetsScriptUsesThePageContainers(t *testing.T) {
+func TestTargetTopsScriptUsesThePageContainers(t *testing.T) {
 	selector := `#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]`
-	if !strings.Contains(ShownTargetsScript, selector) || !strings.Contains(pageSizeScript, selector) {
-		t.Fatal("ShownTargetsScript must measure the page containers the CLI reads page sizes from")
+	if !strings.Contains(TargetTopsScript, selector) || !strings.Contains(pageSizeScript, selector) {
+		t.Fatal("TargetTopsScript must measure the page containers the CLI reads page sizes from")
 	}
 }

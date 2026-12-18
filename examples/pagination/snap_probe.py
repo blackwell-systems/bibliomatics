@@ -7,8 +7,10 @@ empty name) and o_K a small per-page offset. This probe, for one HTML entry
 (a monolithic edition or a unit document), with the Vivliostyle CLI 11.6.1
 (origin_hook.mjs) and with the driver:
 
-1. measures every target's t right before printing, with each page container
-   shown on its own in turn and nothing injected (origin_measure.js, "shown");
+1. measures every target's t right before printing, relative to its page
+   container under the viewer's print rules for page containers, in layout
+   px (origin_measure.js "print_rules", as driver.TargetTopsScript), and
+   checks the law against every destination of the entry's own CLI print;
 2. prints a second, side PDF with 1,024 linked probes injected on each chosen
    page at t = base + j/512 px (snap_instrument.js); where their floored tops
    jump bounds o_K on that page to an interval 1/512 px wide or less.
@@ -20,7 +22,9 @@ Run on a hosted runner only (see .github/workflows/snap-probe.yml).
 """
 import argparse
 import json
+import math
 import os
+import re
 from pathlib import Path
 import subprocess
 
@@ -41,6 +45,14 @@ def document_top(dests):
         if name in ("", "/", "u:"):
             return d[3]
     return None
+
+
+def destination_offset(page, paper_height_pt):
+    """driver.DestinationOffset: Chrome's per-page offset in CSS px."""
+    origin = page * paper_height_pt * 4 / 3
+    if origin < 4096:
+        return 0.0
+    return 2.0 ** (math.floor(math.log2(origin)) - 21)
 
 
 def offsets(dests, sets, top):
@@ -116,10 +128,10 @@ def main():
         subprocess.run([*driver_args, "--out", str(out / "driver-probes.pdf"), "--report", str(out / "driver-probes.json"),
                         "--inspect", str(out / "instrument.js")], check=True)
 
-        # driver.ShownTargetsScript (the Go-exported measurement) must give
-        # the probe's own "shown" tops.
-        subprocess.run([*driver_args, "--out", str(out / "driver-shown.pdf"), "--report", str(out / "driver-shown.json"),
-                        "--shown-targets"], check=True)
+        # driver.TargetTopsScript (the Go-exported measurement) must give the
+        # probe's own print-rule tops.
+        subprocess.run([*driver_args, "--out", str(out / "driver-tops.pdf"), "--report", str(out / "driver-tops.json"),
+                        "--target-tops"], check=True)
         cli_m = json.loads((out / "cli-measure.json").read_text())
         drv_m = json.loads((out / "driver.json").read_text())["result"]["inspect"]
         report["probes_injected"] = dict(cli=cli_m.get("probes"),
@@ -136,16 +148,37 @@ def main():
         report["offsets_equal"] = [(o["lo"], o["hi"]) for o in report["offsets"]["cli"]] == \
             [(o["lo"], o["hi"]) for o in report["offsets"]["driver"]]
 
-        def shown(m):
-            return {suffix(t[0]): t for t in m["shown"]["targets"]}
-        sc, sd = shown(cli_m), shown(drv_m)
-        report["shown_equal"] = dict(targets=len(sc), equal=sum(1 for k in sc if sd.get(k) and sd[k][1:3] == sc[k][1:3]))
-        exported = json.loads((out / "driver-shown.json").read_text())["result"]["inspect"]
-        report["exported_script_equal"] = [[t[0], t[1], t[2], t[4]] for t in drv_m["shown"]["targets"]] == exported
+        def tops_of(m):
+            return {suffix(t[0]): t for t in m["print_rules"]["targets"]}
+        sc, sd = tops_of(cli_m), tops_of(drv_m)
+        report["tops_equal"] = dict(targets=len(sc), equal=sum(1 for k in sc if sd.get(k) and sd[k][1:3] == sc[k][1:3]),
+                                    on_grid=sum(1 for k in sc if (sc[k][2] * 512) == int(sc[k][2] * 512)))
+        exported = json.loads((out / "driver-tops.json").read_text())["result"]["inspect"]
+        report["exported_script_equal"] = [[t[0], t[1], t[2], t[4]] for t in drv_m["print_rules"]["targets"]] == exported
+        # The law: every destination of the entry's own CLI print is
+        # B - 0.75 * floor(t + DestinationOffset(K, paper height)).
+        paper = None
+        for rule in cli_m["env"]["page_rules"]:
+            m = re.search(r"size:\s*([\d.]+)pt\s+([\d.]+)pt", rule)
+            if m:
+                paper = float(m.group(2))
+        law = dict(paper_height_pt=paper, checked=0, matched=0, sample=[])
+        for name, d in dests["cli"].items():
+            t = sc.get(suffix(name))
+            if t is None or paper is None or not name.lstrip("/").startswith("viv-id-"):
+                continue
+            k, top = t[1], t[2]
+            predicted = tops["cli"] - 0.75 * math.floor(top + destination_offset(k, paper))
+            law["checked"] += 1
+            if abs(predicted - d[3]) < 1e-3 and d[0] == k:
+                law["matched"] += 1
+            elif len(law["sample"]) < 8:
+                law["sample"].append([suffix(name), k, d[0], top, d[3], predicted])
+        report["law"] = law
         rows = []
         for frag in wanted or []:
             name = next((n for n in dests["cli"] if suffix(n) == frag), None)
-            row = dict(target=frag, cli_shown=sc.get(frag, [None] * 3)[1:3], driver_shown=sd.get(frag, [None] * 3)[1:3],
+            row = dict(target=frag, cli_top=sc.get(frag, [None] * 3)[1:3], driver_top=sd.get(frag, [None] * 3)[1:3],
                        cli_dest=dests["cli"].get(name), driver_dest=dests["driver"].get(name))
             if name and sc.get(frag):
                 k, t = sc[frag][1], sc[frag][2]
