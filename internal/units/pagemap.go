@@ -33,9 +33,7 @@ const inspectScript = `(async () => ({folios: %s, impact: await (%s)(), targets:
 
 // positionsScript lists every element with a viv-id- id inside a page
 // container: [id, page index, top, left], relative to the page container
-// in unscaled CSS px (the viewer may scale the spread on screen), and
-// every page container itself as ["#page", index, top, left, height, width]
-// relative to the viewport.
+// in unscaled CSS px (the viewer may scale the spread on screen).
 const positionsScript = `() => {
   // Measure under the viewer's print rules for page containers (its
   // @media print block), as Chrome lays them out when it prints: the raw
@@ -51,8 +49,6 @@ const positionsScript = `() => {
   const out = [];
   pages.forEach((p, i) => {
     const pr = p.getBoundingClientRect();
-    // Each page container's own box under the print rules (its pitch).
-    out.push(["#page", i, pr.top, pr.left, pr.height, pr.width]);
     for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
       const r = el.getBoundingClientRect();
       out.push([el.id, i, r.top - pr.top, r.left - pr.left, r.height, pr.height]);
