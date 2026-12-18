@@ -185,6 +185,13 @@ func srcSpans(html string) [][2]int {
 	return out
 }
 
+// SrcValues returns the value of every src attribute of a real start tag,
+// in document order and as written (entities not decoded). Text that only
+// looks like markup is skipped: escaped text such as `&lt;img src="x"&gt;`,
+// comments, CDATA sections and the contents of raw text elements (script,
+// style, textarea, title and the like).
+func SrcValues(html string) []string { return srcValues(html) }
+
 // srcValues returns the value of every src attribute in a real start tag.
 func srcValues(html string) []string {
 	var out []string

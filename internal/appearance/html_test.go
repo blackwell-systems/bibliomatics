@@ -114,3 +114,10 @@ func TestRawTextEndTags(t *testing.T) {
 		t.Fatal("found an end tag that is not there")
 	}
 }
+
+func TestSrcValuesExported(t *testing.T) {
+	html := `<p>&lt;img src="unshipped.png"&gt;</p><script>'<img src="s.png">'</script><img src="a.png"><img src='./b.png'>`
+	if got := strings.Join(SrcValues(html), ","); got != "a.png,./b.png" {
+		t.Fatalf("%q", got)
+	}
+}
