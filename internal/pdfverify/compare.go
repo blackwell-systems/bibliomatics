@@ -243,3 +243,51 @@ func DecodeComparison(b []byte) (Comparison, error) {
 	}
 	return r, nil
 }
+
+// Snapshot reads the evidence Compare uses from one trusted PDF file, so a
+// caller comparing one reference with several candidates can read the
+// reference once (see CompareWithSnapshot).
+func Snapshot(ctx context.Context, file string) (PDFEvidence, error) {
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return PDFEvidence{}, err
+	}
+	return snapshot(ctx, abs)
+}
+
+// CompareWithSnapshot is Compare with the reference's evidence already
+// read by Snapshot. It requires the reference file to be unchanged (same
+// digest) and distinct from the candidate.
+func CompareWithSnapshot(ctx context.Context, reference string, ref PDFEvidence, candidate, mode string) (Comparison, error) {
+	var zero Comparison
+	if mode != "edition" && mode != "bytes" {
+		return zero, fmt.Errorf("comparison mode must be edition or bytes")
+	}
+	paths := []string{reference, candidate}
+	infos := make([]os.FileInfo, len(paths))
+	for i, p := range paths {
+		var err error
+		paths[i], err = filepath.Abs(p)
+		if err != nil {
+			return zero, err
+		}
+		infos[i], err = os.Stat(paths[i])
+		if err != nil || !infos[i].Mode().IsRegular() {
+			return zero, fmt.Errorf("expected regular PDF file: %s", p)
+		}
+	}
+	if os.SameFile(infos[0], infos[1]) {
+		return zero, fmt.Errorf("comparison requires two distinct PDF files")
+	}
+	b, err := snapshot(ctx, paths[1])
+	if err != nil {
+		return zero, err
+	}
+	for i, want := range []string{ref.SHA256, b.SHA256} {
+		got, err := fingerprint(paths[i])
+		if err != nil || got != want {
+			return zero, fmt.Errorf("PDF changed during comparison")
+		}
+	}
+	return compareEvidence(mode, ref, b)
+}
