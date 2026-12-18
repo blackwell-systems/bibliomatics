@@ -897,16 +897,21 @@ jobs:
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer 11.6.1 --xrefs pages --stable-index-ids "$@"; }
           units=(--layout units-assembled --split part --workers "$WORKERS" --unit-browser shared --unit-folios overlay)
+          # The digits edit pushes the probes' target across the next power of ten from its actual page.
+          target=$(cd examples/pagination && python3 -c "import xrefs; from fixture import SHAPES; print(xrefs.shape($CHAPTERS, SHAPES[$CHAPTERS])[1])")
+          page=$(pdfinfo -dests build/stress/base-monolithic/run0/book.pdf | awk -v a=":0023unit-$target\"" 'index($0, a) {print $1; exit}')
+          digits=$(python3 -c "p = $page; print(max(10, 10 ** len(str(p)) - p + 2))")
+          echo "probe target unit-$target on page $page: the digits edit adds $digits pages" | tee build/stress/digits.txt
           status=0
           for edit in grow xref-move digits; do
-            bench --out "build/stress/$edit-monolithic" --layout monolithic --edit "$edit" || { status=1; continue; }
+            bench --out "build/stress/$edit-monolithic" --layout monolithic --edit "$edit" --digit-pages "$digits" || { status=1; continue; }
             cp -a build/stress/cache-cold "build/stress/cache-$edit"
-            bench --out "build/stress/$edit" "${units[@]}" --edit "$edit" --unit-cache "build/stress/cache-$edit" \
+            bench --out "build/stress/$edit" "${units[@]}" --edit "$edit" --digit-pages "$digits" --unit-cache "build/stress/cache-$edit" \
               --reference "build/stress/$edit-monolithic/run0/book.pdf" || status=1
           done
           # A bound of one round cannot reconcile the digit edit: refuse and render sequentially.
           cp -a build/stress/cache-cold build/stress/cache-bounded
-          bench --out build/stress/digits-bounded "${units[@]}" --edit digits --max-iterations 1 \
+          bench --out build/stress/digits-bounded "${units[@]}" --edit digits --digit-pages "$digits" --max-iterations 1 \
             --unit-cache build/stress/cache-bounded --reference build/stress/digits-monolithic/run0/book.pdf || status=1
           exit "$status"
       - name: Summarize and require equivalence or a recorded refusal
@@ -957,3 +962,4 @@ jobs:
             build/stress/*/run0/book.pdf
             build/stress/*/run0/book.html
             build/stress/summary.jsonl
+            build/stress/digits.txt

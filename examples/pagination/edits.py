@@ -80,7 +80,7 @@ def last_station_end(lines, k, chapters):
     return end
 
 
-def manuscript(text, case, chapters):
+def manuscript(text, case, chapters, digit_pages=DIGITS_PAGES):
     """The edited AsciiDoc source."""
     k = chapter(chapters)
     if case == "length":
@@ -115,7 +115,7 @@ def manuscript(text, case, chapters):
     if case == "digits":
         lines = text.split("\n")
         at = after_first_station(lines, DIGITS_CHAPTER)
-        extra = [line for n in range(DIGITS_PAGES) for line in station(f"{DIGITS_CHAPTER:02}-D{n}")]
+        extra = [line for n in range(digit_pages) for line in station(f"{DIGITS_CHAPTER:02}-D{n}")]
         return "\n".join(lines[:at] + extra + lines[at:])
     raise ValueError(f"unknown edit {case}")
 
@@ -132,12 +132,12 @@ def terms(chapters, case=None):
     return out
 
 
-def apply(path, case, chapters):
+def apply(path, case, chapters, digit_pages=DIGITS_PAGES):
     """Edit the generated fixture in ``path`` in place; None leaves it unchanged."""
     if case is None:
         return
     if case not in CASES:
         raise ValueError(f"unknown edit {case}")
     source, style = path / "book.adoc", path / "layout.css"
-    source.write_text(manuscript(source.read_text(), case, chapters))
+    source.write_text(manuscript(source.read_text(), case, chapters, digit_pages))
     style.write_text(stylesheet(style.read_text(), case))

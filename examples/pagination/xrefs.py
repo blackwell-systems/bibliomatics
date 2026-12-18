@@ -29,7 +29,7 @@ CSS = """
 .pageref a::after { content: " (p. " target-counter(attr(href url), page) ")"; }
 .tbk-digit-probe { break-before: page; line-height: 6mm; }
 .tbk-digit-fill { height: 170mm; }
-.tbk-digit-box { display: inline-block; width: 2.5ch; word-break: break-all; }
+.tbk-digit-box { display: inline-block; width: {width}ch; word-break: break-all; }
 .tbk-digit-box a::after { content: target-counter(attr(href url), page); }
 """
 PROBE = ('<div class="tbk-digit-probe"><div class="tbk-digit-fill"></div>'
@@ -77,14 +77,27 @@ def users(text):
     return 'class="pageref"' in text or 'class="tbk-digit-box"' in text
 
 
-def apply(path, design, chapters, per_part):
+def probe_width(scale, chapters, per_part):
+    """Box width in ch: the digits of the target's estimated page plus a half.
+
+    The probe must hold the target's page number on one line in the base
+    fixture and wrap when the number gains a digit. The target opens the
+    third part, so its page is estimated as its share of the nominal scale;
+    at least two digits (2.5ch, the width used at 100 and 500 pages).
+    """
+    _, target = shape(chapters, per_part)
+    estimate = max(1, round(scale * target / chapters))
+    return max(2, len(str(estimate))) + 0.5
+
+
+def apply(path, design, chapters, per_part, scale=500):
     if design == "none":
         return
     if design not in XREFS:
         raise ValueError(f"unknown cross-reference design {design}")
     source, style = path / "book.adoc", path / "layout.css"
     source.write_text(manuscript(source.read_text(), chapters, per_part))
-    style.write_text(style.read_text() + CSS)
+    style.write_text(style.read_text() + CSS.replace("{width}", str(probe_width(scale, chapters, per_part))))
 
 
 def digit_widths(before, after):

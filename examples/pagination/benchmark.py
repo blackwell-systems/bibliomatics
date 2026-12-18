@@ -343,8 +343,8 @@ def run(path, record, args):
     path.mkdir()
     generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios,
              args.page_labels, args.footnotes)
-    xrefs.apply(path, args.xrefs, args.chapters, SHAPES[args.chapters])  # Design first, then the edit.
-    edits.apply(path, args.edit, args.chapters)  # Control and candidates alike; None is unchanged.
+    xrefs.apply(path, args.xrefs, args.chapters, SHAPES[args.chapters], args.scale)  # Design first, then the edit.
+    edits.apply(path, args.edit, args.chapters, args.digit_pages)  # Control and candidates alike; None is unchanged.
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
     record["source_sha256"] = sha(path/"book.adoc")
@@ -549,6 +549,8 @@ def main():
                         help="shared: unit builds attach to one long-lived browser (renderer 11.6.1, --unit-cache)")
     parser.add_argument("--xrefs", choices=xrefs.XREFS, default="none",
                         help="pages: body cross-references and digit probes that print target pages (PL2 stress)")
+    parser.add_argument("--digit-pages", type=int, default=edits.DIGITS_PAGES,
+                        help="pages the digits edit adds (to push a target across a power of ten)")
     parser.add_argument("--max-iterations", type=int, default=4, choices=range(1, 11),
                         help="bound on page-reference reconciliation rounds before the sequential fallback")
     parser.add_argument("--unit-timeout", type=float,
