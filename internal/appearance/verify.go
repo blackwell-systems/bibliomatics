@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/blackwell-systems/bibliomatics/internal/driver"
 )
 
 // VerifyReport is the output of appearances verify.
@@ -51,6 +53,25 @@ func Verify(c *Config, manifestPath string, release bool) (*VerifyReport, error)
 	}
 	if m.Mode != c.Mode || m.Lanes != c.Lanes || m.Port != c.Port {
 		add("mode, lanes or port differ from the configuration")
+	}
+	switch m.Engine {
+	case EngineCLI:
+	case EngineDriver:
+		if c.Renderer.Driver != EngineDriver {
+			add("the manifest was rendered by the renderer driver, the configuration selects %s", c.Renderer.Driver)
+		}
+		inst, err := driver.ResolveViewer(c.Path(c.Renderer.Dir))
+		var refusal *driver.Refusal
+		switch {
+		case errors.As(err, &refusal):
+			add("the renderer driver's viewer is no longer supported here: %s", refusal.Reason)
+		case err != nil:
+			return nil, err
+		case m.Driver == nil || m.Driver.Viewer != inst.Viewer:
+			add("the manifest was written with another viewer")
+		}
+	default:
+		add("unknown engine %q", m.Engine)
 	}
 	if release && m.Mode == ModeDraftUntagged {
 		add("draft-untagged output is refused by the release profile")

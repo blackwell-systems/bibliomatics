@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blackwell-systems/bibliomatics/internal/driver"
 	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
 
@@ -478,5 +479,106 @@ func TestVerifyDraftManifest(t *testing.T) {
 	}
 	if r, err := Verify(c, name, true); err != nil || r.Passed {
 		t.Fatalf("release accepted a draft manifest: %+v %v", r, err)
+	}
+}
+
+// fakeViewer adds viewer files to a fake renderer installation and lists
+// them as supported for the test.
+func fakeViewer(t *testing.T, nodeModules string, supported bool) {
+	t.Helper()
+	files := map[string]string{
+		"@vivliostyle/viewer/package.json":                 `{"version": "0.0.0-view"}`,
+		"@vivliostyle/viewer/lib/index.html":               "<html></html>",
+		"@vivliostyle/viewer/lib/js/vivliostyle-viewer.js": "// viewer\n",
+	}
+	for name, text := range files {
+		p := filepath.Join(nodeModules, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !supported {
+		return
+	}
+	digest := func(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:]) }
+	saved := driver.SupportedViewers
+	driver.SupportedViewers = append(append([]driver.Viewer{}, saved...), driver.Viewer{Viewer: "0.0.0-view",
+		Core: "0.0.0-test", IndexSHA256: digest("<html></html>"), BundleSHA256: digest("// viewer\n"),
+		Browser: "Test/1", Reference: "0.0.0-test"})
+	t.Cleanup(func() { driver.SupportedViewers = saved })
+}
+
+type fakeSession struct{ rendered []string }
+
+func (f *fakeSession) Render(_ context.Context, entry string) ([]byte, error) {
+	f.rendered = append(f.rendered, entry)
+	return []byte("%PDF-driver " + entry), nil
+}
+func (f *fakeSession) Close() {}
+
+func TestDriverRendersEveryAppearanceSeparately(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	fakeViewer(t, r, true)
+	c := project(t, r, func(c *Config) { c.Renderer.Driver = EngineDriver })
+	runner, session := &fakeRunner{}, &fakeSession{}
+	o := Options{Runner: runner, NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) {
+		return session, nil
+	}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed || m.Engine != EngineDriver || m.Driver == nil {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if runner.layouts != 0 || len(runner.separates) != 0 || len(session.rendered) != 2 {
+		t.Fatalf("the CLI ran or the driver did not: %+v %+v", runner, session)
+	}
+	for _, a := range m.Appearances {
+		if a.Method != "separate" || a.SHA256 == "" {
+			t.Fatalf("%+v", a)
+		}
+	}
+	name := filepath.Join(t.TempDir(), "manifest.json")
+	b, _ := json.Marshal(m)
+	if err := os.WriteFile(name, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := Verify(c, name, true); err != nil || !v.Passed {
+		t.Fatalf("%+v %v", v, err)
+	}
+	c.Renderer.Driver = EngineCLI
+	if v, err := Verify(c, name, false); err != nil || v.Passed {
+		t.Fatalf("a driver manifest verified for a CLI configuration: %+v %v", v, err)
+	}
+}
+
+func TestDriverRefusalFallsBackToTheCLI(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	fakeViewer(t, r, false) // Unknown viewer.
+	c := project(t, r, func(c *Config) { c.Renderer.Driver = EngineDriver })
+	runner := &fakeRunner{}
+	o := Options{Runner: runner, NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) {
+		t.Fatal("the driver started for an unsupported viewer")
+		return nil, nil
+	}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed || m.Engine != EngineCLI || !strings.Contains(m.DriverRefused, "not supported") || runner.layouts != 1 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	o.NoFallback = true
+	o.Runner = &fakeRunner{}
+	c = project(t, r, func(c *Config) { c.Renderer.Driver = EngineDriver })
+	m, err = Render(context.Background(), c, o)
+	if err != nil || m.Passed {
+		t.Fatalf("no-fallback accepted a refused driver: %+v %v", m, err)
+	}
+	// Draft output and CLI arguments are refused by the driver for now.
+	c = project(t, r, func(c *Config) { c.Renderer.Driver = EngineDriver; c.CLIArgs = []string{"--size", "A5"} })
+	m, _ = Render(context.Background(), c, Options{Runner: &fakeRunner{}, Compare: o.Compare, Preflight: o.Preflight})
+	if !strings.Contains(m.DriverRefused, "cli_args") {
+		t.Fatalf("%+v", m)
 	}
 }

@@ -22,6 +22,7 @@ import subprocess
 import time
 
 import benchmark
+import driver_spike
 import geometry
 
 THEMES = ("light", "dark", "sepia", "ember", "frost")
@@ -37,9 +38,10 @@ def run(argv, expect, log):
     return (json.loads(p.stdout) if p.stdout.strip() else None), time.monotonic() - begin
 
 
-def config(path, renderer, browser, port, appearances, out, preflight=None, lanes=1, mode="release", suffix=".pdf"):
+def config(path, renderer, browser, port, appearances, out, preflight=None, lanes=1, mode="release", suffix=".pdf",
+           engine="cli"):
     out.mkdir(exist_ok=True)
-    data = dict(schema_version=1, renderer=dict(dir=str(renderer), browser=str(browser), node="node"),
+    data = dict(schema_version=1, renderer=dict(dir=str(renderer), browser=str(browser), node="node", driver=engine),
                 port=port, primary=appearances[0][0], lanes=lanes, mode=mode,
                 appearances=[dict(name=n, entry=str(e / "book.html"), output=str(out / f"book-{n}{suffix}"))
                              for n, e in appearances])
@@ -190,6 +192,39 @@ def main():
                                      and method(manifest, "dark")["method"] == "derived"
                                      and all(not d["tagged"] and d["raster_differing"] == 0 and d["logical"]
                                              for d in report["draft_equivalence"].values()))
+
+        # The renderer driver (opt-in): every appearance rendered separately in one
+        # browser, each equivalent to the CLI's separate render under the
+        # planned masks; an unsupported viewer falls back to the CLI.
+        drv = config(out / "driver.json", renderer, args.browser, args.port, [(t, out / t) for t in THEMES],
+                     out / "driver-out", out / "preflight.json", engine="driver")
+        manifest, seconds = run([tool, "appearances", "render", "--config", drv, "--manifest",
+                                 out / "driver-manifest.json"], 0, log)
+        report["driver_render_seconds"] = seconds
+        run([tool, "appearances", "verify", "--config", drv, "--manifest", out / "driver-manifest.json",
+             "--release"], 0, log)
+        report["driver_equivalence"] = {}
+        for theme in THEMES:
+            e = geometry.equivalence(separate_out / f"book-{theme}.pdf", out / "driver-out" / f"book-{theme}.pdf",
+                                     out / "compare-driver" / theme, args.dpi)
+            unexplained = driver_spike.semantic_diff(separate_out / f"book-{theme}.pdf",
+                                                     out / "driver-out" / f"book-{theme}.pdf", set(driver_spike.MASKS))
+            report["driver_equivalence"][theme] = dict(
+                edition_exit=e["edition_exit"], logical=e["logical"]["passed"],
+                raster_differing=len(e["raster"]["differing"]), raster_pages=e["raster"]["pages"],
+                unexplained=[list(d) for d in unexplained[:10]])
+        report["checks"]["driver"] = (manifest["passed"] and manifest["engine"] == "driver" and all(
+            a["method"] == "separate" for a in manifest["appearances"]) and all(
+            d["edition_exit"] == 0 and d["logical"] and d["raster_differing"] == 0 and not d["unexplained"]
+            for d in report["driver_equivalence"].values()))
+        old_driver = config(out / "driver-unsupported.json", unsupported, args.browser, args.port,
+                            [("light", out / "light"), ("dark", out / "dark")], out / "driver-unsupported-out",
+                            engine="driver")
+        manifest, _ = run([tool, "appearances", "render", "--config", old_driver, "--manifest",
+                           out / "driver-unsupported-manifest.json"], 0, log)
+        report["driver_unsupported_reason"] = manifest.get("driver_refused")
+        report["checks"]["driver_unsupported"] = (manifest["engine"] == "cli" and bool(manifest.get("driver_refused"))
+                                                  and all(a["method"] == "separate" for a in manifest["appearances"]))
 
         # 2. A page-size change is refused and rendered separately, or fails without fallback.
         wide = config(out / "wide.json", renderer, args.browser, args.port,

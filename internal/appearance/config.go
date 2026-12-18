@@ -17,6 +17,9 @@ const (
 	ModeRelease       = "release"
 	ModeDraftUntagged = "draft-untagged"
 	DraftSuffix       = "-draft.pdf"
+
+	EngineCLI    = "cli"
+	EngineDriver = "driver"
 )
 
 // Config is trusted operator input describing one edition's appearances.
@@ -45,6 +48,11 @@ type RendererSpec struct {
 	Node    string `json:"node,omitempty"`
 	// TimeoutSeconds is passed to the CLI's --timeout (it rejects zero).
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+	// Driver selects how pages are laid out and printed: "cli" (default,
+	// the Vivliostyle CLI with the appearances hook) or "driver" (research
+	// preview: the unmodified viewer driven by bibliomatics, every
+	// appearance rendered separately in one persistent browser).
+	Driver string `json:"driver,omitempty"`
 }
 
 // Spec is one appearance: the converted entry HTML that a separate render of
@@ -102,6 +110,12 @@ func (c *Config) validate() error {
 	}
 	if c.Renderer.Dir == "" || c.Renderer.Browser == "" {
 		return fmt.Errorf("renderer.dir and renderer.browser are required")
+	}
+	if c.Renderer.Driver == "" {
+		c.Renderer.Driver = EngineCLI
+	}
+	if c.Renderer.Driver != EngineCLI && c.Renderer.Driver != EngineDriver {
+		return fmt.Errorf("renderer.driver must be %q or %q", EngineCLI, EngineDriver)
 	}
 	if c.Renderer.Node == "" {
 		c.Renderer.Node = "node"

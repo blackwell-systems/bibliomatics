@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blackwell-systems/bibliomatics/internal/driver"
 	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
 )
 
@@ -44,6 +45,8 @@ type Options struct {
 	// Compare and Preflight default to the native pdf-compare and pdf-verify.
 	Compare   func(ctx context.Context, reference, candidate string) (pdfverify.Comparison, error)
 	Preflight func(ctx context.Context, file string, m pdfverify.Manifest) (pdfverify.Report, error)
+	// NewDriver starts the renderer driver's browser (renderer.driver).
+	NewDriver func(ctx context.Context, c *Config, inst driver.Installation) (DriverSession, error)
 }
 
 // Gate is the outcome of one verification gate: passed, failed or not-run.
@@ -69,19 +72,23 @@ type Result struct {
 
 // Manifest is the evidence record of one render.
 type Manifest struct {
-	SchemaVersion   int               `json:"schema_version"`
-	ConfigSHA256    string            `json:"config_sha256"`
-	Mode            string            `json:"mode"`
-	Lanes           int               `json:"lanes"`
-	Port            int               `json:"port"`
-	Renderer        *Installation     `json:"renderer,omitempty"`
-	RendererRefused string            `json:"renderer_refused,omitempty"`
-	Assets          map[string]string `json:"assets"`
-	Layout          *Layout           `json:"layout,omitempty"`
-	Appearances     []Result          `json:"appearances"`
-	Seconds         float64           `json:"seconds"`
-	Failures        []string          `json:"failures"`
-	Passed          bool              `json:"passed"`
+	SchemaVersion   int           `json:"schema_version"`
+	ConfigSHA256    string        `json:"config_sha256"`
+	Mode            string        `json:"mode"`
+	Lanes           int           `json:"lanes"`
+	Port            int           `json:"port"`
+	Renderer        *Installation `json:"renderer,omitempty"`
+	RendererRefused string        `json:"renderer_refused,omitempty"`
+	// Engine is what laid the pages out: "cli" or "driver".
+	Engine        string               `json:"engine"`
+	Driver        *driver.Installation `json:"driver,omitempty"`
+	DriverRefused string               `json:"driver_refused,omitempty"`
+	Assets        map[string]string    `json:"assets"`
+	Layout        *Layout              `json:"layout,omitempty"`
+	Appearances   []Result             `json:"appearances"`
+	Seconds       float64              `json:"seconds"`
+	Failures      []string             `json:"failures"`
+	Passed        bool                 `json:"passed"`
 }
 
 // Layout records the one shared layout render.
@@ -232,6 +239,9 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 	if o.Preflight == nil {
 		o.Preflight = pdfverify.Verify
 	}
+	if o.NewDriver == nil {
+		o.NewDriver = newBrowserSession
+	}
 	began := time.Now()
 	check, err := Check(c)
 	if err != nil {
@@ -244,6 +254,21 @@ func Render(ctx context.Context, c *Config, o Options) (*Manifest, error) {
 		results[a.Name] = &Result{Name: a.Name, Output: c.Path(a.Output), Method: "none",
 			Draft: c.Mode == ModeDraftUntagged, Gates: map[string]Gate{}}
 		_ = os.Remove(partialPath(c.Path(a.Output)))
+	}
+	m.Engine = EngineCLI
+	if c.Renderer.Driver == EngineDriver {
+		used, err := renderWithDriver(ctx, c, o, m, results)
+		if err != nil {
+			return nil, err
+		}
+		if used {
+			gates(ctx, c, o, m, results)
+			return finish(c, m, results, began), nil
+		}
+		if o.NoFallback {
+			m.Failures = append(m.Failures, "driver: refused: "+m.DriverRefused)
+			return finish(c, m, results, began), nil
+		}
 	}
 	transforms := map[string]Transform{}
 	for _, r := range check.Appearances {

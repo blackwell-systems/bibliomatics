@@ -260,7 +260,7 @@ the file's directory):
 ```json
 {
   "schema_version": 1,
-  "renderer": {"dir": "node_modules", "browser": "/path/to/chrome", "node": "node"},
+  "renderer": {"dir": "node_modules", "browser": "/path/to/chrome", "node": "node", "driver": "cli"},
   "port": 14571,
   "primary": "light",
   "appearances": [
@@ -347,6 +347,19 @@ primary's exact fingerprint. It trades CPU and memory for wall time.
 `mode: draft-untagged` prints without a structure tree, which is faster and
 smaller. Outputs must end in `-draft.pdf`, the manifest marks them as drafts
 and `--release` refuses the mode. Never distribute draft output.
+
+`renderer.driver: "driver"` (research preview, off by default) renders every
+appearance separately with the [renderer driver](../architecture/renderer-driver-design.md)
+instead of the CLI: one persistent Chrome for Testing browser lays out each
+appearance with the unmodified Vivliostyle viewer and `bibliomatics` prints
+and post-processes it, with no Node or CLI process per render. It supports
+only viewer and core 2.47.2 with Chrome 152.0.7977.75 (the build its
+equivalence with CLI 11.6.1 was proved on), release mode and no `cli_args`;
+anything else falls back to the CLI path, recorded as `driver_refused` in the
+manifest (or fails with `--no-fallback`). Its PDFs match the CLI's in
+edition, anchors and every page's raster; they differ in creation dates,
+structure node IDs, real-number precision and file layout (an incremental
+update instead of a rewrite).
 
 Limits: the in-memory rewrite of the Vivliostyle CLI (AGPL-3.0) must be
 reviewed for licensing before any release that includes this command. Only
