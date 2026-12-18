@@ -210,16 +210,21 @@ design and in `DestinationOffset` before adopting the browser.
   geometry, links or appearance. Real-number formatting, for example, turned
   out to change text extraction and could not stay masked.
 * Match the new behavior from observed output only. Do not copy or translate
-  code from AGPL-3.0 projects (Vivliostyle, mupdf) into `bibliomatics`.
+  code from AGPL-3.0 projects (Vivliostyle, mupdf) into `bibliomatics`. Write
+  driver changes from the viewer's public API declarations, CDP and ISO
+  32000-1, and explain them in those terms in comments, not by naming the
+  CLI's functions.
 * Open an issue with the run IDs, and keep public reports synthetic.
 
 ## Licensing status
 
 The hook path rewrites AGPL-3.0 Vivliostyle CLI code in memory, and the
 driver serves the unmodified AGPL-3.0 viewer to a browser it controls. The
-licensing review of both is **pending with the maintainer** and must be
-completed before any release that includes `appearances`; see the
-licensing section of the
+driver's scripts all run in the viewer page's main JavaScript world: some
+call the viewer's documented `coreViewer` API, the others read or change
+only the DOM it rendered. The licensing review of both is **pending with
+the maintainer** and must be completed before any release that includes
+`appearances`; see the licensing section of the
 [driver design](../architecture/renderer-driver-design.md). Re-deriving hook
 anchors for new CLI releases depends on the outcome of that review.
 
