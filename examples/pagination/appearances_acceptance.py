@@ -263,6 +263,7 @@ def main():
             unexplained = driver_spike.semantic_diff(roles_sep / f"book-{theme}.pdf", roles_out / f"book-{theme}.pdf",
                                                      set(driver_spike.MASKS) - {"real_precision"})
             report["roles_equivalence"][theme] = dict(
+                sentinel_scan=method(manifest, theme).get("gates", {}).get("sentinel_scan"),
                 method=method(manifest, theme)["method"], edition_exit=e["edition_exit"],
                 logical=e["logical"]["passed"], raster_differing=len(e["raster"]["differing"]),
                 raster_sample=e["raster"]["differing"][:3], raster_pages=e["raster"]["pages"],
@@ -279,7 +280,8 @@ def main():
                                      and added == [["light", "sepia", "frost"]]
                                      and len(base_mixes) == 2 and all(len(m["values"]) == len(THEMES) for m in base_mixes)
                                      and manifest["passed"] and manifest.get("derive") == "roles" and all(
-            d["method"] in ("primary", "derived") and d["edition_exit"] == 0 and d["logical"]
+            d["method"] in ("primary", "derived") and (d.get("sentinel_scan") or {}).get("status") == "passed"
+            and d["edition_exit"] == 0 and d["logical"]
             and d["raster_differing"] == 0 and not d["unexplained"] for d in report["roles_equivalence"].values()))
 
         # 2. A page-size change is refused and rendered separately, or fails without fallback.
