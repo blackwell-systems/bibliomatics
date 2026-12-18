@@ -22,6 +22,7 @@ for seven days; the linked runs hold the reports.
 | ---: | --- | ---: | ---: | ---: | --- |
 | 515 (48 ch.) | [50061415316](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061415316) | 41.2 | 15.0 | 36.9 to 10.9 | yes, every edition rule |
 | 2,021 (48 ch.) | [50061441994](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061441994) | 816 | 139 | 791 to 102 | yes, every edition rule |
+| 2,019 (48 ch., front-roman and paged footnotes) | [50074154023](https://github.com/blackwell-systems/bibliomatics/actions/runs/50074154023) | 649 | 137 | | yes, every edition rule |
 
 **Effect of the patch.** It makes the monolithic render 5.9x faster at 2,021 pages (layout 7.8x) with identical output. With it, the spliced spine (133 + 3 s at 2,021 pages) is no faster than the patched monolithic.
 
@@ -50,7 +51,29 @@ for seven days; the linked runs hold the reports.
 - two workers: 133 s;
 - three workers: 153 s (contention on four cores).
 
-**Assembled into one PDF** (`units-assembled`), 29 pages: equivalent with every edition rule, including destination names, for the pipelined schedule with one and two workers and the two-pass schedule with two workers. This held in light ([50064673802](https://github.com/blackwell-systems/bibliomatics/actions/runs/50064673802)) and dark ([50065310565](https://github.com/blackwell-systems/bibliomatics/actions/runs/50065310565)) themes. Full-scale assembled timing was in progress when this was recorded.
+**Assembled into one PDF** (`units-assembled`), 29 pages: equivalent with every edition rule, including destination names, for the pipelined schedule with one and two workers and the two-pass schedule with two workers. This held in light ([50064673802](https://github.com/blackwell-systems/bibliomatics/actions/runs/50064673802)) and dark ([50065310565](https://github.com/blackwell-systems/bibliomatics/actions/runs/50065310565)) themes. At 2,013 pages, 8 chapters, part split (every schedule equivalent under every edition rule):
+
+| Renderer | Run | Monolithic (s) | Pipelined, 1 worker (s) | Pipelined, 2 workers (s) | Two-pass, 2 workers (s) | Merge (s) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| unpatched | [50065337760](https://github.com/blackwell-systems/bibliomatics/actions/runs/50065337760) | 872 | 270 | 223 | 300 | 4.6 |
+| patched | [50067046489](https://github.com/blackwell-systems/bibliomatics/actions/runs/50067046489) | 96 | 59 | 57 | 73 | 3.3 |
+
+## Fixture designs (PL0 controls)
+
+**`--page-labels front-roman`:**
+- front pages print lower-roman folios without incrementing the page counter;
+- the blank before the body is unnumbered;
+- the body starts at 1 on physical page 3.
+
+The control passes in light ([50073318479](https://github.com/blackwell-systems/bibliomatics/actions/runs/50073318479)) and dark ([50074073071](https://github.com/blackwell-systems/bibliomatics/actions/runs/50074073071)). The configuration control is equivalent. Spine layouts refuse this design because Core continues the page counter across spine items assuming every page increments.
+
+**`--footnotes paged`:**
+- each note floats to its reference's page;
+- the converter's note numbers are kept.
+
+The control passes, and the reconciled and spliced spines are equivalent, in light ([50070132570](https://github.com/blackwell-systems/bibliomatics/actions/runs/50070132570)) and dark ([50074100147](https://github.com/blackwell-systems/bibliomatics/actions/runs/50074100147)).
+
+**Both designs:** all three assembled schedules are equivalent under every edition rule in light ([50073346526](https://github.com/blackwell-systems/bibliomatics/actions/runs/50073346526)) and dark ([50074127486](https://github.com/blackwell-systems/bibliomatics/actions/runs/50074127486)).
 
 ## Open controls
 
