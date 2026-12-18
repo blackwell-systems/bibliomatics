@@ -27,6 +27,7 @@ func TestStageDifferencesTargetsTheRewrite(t *testing.T) {
 	// A paint-only graphics state and an object nothing rewritten references may differ.
 	ok := candidate(func(o map[string]any) {
 		o["obj:2 0 R"] = obj(map[string]any{"/Type": "/ExtGState", "/LW": 2})
+		o["obj:4 0 R"] = obj(map[string]any{"/Subtype": "/Link"})
 		o["obj:5 0 R"] = obj(map[string]any{"/Info": "dark"})
 	})
 	if d := stageDifferences(reference, ok, rewritten, 10); len(d) != 0 {
@@ -41,5 +42,11 @@ func TestStageDifferencesTargetsTheRewrite(t *testing.T) {
 	shifted := candidate(func(o map[string]any) { delete(o, "obj:5 0 R"); o["obj:6 0 R"] = obj(nil) })
 	if d := stageDifferences(reference, shifted, rewritten, 10); len(d) == 0 {
 		t.Fatal("accepted different numbering")
+	}
+}
+
+func TestPaintOnlyGraphicsStateWithoutType(t *testing.T) {
+	if !paintOnly(map[string]any{"/LW": 2, "/CA": 1, "/ca": 1}) || paintOnly(map[string]any{"/LW": 2, "/Subtype": "/Link"}) || paintOnly(map[string]any{}) {
+		t.Fatal("graphics state detection")
 	}
 }

@@ -166,10 +166,11 @@ func objectRefs(v any, out []string) []string {
 }
 
 // paintOnly reports whether a dictionary is a paint-only resource: a
-// graphics state, shading, function or pattern.
+// graphics state (by /Type or, as printed without one, by having only
+// graphics state parameters), shading, function or pattern.
 func paintOnly(v any) bool {
 	d, ok := v.(map[string]any)
-	if !ok {
+	if !ok || len(d) == 0 {
 		return false
 	}
 	if d["/Type"] == "/ExtGState" || d["/Type"] == "/Pattern" {
@@ -180,8 +181,20 @@ func paintOnly(v any) bool {
 			return true
 		}
 	}
-	return false
+	for k := range d {
+		if !graphicsStateKeys[k] {
+			return false
+		}
+	}
+	return true
 }
+
+// graphicsStateKeys are the entries of a graphics state parameter
+// dictionary (ISO 32000-1, table 58).
+var graphicsStateKeys = map[string]bool{"/Type": true, "/LW": true, "/LC": true, "/LJ": true, "/ML": true, "/D": true,
+	"/RI": true, "/OP": true, "/op": true, "/OPM": true, "/Font": true, "/BG": true, "/BG2": true, "/UCR": true,
+	"/UCR2": true, "/TR": true, "/TR2": true, "/HT": true, "/FL": true, "/SM": true, "/SA": true, "/BM": true,
+	"/SMask": true, "/CA": true, "/ca": true, "/AIS": true, "/TK": true}
 
 func without(v any, key string) any {
 	m, ok := v.(map[string]any)
