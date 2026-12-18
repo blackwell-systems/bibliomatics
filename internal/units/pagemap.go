@@ -18,13 +18,35 @@ type pageMap struct {
 	ImpactLinks  int     `json:"impact_links,omitempty"`
 	ImpactRules  int     `json:"impact_rules,omitempty"`
 	ImpactMillis float64 `json:"impact_ms,omitempty"`
+	// Targets records, for every element the renderer can name as a
+	// destination (an id in its viv-id- form), its page (0-based) and its
+	// top and left relative to its page, in CSS px at full precision: a
+	// diagnostic for destination views (see positionsScript).
+	Targets json.RawMessage `json:"targets,omitempty"`
 }
 
 func pageMapPath(render string) string { return render + ".pages.json" }
 
 // inspectScript runs after layout: the folio map (folioScript) and the
 // selector impact of materialized page references (impactScript).
-const inspectScript = `(async () => ({folios: %s, impact: await (%s)()}))()`
+const inspectScript = `(async () => ({folios: %s, impact: await (%s)(), targets: (%s)()}))()`
+
+// positionsScript lists every element with a viv-id- id inside a page
+// container: [id, page index, top, left], relative to the page container
+// in unscaled CSS px (the viewer may scale the spread on screen).
+const positionsScript = `() => {
+  const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
+  const out = [];
+  pages.forEach((p, i) => {
+    const pr = p.getBoundingClientRect();
+    const scale = p.offsetHeight ? pr.height / p.offsetHeight : 1;
+    for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
+      const r = el.getBoundingClientRect();
+      out.push([el.id, i, (r.top - pr.top) / scale, (r.left - pr.left) / scale]);
+    }
+  });
+  return out;
+}`
 
 // impactScript checks that materialized page-reference markup changes no
 // selector match beyond its own generated rules: it parses the unit's
@@ -78,6 +100,7 @@ func writePageMap(render string, inspected json.RawMessage) error {
 			Rules    int      `json:"rules"`
 			MS       float64  `json:"ms"`
 		} `json:"impact"`
+		Targets json.RawMessage `json:"targets"`
 	}
 	if err := json.Unmarshal(inspected, &result); err != nil || len(result.Folios) == 0 {
 		return fmt.Errorf("page map: unexpected inspection result %.80s", inspected)
@@ -86,7 +109,7 @@ func writePageMap(render string, inspected json.RawMessage) error {
 		return fmt.Errorf("materialized page references change selector matches: %s", strings.Join(result.Impact.Problems, "; "))
 	}
 	b, err := json.Marshal(pageMap{SchemaVersion: 1, Folios: result.Folios, ImpactLinks: result.Impact.Links,
-		ImpactRules: result.Impact.Rules, ImpactMillis: result.Impact.MS})
+		ImpactRules: result.Impact.Rules, ImpactMillis: result.Impact.MS, Targets: result.Targets})
 	if err != nil {
 		return err
 	}

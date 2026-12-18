@@ -666,7 +666,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// intermediate reconciliation round does not evict a unit's final render.
 	// Each render also records which pages print the folio box (see
 	// pageMap), beside its cache entry; a cache entry without it renders again.
-	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript)
+	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, positionsScript)
 	var batch func(jobs []job, force bool) (map[string]unitResult, error)
 	// complete reads a cached render's page map and, for a Set render, the
 	// set record and every appearance's PDF; anything missing is an error.
