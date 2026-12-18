@@ -395,12 +395,14 @@ def _unicode_map(text):
     return out
 
 
-def folio_asides(pdf):
+def folio_asides(pdf, expected):
     """The structure subtrees of the folios a monolithic render tags.
 
-    A folio is an /Aside whose marked content shows exactly its page's
-    number (decoded through the fonts' ToUnicode maps). Returns, per
-    1-based page, the role counts of that page's folio subtree.
+    ``expected`` maps each 1-based page whose folio the units build overlaid
+    to the folio text it printed there. A page's folio is the /Aside on that
+    page whose marked content (decoded through the fonts' ToUnicode maps)
+    is exactly that text, whatever its counter style or prefix. Returns, per
+    page, the role counts of that subtree.
     """
     data = json.loads(subprocess.check_output(["qpdf", "--json=2", "--json-key=qpdf", "--json-key=pages",
                                                "--json-stream-data=inline", "--decode-level=generalized",
@@ -452,22 +454,26 @@ def folio_asides(pdf):
     out = {}
 
     def subtree(ref, page):
+        """Role counts, text and pages of an element's subtree."""
         element = get(ref)
         page = page_index.get(element.get("/Pg"), page)
-        roles, text = {element.get("/S"): 1}, ""
+        roles, text, pages = {element.get("/S"): 1}, "", set()
         for item in kids(objects, element):
             if is_ref(item) and is_element(objects, item):
-                r, t = subtree(item, page)
-                text += t
+                r, t, p = subtree(item, page)
+                text, pages = text + t, pages | p
                 for k, v in r.items():
                     roles[k] = roles.get(k, 0) + v
             else:
                 value = get(item)
                 if isinstance(value, int):
                     text += texts.get((page, value), "")
+                    pages.add(page)
                 elif isinstance(value, dict) and "/MCID" in value:
-                    text += texts.get((page_index.get(value.get("/Pg"), page), value["/MCID"]), "")
-        return roles, text
+                    p = page_index.get(value.get("/Pg"), page)
+                    text += texts.get((p, value["/MCID"]), "")
+                    pages.add(p)
+        return roles, text, pages
 
     def walk(ref, page):
         if not (is_ref(ref) and is_element(objects, ref)):
@@ -475,9 +481,11 @@ def folio_asides(pdf):
         element = get(ref)
         page = page_index.get(element.get("/Pg"), page)
         if element.get("/S") == "/Aside":
-            roles, text = subtree(ref, page)
-            if text.strip().isdigit() and int(text.strip()) in page_index.values():
-                out[int(text.strip())] = roles
+            roles, text, pages = subtree(ref, page)
+            if len(pages) == 1:
+                (p,) = pages
+                if p in expected and " ".join(text.split()) == expected[p] and p not in out:
+                    out[p] = roles
             return
         for item in kids(objects, element):
             walk(item, page)

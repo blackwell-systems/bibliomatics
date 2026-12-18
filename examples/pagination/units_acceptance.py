@@ -112,8 +112,9 @@ def main():
         pdf, control = ws / "units.pdf", run / "book.pdf"
         (out / "units.pdf").write_bytes(pdf.read_bytes())
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
+        printed = {} if manifest.get("fallback") else overlaid_folios(manifest)
         for name, g in output_gates(tool, pdf, control, run / "targets.json", args.chapters, args.edit, args.port,
-                                    out, folios).items():
+                                    out, folios, printed=printed).items():
             result["gates"][name] = g
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result
@@ -121,7 +122,23 @@ def main():
         (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 
-def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None, nonstruct=True):
+def overlaid_folios(manifest):
+    """The folio each page of a units build printed: page -> text.
+
+    Built from the manifest (each unit's start, pages and unnumbered pages);
+    the units contract prints the continuous decimal page number.
+    """
+    out = {}
+    for unit in manifest.get("units") or []:
+        unnumbered = set(unit.get("unnumbered") or [])
+        for k in range(unit["pages"]):
+            if k + 1 not in unnumbered:
+                out[unit["start"] + k] = str(unit["start"] + k)
+    return out
+
+
+def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None, nonstruct=True,
+                 printed=None):
     """The PL3 gates of one assembled output against its monolithic control.
 
     ``folios`` is the number of pages whose folio is an overlaid artifact
@@ -162,14 +179,16 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     # number of overlaid folios.
     got = dict(tags.get("roles", {}))
     want = dict(tagging.check(control).get("roles", {}))
-    folio_trees = tagging.folio_asides(control) if folios != 0 else {}
     overlaid = len(text) if folios is None else folios
+    if printed is None:
+        printed = {p: str(p) for p in range(1, len(text) + 1)} if folios != 0 else {}
+    folio_trees = tagging.folio_asides(control, printed) if printed else {}
     for roles in folio_trees.values():
         for role, n in roles.items():
             want[role] = want.get(role, 0) - n
     differ = {r: [got.get(r, 0), want.get(r, 0)] for r in sorted(set(got) | set(want))
               if got.get(r, 0) != want.get(r, 0) and (nonstruct or r != "/NonStruct")}
-    gate("roles-all", not differ and len(folio_trees) == overlaid, differences=differ,
+    gate("roles-all", not differ and len(folio_trees) == overlaid and set(folio_trees) == set(printed), differences=differ,
          folio_subtrees=len(folio_trees), overlaid_folios=overlaid,
          nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
     return gates

@@ -132,8 +132,10 @@ def main():
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
         for theme in THEMES:
             pdf = ws / f"{theme}.pdf"
+            printed = {} if manifest.get("fallback") else units_acceptance.overlaid_folios(manifest)
             g = units_acceptance.output_gates(tool, pdf, out / "control" / f"{theme}.pdf", ws / theme / "targets.json",
-                                              args.chapters, args.edit, args.port, out / "gates" / theme, folios)
+                                              args.chapters, args.edit, args.port, out / "gates" / theme, folios,
+                                              printed=printed)
             result["appearances"][theme] = g
             for name, v in g.items():
                 gate(f"{theme}:{name}", v["passed"], **{k: x for k, x in v.items() if k != "passed"})
