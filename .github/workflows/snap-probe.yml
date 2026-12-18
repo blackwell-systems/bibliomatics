@@ -1,10 +1,20 @@
 name: Snap probe (destination tops)
-# Research: for the units acceptance's digits control (monolithic, page-number
-# cross-reference design, digits edit), measure every target's top on its
-# page right before printing in the Vivliostyle CLI 11.6.1 and in the
-# driver, and pin Chrome's per-page destination offset on chosen pages with
-# injected probes. Manual only; reports, never gates.
+# Measure every target's top on its page right before printing in the
+# Vivliostyle CLI 11.6.1 and in the driver, and pin Chrome's per-page
+# destination offset on chosen pages with injected probes.
+# Dispatched by hand it reports (research). On a push to main that changes
+# the driver's supported browsers (internal/driver/viewer.go), the offset
+# law (internal/driver/targets.go) or a pinned Chrome for Testing version
+# in a workflow, it runs on every supported browser and fails unless the
+# measured offsets and every destination agree with driver.DestinationOffset
+# (snap_probe.py --check): the Chrome-upgrade guard for units assembly.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'internal/driver/viewer.go'
+      - 'internal/driver/targets.go'
+      - '.github/workflows/*.yml'
   workflow_dispatch:
     inputs:
       scale:
@@ -33,20 +43,70 @@ on:
         type: choice
         options: ['digits', 'plain']
         default: 'digits'
+      check:
+        description: "Fail unless the offsets and destinations agree with driver.DestinationOffset (as on a push)"
+        type: choice
+        options: ['0', '1']
+        default: '0'
 
 permissions:
   contents: read
 
 jobs:
-  snap:
+  # Which browsers to probe: the dispatched one, or on a push every browser
+  # the driver supports, when the push changed the supported table, the law
+  # or any pinned Chrome for Testing version (none otherwise).
+  browsers:
     runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          DISPATCHED: ${{ inputs.chrome }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "list=[\"$DISPATCHED\"]" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          pins() { git grep -hoE 'chrome@[0-9][0-9.]*|Chrome/[0-9][0-9.]*|linux-[0-9]+\.[0-9.]+' "$1" -- .github/workflows internal/driver/viewer.go \
+            | sed -E 's/^(chrome@|Chrome\/|linux-)//' | sort -u; }
+          changed=0
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then changed=1
+          elif ! git diff --quiet "$BEFORE" HEAD -- internal/driver/viewer.go internal/driver/targets.go; then changed=1
+          elif [ "$(pins "$BEFORE")" != "$(pins HEAD)" ]; then changed=1; fi
+          if [ "$changed" = 0 ]; then
+            echo "no browser pin, supported browser or offset law changed"; echo "list=[]" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          list=$(grep -oE 'Browser: *"Chrome/[0-9.]+"' internal/driver/viewer.go | sed -E 's/.*Chrome\/([0-9.]+)"/\1/' | sort -u \
+            | jq -R . | jq -cs .)
+          echo "supported browsers: $list"
+          [ "$list" != "[]" ] || { echo "::error::no supported browser found in internal/driver/viewer.go"; exit 1; }
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  snap:
+    needs: browsers
+    if: needs.browsers.outputs.list != '[]'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        chrome: ${{ fromJSON(needs.browsers.outputs.list) }}
     env:
-      SCALE: ${{ inputs.scale }}
-      CHAPTERS: ${{ inputs.chapters }}
-      CHROME_VERSION: ${{ inputs.chrome }}
-      PROBES: ${{ inputs.probes }}
+      # A push runs the guard: the plain fixture at 16 pages, probes on every
+      # page at three heights on the page, checked against the law.
+      SCALE: ${{ inputs.scale || '16' }}
+      CHAPTERS: ${{ inputs.chapters || '8' }}
+      CHROME_VERSION: ${{ matrix.chrome }}
+      PROBES: ${{ inputs.probes || 'all@300:512;all@60:512;all@700:512' }}
       TARGETS: ${{ inputs.targets }}
-      CONTROL: ${{ inputs.control }}
+      CONTROL: ${{ inputs.control || 'plain' }}
+      CHECK: ${{ (github.event_name == 'push' || inputs.check == '1') && '1' || '' }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -89,17 +149,19 @@ jobs:
           bench --out build/units/digits-control --xrefs pages --edit digits --digit-pages "$digits"
       - name: Snap probe on the digits control
         run: |
+          status=0
           python3 examples/pagination/snap_probe.py --browser "$CHROME" --out build/snap/digits-control \
             --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
             --entry build/units/digits-control/run0/book.html --control-pdf build/units/digits-control/run0/book.pdf \
-            --probes "$PROBES" --targets "$TARGETS"
+            --probes "$PROBES" --targets "$TARGETS" ${CHECK:+--check} || status=$?
           jq '{document_top, destinations_equal: (.destinations_equal | del(.sample)), control_equal: (.control_equal // {} | del(.sample)),
                tops_equal, exported_script_equal, law: (.law | del(.sample)), law_sample: .law.sample, probes_injected, offsets_equal, offsets: (.offsets.cli | map([.page, .base, .lo_512, .hi_512])),
-               targets_detail}' build/snap/digits-control/report.json
+               targets_detail, check}' build/snap/digits-control/report.json
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: snap-probe-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.CHROME_VERSION }}
+          name: snap-probe-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.CHROME_VERSION }}-${{ github.event_name }}
           if-no-files-found: warn
           retention-days: 7
           path: |

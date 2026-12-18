@@ -170,8 +170,26 @@ every destination identical, 0 of 2,000 knife-edge targets differing.
 
 Units assembly predicts destination tops with Chrome's per-page offset
 (see [destination tops](../architecture/renderer-driver-design.md), and
-`driver.DestinationOffset`). A Chrome release can change it. After a
-browser upgrade, run `snap-probe.yml` with `control` `plain`, at `scale`
+`driver.DestinationOffset`). A Chrome release can change it.
+
+**Automatic guard.** `snap-probe.yml` runs on every push to main that
+changes the driver's supported browsers (`internal/driver/viewer.go`), the
+offset law (`internal/driver/targets.go`) or a pinned Chrome for Testing
+version in any workflow (it compares the versions named before and after
+the push and skips otherwise). It probes every browser in
+`SupportedViewers` on the plain fixture at 16 pages, with probes on every
+page at three heights on the page, and `snap_probe.py --check` fails the
+run unless, for the CLI and the driver alike, every probed page's measured
+offset interval (at most 1/512 px wide) contains
+`DestinationOffset(K, paper height)`, every destination of the CLI's print
+follows the law, the driver's destinations and target tops equal the
+CLI's on the 1/512 px grid, and `driver.TargetTopsScript` equals the
+probe's own measurement. The report's `check` lists any failure. A failure
+blocks adopting the browser for units renders until the law is updated.
+
+**By hand, for more pages.** The 16-page guard covers the first offset
+steps only (up to 2^14 px of page origin). After a browser upgrade, also
+run `snap-probe.yml` with `control` `plain`, at `scale`
 16 with probes on every page (`all@300:512`) and at 500 and 48 with probes
 around the power-of-two boundaries (for A5:
 `160,...,170,325,...,335@300:512;165,166,330,331@60:512;165,166,330,331@700:512`).

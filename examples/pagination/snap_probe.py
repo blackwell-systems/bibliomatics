@@ -85,6 +85,8 @@ def main():
                         "'all' or comma-separated 0-based page indices (for example 'all@300:512;0,100@100:512')")
     parser.add_argument("--targets", default="", help="target fragments to report, comma-separated")
     parser.add_argument("--control-pdf", type=Path, help="optional: the entry's own earlier CLI render, to check this one reproduces it")
+    parser.add_argument("--check", action="store_true",
+                        help="fail (exit 1) unless the measured offsets and every destination agree with driver.DestinationOffset")
     args = parser.parse_args()
     benchmark.use_renderer(geometry.RENDERER)
     browser = args.browser.resolve(strict=True)
@@ -188,9 +190,46 @@ def main():
                 row["cli_offset_intervals"] = [[o["base"], o["lo"], o["hi"]] for o in report["offsets"]["cli"] if o["page"] == k]
             rows.append(row)
         report["targets_detail"] = rows
+        if args.check:
+            report["check"] = verdict(report)
     finally:
         benchmark.save(out / "report.json", report)
+    return report
+
+
+def verdict(report):
+    """Whether the browser still follows driver.DestinationOffset: every
+    probed page's measured offset interval (CLI and driver alike, each at
+    most 1/512 px wide) contains DestinationOffset(K, paper height), every
+    destination of the CLI print follows the law, the driver's destinations
+    and tops equal the CLI's, and every measured top lies on the 1/512 px
+    grid."""
+    failures = []
+    paper = report["law"]["paper_height_pt"]
+    if paper is None:
+        failures.append("no @page size in the viewer's page rules")
+    intervals = report["offsets"]["cli"] + report["offsets"]["driver"]
+    if not intervals:
+        failures.append("no probe offsets measured")
+    for o in intervals:
+        want = destination_offset(o["page"], paper or 0)
+        if not (o["lo"] <= want < o["hi"]) or o["hi"] - o["lo"] > 1 / 512:
+            failures.append(f"page {o['page']} set {o['set']}: offset in [{o['lo_512']}, {o['hi_512']})/512, law {want * 512}/512")
+    if not report["offsets_equal"]:
+        failures.append("CLI and driver offsets differ")
+    law = report["law"]
+    if law["checked"] == 0 or law["matched"] != law["checked"]:
+        failures.append(f"law matched {law['matched']} of {law['checked']} destinations")
+    if report["destinations_equal"].get("differ"):
+        failures.append(f"{report['destinations_equal']['differ']} destinations differ between CLI and driver")
+    tops = report["tops_equal"]
+    if tops["on_grid"] != tops["targets"] or tops["equal"] != tops["targets"]:
+        failures.append(f"tops: {tops}")
+    if not report["exported_script_equal"]:
+        failures.append("driver.TargetTopsScript differs from the probe's measurement")
+    return dict(passed=not failures, probed_pages=len({o["page"] for o in intervals}), failures=failures[:20])
 
 
 if __name__ == "__main__":
-    main()
+    r = main()
+    raise SystemExit(0 if r.get("check", {}).get("passed", True) else 1)
