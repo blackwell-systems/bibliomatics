@@ -165,6 +165,9 @@ type Report struct {
 	Stylesheets   []string  `json:"stylesheets"`
 }
 
+// maxPDFName is the PDF name length limit (ISO 32000, implementation limits).
+const maxPDFName = 127
+
 var (
 	identifier  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 	tagPattern  = regexp.MustCompile(`(?s)<!--.*?-->|<(/?)([A-Za-z][A-Za-z0-9]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>`)
@@ -329,6 +332,23 @@ func checkStructure(c *Config, html string, sheets []sheetRules, r *Report, refu
 	}{{missing, "links to missing anchors"}, {void, "link targets on void elements"}} {
 		if len(list.set) > 0 {
 			refuse("link-targets", "%s: %s", list.text, sample(list.set))
+		}
+	}
+	// Every link target becomes a named PDF destination of the assembled
+	// edition (the renderer's viv-id- name of the document URL and the
+	// anchor), and PDF names are limited to 127 bytes.
+	if c.Render != nil && c.Render.Port > 0 {
+		url := fmt.Sprintf("http://localhost:%d/vivliostyle/%s#", c.Render.Port, filepath.Base(c.Entry))
+		long := map[string]bool{}
+		for _, m := range hrefPattern.FindAllStringSubmatch(html, -1) {
+			if len(encodeDest(url+m[1])) > maxPDFName {
+				long[m[1]] = true
+			}
+		}
+		if len(long) > 0 {
+			refuse("link-targets", "destination names longer than the %d-byte PDF name limit (%d bytes of prefix, %d left for an anchor): %s; "+
+				"shorten these IDs (for section-local index anchors, set :tbk-index-anchor-max-bytes: to at most %d)",
+				maxPDFName, len(encodeDest(url)), maxPDFName-len(encodeDest(url)), sample(long), maxPDFName-len(encodeDest(url)))
 		}
 	}
 	// Index occurrence anchors must be section-local, so an edit renames only its section's.

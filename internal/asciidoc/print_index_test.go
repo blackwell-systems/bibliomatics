@@ -1,6 +1,9 @@
 package asciidoc
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,5 +127,105 @@ func TestPrintIndexSectionAnchorsFailClosed(t *testing.T) {
 	unnamed = strings.Replace(unnamed, "[#second]\n", "", 1)
 	if out, err := convertIndex(t, unnamed, "tbk-index-anchors=section"); err == nil || !strings.Contains(out, "need an ID") {
 		t.Fatal("accepted a section without an ID", out)
+	}
+}
+
+const longBook = `= Field notes
+:doctype: book
+
+= Part one
+
+[#first]
+== First chapter
+
+Record ((Sensor)).
+
+== Calibration of the long range pressure sensor array in the northern sector
+
+Record ((Sensor)) and ((Channel)).
+`
+
+// longSection is the ID Asciidoctor generates for the long heading.
+const longSection = "_calibration_of_the_long_range_pressure_sensor_array_in_the_northern_sector"
+
+func shortened(owner string, budget, k int) string {
+	sum := sha256.Sum256([]byte(owner))
+	readable := owner[:budget-len("tbk-ix-")-1-8-1-4]
+	return fmt.Sprintf("tbk-ix-%s-%s-%d", readable, hex.EncodeToString(sum[:])[:8], k)
+}
+
+func TestPrintIndexSectionAnchorsFitTheBudget(t *testing.T) {
+	html, err := convertIndex(t, longBook, "tbk-index-anchors=section")
+	if err != nil {
+		t.Fatal(err, html)
+	}
+	// A short anchor keeps its name; the long section's anchors take the
+	// readable prefix and a hash of the full section ID, within 40 bytes.
+	want := []string{"tbk-ix-first-1", shortened(longSection, 40, 1), shortened(longSection, 40, 2)}
+	got := anchors(html)
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("%v, want %v", got, want)
+	}
+	for _, id := range got {
+		if len(id) > 40 || !strings.Contains(html, `href="#`+id+`"`) {
+			t.Fatalf("anchor %s (%d bytes) or its index link", id, len(id))
+		}
+	}
+	// The name depends only on the section ID: an edit elsewhere and a
+	// different heading text with the same explicit ID keep it.
+	edited := strings.Replace(longBook, "Record ((Sensor)).", "Record ((Probe)), ((Sensor)).", 1)
+	edited = strings.Replace(edited, "== Calibration of the long", "[#"+longSection+"]\n== Recalibration of the long", 1)
+	html2, err := convertIndex(t, edited, "tbk-index-anchors=section")
+	if err != nil {
+		t.Fatal(err, html2)
+	}
+	if got := anchors(html2); got[2] != want[1] || got[3] != want[2] {
+		t.Fatalf("edit renamed the long section's anchors: %v", got)
+	}
+	// A larger budget leaves the long anchors unchanged.
+	html3, err := convertIndex(t, longBook, "tbk-index-anchors=section", "tbk-index-anchor-max-bytes=120")
+	if err != nil {
+		t.Fatal(err, html3)
+	}
+	if got := anchors(html3); got[1] != "tbk-ix-"+longSection+"-1" {
+		t.Fatal(got)
+	}
+	// A smaller one shortens the readable prefix.
+	html4, err := convertIndex(t, longBook, "tbk-index-anchors=section", "tbk-index-anchor-max-bytes=30")
+	if err != nil {
+		t.Fatal(err, html4)
+	}
+	if got := anchors(html4); got[1] != shortened(longSection, 30, 1) || len(got[1]) > 30 {
+		t.Fatal(got)
+	}
+	for _, bad := range []string{"tbk-index-anchor-max-bytes=12", "tbk-index-anchor-max-bytes=forty"} {
+		if out, err := convertIndex(t, longBook, "tbk-index-anchors=section", bad); err == nil || !strings.Contains(out, "tbk-index-anchor-max-bytes must be") {
+			t.Fatal("accepted", bad, out)
+		}
+	}
+}
+
+func TestPrintIndexShortenedAnchorCollisionFails(t *testing.T) {
+	// Two section IDs with the same readable prefix whose SHA-256 begins
+	// with the same eight hex digits (b2c5250d).
+	book := `= Field notes
+:doctype: book
+
+[#_calibration_record_for_sensor_array_26716]
+== One
+
+Record ((Sensor)).
+
+[#_calibration_record_for_sensor_array_80802]
+== Two
+
+Record ((Channel)).
+`
+	if out, err := convertIndex(t, book, "tbk-index-anchors=section"); err == nil || !strings.Contains(out, "would share the shortened name") {
+		t.Fatal("accepted colliding shortened anchors", out)
+	}
+	// Under a budget that fits both full names, they do not collide.
+	if out, err := convertIndex(t, book, "tbk-index-anchors=section", "tbk-index-anchor-max-bytes=60"); err != nil {
+		t.Fatal(err, out)
 	}
 }

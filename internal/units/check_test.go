@@ -67,10 +67,23 @@ func run(t *testing.T, html, css, extra string) *Report {
 	return r
 }
 
+// renderSection names the port, which fixes the destination name prefix.
+const renderSection = `, "render": {"viewer_lib": "v", "browser": "b", "output": "o.pdf", "cache": "c", "port": 14571}`
+
 func TestContractPasses(t *testing.T) {
 	r := run(t, book, layout, "")
 	if !r.Passed {
 		t.Fatal(r.Refusals)
+	}
+	// Destination names within the limit: a 43-byte anchor fits after the
+	// 84-byte prefix of book.html on port 14571.
+	fits := strings.ReplaceAll(book, "tbk-ix-unit-0-1", "tbk-ix-_calibration_of_the_long_range_pre-1")
+	if r := run(t, fits, layout, renderSection); !r.Passed {
+		t.Fatal(r.Refusals)
+	}
+	over := strings.ReplaceAll(book, "tbk-ix-unit-0-1", "tbk-ix-_calibration_of_the_long_range_pres-1")
+	if r := run(t, over, layout, renderSection); r.Passed || !strings.Contains(r.Refusals[0].Detail, "84 bytes of prefix, 43 left") {
+		t.Fatal("a 44-byte anchor after an 84-byte prefix passed", r.Refusals)
 	}
 	var kinds []string
 	for _, u := range r.Units {
@@ -123,6 +136,9 @@ func TestContractRefusals(t *testing.T) {
 		{"void link target", "link-targets", func(s string) string {
 			return strings.Replace(strings.Replace(s, `<img src="a.svg"`, `<img id="pic" src="a.svg"`, 1), `href="#unit-1">next`, `href="#pic">next`, 1)
 		}, nil, ""},
+		{"destination name over the PDF limit", "link-targets", func(s string) string {
+			return strings.ReplaceAll(s, "tbk-ix-unit-0-1", "tbk-ix-_calibration_of_the_long_range_pressure_sensor_array-1")
+		}, nil, renderSection},
 		{"style element", "stylesheet", func(s string) string { return strings.Replace(s, "</head>", "<style>p{}</style></head>", 1) }, nil, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

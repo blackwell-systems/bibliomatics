@@ -31,10 +31,17 @@ alike, after the cross-reference design and before an edit.
   attribute prefix selector increments instead of the chapter counter.
 * ``appendix-inert``: the ``appendix`` rules without any appendix: the
   ``:has()`` rules match nothing and must change nothing.
+* ``long-ids``: the converter's own section-local index anchors
+  (``:tbk-index-anchors: section``) and a subsection whose long heading gets a
+  long generated ID, holding an index occurrence: its anchor is shortened to
+  the converter's byte budget, so every PDF destination name stays within
+  127 bytes.
 """
 
+import edits
+
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
-           "appendix-inert")
+           "appendix-inert", "long-ids")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -125,6 +132,13 @@ body { counter-reset: chapter appendix; }
 """
 
 
+LONG_SECTION = """=== Calibration of the long range pressure sensor array in the northern sector during winter maintenance
+
+Check ((Sensor 1)) after maintenance.
+
+"""
+
+
 def parse(text):
     """The designs named in a comma-separated list, validated."""
     names = [n for n in (text or "").split(",") if n]
@@ -149,6 +163,11 @@ def apply(path, names):
         text = text.rstrip("\n") + "\n\n" + appendix_source("b")
     if "appendix" in names or "appendix-inert" in names:
         css += APPENDIX_CSS
+    if "long-ids" in names:
+        text = text.replace(":toclevels: 1\n", ":toclevels: 1\n:tbk-index-anchors: section\n", 1)
+        lines = text.split("\n")
+        at = edits.last_station_end(lines, 1, sum(1 for line in lines if line.startswith("[#unit-")))
+        text = "\n".join(lines[:at] + ["", LONG_SECTION.rstrip("\n"), ""] + lines[at:])
     source.write_text(text)
     if "folios" in names:
         css += FOLIOS_CSS

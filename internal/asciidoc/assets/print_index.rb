@@ -3,6 +3,7 @@
 require 'asciidoctor'
 require 'asciidoctor/extensions'
 require 'cgi'
+require 'digest'
 require 'json'
 
 module TechnicalBookPrintIndex
@@ -26,11 +27,59 @@ module TechnicalBookPrintIndex
     mode
   end
 
+  # Section-mode anchor names are bounded, because a paged-media renderer
+  # names each PDF destination after the anchor and PDF names are limited to
+  # 127 bytes: Vivliostyle uses viv-id- plus the document URL and the
+  # anchor, with every character other than an ASCII letter, digit, - or _
+  # written as :xxxx. :tbk-index-anchor-max-bytes: is the budget for the
+  # anchor in that encoding (default 40; set it to 127 minus the length of
+  # your renderer's destination prefix). An anchor within the budget keeps
+  # its name; a longer one becomes tbk-ix-<readable prefix of the section
+  # ID>-<first 8 hex digits of the SHA-256 of the full section ID>-<k>, which
+  # depends only on the section ID and keeps section-local edit stability.
+  DEFAULT_ANCHOR_BYTES = 40
+  MIN_ANCHOR_BYTES = 24
+
+  def self.name_bytes(text)
+    text.each_char.sum do |c|
+      if c.match?(/\A[-A-Za-z0-9_]\z/)
+        1
+      elsif c.ord < 128
+        5
+      else
+        15 * c.bytesize # escaped, or percent-encoded and then escaped
+      end
+    end
+  end
+
+  def self.anchor_budget(doc)
+    raw = doc.attr('tbk-index-anchor-max-bytes', DEFAULT_ANCHOR_BYTES).to_s
+    unless raw.match?(/\A[0-9]{1,5}\z/) && raw.to_i.between?(MIN_ANCHOR_BYTES, 4096)
+      raise "tbk-index-anchor-max-bytes must be a whole number from #{MIN_ANCHOR_BYTES} to 4096, not #{raw}"
+    end
+    raw.to_i
+  end
+
   def self.section_anchor(doc, state, section)
     owner = section ? section.id : 'front'
     raise 'section-local index anchors need an ID on every section that contains a term' if owner.nil? || owner.empty?
-    state[:ordinals][owner] = (state[:ordinals][owner] || 0) + 1
-    id = "tbk-ix-#{owner}-#{state[:ordinals][owner]}"
+    k = state[:ordinals][owner] = (state[:ordinals][owner] || 0) + 1
+    id = "tbk-ix-#{owner}-#{k}"
+    budget = anchor_budget(doc)
+    if name_bytes(id) > budget
+      # Room for the readable prefix, with four ordinal digits reserved so
+      # that every occurrence in the section shares it.
+      room = budget - 'tbk-ix-'.length - 1 - 8 - 1 - 4
+      readable = owner[/\A[-A-Za-z0-9_]*/][0, room]
+      short = [readable, Digest::SHA256.hexdigest(owner)[0, 8]].reject(&:empty?).join('-')
+      seen = (state[:shortened] ||= {})
+      if (other = seen[short]) && other != owner
+        raise "index anchors of sections #{other} and #{owner} would share the shortened name tbk-ix-#{short}-<k>; give one of them a different explicit ID"
+      end
+      seen[short] = owner
+      id = "tbk-ix-#{short}-#{k}"
+      raise "index anchor #{id} exceeds tbk-index-anchor-max-bytes (#{budget})" if name_bytes(id) > budget
+    end
     raise "index anchor #{id} is already in use" if doc.catalog[:refs].key?(id) || state[:anchors].key?(id)
     state[:anchors][id] = true
     id

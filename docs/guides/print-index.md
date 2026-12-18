@@ -47,3 +47,23 @@ require. Section mode fails the conversion when a section containing a term
 has no ID (keep `sectids` or give explicit IDs) or when an anchor name is
 already taken. `sequence` is the default; any other value fails. Index
 entries, target sidecars and printed page numbers are otherwise unchanged.
+
+Section-mode anchors are bounded so that PDF destination names stay within
+the 127-byte PDF name limit. A paged-media renderer names each destination
+after the anchor: Vivliostyle uses `viv-id-` plus the document URL and the
+anchor, writing every character other than an ASCII letter, digit, `-` or
+`_` as `:xxxx` (for `http://localhost:14571/vivliostyle/book.html#` that
+prefix is 84 bytes, leaving 43). The document attribute
+`tbk-index-anchor-max-bytes` is the budget for the anchor in that encoding:
+default 40, from 24 to 4096; set it to 127 minus your renderer's prefix.
+An anchor within the budget keeps its name. A longer one, for example under
+a long generated section ID, becomes `tbk-ix-<prefix>-<hash>-<k>`: the
+longest leading run of the section ID's letters, digits, `-` and `_` that
+fits (four ordinal digits are reserved, so every occurrence in the section
+shares it), then the first eight hexadecimal digits of the SHA-256 of the
+full section ID. The name depends only on the section ID and the ordinal, so
+section-local edit stability is kept. Two sections whose shortened names
+would coincide fail the conversion (give one a different explicit ID), as
+does any anchor that would still exceed the budget. `units check` refuses
+an edition with a link target whose destination name would exceed 127
+bytes on the configured `render.port`.

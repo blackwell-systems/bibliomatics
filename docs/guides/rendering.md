@@ -273,7 +273,10 @@ browser, and refuses anything it cannot verify:
 - **Anchors.** Index occurrence anchors must be section-local (convert with
   `:tbk-index-anchors: section`, see [print index](print-index.md)); every
   fragment link must reach an element with that ID that is not a void element;
-  IDs must be unique.
+  IDs must be unique. With a `render` section, every link target's PDF
+  destination name (`viv-id-` and the escaped document URL on `render.port`
+  and the anchor) must fit the 127-byte PDF name limit; the refusal names the
+  prefix length and the room left for an anchor.
 - **Styles.** Style elements are refused (convert with linked stylesheets);
   inline style attributes that set generated content, counters, strings,
   named pages or left/right breaks are refused.

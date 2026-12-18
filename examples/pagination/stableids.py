@@ -51,10 +51,12 @@ def apply(html, targets):
         raise ValueError("unrewritten occurrence anchor reference")
     entries = []
     for entry in targets["entries"]:
-        missing = [d for d in entry["destinations"] if d not in names]
+        # Anchors the converter already made section-local (its
+        # :tbk-index-anchors: section mode) stay as they are.
+        missing = [d for d in entry["destinations"] if d not in names and not d.startswith("tbk-ix-")]
         if missing:
             raise ValueError(f"index destination without an occurrence anchor: {missing[:3]}")
-        entries.append(dict(entry, destinations=[names[d] for d in entry["destinations"]]))
+        entries.append(dict(entry, destinations=[names.get(d, d) for d in entry["destinations"]]))
     return html, dict(targets, entries=entries)
 
 

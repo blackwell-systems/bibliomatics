@@ -367,6 +367,11 @@ class StableIDs(unittest.TestCase):
         with self.assertRaises(ValueError):
             stableids.apply(self.HTML, dict(entries=[dict(term="C", destinations=["tbk-index-occurrence-7"])]))
 
+    def test_keeps_converter_section_anchors(self):
+        html = '<h2 id="unit-0">U</h2><p><span id="tbk-ix-unit-0-1" class="tbk-index-anchor"></span>A</p>'
+        targets = dict(entries=[dict(term="A", destinations=["tbk-ix-unit-0-1"])])
+        self.assertEqual(stableids.apply(html, targets), (html, targets))
+
 
 class FolioOverlay(unittest.TestCase):
     def test_sheet(self):
