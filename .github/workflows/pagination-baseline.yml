@@ -1183,7 +1183,8 @@ jobs:
             build/units/*/render.log
             build/units/*/units.pdf
             build/units/*/run0/book.pdf
-            build/units/ws/cache/unit-0-*.pdf
+            build/units/ws/cache/unit-*.pdf
+            build/units/ws/.bibliomatics-unit-*.html
             build/units/digits.txt
             build/units/rounds.txt
             build/units/*/*.json
