@@ -55,6 +55,9 @@ def main():
     parser.add_argument("--expect-refusal", help="require units render to refuse with this message")
     parser.add_argument("--min-changed-rounds", type=int, default=0,
                         help="require at least this many reconciliation rounds that changed a unit")
+    parser.add_argument("--previous-manifest", type=Path,
+                        help="the manifest of an earlier passing build of the same workspace (its units.pdf beside it): "
+                             "check targeted verification (#54 item 6) of this build against it")
     args = parser.parse_args()
     run, out, ws = args.control.resolve(), args.out.resolve(), args.workspace.resolve()
     out.mkdir(parents=True)
@@ -120,10 +123,54 @@ def main():
                                     extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design)),
                                     manifest=manifest).items():
             result["gates"][name] = g
+        if args.previous_manifest:
+            result["gates"]["targeted"] = targeted_gate(tool, out / "manifest.json", args.previous_manifest.resolve(),
+                                                        pdf, control, out)
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result
     finally:
         (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+def targeted_gate(tool, manifest, previous, pdf, control, out):
+    """Targeted verification of this build against an earlier one (#54 item 6).
+
+    `units pages` must target every page whose raster differs from the
+    earlier build's output (a full visual comparison of the two outputs
+    finds them), and visual --pages against the control must give, for
+    every targeted page, the full comparison's entry.
+    """
+    selection = out / "targeted-pages.json"
+    p = subprocess.run([tool, "units", "pages", "--manifest", str(manifest), "--previous", str(previous),
+                        "--out", str(selection)], capture_output=True, text=True)
+    if p.returncode != 0:
+        return dict(passed=False, exit=p.returncode, error=p.stderr[-2000:])
+    pages = json.loads(selection.read_text())
+    targeted = set(pages["pages"])
+
+    def visual(reference, candidate, name, extra=()):
+        path = out / f"{name}.json"
+        begin = time.monotonic()
+        subprocess.run([tool, "visual", "--reference", str(reference), "--candidate", str(candidate), "--dpi", "96",
+                        *extra, "--report", str(path)], capture_output=True, text=True)
+        return json.loads(path.read_text()), round(time.monotonic() - begin, 2)
+
+    # Pages whose raster changed since the earlier build.
+    since, since_seconds = visual(previous.parent / "units.pdf", pdf, "visual-since-previous")
+    changed = sorted(pg["page"] for pg in since["pages"] if not pg["same_dimensions"] or pg["changed_pixels"])
+    changed += list(range(len(since["pages"]) + 1, since["candidate_pages"] + 1))
+    missed = sorted(set(changed) - targeted)
+    # Targeted against the control equals full against the control.
+    full, full_seconds = visual(control, pdf, "visual-full")
+    part, part_seconds = visual(control, pdf, "visual-targeted", ("--pages", str(selection)))
+    by_page = {pg["page"]: pg for pg in full["pages"]}
+    unequal = [pg["page"] for pg in part["pages"] if pg != by_page.get(pg["page"])]
+    want = sorted(pg for pg in targeted if pg in by_page)
+    ok = (not missed and not unequal and part.get("scope") == "targeted" and full.get("scope") == "full"
+          and [pg["page"] for pg in part["pages"]] == want)
+    return dict(passed=ok, targeted=len(targeted), total=pages["total_pages"], ranges=pages["ranges"][:20],
+                changed_since_previous=len(changed), missed=missed[:20], unequal=unequal[:20],
+                seconds=dict(full=full_seconds, targeted=part_seconds, since_previous=since_seconds))
 
 
 def overlaid_folios(manifest):
