@@ -373,7 +373,12 @@ edition's own text (`placeholders`, also in `units verify`).
 Every rendered document has its own cache entry named by its
 digest, so an intermediate reconciliation round does not evict a unit's final
 render; a passing build then removes the unit, probe and folio entries it did
-not use (`cache_pruned`), so the cache holds one build. When nothing the
+not use (`cache_pruned`), so the cache holds one build. Beside each unit
+render, a facts record (`.facts.json`: page count and named-destination
+pages) is keyed by the PDF's SHA-256, the qpdf version and its schema;
+reconciliation reads an unchanged unit from it instead of from the PDF, and
+derives it again on any mismatch (`unit_facts` in the manifest counts
+both). When nothing the
 output depends on changed since the last passing build (the unit render
 identity and shared inputs, the configuration, the converted edition, the
 output path, the `bibliomatics` executable and qpdf) and the output and every

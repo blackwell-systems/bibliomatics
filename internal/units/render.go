@@ -147,13 +147,16 @@ type Manifest struct {
 	OutputSHA256  string            `json:"output_sha256,omitempty"`
 	Pages         int               `json:"pages"`
 	Toolchain     map[string]string `json:"toolchain"`
-	Units         []UnitRecord      `json:"units"`
-	Iterations    []Iteration       `json:"iterations"`
-	FolioSheet    *UnitRecord       `json:"folio_sheet,omitempty"`
-	Assembly      *AssemblyReport   `json:"assembly,omitempty"`
-	Gates         map[string]string `json:"gates"`
-	Tagging       *TagReport        `json:"tagging,omitempty"`
-	Fallback      string            `json:"fallback,omitempty"`
+	// UnitFacts counts unit PDF inspections answered from the facts record
+	// beside the render ("reused") and read from the PDF ("derived").
+	UnitFacts  map[string]int    `json:"unit_facts,omitempty"`
+	Units      []UnitRecord      `json:"units"`
+	Iterations []Iteration       `json:"iterations"`
+	FolioSheet *UnitRecord       `json:"folio_sheet,omitempty"`
+	Assembly   *AssemblyReport   `json:"assembly,omitempty"`
+	Gates      map[string]string `json:"gates"`
+	Tagging    *TagReport        `json:"tagging,omitempty"`
+	Fallback   string            `json:"fallback,omitempty"`
 	// Unexplained lists rendered units that nothing in the previous passing
 	// build's record explains.
 	Unexplained []string `json:"unexplained,omitempty"`
@@ -195,6 +198,8 @@ type unitResult struct {
 	pdfs   map[string]string
 	// toc is the renderer's table of contents (the outline probe).
 	toc json.RawMessage
+	// factsReused: inspection read the render's facts record, not the PDF.
+	factsReused bool
 }
 
 func fileSHA(name string) (string, error) {
@@ -812,22 +817,25 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		p, _ := root.Relative(filepath.Join(dir, name))
 		return p
 	}
+	// Unit facts (facts.go) spare re-reading an unchanged unit PDF with qpdf.
+	qpdf, err := qpdfVersion()
+	if err != nil {
+		return nil, err
+	}
+	m.UnitFacts = map[string]int{"reused": 0, "derived": 0}
 	// inspect reads a unit PDF's kept length and local anchor pages.
 	leads := map[int]bool{} // units rendered with a lead page, by the last decision
 	inspect := func(i int, r unitResult) (unitResult, error) {
 		if leads[i] {
 			r.skip = 1
 		}
-		g, err := loadGraph(r.pdf)
+		facts, reused, err := loadUnitFacts(r.pdf, qpdf)
 		if err != nil {
 			return r, err
 		}
-		dests, err := unitDestinations(g)
-		if err != nil {
-			return r, err
-		}
+		r.factsReused = reused
 		r.anchors = map[string]int{}
-		for name, d := range dests {
+		for name, page := range facts.Destinations {
 			if name == "" {
 				continue
 			}
@@ -835,12 +843,12 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return r, err
 			}
-			if d.page < r.skip {
+			if page < r.skip {
 				return r, fmt.Errorf("%s: destination %s on the dropped lead page", docs[i].Name, frag)
 			}
-			r.anchors[frag] = d.page + 1 - r.skip
+			r.anchors[frag] = page + 1 - r.skip
 		}
-		r.length = len(g.pages)
+		r.length = facts.Pages
 		if len(r.folios) != r.length {
 			return r, fmt.Errorf("%s: page map has %d pages, the render %d", docs[i].Name, len(r.folios), r.length)
 		}
@@ -884,6 +892,12 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				return nil, errs[n]
 			}
 			got[i] = out[n]
+			used[filepath.Base(factsPath(out[n].pdf))] = true
+			if out[n].factsReused {
+				m.UnitFacts["reused"]++
+			} else {
+				m.UnitFacts["derived"]++
+			}
 		}
 		return got, nil
 	}
