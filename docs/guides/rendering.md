@@ -492,9 +492,20 @@ literal; then the refusal asks for the same rule in every appearance. Any
 other difference names the first statement without a counterpart. It refuses system colors,
 `light-dark()`, color spaces other than sRGB, relative colors, `var()` inside
 `rgb()` or `hsl()`, form controls and any difference that is not a paint
-value; each print needs no sentinel left, every theme image swapped and
-the sentinel layout's geometry. Refused appearances are rendered separately
-by the driver (or fail with `--no-fallback`).
+value. Sentinels are chosen more than one 8-bit step (in some channel) away
+from every color the appearances use, literal or computed by `color-mix()`,
+so no theme has to change its palette for them. Each print replaces
+sentinel colors by value as well as by text, in inline styles, custom
+properties (the renderer carries list marker colors in its own
+`--viv-marker-color`) and style rules, and needs no sentinel left in any
+element's or `::marker`, `::before`, `::after` or `::first-letter` box's
+paint, every theme image swapped and the sentinel layout's geometry. As a
+last check every printed PDF is scanned for sentinel colors (page contents,
+form XObjects, Type 3 glyphs, annotation appearances and shading colors);
+a hit refuses the appearance, and a passed scan is recorded as the
+`sentinel_scan` gate. `appearances verify` requires that gate and scans the
+outputs again. Refused appearances are rendered separately by the driver
+(or fail with `--no-fallback`).
 
 Supporting a new Vivliostyle or Chrome for Testing release, and what to do
 on a security release, is described in

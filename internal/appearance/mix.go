@@ -376,8 +376,8 @@ func checkMixes(sentinelSheets []Sheet, appearanceSheets [][]Sheet, sentinels []
 					for _, f := range avoid {
 						if math.Abs(c.r-f.r) < 0.5/255 && math.Abs(c.g-f.g) < 0.5/255 && math.Abs(c.b-f.b) < 0.5/255 &&
 							math.Abs(c.a-f.a) < 0.5/255 {
-							return nil, refuse("%s: %s: the sentinel value of %s is indistinguishable from a sentinel or content color",
-								sheet.Href, d.property, m.Expression)
+							return nil, &mixCollision{refuse("%s: %s: the sentinel value of %s is indistinguishable from a sentinel or content color",
+								sheet.Href, d.property, m.Expression).(*Refusal)}
 						}
 					}
 				}
@@ -447,6 +447,44 @@ func (s *RoleSet) SentinelColors() [][3]float64 {
 					c[i], _ = strconv.ParseFloat(p[i+1], 64)
 				}
 				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// mixCollision is a refusal the allocator can avoid by choosing other
+// sentinels.
+type mixCollision struct{ r *Refusal }
+
+func (m *mixCollision) Error() string { return m.r.Error() }
+func (m *mixCollision) Unwrap() error { return m.r }
+
+// themeMixValues evaluates every color-mix() of every appearance with that
+// appearance's own values (expressions it cannot evaluate are left to
+// checkMixes, which refuses them).
+func themeMixValues(docs []*Document) []mixColor {
+	var out []mixColor
+	for _, d := range docs {
+		var texts []string
+		for _, sh := range d.Sheets {
+			texts = append(texts, sh.Text)
+		}
+		scope, err := scopeOf(texts)
+		if err != nil {
+			continue
+		}
+		for _, text := range texts {
+			spans, err := declarationSpans(text)
+			if err != nil {
+				continue
+			}
+			for _, sp := range spans {
+				for _, expr := range mixExpressions(stripCSSComments(text[sp.start:sp.end])) {
+					if cs, err := scope.evalColor(expr, 0); err == nil {
+						out = append(out, cs...)
+					}
+				}
 			}
 		}
 	}

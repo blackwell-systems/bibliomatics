@@ -1,7 +1,9 @@
 package appearance
 
 import (
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"sort"
@@ -442,6 +444,24 @@ func numericRoles(texts []string) (map[string]bool, error) {
 // CheckRoles runs the role contract over every appearance (primary first)
 // and allocates the sentinels.
 func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
+	// A color-mix() of sentinels can land near a sentinel or a content
+	// color; allocation then starts again further along the sequence, a
+	// bounded number of times, before the contract refuses.
+	var err error
+	for attempt := 0; attempt < sentinelAttempts; attempt++ {
+		var set *RoleSet
+		set, err = checkRoles(docs, names, attempt*1009)
+		var collision *mixCollision
+		if !errors.As(err, &collision) {
+			return set, err
+		}
+	}
+	return nil, err
+}
+
+const sentinelAttempts = 8
+
+func checkRoles(docs []*Document, names []string, offset int) (*RoleSet, error) {
 	primary := docs[0]
 	set := &RoleSet{Appearances: names, Sheets: map[string]string{}, Images: map[string]map[string]string{}}
 	for i, d := range docs {
@@ -494,7 +514,9 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 			}
 		}
 	}
-	colorN, numberN, keywordN := 0, 0, 0
+	// Pass 1: every sheet's roles and structure, so every literal color of
+	// every appearance is known before any sentinel is allocated.
+	allScans := make([][]*sheetRoles, len(primary.Sheets))
 	for si := range primary.Sheets {
 		var texts []string
 		for _, d := range docs {
@@ -534,6 +556,21 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 				}
 			}
 		}
+		allScans[si] = scans
+	}
+	// Sentinels keep more than one 8-bit step (in some channel) from every
+	// content color and every value a theme's color-mix() takes, so no
+	// theme value can be mistaken for a sentinel in the printed PDF.
+	avoid := []mixColor{}
+	for k := range forbidden {
+		if c, ok := literalMixColor(k); ok {
+			avoid = append(avoid, c)
+		}
+	}
+	avoid = append(avoid, themeMixValues(docs)...)
+	colorN, numberN, keywordN := offset, 0, 0
+	for si := range primary.Sheets {
+		scans := allScans[si]
 		// Numeric roles keep their unit, which must be the same everywhere.
 		var b strings.Builder
 		at := 0
@@ -545,7 +582,7 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 			}
 			switch role.Kind {
 			case RoleColor:
-				role.Sentinel = nextSentinel(&colorN, forbidden)
+				role.Sentinel = nextSentinel(&colorN, forbidden, avoid)
 			case RoleNumber:
 				unit := numericValue.FindStringSubmatch(role.Values[0])[1]
 				for _, v := range role.Values {
@@ -593,18 +630,30 @@ func hasFormControls(html string) bool { return formControl.MatchString(html) }
 
 // nextSentinel returns the next unused opaque color, written exactly as the
 // browser serializes it, so the same text appears in authored custom
-// properties and in resolved values.
-func nextSentinel(n *int, forbidden map[string]bool) string {
+// properties and in resolved values. It skips forbidden colors and any
+// color within one 8-bit step, in every channel, of a color to avoid.
+func nextSentinel(n *int, forbidden map[string]bool, avoid []mixColor) string {
 	for {
 		k := *n
 		*n++
 		r, g, b := (k*61+17)%256, (k*97+29)%256, (k*151+43)%256
 		s := fmt.Sprintf("rgb(%d, %d, %d)", r, g, b)
 		c, _ := Canonical(s)
-		if forbidden[c] {
+		if forbidden[c] || nearAny(float64(r), float64(g), float64(b), avoid) {
 			continue
 		}
 		forbidden[c] = true
 		return s
 	}
+}
+
+// nearAny reports whether an 8-bit color is within one step, in every
+// channel, of any of the colors (components in [0, 1]).
+func nearAny(r, g, b float64, colors []mixColor) bool {
+	for _, c := range colors {
+		if math.Abs(r-c.r*255) <= 1+1e-9 && math.Abs(g-c.g*255) <= 1+1e-9 && math.Abs(b-c.b*255) <= 1+1e-9 {
+			return true
+		}
+	}
+	return false
 }

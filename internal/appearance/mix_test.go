@@ -108,15 +108,33 @@ th { background: var(--rule-fill); }
 			t.Fatalf("%s not reproduced:\n%s", n, got)
 		}
 	}
-	// A content color indistinguishable from the sentinel mix is refused.
-	c, _ := sentinelMix(t, line.Sentinel)
+	// A content color indistinguishable from the sentinel mix makes the
+	// allocator choose other sentinels, not refuse.
+	c, near := sentinelMix(t, line.Sentinel)
 	clash := strings.Replace(page, "<td>", fmt.Sprintf(`<td style="color: %s">`, c), 1)
 	docs = nil
 	for _, n := range names {
 		docs = append(docs, roleDir(t, n, map[string]string{"book.html": clash, "base.css": base, "theme.css": themes[n]}))
 	}
-	_, err = CheckRoles(docs, names)
-	refused(t, err, "indistinguishable")
+	again, err := CheckRoles(docs, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, moved := sentinelMix(t, again.Mixes[0].Sentinel)
+	if math.Abs(moved.r-near.r) < 0.5/255 && math.Abs(moved.g-near.g) < 0.5/255 && math.Abs(moved.b-near.b) < 0.5/255 {
+		t.Fatal("the sentinel mix still collides with the content color")
+	}
+	// Every sentinel keeps more than one step from every theme mix value.
+	for _, m := range again.Mixes {
+		for _, v := range m.Values {
+			_, tc := sentinelMix(t, v)
+			for _, role := range again.Roles {
+				if sc, ok := literalMixColor(role.Sentinel); ok && nearAny(sc.r*255, sc.g*255, sc.b*255, []mixColor{tc}) {
+					t.Fatalf("sentinel %s is within one step of theme mix value %s", role.Sentinel, v)
+				}
+			}
+		}
+	}
 	// A mix outside sRGB in the shared sheet is refused.
 	docs = nil
 	for _, n := range names {

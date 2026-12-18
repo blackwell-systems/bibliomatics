@@ -161,11 +161,15 @@ func Verify(c *Config, manifestPath string, release bool) (*VerifyReport, error)
 		if m.Derive == DeriveRoles && (a.Method == "derived" || a.Method == "primary") {
 			if m.Roles == nil {
 				add("%s: derived by role without a recorded role set", spec.Name)
-			} else if a.Gates[sentinelGate].Status != "passed" {
-				add("%s: derived by role without a passed sentinel scan", spec.Name)
-			} else if pdf, err := os.ReadFile(want); err == nil {
-				if leak := sentinelLeak(pdf, m.Roles.SentinelColors()); leak != "" {
-					add("%s: %s", spec.Name, leak)
+			} else {
+				if a.Gates[sentinelGate].Status != "passed" {
+					add("%s: derived by role without a passed sentinel scan", spec.Name)
+				}
+				// Scan in any case, so an older manifest shows the leak itself.
+				if pdf, err := os.ReadFile(want); err == nil {
+					if leak := sentinelLeak(pdf, m.Roles.SentinelColors()); leak != "" {
+						add("%s: %s", spec.Name, leak)
+					}
 				}
 			}
 		}

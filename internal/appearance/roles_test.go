@@ -132,12 +132,22 @@ func TestRoleContractRefusals(t *testing.T) {
 
 func TestSentinelsAvoidContentColors(t *testing.T) {
 	forbidden := map[string]bool{}
-	first := nextSentinel(new(int), map[string]bool{})
+	first := nextSentinel(new(int), map[string]bool{}, nil)
 	c, _ := Canonical(first)
 	forbidden[c] = true
 	n := 0
-	if got := nextSentinel(&n, forbidden); got == first {
+	if got := nextSentinel(&n, forbidden, nil); got == first {
 		t.Fatal("a forbidden color was allocated")
+	}
+	// A color one step away in every channel (the first sequence color is
+	// rgb(17, 29, 43)) is skipped; two steps away in one channel is not.
+	near := []mixColor{{18.0 / 255, 28.0 / 255, 44.0 / 255, 1}}
+	if got := nextSentinel(new(int), map[string]bool{}, near); got == "rgb(17, 29, 43)" {
+		t.Fatal("a sentinel within one step of a theme color was allocated")
+	}
+	far := []mixColor{{19.0 / 255, 29.0 / 255, 43.0 / 255, 1}}
+	if got := nextSentinel(new(int), map[string]bool{}, far); got != "rgb(17, 29, 43)" {
+		t.Fatalf("a color two steps away blocked allocation: %s", got)
 	}
 }
 
