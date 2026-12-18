@@ -4,7 +4,8 @@
 
 Choose among the next steps in the [roadmap](parallel-pagination-roadmap.md#next-steps):
 
-- PL3 incremental unit reuse (in progress);
+- PL3 at full scale with folio overlay, stable index anchors and tagged assembly;
+- PL4 with five appearances and cheaper printing;
 - the PL2 stress cases;
 - repeated samples and tagging of assembled PDFs.
 
@@ -37,7 +38,7 @@ The maintainer has not authorized:
 
 **Still open:**
 - the named PL2 stress cases;
-- PL3 incremental reuse;
+- PL3 and PL4 at full scale with their fixes (see the [measurements](../../examples/pagination/results/partition/README.md));
 - repeated samples;
 - tagging of assembled PDFs.
 
