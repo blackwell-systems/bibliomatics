@@ -1,7 +1,9 @@
 # Incremental layout units: rebuild one edition from cached parts (design)
 
-**Status:** design only, for maintainer approval. No product code, command or
-release is implied. The research prototype is `examples/pagination/unitplan.py`,
+**Status:** design approved; implemented as `bibliomatics units check` and,
+as a research preview on the renderer driver, `units render` and `units verify`
+(see [rendering](../guides/rendering.md)). Not accepted for real editions. The
+research prototype is `examples/pagination/unitplan.py`,
 `incremental.py`, `assemble.py`, `tagging.py`, `stableids.py`, `xrefs.py`,
 `edits.py` and `processes.py` (PL2 and PL3 in the
 [research roadmap](parallel-pagination-roadmap.md)); its measurements are in

@@ -26,7 +26,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `appearances` | Trusted appearances configuration naming each appearance's converted entry HTML and output; a supported renderer installation for `render` | Static contract report, or one PDF per appearance with a verification manifest |
-| `units` | Trusted units configuration naming the converted edition, its boundaries, running strings, declared page references and local counters | Static unit contract report (`check`); research preview: assembled PDF and manifest (`render`), manifest re-check (`verify`) |
+| `units` | Trusted units configuration naming the converted edition, its boundaries, running strings, declared page references and counters, and optionally render settings and appearances | Static unit contract report (`check`); research preview: one assembled PDF per edition or per appearance, with a manifest (`render`), manifest re-check (`verify`) |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
 | `pdf-review` | Review manifest naming one entry's PDF in each reading theme | Advisory review JSON with per-check states and findings merged across themes; exit 1 only with `--gate` |
 | `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |

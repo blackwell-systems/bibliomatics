@@ -1,6 +1,8 @@
 # Geometry reuse: one layout, many appearances (design)
 
-**Status:** design only. No product code, command or release is implied. The
+**Status:** implemented as `bibliomatics appearances check|render|verify`
+(preview; see [rendering](../guides/rendering.md)). Not accepted for release;
+the in-memory CLI hook needs a licensing review. The
 research prototype is `examples/pagination/appearance.py`, `geometry.py`,
 `geometry_units.py`, `geometry_hook.mjs` and `geometry_loader.mjs` (PL4 in the
 [research roadmap](parallel-pagination-roadmap.md)).

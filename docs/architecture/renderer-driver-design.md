@@ -1,7 +1,9 @@
 # Renderer driver: the Vivliostyle viewer without the CLI (design)
 
-**Status:** design only, for maintainer approval. No product code, command or
-release is implied. It builds on [geometry reuse](geometry-reuse-design.md)
+**Status:** design approved; implemented in `internal/driver` as a research
+preview, used by `bibliomatics appearances` with `renderer.driver: "driver"`
+and by `bibliomatics units render` (see [rendering](../guides/rendering.md)).
+Not accepted for release; the licensing review below is pending. It builds on [geometry reuse](geometry-reuse-design.md)
 (`bibliomatics appearances`, PL4) and [incremental layout units](incremental-units-design.md)
 (PL3). Source references are to the installed Vivliostyle CLI 11.6.1 and
 puppeteer-core 25.10.0 distributions.
