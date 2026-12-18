@@ -25,7 +25,10 @@ type (
 		keys []string
 		vals map[string]any
 	}
-	pdfStream  struct{} // a stream object; never rewritten
+	pdfStream struct {
+		dict *pdfDict
+		raw  []byte // the stream data exactly as stored
+	}
 	pdfKeyword string
 )
 
@@ -358,7 +361,31 @@ func (d *document) resolve(v any) (any, error) {
 	}
 	l.skip()
 	if bytes.HasPrefix(d.data[l.i:], []byte("stream")) {
-		o = pdfStream{}
+		dict, ok := o.(*pdfDict)
+		if !ok {
+			return nil, fmt.Errorf("object %d: stream without a dictionary", r.num)
+		}
+		start := l.i + len("stream")
+		if bytes.HasPrefix(d.data[start:], []byte("\r\n")) {
+			start += 2
+		} else if start < len(d.data) && d.data[start] == '\n' {
+			start++
+		} else {
+			return nil, fmt.Errorf("object %d: stream keyword without end of line", r.num)
+		}
+		lv, err := d.resolve(dict.vals["Length"])
+		if err != nil {
+			return nil, fmt.Errorf("object %d: %w", r.num, err)
+		}
+		n, ok := lv.(int)
+		if !ok || n < 0 || start+n > len(d.data) {
+			return nil, fmt.Errorf("object %d: bad stream length", r.num)
+		}
+		rest := bytes.TrimLeft(d.data[start+n:min(start+n+16, len(d.data))], "\r\n ")
+		if !bytes.HasPrefix(rest, []byte("endstream")) {
+			return nil, fmt.Errorf("object %d: stream length does not reach endstream", r.num)
+		}
+		o = pdfStream{dict: dict, raw: d.data[start : start+n]}
 	}
 	d.cache[r.num] = o
 	return o, nil
@@ -399,7 +426,7 @@ func serialize(buf *bytes.Buffer, v any) {
 	case float64:
 		buf.WriteString(formatReal(o))
 	case real32:
-		buf.WriteString(strconv.FormatFloat(float64(float32(o)), 'f', -1, 32))
+		buf.WriteString(mupdfReal(float64(o)))
 	case pdfReal:
 		buf.WriteString(string(o))
 	case pdfName:
@@ -429,6 +456,11 @@ func serialize(buf *bytes.Buffer, v any) {
 		buf.WriteString(">>")
 	case pdfKeyword:
 		buf.WriteString(string(o))
+	case pdfStream:
+		serialize(buf, o.dict)
+		buf.WriteString("\nstream\n")
+		buf.Write(o.raw)
+		buf.WriteString("\nendstream")
 	default:
 		panic(fmt.Sprintf("cannot serialize %T", v))
 	}
@@ -549,4 +581,88 @@ func (u *update) bytes() []byte {
 	serialize(&buf, t)
 	fmt.Fprintf(&buf, "\nstartxref\n%d\n%%%%EOF\n", xref)
 	return buf.Bytes()
+}
+
+// mupdfValues rewrites every real number in a value the way mupdf stores it.
+func mupdfValues(v any) any {
+	switch o := v.(type) {
+	case pdfReal:
+		f, ok := number(o)
+		if !ok {
+			return o
+		}
+		return pdfReal(mupdfReal(f))
+	case float64:
+		return pdfReal(mupdfReal(o))
+	case real32:
+		return pdfReal(mupdfReal(float64(o)))
+	case pdfArray:
+		out := make(pdfArray, len(o))
+		for i, e := range o {
+			out[i] = mupdfValues(e)
+		}
+		return out
+	case *pdfDict:
+		out := newDict()
+		for _, k := range o.keys {
+			out.set(k, mupdfValues(o.vals[k]))
+		}
+		return out
+	case pdfStream:
+		return pdfStream{dict: mupdfValues(o.dict).(*pdfDict), raw: o.raw}
+	}
+	return v
+}
+
+// rewrite writes the whole document anew, as the CLI's mupdf save does:
+// every object (changed ones from the update), every real number in mupdf's
+// form, one cross-reference table. Stream data is copied unchanged.
+func (u *update) rewrite() ([]byte, error) {
+	d := u.doc
+	var buf bytes.Buffer
+	header := d.data
+	if i := bytes.IndexByte(header, '\n'); i > 0 {
+		header = header[:i+1]
+	}
+	buf.Write(header)
+	buf.WriteString("%\xe2\xe3\xcf\xd3\n")
+	offsets := map[int]int{}
+	size := u.next
+	for num := 1; num < size; num++ {
+		v, changed := u.objects[num]
+		if !changed {
+			off, ok := d.offsets[num]
+			if !ok || off < 0 {
+				continue
+			}
+			var err error
+			if v, err = d.resolve(pdfRef{num, 0}); err != nil {
+				return nil, err
+			}
+		}
+		offsets[num] = buf.Len()
+		fmt.Fprintf(&buf, "%d 0 obj\n", num)
+		serialize(&buf, mupdfValues(v))
+		buf.WriteString("\nendobj\n")
+	}
+	xref := buf.Len()
+	fmt.Fprintf(&buf, "xref\n0 %d\n0000000000 65535 f \n", size)
+	for num := 1; num < size; num++ {
+		if off, ok := offsets[num]; ok {
+			fmt.Fprintf(&buf, "%010d 00000 n \n", off)
+		} else {
+			buf.WriteString("0000000000 00000 f \n")
+		}
+	}
+	t := newDict()
+	t.set("Size", size)
+	for _, k := range []string{"Root", "Info", "ID"} {
+		if v, ok := d.trailer.vals[k]; ok {
+			t.set(k, v)
+		}
+	}
+	buf.WriteString("trailer\n")
+	serialize(&buf, t)
+	fmt.Fprintf(&buf, "\nstartxref\n%d\n%%%%EOF\n", xref)
+	return buf.Bytes(), nil
 }

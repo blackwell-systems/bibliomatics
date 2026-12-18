@@ -210,7 +210,7 @@ def main():
             e = geometry.equivalence(separate_out / f"book-{theme}.pdf", out / "driver-out" / f"book-{theme}.pdf",
                                      out / "compare-driver" / theme, args.dpi)
             unexplained = driver_spike.semantic_diff(separate_out / f"book-{theme}.pdf",
-                                                     out / "driver-out" / f"book-{theme}.pdf", set(driver_spike.MASKS))
+                                                     out / "driver-out" / f"book-{theme}.pdf", set(driver_spike.MASKS) - {"real_precision"})
             report["driver_equivalence"][theme] = dict(
                 edition_exit=e["edition_exit"], logical=e["logical"]["passed"],
                 raster_differing=len(e["raster"]["differing"]), raster_pages=e["raster"]["pages"],
@@ -255,7 +255,7 @@ def main():
             e = geometry.equivalence(roles_sep / f"book-{theme}.pdf", roles_out / f"book-{theme}.pdf",
                                      out / "compare-roles" / theme, args.dpi)
             unexplained = driver_spike.semantic_diff(roles_sep / f"book-{theme}.pdf", roles_out / f"book-{theme}.pdf",
-                                                     set(driver_spike.MASKS))
+                                                     set(driver_spike.MASKS) - {"real_precision"})
             report["roles_equivalence"][theme] = dict(
                 method=method(manifest, theme)["method"], edition_exit=e["edition_exit"],
                 logical=e["logical"]["passed"], raster_differing=len(e["raster"]["differing"]),

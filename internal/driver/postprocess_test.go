@@ -70,8 +70,11 @@ func TestPostProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix(out, raw) {
-		t.Fatal("the browser's bytes were not kept")
+	if bytes.HasPrefix(out, raw) || !bytes.Contains(out, []byte("stream\nq 1 0 0 1 0 0 cm Q\nendstream")) {
+		t.Fatal("the file was not rewritten with its stream data unchanged")
+	}
+	if !bytes.Contains(out, []byte("/MediaBox [0 -.07557835 419.52757 595.2]")) {
+		t.Fatalf("reals not in mupdf form:\n%s", out)
 	}
 	d, err := parseDocument(out)
 	if err != nil {
