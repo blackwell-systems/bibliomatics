@@ -1,9 +1,11 @@
 // Origin probe (research): what precedes and positions every page container
 // in the laid-out viewer, at full precision. Evaluated by the CLI hook
 // (origin_hook.mjs) just before page.pdf, and by the driver as --inspect
-// after layout. Measures in the current media ("as_is") and under the
-// viewer's own print rules for page containers injected ("print_rules"),
-// so a screen-media layout can be compared with a print-media one.
+// after layout. Measures in the current media ("as_is", where the viewer
+// shows one page and the others measure as zero), with each page container
+// shown on its own in turn ("shown": the in-page top t of every target with
+// nothing injected) and under the viewer's own print rules for page
+// containers injected ("print_rules").
 (async () => {
   const PAGES = "#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]";
   const PROPS = ["margin-top", "margin-left", "padding-top", "padding-left", "border-top-width", "zoom", "transform",
@@ -64,6 +66,23 @@
     return out;
   };
   const asIs = measure();
+  // Each page container shown on its own in the current media, as the
+  // viewer shows one page at a time on screen: every target's top relative
+  // to its page container, with no rules injected.
+  const shown = { targets: [], pages: [] };
+  const displays = pages.map((p) => p.style.display);
+  pages.forEach((p) => { p.style.display = "none"; });
+  pages.forEach((p, i) => {
+    p.style.display = "block";
+    const pr = p.getBoundingClientRect();
+    shown.pages.push([pr.top, pr.left, pr.height, pr.width]);
+    for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
+      const r = el.getBoundingClientRect();
+      shown.targets.push([el.id, i, r.top - pr.top, r.top, r.left - pr.left]);
+    }
+    p.style.display = "none";
+  });
+  pages.forEach((p, i) => { p.style.display = displays[i]; });
   const rules = document.createElement("style");
   rules.textContent = "[data-vivliostyle-outer-zoom-box],[data-vivliostyle-spread-container]{width:100%!important;height:100%!important}" +
     "[data-vivliostyle-spread-container]{--viv-outputScale:1!important;--viv-devicePixelRatio:1!important;zoom:normal!important;transform:none!important}" +
@@ -73,5 +92,5 @@
   document.head.appendChild(rules);
   const printRules = measure();
   rules.remove();
-  return { env, written, written_sample: writtenSample, as_is: asIs, print_rules: printRules };
+  return { env, written, written_sample: writtenSample, as_is: asIs, shown, print_rules: printRules };
 })()

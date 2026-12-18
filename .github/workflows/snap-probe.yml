@@ -1,0 +1,101 @@
+name: Snap probe (destination tops)
+# Research: for the units acceptance's digits control (monolithic, page-number
+# cross-reference design, digits edit), measure every target's top on its
+# page right before printing in the Vivliostyle CLI 11.6.1 and in the
+# driver, and pin Chrome's per-page destination offset on chosen pages with
+# injected probes. Manual only; reports, never gates.
+on:
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: Nominal workload
+        type: choice
+        options: ['16', '100', '500']
+        default: '100'
+      chapters:
+        description: Fixture chapters
+        type: choice
+        options: ['8', '48']
+        default: '8'
+      chrome:
+        description: Chrome for Testing version (the units job uses 152)
+        type: choice
+        options: ['152.0.7977.75', '159.0.8154.112']
+        default: '152.0.7977.75'
+      pages:
+        description: Printed page indices (0-based) to probe, comma-separated
+        default: '0,1,100,199,200,201,202,203,204'
+      targets:
+        description: Target fragments to report, comma-separated
+        default: '_footnotedef_10,_footnotedef_23'
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      CHROME_VERSION: ${{ inputs.chrome }}
+      PAGES: ${{ inputs.pages }}
+      TARGETS: ${{ inputs.targets }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and the pinned renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install "chrome@$CHROME_VERSION" --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-$CHROME_VERSION/chrome-linux64/chrome"
+          "$chrome" --version | grep -F "$CHROME_VERSION"
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+          CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
+      - name: Build the digits control as the units acceptance does
+        run: |
+          mkdir build/units
+          bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" \
+            --chapters "$CHAPTERS" --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic "$@"; }
+          bench --out build/units/x-control --xrefs pages
+          target=$(cd examples/pagination && python3 -c "import xrefs; from fixture import SHAPES; print(xrefs.shape($CHAPTERS, SHAPES[$CHAPTERS])[1])")
+          page=$(pdfinfo -dests build/units/x-control/run0/book.pdf | awk -v a=":0023unit-$target\"" 'index($0, a) {print $1; exit}')
+          digits=$(python3 -c "p = $page; print(max(10, 10 ** len(str(p)) - p + 2))")
+          echo "probe target unit-$target on page $page: the digits edit adds $digits pages" | tee build/units/digits.txt
+          bench --out build/units/digits-control --xrefs pages --edit digits --digit-pages "$digits"
+      - name: Snap probe on the digits control
+        run: |
+          python3 examples/pagination/snap_probe.py --browser "$CHROME" --out build/snap/digits-control \
+            --probe build/driverprobe --renderer examples/pagination/renderers/11.6.1/node_modules \
+            --entry build/units/digits-control/run0/book.html --control-pdf build/units/digits-control/run0/book.pdf \
+            --pages "$PAGES" --targets "$TARGETS"
+          jq '{document_top, destinations_equal: (.destinations_equal | del(.sample)), control_equal: (.control_equal // {} | del(.sample)),
+               shown_equal, probes_injected, offsets, targets_detail}' build/snap/digits-control/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snap-probe-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.CHROME_VERSION }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            build/units/digits.txt
+            build/snap/**/*.json
+            build/snap/**/*.pdf
+            build/units/digits-control/run0/book.pdf

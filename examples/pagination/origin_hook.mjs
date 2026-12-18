@@ -33,7 +33,18 @@ globalThis.__pl4Pdf = async (page, options) => {
   const measured = await page.evaluate(measureScript);
   measured.pdf_options = options;
   fs.writeFileSync(spec.report, JSON.stringify(measured) + "\n");
-  return page.pdf(options);
+  const pdf = await page.pdf(options);
+  if (spec.instrument) {
+    // A second, side print with linked probes injected (snap_instrument.js);
+    // the probes are removed again before the CLI continues with its own PDF.
+    const instrument = fs.readFileSync(new URL("./snap_instrument.js", import.meta.url), "utf8");
+    const { output, ...args } = spec.instrument;
+    measured.probes = await page.evaluate(`(${instrument})(${JSON.stringify(args)})`);
+    fs.writeFileSync(output, await page.pdf(options));
+    await page.evaluate(() => { for (const n of document.querySelectorAll(".snapprobe")) n.remove(); });
+    fs.writeFileSync(spec.report, JSON.stringify(measured) + "\n");
+  }
+  return pdf;
 };
 
 globalThis.__pl4PostProcess = (postProcessPDF, args) => postProcessPDF(args);

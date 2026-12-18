@@ -28,12 +28,13 @@ func main() {
 	inspect := flag.String("inspect", "", "optional: file with a JavaScript expression evaluated after layout")
 	tabs := flag.Int("tabs", 0, "optional: render the entry this many times concurrently in one browser and report timings and process counts")
 	isolated := flag.Bool("isolated", false, "with --tabs: give each render a browser context of its own")
+	single := flag.Bool("single-doc", false, "render only the entry (bookMode=false), as the CLI's --single-doc")
 	flag.Parse()
 	if *browser == "" || *viewerLib == "" || *entry == "" || *out == "" || *report == "" {
 		fmt.Fprintln(os.Stderr, "driverprobe: --browser, --viewer-lib, --entry, --out and --report are required")
 		os.Exit(2)
 	}
-	opts := driver.Options{Entry: *entry, Port: *port, ViewerLib: *viewerLib}
+	opts := driver.Options{Entry: *entry, Port: *port, ViewerLib: *viewerLib, SingleDocument: *single}
 	if *inspect != "" {
 		b, err := os.ReadFile(*inspect)
 		if err != nil {
