@@ -426,7 +426,7 @@ func serialize(buf *bytes.Buffer, v any) {
 	case float64:
 		buf.WriteString(formatReal(o))
 	case real32:
-		buf.WriteString(mupdfReal(float64(o)))
+		buf.WriteString(realText(float64(o)))
 	case pdfReal:
 		buf.WriteString(string(o))
 	case pdfName:
@@ -466,8 +466,7 @@ func serialize(buf *bytes.Buffer, v any) {
 	}
 }
 
-// real32 is a number stored the way mupdf stores PDF reals (single
-// precision), written with the shortest digits that read back to that value.
+// real32 is a number to be written in single precision, in realText's form.
 type real32 float64
 
 func formatReal(f float64) string {
@@ -583,40 +582,41 @@ func (u *update) bytes() []byte {
 	return buf.Bytes()
 }
 
-// mupdfValues rewrites every real number in a value the way mupdf stores it.
-func mupdfValues(v any) any {
+// singlePrecisionReals rewrites every real number in a value in realText's
+// single-precision form.
+func singlePrecisionReals(v any) any {
 	switch o := v.(type) {
 	case pdfReal:
 		f, ok := number(o)
 		if !ok {
 			return o
 		}
-		return pdfReal(mupdfReal(f))
+		return pdfReal(realText(f))
 	case float64:
-		return pdfReal(mupdfReal(o))
+		return pdfReal(realText(o))
 	case real32:
-		return pdfReal(mupdfReal(float64(o)))
+		return pdfReal(realText(float64(o)))
 	case pdfArray:
 		out := make(pdfArray, len(o))
 		for i, e := range o {
-			out[i] = mupdfValues(e)
+			out[i] = singlePrecisionReals(e)
 		}
 		return out
 	case *pdfDict:
 		out := newDict()
 		for _, k := range o.keys {
-			out.set(k, mupdfValues(o.vals[k]))
+			out.set(k, singlePrecisionReals(o.vals[k]))
 		}
 		return out
 	case pdfStream:
-		return pdfStream{dict: mupdfValues(o.dict).(*pdfDict), raw: o.raw}
+		return pdfStream{dict: singlePrecisionReals(o.dict).(*pdfDict), raw: o.raw}
 	}
 	return v
 }
 
-// rewrite writes the whole document anew, as the CLI's mupdf save does:
-// every object (changed ones from the update), every real number in mupdf's
-// form, one cross-reference table. Stream data is copied unchanged.
+// rewrite writes the whole document anew: every object (changed ones from
+// the update), every real number in single precision (realText), one
+// cross-reference table (ISO 32000-1 7.5.4). Stream data is copied unchanged.
 func (u *update) rewrite() ([]byte, error) {
 	d := u.doc
 	var buf bytes.Buffer
@@ -642,7 +642,7 @@ func (u *update) rewrite() ([]byte, error) {
 		}
 		offsets[num] = buf.Len()
 		fmt.Fprintf(&buf, "%d 0 obj\n", num)
-		serialize(&buf, mupdfValues(v))
+		serialize(&buf, singlePrecisionReals(v))
 		buf.WriteString("\nendobj\n")
 	}
 	xref := buf.Len()

@@ -7,15 +7,18 @@ import (
 	"strings"
 )
 
-// mupdfReal formats a PDF real the way the Vivliostyle CLI's post-processing
-// (mupdf) writes it: the value is held in single precision, and the digits
-// are the shortest decimal prefix of the value's upper rounding boundary
-// that still lies inside the rounding interval. This is not always the
-// closest shortest decimal (for 2^-11 it writes .00048828127), and the
-// difference is visible to text extraction (acceptance run 50249973787), so
-// the driver reproduces it. Leading zeros before the decimal point are
-// dropped, as mupdf does.
-func mupdfReal(v float64) string {
+// realText writes a PDF real number (ISO 32000-1 7.3.3) in the form observed
+// in the reference renderer's PDFs: the value is held in single precision,
+// and the digits are the shortest decimal prefix of the value's upper
+// rounding boundary that still lies inside the rounding interval (the
+// interval of reals that round to the same single-precision value). This is
+// not always the closest shortest decimal (for 2^-11 it is .00048828127),
+// and the difference is visible to text extraction (acceptance run
+// 50249973787), so the driver matches it. A zero before the decimal point is
+// dropped. The result was matched against all 462 reals of a 515-page
+// reference output (run 50247664070) and is computed here exactly with
+// integer arithmetic.
+func realText(v float64) string {
 	f := float32(v)
 	if f == 0 {
 		return "0"
@@ -116,9 +119,9 @@ func pow10(k int) *big.Int {
 	return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(k)), nil)
 }
 
-// FormatReal writes a single-precision PDF real exactly as the Vivliostyle
-// CLI's mupdf save and the driver's post-processing write it (for example
-// a recomputed destination top), so a caller can match the PDFs' text.
+// FormatReal writes a single-precision PDF real exactly as the driver's
+// post-processing writes it (for example a recomputed destination top), so a
+// caller can match the PDFs' text.
 func FormatReal(v float32) string {
-	return mupdfReal(float64(v))
+	return realText(float64(v))
 }

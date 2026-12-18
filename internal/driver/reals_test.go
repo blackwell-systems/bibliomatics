@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// Pairs of a number as the browser wrote it and as the CLI 11.6.1 output
-// holds it after mupdf, taken from the D0 spike (run 50247664070).
-var mupdfPairs = [][2]string{
+// Pairs of a number as the browser wrote it and as the reference output
+// (CLI 11.6.1) holds it, observed in the D0 spike (run 50247664070).
+var observedReals = [][2]string{
 	{"150.513733", "150.51374"}, {"238.54498", "238.54499"}, {"419.57623", "419.57624"},
 	{"61.263733", "61.263734"}, {"674.80469", "674.8047"}, {"199.26373", "199.26374"},
 	{"120.701233", "120.70123"}, {"105.28125", "105.28125"}, {"407.66998", "407.66999"},
@@ -18,20 +18,20 @@ var mupdfPairs = [][2]string{
 	{"160.169983", "160.16999"}, {"14", "14"}, {"0.5", ".5"},
 }
 
-func TestMupdfReal(t *testing.T) {
-	for _, p := range mupdfPairs {
+func TestRealText(t *testing.T) {
+	for _, p := range observedReals {
 		v, ok := number(pdfReal(p[0]))
 		if !ok {
 			t.Fatal(p)
 		}
-		if got := mupdfReal(v); got != p[1] {
+		if got := realText(v); got != p[1] {
 			t.Errorf("%s: got %s, want %s", p[0], got, p[1])
 		}
 	}
 }
 
 func TestFormatReal(t *testing.T) {
-	for _, p := range mupdfPairs {
+	for _, p := range observedReals {
 		v, ok := number(pdfReal(p[0]))
 		if !ok {
 			t.Fatal(p)

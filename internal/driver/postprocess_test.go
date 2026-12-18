@@ -74,7 +74,7 @@ func TestPostProcess(t *testing.T) {
 		t.Fatal("the file was not rewritten with its stream data unchanged")
 	}
 	if !bytes.Contains(out, []byte("/MediaBox [0 -.07557835 419.52757 595.2]")) {
-		t.Fatalf("reals not in mupdf form:\n%s", out)
+		t.Fatalf("reals not in single-precision form:\n%s", out)
 	}
 	d, err := parseDocument(out)
 	if err != nil {

@@ -114,7 +114,7 @@ package):
 | Viewport, navigation, waits | `Emulation.setDeviceMetricsOverride` as puppeteer sets 800 by 600, `Page.navigate` to the viewer URL, poll `coreViewer.readyState`, fail on viewer console errors and non-2xx responses | Go |
 | Metadata, TOC, page sizes, versions | The viewer's documented API (`getMetadata()`; `showTOC()`, its `done` event and `getTOC()`) and the page containers' inline sizes, read by short scripts; CSS px are converted to pt in Go | Our own Apache-licensed JS, evaluated with `Runtime.evaluate` in the page's main world |
 | Font wait and print | `document.fonts.ready` (in the page's main world), then `Page.printToPDF` with exactly puppeteer's parameters, read with `IO.read` | Go |
-| Page boxes, metadata, outline, version, the whole-file save | The same changes (Info, catalog `Lang`, `Outlines`, `ViewerPreferences`, page boxes, a Pages node without a dropped trailing page, outline items), then the whole file written anew as mupdf saves it: every real number held in single precision and written as the shortest decimal prefix of its upper rounding boundary that stays inside the rounding interval (D2 found that this formatting changes text extraction), stream data copied unchanged | Go, standard library (a strict reader for the browser's classic cross-reference PDFs; anything else is refused) |
+| Page boxes, metadata, outline, version, the whole-file save | The same changes (Info, catalog `Lang`, `Outlines`, `ViewerPreferences`, page boxes, a Pages node without a dropped trailing page, outline items), then the whole file written anew in the form observed in the reference output: every real number held in single precision and written as the shortest decimal prefix of its upper rounding boundary that stays inside the rounding interval (D2 found that this formatting changes text extraction), stream data copied unchanged | Go, standard library (a strict reader for the browser's classic cross-reference PDFs; anything else is refused) |
 | CMYK, image replacement, PDF/X, press-ready | Not supported; a configuration asking for them is refused | |
 | Markdown, EPUB, webpub manifests, themes, Docker mode, preview server | Not supported; out of scope | |
 | PL4 hook checks (fingerprint, transforms, lanes, residue, image load) | Ported from the hook into the driver's own JS; like every driver script they run in the page's main world, and the geometry scripts use only the DOM | Our own JS |
@@ -191,8 +191,8 @@ string matched byte for byte. A real-number tolerance was needed while the
 driver kept the browser's numbers, and it hid a real difference: a Type 3
 font matrix of 2^-11 written `.00048828125` by the browser and
 `.00048828127` by mupdf changed Poppler's duplicate-glyph handling under
-stroked text. With mupdf's formatting reproduced (all 462 reals of the
-515-page CLI output) the tolerance is gone; only dates and structure node
+stroked text. With that formatting matched from the observed output (all
+462 reals of the 515-page CLI output) the tolerance is gone; only dates and structure node
 IDs are masked.
 
 Anything else that differs fails. Expected differences to confirm or remove:

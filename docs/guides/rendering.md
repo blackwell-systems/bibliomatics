@@ -564,8 +564,8 @@ anything else falls back to the CLI path, recorded as `driver_refused` in the
 manifest (or fails with `--no-fallback`). Its PDFs match the CLI's in
 edition, anchors, real numbers and every page's raster; they differ in
 creation dates, structure node IDs, object order, cross-reference layout and
-file size (the driver rewrites the whole file as the CLI's mupdf save does,
-but not byte for byte).
+file size (the driver rewrites the whole file, as the CLI's output is, but
+not byte for byte).
 
 On Linux and macOS the driver's browser runs in its own process group, so a
 signal sent to the `bibliomatics` process group (a terminal interrupt, or a
