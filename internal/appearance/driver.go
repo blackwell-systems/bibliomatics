@@ -167,8 +167,16 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		return nil
 	}
 	m.Geometry = res.Geometry
+	targets := set.SentinelColors()
 	for _, a := range order {
 		r, d := results[a.Name], res.Appearances[a.Name]
+		if d != nil && len(d.Refused) == 0 && d.PDF != nil {
+			// Fail closed: no sentinel color may reach a printed page, even
+			// one the in-page residue check could not see.
+			if leak := sentinelLeak(d.PDF, targets); leak != "" {
+				d.Refused = append(d.Refused, leak)
+			}
+		}
 		if d == nil || len(d.Refused) > 0 || d.PDF == nil {
 			reason := "not printed"
 			if d != nil && len(d.Refused) > 0 {
@@ -183,10 +191,36 @@ func deriveRoles(ctx context.Context, c *Config, o Options, m *Manifest, results
 		if err := os.WriteFile(partialPath(r.Output), d.PDF, 0o644); err != nil {
 			return err
 		}
+		if r.Gates == nil {
+			r.Gates = map[string]Gate{}
+		}
+		detail := fmt.Sprintf("none of %d sentinel colors printed", len(targets))
+		if d.Checks != nil {
+			detail += fmt.Sprintf("; %d inline values and %d style rule values rewritten", d.Checks.Replaced, d.Checks.ReplacedRules)
+		}
+		r.Gates[sentinelGate] = Gate{Status: "passed", Detail: detail}
 		r.Method = "derived"
 		if a.Name == c.Primary {
 			r.Method = "primary"
 		}
 	}
 	return nil
+}
+
+// sentinelGate names the printed-PDF sentinel scan of a role-derived output.
+const sentinelGate = "sentinel_scan"
+
+// sentinelLeak scans a printed PDF for sentinel colors and describes what
+// it found ("" when none and the PDF could be read).
+func sentinelLeak(pdf []byte, targets [][3]float64) string {
+	hits, err := driver.FindColors(pdf, targets)
+	if err != nil {
+		return "sentinel scan could not read the printed PDF: " + err.Error()
+	}
+	if len(hits) == 0 {
+		return ""
+	}
+	h := hits[0]
+	return fmt.Sprintf("%d sentinel colors printed (first in object %d, %s %.4f %.4f %.4f)", len(hits), h.Object, h.Where,
+		h.Color[0], h.Color[1], h.Color[2])
 }

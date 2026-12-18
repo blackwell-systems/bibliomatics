@@ -1,10 +1,12 @@
 package appearance
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -516,6 +518,35 @@ type fakeSession struct {
 	sets     []*driver.Set
 	overlays []map[string][]byte
 	refuse   map[string]string
+	leak     map[string]bool // print the first sentinel color in these appearances
+}
+
+// minimalPDF is a one-page classic cross-reference PDF painting content.
+func minimalPDF(content string) []byte {
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.4\n")
+	bodies := []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content)}
+	var offsets []int
+	for i, body := range bodies {
+		offsets = append(offsets, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, body)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(bodies)+1)
+	for _, o := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(bodies)+1, xref)
+	return b.Bytes()
+}
+
+// sentinelPaint is a content stream painting a sentinel "rgb(r, g, b)".
+func sentinelPaint(sentinel string) string {
+	var r, g, b int
+	fmt.Sscanf(sentinel, "rgb(%d, %d, %d)", &r, &g, &b)
+	return fmt.Sprintf("%.6f %.6f %.6f rg 0 0 5 5 re f", float64(r)/255, float64(g)/255, float64(b)/255)
 }
 
 func (f *fakeSession) Render(_ context.Context, entry string) ([]byte, error) {
@@ -530,8 +561,16 @@ func (f *fakeSession) RenderSet(_ context.Context, entry string, overlay map[str
 		d := &driver.Derived{Checks: &driver.Checks{}}
 		if why, ok := f.refuse[a.Name]; ok {
 			d.Refused = []string{why}
+		} else if f.leak[a.Name] {
+			var sentinel string
+			for _, rep := range a.Replace {
+				if strings.HasPrefix(rep[0], "rgb(") {
+					sentinel = rep[0]
+				}
+			}
+			d.PDF = minimalPDF(sentinelPaint(sentinel))
 		} else {
-			d.PDF = []byte("%PDF-derived " + a.Name)
+			d.PDF = minimalPDF("0 0 1 rg 0 0 5 5 re f % " + a.Name)
 		}
 		r.Appearances[a.Name] = d
 	}
@@ -666,6 +705,9 @@ func TestDeriveRoles(t *testing.T) {
 	if g := method(m, "roles-dark").Gates["edition"]; g.Status != "passed" {
 		t.Fatal(g)
 	}
+	if g := method(m, "roles-dark").Gates[sentinelGate]; g.Status != "passed" {
+		t.Fatal(g)
+	}
 	// Without fallback the refusal fails and nothing is rendered separately.
 	c = rolesProject(t, r, themes, nil)
 	session = &fakeSession{refuse: map[string]string{"roles-collide": "geometry changed"}}
@@ -673,6 +715,67 @@ func TestDeriveRoles(t *testing.T) {
 	m, err = Render(context.Background(), c, o)
 	if err != nil || m.Passed || len(session.rendered) != 0 {
 		t.Fatalf("%+v %v", m, err)
+	}
+}
+
+// A sentinel color printed into a derived PDF (one the in-page residue
+// check missed) refuses that appearance, and verify finds it in an output.
+func TestPrintedSentinelFailsClosed(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	fakeViewer(t, r, true)
+	themes := []string{"roles-light", "roles-dark"}
+	c := rolesProject(t, r, themes, nil)
+	session := &fakeSession{leak: map[string]bool{"roles-dark": true}}
+	o := Options{Runner: &fakeRunner{}, NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) {
+		return session, nil
+	}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed || method(m, "roles-dark").Method != "separate" ||
+		!strings.Contains(method(m, "roles-dark").Refused, "sentinel colors printed") {
+		t.Fatalf("%+v %v", m, err)
+	}
+	o.NoFallback = true
+	session.leak = map[string]bool{"roles-dark": true}
+	if m, err = Render(context.Background(), rolesProject(t, r, themes, nil), o); err != nil || m.Passed {
+		t.Fatalf("a printed sentinel passed without fallback: %+v %v", m, err)
+	}
+	// Verify: a clean render passes; the same manifest with a leaking output
+	// (digest updated, so only the scan can tell) fails.
+	o.NoFallback = false
+	c = rolesProject(t, r, themes, nil)
+	session = &fakeSession{}
+	if m, err = Render(context.Background(), c, o); err != nil || !m.Passed || method(m, "roles-dark").Method != "derived" {
+		t.Fatalf("%+v %v", m, err)
+	}
+	write := func() string {
+		name := filepath.Join(t.TempDir(), "manifest.json")
+		b, _ := json.Marshal(m)
+		if err := os.WriteFile(name, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	if v, err := Verify(c, write(), true); err != nil || !v.Passed {
+		t.Fatalf("%+v %v", v, err)
+	}
+	var sentinel string
+	for _, role := range m.Roles.Roles {
+		if role.Kind == RoleColor {
+			sentinel = role.Sentinel
+		}
+	}
+	for i, a := range m.Appearances {
+		if a.Name == "roles-dark" {
+			if err := os.WriteFile(a.Output, minimalPDF(sentinelPaint(sentinel)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m.Appearances[i].SHA256, m.Appearances[i].Bytes, _ = digestFile(a.Output)
+		}
+	}
+	v, err := Verify(c, write(), true)
+	if err != nil || v.Passed || !strings.Contains(strings.Join(v.Findings, "\n"), "sentinel colors printed") {
+		t.Fatalf("a printed sentinel verified: %+v %v", v, err)
 	}
 }
 

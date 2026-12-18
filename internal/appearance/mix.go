@@ -330,9 +330,11 @@ func checkMixes(sentinelSheets []Sheet, appearanceSheets [][]Sheet, sentinels []
 			avoid = append(avoid, c)
 		}
 	}
+	var sentinelColors []mixColor
 	for _, s := range sentinels {
 		if c, ok := literalMixColor(s); ok {
 			avoid = append(avoid, c)
+			sentinelColors = append(sentinelColors, c)
 		}
 	}
 	join := func(cs []mixColor) string {
@@ -391,6 +393,15 @@ func checkMixes(sentinelSheets []Sheet, appearanceSheets [][]Sheet, sentinels []
 					if err != nil {
 						return nil, refuse("%s: %s: %v", sheet.Href, d.property, err)
 					}
+					// The printed PDFs are scanned for sentinel colors, so no
+					// appearance's own value may look like one.
+					for _, c := range cs {
+						for _, f := range sentinelColors {
+							if math.Abs(c.r-f.r) < 0.5/255 && math.Abs(c.g-f.g) < 0.5/255 && math.Abs(c.b-f.b) < 0.5/255 {
+								return nil, refuse("%s: %s: a value of %s cannot be told from a sentinel color", sheet.Href, d.property, m.Expression)
+							}
+						}
+					}
 					m.Values = append(m.Values, join(cs))
 				}
 				out = append(out, m)
@@ -408,6 +419,35 @@ func dedupeMixes(in []Mix) []Mix {
 		if !seen[k] {
 			seen[k] = true
 			out = append(out, m)
+		}
+	}
+	return out
+}
+
+var srgbValue = regexp.MustCompile(`^color\(srgb ([0-9.]+) ([0-9.]+) ([0-9.]+)(?: / [0-9.]+)?\)$`)
+
+// SentinelColors lists every color a sentinel layout can paint and no
+// appearance may print: each color role's sentinel and each value a
+// color-mix() takes with the sentinels, as sRGB components in [0, 1].
+func (s *RoleSet) SentinelColors() [][3]float64 {
+	var out [][3]float64
+	for _, r := range s.Roles {
+		if r.Kind != RoleColor {
+			continue
+		}
+		if c, ok := literalMixColor(r.Sentinel); ok {
+			out = append(out, [3]float64{c.r, c.g, c.b})
+		}
+	}
+	for _, m := range s.Mixes {
+		for _, v := range strings.Split(m.Sentinel, " | ") {
+			if p := srgbValue.FindStringSubmatch(v); p != nil {
+				var c [3]float64
+				for i := range c {
+					c[i], _ = strconv.ParseFloat(p[i+1], 64)
+				}
+				out = append(out, c)
+			}
 		}
 	}
 	return out
