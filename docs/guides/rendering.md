@@ -272,7 +272,12 @@ previous build`, `new unit`, `toolchain`, `shared inputs`, `content` or
 renders. Every rendered document has its own cache entry named by its
 digest, so an intermediate reconciliation round does not evict a unit's final
 render; a passing build then removes the unit, probe and folio entries it did
-not use (`cache_pruned`), so the cache holds one build. Hidden working files (`.bibliomatics-unit*`)
+not use (`cache_pruned`), so the cache holds one build. When nothing the
+output depends on changed since the last passing build (the unit render
+identity and shared inputs, the configuration, the converted edition, the
+output path, the `bibliomatics` executable and qpdf) and the output and every
+recorded unit and folio render are unchanged, the build reuses that output
+and manifest without rendering or assembling (`reused`). Hidden working files (`.bibliomatics-unit*`)
 are written next to the entry and removed afterwards. Not accepted: use the
 monolithic render for real editions until the acceptance on Actions passes.
 

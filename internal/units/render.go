@@ -113,6 +113,9 @@ type Manifest struct {
 	// Unexplained lists rendered units that nothing in the previous passing
 	// build's record explains.
 	Unexplained []string `json:"unexplained,omitempty"`
+	// Reused is set when nothing the output depends on changed since the
+	// previous passing build, whose output and manifest are reused.
+	Reused bool `json:"reused,omitempty"`
 	// CachePruned counts unit renders removed from the cache because this
 	// passing build did not use them.
 	CachePruned int `json:"cache_pruned,omitempty"`
@@ -401,6 +404,16 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	prior := readState(cacheDir)
 	state := &buildState{SchemaVersion: 1, Identity: identity, Inputs: inputs, Units: map[string]unitDigests{}}
+	output := c.Path(rc.Output)
+	if state.Edition, err = editionKey(identity, inputs, c.digest, doc.HTML, output); err != nil {
+		return nil, err
+	}
+	if r := reuse(prior, state.Edition, output); r != nil {
+		// Nothing the output depends on changed: no unit is rendered or assembled.
+		m = r
+		lap("total")
+		return m, writeManifest(manifestPath, m, nil)
+	}
 	printed := map[int]string{} // the document each unit was last rendered from
 	used := map[string]bool{}   // cache entries this build used, kept by the prune
 	// run renders a batch of jobs through the render cache in-process. Each
@@ -714,7 +727,6 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if _, err := Artifacts(sheet.pdf, artifacts, work); err != nil {
 		return nil, err
 	}
-	output := c.Path(rc.Output)
 	partial := output + ".partial"
 	if err := Overlay(stage, artifacts, total, partial); err != nil {
 		return nil, err
@@ -738,14 +750,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	m.Pages = total
 	m.OutputSHA256, _ = fileSHA(output)
-	if err := writeState(cacheDir, state); err != nil {
-		return nil, err
-	}
 	if m.CachePruned, err = pruneCache(cacheDir, used); err != nil {
 		return nil, err
 	}
 	m.Passed = true
 	lap("total")
+	session.record(m)
+	snapshot := *m
+	state.Output, state.Manifest = m.OutputSHA256, &snapshot
+	if err := writeState(cacheDir, state); err != nil {
+		return nil, err
+	}
 	return m, finish(nil)
 }
 

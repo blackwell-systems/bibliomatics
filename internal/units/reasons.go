@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -24,6 +25,68 @@ type buildState struct {
 	Identity      string                 `json:"identity"`
 	Inputs        string                 `json:"inputs_sha256"`
 	Units         map[string]unitDigests `json:"units"`
+	// Edition digests everything the assembled output depends on (see
+	// editionKey); Output is the output's digest and Manifest the passing
+	// manifest, so an unchanged edition reuses the output without rendering.
+	Edition  string    `json:"edition_sha256,omitempty"`
+	Output   string    `json:"output_sha256,omitempty"`
+	Manifest *Manifest `json:"manifest,omitempty"`
+}
+
+// editionKey digests the inputs of the assembled output: the unit render
+// identity and shared inputs, the configuration, the converted edition, the
+// output path, this executable (splitting, reconciliation and assembly) and
+// the qpdf it assembles with.
+func editionKey(identity, inputs, config, html, output string) (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	tool, err := fileSHA(exe)
+	if err != nil {
+		return "", err
+	}
+	qpdf, err := exec.Command("qpdf", "--version").Output()
+	if err != nil {
+		return "", fmt.Errorf("qpdf: %w", err)
+	}
+	h := sha256.New()
+	for _, part := range []string{identity, inputs, config, textSHA(html), output, tool, string(qpdf)} {
+		fmt.Fprintf(h, "%d:%s\n", len(part), part)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// reuse returns the previous passing manifest, marked as reused, when the
+// edition key, the output and every unit and folio sheet render it recorded
+// are unchanged; otherwise nil.
+func reuse(prior *buildState, key, output string) *Manifest {
+	if prior == nil || prior.Manifest == nil || prior.Edition != key || prior.Output == "" {
+		return nil
+	}
+	if sum, err := fileSHA(output); err != nil || sum != prior.Output {
+		return nil
+	}
+	m := *prior.Manifest
+	m.Units = append([]UnitRecord(nil), prior.Manifest.Units...)
+	for i := range m.Units {
+		u := &m.Units[i]
+		if sum, err := fileSHA(u.PDF); err != nil || sum != u.PDFSHA256 {
+			return nil
+		}
+		u.Status, u.Reasons, u.Seconds = "cache-hit", nil, 0
+	}
+	if m.FolioSheet != nil {
+		sheet := *m.FolioSheet
+		if sum, err := fileSHA(sheet.PDF); err != nil || sum != sheet.PDFSHA256 {
+			return nil
+		}
+		sheet.Status, sheet.Seconds = "cache-hit", 0
+		m.FolioSheet = &sheet
+	}
+	m.Reused, m.Unexplained, m.Browser, m.CachePruned = true, nil, nil, 0
+	m.Seconds = map[string]float64{}
+	return &m
 }
 
 // unitDigests separates a unit's own content from the page numbers it prints.

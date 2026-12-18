@@ -83,7 +83,7 @@ def main():
         if render.returncode != 0:
             return result
         manifest = json.loads((out / "manifest.json").read_text())
-        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds", "browser")}
+        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds", "browser", "reused")}
         result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
         result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
