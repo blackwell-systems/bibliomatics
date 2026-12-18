@@ -9,8 +9,10 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
 )
 
-// BrowserUsage records the one browser a units build rendered with.
+// BrowserUsage records the browsers a units build rendered with.
 type BrowserUsage struct {
+	// Browsers is how many browsers the build launched.
+	Browsers int `json:"browsers"`
 	// Tabs is the most renders that ran at the same time.
 	Tabs int `json:"max_concurrent_tabs"`
 	// Renders counts every render the browser made in the build.
@@ -26,69 +28,95 @@ type BrowserUsage struct {
 	Samples int `json:"samples"`
 }
 
-// renderSession starts the browser and the shared server on first use, so a
-// build whose units all hit the cache launches neither.
+// renderSession starts the browsers and the shared server on first use, so a
+// build whose units all hit the cache launches neither. Renders run as
+// concurrent tabs, each in the browser with the fewest running.
 type renderSession struct {
 	ctx       context.Context
 	browser   string
+	count     int // browsers to launch
 	port      int
 	dir       string
 	viewerLib string
 
-	once    sync.Once
-	err     error
-	b       *driver.Browser
-	srv     *driver.Server
-	version string
+	once     sync.Once
+	err      error
+	browsers []*driver.Browser
+	srv      *driver.Server
+	version  string
 
 	mu     sync.Mutex
-	active int
+	active []int
 	use    BrowserUsage
 	stop   chan struct{}
 	done   chan struct{}
 }
 
-func (s *renderSession) start() (*driver.Browser, *driver.Server, error) {
-	s.once.Do(func() {
-		srv, err := driver.StartServer(s.port, s.dir, s.viewerLib)
-		if err != nil {
-			s.err = fmt.Errorf("server: %w", err)
-			return
-		}
+func (s *renderSession) launch() {
+	srv, err := driver.StartServer(s.port, s.dir, s.viewerLib)
+	if err != nil {
+		s.err = fmt.Errorf("server: %w", err)
+		return
+	}
+	s.srv = srv
+	for i := 0; i < s.count; i++ {
 		b, err := driver.Launch(s.ctx, s.browser)
 		if err != nil {
-			srv.Close()
 			s.err = fmt.Errorf("browser: %w", err)
 			return
 		}
-		s.b, s.srv = b, srv
-		s.version, _ = b.Version()
-		if driver.ProcessGroup {
-			s.use.IdleRSSMB = groupRSS(b.PID())
-			s.stop, s.done = make(chan struct{}), make(chan struct{})
-			go s.sample(b.PID())
-		}
-	})
-	return s.b, s.srv, s.err
+		s.browsers = append(s.browsers, b)
+	}
+	s.active = make([]int, len(s.browsers))
+	s.version, _ = s.browsers[0].Version()
+	s.use.Browsers = len(s.browsers)
+	if driver.ProcessGroup {
+		s.use.IdleRSSMB = s.rss()
+		s.stop, s.done = make(chan struct{}), make(chan struct{})
+		go s.sample()
+	}
 }
 
-// enter counts one running render until the returned function is called.
-func (s *renderSession) enter() func() {
+// acquire returns the browser to render in and the shared server, and a
+// function to call when the render ends.
+func (s *renderSession) acquire() (*driver.Browser, *driver.Server, func(), error) {
+	s.once.Do(s.launch)
+	if s.err != nil {
+		return nil, nil, nil, s.err
+	}
 	s.mu.Lock()
-	s.active++
+	k := 0
+	for i := range s.active {
+		if s.active[i] < s.active[k] {
+			k = i
+		}
+	}
+	s.active[k]++
 	s.use.Renders++
-	if s.active > s.use.Tabs {
-		s.use.Tabs = s.active
+	running := 0
+	for _, n := range s.active {
+		running += n
+	}
+	if running > s.use.Tabs {
+		s.use.Tabs = running
 	}
 	s.mu.Unlock()
-	return func() {
+	return s.browsers[k], s.srv, func() {
 		s.mu.Lock()
-		s.active--
+		s.active[k]--
 		s.mu.Unlock()
-	}
+	}, nil
 }
 
-func (s *renderSession) sample(pid int) {
+func (s *renderSession) rss() float64 {
+	total := 0.0
+	for _, b := range s.browsers {
+		total += groupRSS(b.PID())
+	}
+	return total
+}
+
+func (s *renderSession) sample() {
 	defer close(s.done)
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
@@ -97,20 +125,24 @@ func (s *renderSession) sample(pid int) {
 		case <-s.stop:
 			return
 		case <-tick.C:
-			rss := groupRSS(pid)
+			rss := s.rss()
 			s.mu.Lock()
 			s.use.Samples++
 			if rss > s.use.PeakRSSMB {
-				s.use.PeakRSSMB, s.use.PeakTabs = rss, s.active
+				running := 0
+				for _, n := range s.active {
+					running += n
+				}
+				s.use.PeakRSSMB, s.use.PeakTabs = rss, running
 			}
 			s.mu.Unlock()
 		}
 	}
 }
 
-// usage is the browser's record, or nil when no unit rendered.
+// usage is the browsers' record, or nil when no unit rendered.
 func (s *renderSession) usage() *BrowserUsage {
-	if s.b == nil {
+	if len(s.browsers) == 0 {
 		return nil
 	}
 	s.mu.Lock()
@@ -119,15 +151,15 @@ func (s *renderSession) usage() *BrowserUsage {
 	return &u
 }
 
-// close stops sampling, the browser and the server.
+// close stops sampling, the browsers and the server.
 func (s *renderSession) close() {
 	if s.stop != nil {
 		close(s.stop)
 		<-s.done
 		s.stop = nil
 	}
-	if s.b != nil {
-		s.b.Close()
+	for _, b := range s.browsers {
+		b.Close()
 	}
 	if s.srv != nil {
 		s.srv.Close()
@@ -136,7 +168,7 @@ func (s *renderSession) close() {
 
 // record adds the browser's identity and usage to the manifest.
 func (s *renderSession) record(m *Manifest) {
-	if s.b != nil {
+	if len(s.browsers) > 0 {
 		m.Toolchain["browser"] = s.version
 		m.Browser = s.usage()
 	}

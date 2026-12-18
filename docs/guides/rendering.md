@@ -274,12 +274,13 @@ error.
 
 **Research preview: `units render` and `units verify`.** With a `render`
 section (`viewer_lib`, `browser`, `output`, `cache`, `port`, optional
-`workers`, `max_iterations`, `fallback` `monolithic` or `none`,
+`workers`, `browsers`, `max_iterations`, `fallback` `monolithic` or `none`,
 `memory_sensitive`, `timeout_seconds`), `render` builds the edition on the
 renderer driver: units are rendered without folios through the render cache
-(one browser and one server, launched only when a unit must render, with up
-to `workers` concurrent tabs as a `tabs` class under the #49 scheduler; the
-manifest records peak tabs and the browser's sampled memory),
+(one server and `browsers` browsers, default 1, launched only when a unit
+must render, with up to `workers` concurrent tabs as a `tabs` class under
+the #49 scheduler, each in the browser with the fewest running; the manifest
+records peak tabs and the browsers' sampled memory),
 page-printing units are reconciled to a fixed point (bounded, refused on a
 cycle, with a recorded fallback), the units are assembled with one merged
 structure tree, a folio sheet (rendered in cached 128-page chunks that start

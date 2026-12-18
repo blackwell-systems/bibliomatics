@@ -43,6 +43,7 @@ def main():
     parser.add_argument("--edit", choices=edits.CASES)
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--browsers", type=int, default=1)
     parser.add_argument("--xrefs", choices=("none", "pages"), default="none",
                         help="the control uses the page-number cross-reference design (declares its page references)")
     parser.add_argument("--units-design", default="", help="the control's PL3 unit designs (comma-separated)")
@@ -62,7 +63,7 @@ def main():
                   running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                   render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
                               output="units.pdf", cache="cache", port=args.port,
-                              workers=args.workers, max_iterations=args.max_iterations))
+                              workers=args.workers, browsers=args.browsers, max_iterations=args.max_iterations))
     if args.xrefs == "pages":
         config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
     config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))

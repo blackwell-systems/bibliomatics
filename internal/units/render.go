@@ -32,11 +32,14 @@ type RenderConfig struct {
 	Browser   string `json:"browser"`    // the pinned browser executable
 	// Output is the assembled PDF; Cache the render-cache directory, both
 	// inside the configuration's directory.
-	Output        string `json:"output"`
-	Cache         string `json:"cache"`
-	Port          int    `json:"port"`
-	Workers       int    `json:"workers,omitempty"`
-	MaxIterations int    `json:"max_iterations,omitempty"`
+	Output  string `json:"output"`
+	Cache   string `json:"cache"`
+	Port    int    `json:"port"`
+	Workers int    `json:"workers,omitempty"`
+	// Browsers is how many browsers share the workers' concurrent tabs
+	// (default 1, at most workers).
+	Browsers      int `json:"browsers,omitempty"`
+	MaxIterations int `json:"max_iterations,omitempty"`
 	// Fallback is "monolithic" (render the edition in one piece, recorded) or
 	// "none" (fail) when units cannot be reconciled.
 	Fallback        string `json:"fallback,omitempty"`
@@ -57,6 +60,9 @@ func (r *RenderConfig) defaults() error {
 	if r.MaxIterations == 0 {
 		r.MaxIterations = 4
 	}
+	if r.Browsers == 0 {
+		r.Browsers = 1
+	}
 	if r.Fallback == "" {
 		r.Fallback = "monolithic"
 	}
@@ -66,6 +72,8 @@ func (r *RenderConfig) defaults() error {
 	switch {
 	case r.Workers < 1 || r.Workers > 8:
 		return fmt.Errorf("render.workers must be between 1 and 8")
+	case r.Browsers < 1 || r.Browsers > r.Workers:
+		return fmt.Errorf("render.browsers must be between 1 and workers")
 	case r.MaxIterations < 1 || r.MaxIterations > 10:
 		return fmt.Errorf("render.max_iterations must be between 1 and 10")
 	case r.Fallback != "monolithic" && r.Fallback != "none":
@@ -413,7 +421,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	identity := fmt.Sprintf("units/2 driver=D0 viewer=%s browser=%s", viewerSHA, browserSHA)
 	// One browser renders every unit in up to rc.Workers concurrent tabs,
 	// served by one server, both started only when a unit must render.
-	session := &renderSession{ctx: ctx, browser: rc.Browser, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
+	session := &renderSession{ctx: ctx, browser: rc.Browser, count: rc.Browsers, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
 	defer session.close()
 	finish := func(cause error) error {
 		session.record(m)
@@ -502,11 +510,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				Inputs: append(append([]string{rel}, common...), j.extra...), Output: filepath.ToSlash(filepath.Join(cacheRel, names[k])),
 				Command: []string{"bibliomatics-units-driver", "port=" + strconv.Itoa(session.port), "{output}"}, Identity: identity,
 				Produce: func(ctx context.Context, output string) error {
-					b, srv, err := session.start()
+					b, srv, done, err := session.acquire()
 					if err != nil {
 						return err
 					}
-					done := session.enter()
 					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Server: srv, Timeout: timeout, SingleDocument: true,
 						Inspect: inspectFolios})
 					done()
@@ -907,12 +914,11 @@ func stateOf(known map[int]unitResult, last int) []any {
 // fallback renders the edition as one document and records why.
 func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entry string, c *Config,
 	manifestPath string, m *Manifest, timeout time.Duration) (*Manifest, error) {
-	b, _, err := session.start()
+	b, _, done, err := session.acquire()
 	if err != nil {
 		return nil, err
 	}
 	// In book mode on the edition's own port, as the monolithic CLI renders it.
-	done := session.enter()
 	res, err := driver.Render(ctx, b, driver.Options{Entry: entry, Port: rc.Port, ViewerLib: rc.ViewerLib, Timeout: timeout})
 	done()
 	if err != nil {

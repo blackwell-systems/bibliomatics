@@ -66,6 +66,11 @@ on:
         type: choice
         options: ['2', '3', '4']
         default: '2'
+      unit_browsers:
+        description: Browsers sharing the concurrent tabs in units-driver (at most unit_workers)
+        type: choice
+        options: ['1', '2', '3', '4']
+        default: '1'
       incremental_mode:
         description: Incremental units (baseline; shared = one browser; overlay = shared plus start-independent units with a folio overlay; overlay-stable = overlay plus section-local index anchors)
         type: choice
@@ -973,6 +978,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       UNIT_DESIGNS: folios first strings counters index-page
+      BROWSERS: ${{ inputs.unit_browsers }}
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
@@ -1011,7 +1017,7 @@ jobs:
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic "$@"; }
           accept() { python3 examples/pagination/units_acceptance.py --viewer-lib "$viewer" --browser "$CHROME" \
-            --workspace build/units/ws --chapters "$CHAPTERS" --workers "$WORKERS" "$@"; }
+            --workspace build/units/ws --chapters "$CHAPTERS" --workers "$WORKERS" --browsers "$BROWSERS" "$@"; }
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1
