@@ -20,6 +20,10 @@ type Options struct {
 	Port      int    // the CLI's --port; destination names embed it
 	ViewerLib string // the installed @vivliostyle/viewer/lib directory
 	Timeout   time.Duration
+	// SingleDocument renders only the entry, as the CLI's --single-doc
+	// (bookMode=false). By default the viewer runs in book mode and also
+	// loads every document the entry's table of contents links to.
+	SingleDocument bool
 	// Inspect, if set, is a JavaScript expression evaluated in the page
 	// after layout (before the TOC is shown); its JSON value is returned.
 	Inspect string
@@ -105,10 +109,16 @@ func (p *page) evaluate(expr string, await bool, result any) error {
 
 // ViewerURL is the CLI's viewer URL for a single entry served on port.
 func ViewerURL(port int, entry string) string {
+	return viewerURL(port, entry, false)
+}
+
+// viewerURL builds the viewer URL as the CLI's getViewerParams does, with
+// bookMode=false for a single document (the CLI's --single-doc).
+func viewerURL(port int, entry string, single bool) string {
 	root := fmt.Sprintf("http://localhost:%d", port)
 	src := root + DocumentBase + "/" + url.PathEscape(filepath.Base(entry))
 	return root + ViewerBase + "/index.html#src=" + strings.ReplaceAll(src, "&", "%26") +
-		"&bookMode=true&renderAllPages=true"
+		fmt.Sprintf("&bookMode=%t&renderAllPages=true", !single)
 }
 
 // The table of contents and page size scripts are not available in this
@@ -220,7 +230,7 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		{"Emulation.setDeviceMetricsOverride", map[string]any{"mobile": false, "width": 800, "height": 600,
 			"deviceScaleFactor": 1, "screenOrientation": map[string]any{"angle": 0, "type": "portraitPrimary"}}},
 		{"Emulation.setTouchEmulationEnabled", map[string]any{"enabled": false}},
-		{"Page.navigate", map[string]any{"url": ViewerURL(o.Port, abs)}},
+		{"Page.navigate", map[string]any{"url": viewerURL(o.Port, abs, o.SingleDocument)}},
 	} {
 		if err := p.call(step.method, step.params, nil); err != nil {
 			return nil, err

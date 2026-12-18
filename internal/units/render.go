@@ -371,7 +371,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				Produce: func(ctx context.Context, output string) error {
 					b := <-browsers
 					defer func() { browsers <- b }()
-					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Port: port, ViewerLib: rc.ViewerLib, Timeout: timeout})
+					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Port: port, ViewerLib: rc.ViewerLib, Timeout: timeout, SingleDocument: true})
 					if err != nil {
 						return err
 					}

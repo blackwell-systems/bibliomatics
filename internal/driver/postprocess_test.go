@@ -183,4 +183,13 @@ func TestViewerURL(t *testing.T) {
 	if got != want {
 		t.Fatalf("%s\n%s", got, want)
 	}
+	if got := viewerURL(14571, "/work/run/book.html", false); got != want {
+		t.Fatalf("book mode by default: %s", got)
+	}
+	// A single document, as the CLI's --single-doc: the viewer does not
+	// follow the entry's table of contents into other documents.
+	single := "http://localhost:14572/__vivliostyle-viewer/index.html#src=http://localhost:14572/vivliostyle/unit%201.html&bookMode=false&renderAllPages=true"
+	if got := viewerURL(14572, "/work/run/unit 1.html", true); got != single {
+		t.Fatalf("%s\n%s", got, single)
+	}
 }
