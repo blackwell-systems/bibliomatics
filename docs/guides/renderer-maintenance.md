@@ -177,8 +177,11 @@ changes the driver's supported browsers (`internal/driver/viewer.go`), the
 offset law (`internal/driver/targets.go`) or a pinned Chrome for Testing
 version in any workflow (it compares the versions named before and after
 the push and skips otherwise). It probes every browser in
-`SupportedViewers` on the plain fixture at 16 pages, with probes on every
-page at three heights on the page, and `snap_probe.py --check` fails the
+`SupportedViewers` on the plain fixture twice: at 16 pages with probes on
+every page at three heights on the page, and at 500 pages (48 chapters,
+about 515 printed pages) on the pages either side of every power-of-two
+page origin up to 2^18 px (for A5, pages 5 and 6 up to 330 and 331) and on
+page 500. `snap_probe.py --check` fails the
 run unless, for the CLI and the driver alike, every probed page's measured
 offset interval (at most 1/512 px wide) contains
 `DestinationOffset(K, paper height)`, every destination of the CLI's print
@@ -187,19 +190,13 @@ CLI's on the 1/512 px grid, and `driver.TargetTopsScript` equals the
 probe's own measurement. The report's `check` lists any failure. A failure
 blocks adopting the browser for units renders until the law is updated.
 
-**By hand, for more pages.** The 16-page guard covers the first offset
-steps only (up to 2^14 px of page origin). After a browser upgrade, also
-run `snap-probe.yml` with `control` `plain`, at `scale`
-16 with probes on every page (`all@300:512`) and at 500 and 48 with probes
-around the power-of-two boundaries (for A5:
-`160,...,170,325,...,335@300:512;165,166,330,331@60:512;165,166,330,331@700:512`).
-In the report, `offsets_equal` and `exported_script_equal` must be true,
-`destinations_equal.differ` 0, `law.matched` equal to `law.checked`,
-`tops_equal.on_grid` equal to `tops_equal.targets`, and every `offsets`
-interval must start at
-`DestinationOffset(K, paper height in pt) * 512` (its unit test lists the
-measured values). If they do not, record the new law in the design and in
-`DestinationOffset` before adopting the browser.
+**By hand, at 2,000 pages.** The guard covers page origins up to 2^18 px
+(about page 330 for A5). For larger editions, after a browser upgrade also
+dispatch `snap-probe.yml` with `control` `plain`, `scale` 2000, `chapters`
+48, `check` 1 and probes either side of the later boundaries (for A5:
+`659,660,1319,1320,2000@300:512;659,660,1319,1320@60:512;659,660,1319,1320@700:512`).
+Its `check` must pass. If it or the guard fails, record the new law in the
+design and in `DestinationOffset` before adopting the browser.
 
 ## When equivalence fails
 
