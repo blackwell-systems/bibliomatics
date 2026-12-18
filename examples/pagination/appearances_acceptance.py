@@ -324,6 +324,26 @@ def main():
                 exits=[reports["legacy"]["exit"], reports["ranges"]["exit"]],
                 seconds=[round(reports["legacy"]["seconds"], 2), round(reports["ranges"]["seconds"], 2)],
                 pages=len(changed), pages_changed=sum(1 for c in changed if c), pixels_changed=sum(c or 0 for c in changed))
+        # Receipts: a stored and a reused result must equal the uncached
+        # report byte for byte, for the visual check and the edition
+        # comparison, on both pairs; a fresh run stores again.
+        receipts_dir = out / "receipts"
+        report["receipts"] = {}
+        for name, (a, b) in pairs.items():
+            for check, args in (("visual", ["--dpi", "96"]), ("pdf-compare", ["--mode", "edition"])):
+                outputs = []
+                for extra in ([], ["--receipts", str(receipts_dir)], ["--receipts", str(receipts_dir)],
+                              ["--receipts", str(receipts_dir), "--fresh"]):
+                    p = subprocess.run([str(tool), check, "--reference", str(a), "--candidate", str(b), *args, *extra],
+                                       capture_output=True, text=True)
+                    outputs.append(dict(exit=p.returncode, out=p.stdout,
+                                        receipt=("reused" if "reused receipt" in p.stderr else
+                                                 "stored" if "stored receipt" in p.stderr else "none")))
+                report["receipts"][f"{check}-{name}"] = dict(
+                    identical=all(o["out"] == outputs[0]["out"] and o["exit"] == outputs[0]["exit"] for o in outputs),
+                    receipts=[o["receipt"] for o in outputs], exit=outputs[0]["exit"])
+        report["checks"]["receipts"] = all(r["identical"] and r["receipts"] == ["none", "stored", "reused", "stored"]
+                                           for r in report["receipts"].values())
         vm = report["visual_methods"]
         report["checks"]["visual_methods"] = (vm["identical"]["identical"] and vm["different"]["identical"]
                                               and vm["identical"]["exits"] == [0, 0] and vm["different"]["exits"] == [1, 1]

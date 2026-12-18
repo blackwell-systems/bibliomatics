@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
+	"github.com/blackwell-systems/bibliomatics/internal/receipt"
 )
 
 func verifyPDF(args []string, out, errOut io.Writer) int {
@@ -34,7 +35,14 @@ func verifyPDF(args []string, out, errOut io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	r, err := pdfverify.Verify(ctx, *input, m)
+	var r pdfverify.Report
+	err = withReceipt(errOut, "pdf-verify", cliOpts.receipts, func() (receipt.Key, error) {
+		return receipt.NewKey("pdf-verify", m, map[string]string{"input": *input},
+			[]string{"pdfinfo", "-v"}, []string{"pdftotext", "-v"}, []string{"pdffonts", "-v"}, []string{"qpdf", "--version"})
+	}, &r, func() (err error) {
+		r, err = pdfverify.Verify(ctx, *input, m)
+		return err
+	})
 	if err != nil {
 		return fail(errOut, "pdf-verify", err)
 	}
@@ -58,6 +66,7 @@ type cliPdfVerifyOptions struct {
 	input    *string
 	manifest *string
 	report   *string
+	receipts cliReceiptOptions
 }
 
 func bindPdfVerifyFlags(f *flag.FlagSet) cliPdfVerifyOptions {
@@ -65,6 +74,7 @@ func bindPdfVerifyFlags(f *flag.FlagSet) cliPdfVerifyOptions {
 	manifest := f.String("manifest", "", "verification expectations JSON")
 	report := f.String("report", "", "optional JSON output")
 	return cliPdfVerifyOptions{
+		receipts: bindReceiptFlags(f),
 		input:    input,
 		manifest: manifest,
 		report:   report,

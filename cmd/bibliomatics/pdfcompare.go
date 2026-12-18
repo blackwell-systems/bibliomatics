@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/blackwell-systems/bibliomatics/internal/pdfverify"
+	"github.com/blackwell-systems/bibliomatics/internal/receipt"
 )
 
 func comparePDF(args []string, out, errOut io.Writer) int {
@@ -31,7 +32,15 @@ func comparePDF(args []string, out, errOut io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	r, err := pdfverify.Compare(ctx, *reference, *candidate, *mode)
+	var r pdfverify.Comparison
+	err := withReceipt(errOut, "pdf-compare", cliOpts.receipts, func() (receipt.Key, error) {
+		return receipt.NewKey("pdf-compare", pdfCompareParams{Mode: *mode},
+			map[string]string{"reference": *reference, "candidate": *candidate},
+			[]string{"pdfinfo", "-v"}, []string{"pdftotext", "-v"}, []string{"qpdf", "--version"})
+	}, &r, func() (err error) {
+		r, err = pdfverify.Compare(ctx, *reference, *candidate, *mode)
+		return err
+	})
 	if err != nil {
 		return fail(errOut, "pdf-compare", err)
 	}
@@ -56,6 +65,12 @@ type cliPdfCompareOptions struct {
 	candidate *string
 	mode      *string
 	report    *string
+	receipts  cliReceiptOptions
+}
+
+// pdfCompareParams is everything that shapes a comparison, for its receipt key.
+type pdfCompareParams struct {
+	Mode string
 }
 
 func bindPdfCompareFlags(f *flag.FlagSet) cliPdfCompareOptions {
@@ -64,6 +79,7 @@ func bindPdfCompareFlags(f *flag.FlagSet) cliPdfCompareOptions {
 	mode := f.String("mode", "", "edition or bytes")
 	report := f.String("report", "", "optional JSON report")
 	return cliPdfCompareOptions{
+		receipts:  bindReceiptFlags(f),
 		reference: reference,
 		candidate: candidate,
 		mode:      mode,

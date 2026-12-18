@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/blackwell-systems/bibliomatics/internal/receipt"
 	"github.com/blackwell-systems/bibliomatics/internal/visual"
 	"io"
 )
@@ -34,7 +35,15 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, e)
 		return 2
 	}
-	r, e := visual.PDFsWith(context.Background(), *reference, *candidate, o, visual.Method(*cliOpts.method))
+	method := visual.Method(*cliOpts.method)
+	var r visual.Report
+	e := withReceipt(errOut, "visual", cliOpts.receipts, func() (receipt.Key, error) {
+		return receipt.NewKey("visual", visualParams{Options: o, Method: method},
+			map[string]string{"reference": *reference, "candidate": *candidate}, []string{"pdftoppm", "-v"}, []string{"pdfinfo", "-v"})
+	}, &r, func() (err error) {
+		r, err = visual.PDFsWith(context.Background(), *reference, *candidate, o, method)
+		return err
+	})
 	if e != nil {
 		return fail(errOut, "visual", e)
 	}
@@ -62,6 +71,13 @@ type cliVisualOptions struct {
 	allowed   *float64
 	report    *string
 	method    *string
+	receipts  cliReceiptOptions
+}
+
+// visualParams is everything that shapes a visual report, for its receipt key.
+type visualParams struct {
+	Options visual.Options
+	Method  visual.Method
 }
 
 func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
@@ -73,6 +89,7 @@ func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
 	report := f.String("report", "", "optional JSON output")
 	method := f.String("method", string(visual.MethodRanges), "ranges (page ranges as PPM, compared byte by byte) or legacy (whole-document PNG); both give the same report")
 	return cliVisualOptions{
+		receipts:  bindReceiptFlags(f),
 		method:    method,
 		reference: reference,
 		candidate: candidate,

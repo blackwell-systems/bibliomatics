@@ -43,6 +43,22 @@ Bytes mode requires identical file digests, not merely equal extracted text or p
 The quality dashboard reads edition-comparison.json (edition mode) and reproducibility.json (bytes mode). Neither is a visual baseline or a release approval. The reports contain digests rather than extracted prose, but destination names may disclose manuscript details.
 
 
+### Verification receipts
+
+`visual`, `pdf-compare` and `pdf-verify` accept `--receipts DIR`. A check's
+result is stored there under a key made from the check, every parameter
+after defaults (a visual comparison's resolution, thresholds and method; a
+comparison's mode; a preflight's whole manifest), the SHA-256 of each input
+PDF, the SHA-256 of the running `bibliomatics` executable and the versions
+of the Poppler and qpdf programs the check runs. A later run with the same
+key reuses the result and prints `reused receipt <key>` on standard error;
+its report and exit status are exactly those of the stored run. Any changed
+input, parameter, rebuild or program version is a new key, so a result is
+never reused across them. Each receipt carries its key and the SHA-256 of
+its result, both verified on every read; a receipt that fails is reported
+and the check runs again. `--fresh` runs the check even when a receipt
+exists, for proofs that must be fresh.
+
 ## Trusted batch plans (candidate)
 
 Use one existing render-cache invocation to prepare shared files once and render
