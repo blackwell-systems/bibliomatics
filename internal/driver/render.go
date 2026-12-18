@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -144,21 +145,56 @@ var versionText = regexp.MustCompile(`^.*?: (\d[-+.\w]+).*$`)
 // Render calls may run concurrently on one Browser, each in its own tab.
 //
 // o.Timeout (30 minutes by default) bounds every browser command of the
-// render. When a render fails, times out or its tab crashes (a crashed tab
-// stops answering, so the render ends at its timeout), Render returns an
-// error and closes its tab; the Browser stays usable for other in-flight and
-// later renders as long as the browser process itself runs. If the browser
-// process exits, every in-flight and later render fails with a connection
-// error and Alive reports false: relaunch it.
-func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
+// render. When a render fails or times out, Render returns an error and
+// closes its tab. When its tab's renderer crashes or the tab detaches
+// (Inspector.targetCrashed, Target.targetCrashed, Target.detachedFromTarget)
+// or the browser exits or its connection closes, Render returns at once,
+// without waiting for the deadline, with a *CrashError naming the stage
+// and carrying the browser's last output. The Browser stays usable for
+// other in-flight and later renders as long as the browser process itself
+// runs; after the browser exits Alive reports false: relaunch it. Render
+// does not retry.
+func Render(ctx context.Context, b *Browser, o Options) (_ *Result, err error) {
 	if o.Timeout == 0 {
 		o.Timeout = 30 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 	defer cancel()
-	abs, err := filepath.Abs(o.Entry)
-	if err != nil {
-		return nil, err
+	// A crash or detach of the render's tab, or the browser's exit,
+	// cancels every wait at once with a *CrashError as the cause.
+	ctx, crash := context.WithCancelCause(ctx)
+	defer crash(nil)
+	var stageMu sync.Mutex
+	stage := "target"
+	setStage := func(name string) {
+		stageMu.Lock()
+		stage = name
+		stageMu.Unlock()
+	}
+	crashed := func(reason string) {
+		stageMu.Lock()
+		at := stage
+		stageMu.Unlock()
+		crash(&CrashError{Stage: at, Reason: reason, Output: b.recentOutput()})
+	}
+	defer func() {
+		var ce *CrashError
+		if err != nil && errors.As(context.Cause(ctx), &ce) {
+			err = ce
+		}
+	}()
+	go func() {
+		select {
+		case <-b.conn.done:
+			crashed("the browser connection closed")
+		case <-b.exited:
+			crashed("the browser exited")
+		case <-ctx.Done():
+		}
+	}()
+	abs, aerr := filepath.Abs(o.Entry)
+	if aerr != nil {
+		return nil, aerr
 	}
 	srv := o.Server
 	if srv == nil {
@@ -218,8 +254,33 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		return nil, err
 	}
 	p := &page{b: b, ctx: ctx, session: attached.SessionID}
+	unwatch := b.conn.subscribe("", func(m message) {
+		var e struct {
+			TargetID  string `json:"targetId"`
+			SessionID string `json:"sessionId"`
+		}
+		switch m.Method {
+		case "Target.targetCrashed":
+			if json.Unmarshal(m.Params, &e) == nil && e.TargetID == target.TargetID {
+				crashed("the tab's renderer crashed")
+			}
+		case "Target.detachedFromTarget":
+			if json.Unmarshal(m.Params, &e) == nil && e.SessionID == p.session {
+				crashed("the tab detached")
+			}
+		}
+	})
+	defer unwatch()
 	unsubscribe := b.conn.subscribe(p.session, func(m message) {
 		switch m.Method {
+		case "Inspector.targetCrashed":
+			crashed("the tab's renderer crashed")
+		case "Inspector.detached":
+			var e struct {
+				Reason string `json:"reason"`
+			}
+			_ = json.Unmarshal(m.Params, &e)
+			crashed("the inspector detached: " + e.Reason)
 		case "Runtime.exceptionThrown":
 			var e struct {
 				ExceptionDetails struct {
@@ -269,6 +330,8 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		method string
 		params any
 	}{
+		// Inspector reports a crash of the tab's renderer at once.
+		{"Inspector.enable", nil},
 		{"Page.enable", nil},
 		{"Runtime.enable", nil},
 		{"Network.enable", nil},
@@ -282,11 +345,15 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		{"Emulation.setTouchEmulationEnabled", map[string]any{"enabled": false}},
 		{"Page.navigate", map[string]any{"url": viewerURL(o.Port, abs, o.SingleDocument)}},
 	} {
+		if step.method == "Page.navigate" {
+			setStage("navigate")
+		}
 		if err := p.call(step.method, step.params, nil); err != nil {
 			return nil, err
 		}
 	}
 	lap("navigate")
+	setStage("layout")
 	for {
 		var state string
 		_ = p.evaluate(`window.coreViewer ? String(window.coreViewer.readyState) : ""`, false, &state)
@@ -303,6 +370,7 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		}
 	}
 	lap("layout")
+	setStage("extract")
 	if e := p.firstError(); e != "" {
 		return nil, fmt.Errorf("layout: %s", e)
 	}
@@ -334,7 +402,9 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		return nil, err
 	}
 	lap("extract")
+	setStage("print")
 	if o.Set != nil {
+		setStage("appearances")
 		if err := renderSet(p, o, res, lap); err != nil {
 			return nil, err
 		}

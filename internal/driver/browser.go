@@ -3,6 +3,7 @@ package driver
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -89,6 +90,15 @@ type Browser struct {
 	profile string
 	Args    []string
 	exited  chan struct{} // closed once the browser process has been reaped
+	output  *tail         // the browser's last output, for crash reports
+}
+
+// recentOutput is the browser's last output (stdout and stderr).
+func (b *Browser) recentOutput() string {
+	if b.output == nil {
+		return ""
+	}
+	return b.output.String()
 }
 
 // Launch starts the browser executable with Arguments and a fresh profile.
@@ -111,7 +121,10 @@ func Launch(ctx context.Context, executable string) (*Browser, error) {
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.ExtraFiles = []*os.File{toBrowser, fromBrowser} // File descriptors 3 and 4.
 	cmd.Env = append(os.Environ(), "LANG=en.UTF-8")
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	output := &tail{max: 16 << 10}
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(os.Stderr, output), io.MultiWriter(os.Stderr, output)
+	// Helpers inherit the output pipes; do not let them hold Wait open.
+	cmd.WaitDelay = 5 * time.Second
 	ownProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(profile)
@@ -119,7 +132,7 @@ func Launch(ctx context.Context, executable string) (*Browser, error) {
 	}
 	toBrowser.Close()
 	fromBrowser.Close()
-	b := &Browser{cmd: cmd, conn: newConn(responses, commands), profile: profile, Args: args, exited: make(chan struct{})}
+	b := &Browser{cmd: cmd, conn: newConn(responses, commands), profile: profile, Args: args, exited: make(chan struct{}), output: output}
 	go func() { _ = cmd.Wait(); close(b.exited) }()
 	var v struct{}
 	deadline := time.Now().Add(60 * time.Second)

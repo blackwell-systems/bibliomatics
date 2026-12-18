@@ -3,6 +3,9 @@
 package driver
 
 import (
+	"context"
+	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,4 +54,43 @@ func TestCloseKillsTheProcessGroup(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("helper survived Close")
+}
+
+// A tab that crashes, detaches or loses its browser mid-layout ends the
+// render at once with a *CrashError naming the stage and the browser's
+// crash output, not at the render's deadline.
+func TestRenderFailsFastOnCrash(t *testing.T) {
+	for _, mode := range []string{"crash-inspector", "crash-detach", "crash-exit"} {
+		t.Run(mode, func(t *testing.T) {
+			doc, viewer := t.TempDir(), t.TempDir()
+			entry := filepath.Join(doc, "book.html")
+			if err := os.WriteFile(entry, []byte("<p>x</p>"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			b := fakeLaunch(t, mode)
+			defer b.Close()
+			began := time.Now()
+			_, err := Render(context.Background(), b, Options{Entry: entry, Port: freePort(t), ViewerLib: viewer, Timeout: time.Minute})
+			var ce *CrashError
+			if !errors.As(err, &ce) {
+				t.Fatalf("want a *CrashError, got %v", err)
+			}
+			if time.Since(began) > 5*time.Second {
+				t.Fatalf("the crash took %s to report", time.Since(began))
+			}
+			if ce.Stage != "layout" || !strings.Contains(err.Error(), "Received signal 11 SEGV_MAPERR") {
+				t.Fatalf("%v (stage %q)", err, ce.Stage)
+			}
+		})
+	}
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
 }

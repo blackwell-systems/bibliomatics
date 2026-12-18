@@ -35,7 +35,8 @@ type conn struct {
 	done    chan struct{}
 
 	hmu      sync.Mutex
-	handlers map[string]func(message) // by CDP session ID; "" is the browser
+	handlers map[string]map[int]func(message) // by CDP session ID ("" is the browser), then subscription
+	nextSub  int
 }
 
 type message struct {
@@ -55,7 +56,7 @@ type cdpError struct {
 func (e *cdpError) Error() string { return fmt.Sprintf("cdp error %d: %s", e.Code, e.Message) }
 
 func newConn(r io.Reader, w io.Writer) *conn {
-	c := &conn{w: w, pending: map[int64]chan message{}, done: make(chan struct{}), handlers: map[string]func(message){}}
+	c := &conn{w: w, pending: map[int64]chan message{}, done: make(chan struct{}), handlers: map[string]map[int]func(message){}}
 	go c.read(r)
 	return c
 }
@@ -84,9 +85,12 @@ func (c *conn) read(r io.Reader) {
 			continue
 		}
 		c.hmu.Lock()
-		h := c.handlers[m.SessionID]
+		var hs []func(message)
+		for _, h := range c.handlers[m.SessionID] {
+			hs = append(hs, h)
+		}
 		c.hmu.Unlock()
-		if h != nil {
+		for _, h := range hs {
 			h(m)
 		}
 	}
@@ -100,17 +104,26 @@ func (c *conn) read(r io.Reader) {
 	close(c.done)
 }
 
-// subscribe installs the function that receives the events of one session
+// subscribe installs a function that receives the events of one session
 // and returns the function that removes it. Each tab has its own session,
-// so concurrent renders on one browser never see each other's events. A
-// handler runs on the reading goroutine and must not block.
+// so concurrent renders never see each other's events; several
+// subscribers may share a session (the browser's, ""). A handler runs on
+// the reading goroutine and must not block.
 func (c *conn) subscribe(session string, h func(message)) func() {
 	c.hmu.Lock()
-	c.handlers[session] = h
+	c.nextSub++
+	id := c.nextSub
+	if c.handlers[session] == nil {
+		c.handlers[session] = map[int]func(message){}
+	}
+	c.handlers[session][id] = h
 	c.hmu.Unlock()
 	return func() {
 		c.hmu.Lock()
-		delete(c.handlers, session)
+		delete(c.handlers[session], id)
+		if len(c.handlers[session]) == 0 {
+			delete(c.handlers, session)
+		}
 		c.hmu.Unlock()
 	}
 }

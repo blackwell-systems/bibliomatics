@@ -51,6 +51,10 @@ func fakeBrowser(mode string) {
 			Method string `json:"method"`
 		}
 		_ = json.Unmarshal(raw[:len(raw)-1], &m)
+		if strings.HasPrefix(mode, "crash") {
+			fakeTab(out, mode, raw)
+			continue
+		}
 		switch m.Method {
 		case "Browser.getVersion":
 			b, _ := json.Marshal(map[string]any{"id": m.ID, "result": map[string]any{"product": "Fake/1"}})
@@ -124,5 +128,50 @@ func TestForBrowserPicksTheProvedEntry(t *testing.T) {
 	if len(saved) < 2 || saved[0].Browser != "Chrome/152.0.7977.75" || saved[1].Browser != "Chrome/159.0.8154.112" ||
 		!sameBuild(saved[0], saved[1]) {
 		t.Fatal(saved)
+	}
+}
+
+var evaluations int
+
+// fakeTab answers a render's commands for one tab (target T1, session S1)
+// and, at the second layout poll, makes the tab fail as mode says:
+// crash-inspector (Inspector.targetCrashed), crash-detach
+// (Target.detachedFromTarget) or crash-exit (the browser exits).
+func fakeTab(out *os.File, mode string, raw []byte) {
+	var m struct {
+		ID     int64  `json:"id"`
+		Method string `json:"method"`
+	}
+	_ = json.Unmarshal(raw[:len(raw)-1], &m)
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		_, _ = out.Write(append(b, 0))
+	}
+	result := map[string]any{}
+	switch m.Method {
+	case "Browser.getVersion":
+		result = map[string]any{"product": "Fake/1"}
+	case "Target.createTarget":
+		result = map[string]any{"targetId": "T1"}
+	case "Target.attachToTarget":
+		result = map[string]any{"sessionId": "S1"}
+	case "Runtime.evaluate":
+		result = map[string]any{"result": map[string]any{"value": ""}}
+		evaluations++
+	}
+	send(map[string]any{"id": m.ID, "result": result})
+	if m.Method == "Browser.close" {
+		os.Exit(0)
+	}
+	if m.Method == "Runtime.evaluate" && evaluations == 2 {
+		os.Stderr.WriteString("[1:1:fake:FATAL] Received signal 11 SEGV_MAPERR 000000000000\n")
+		switch mode {
+		case "crash-inspector":
+			send(map[string]any{"method": "Inspector.targetCrashed", "sessionId": "S1", "params": map[string]any{}})
+		case "crash-detach":
+			send(map[string]any{"method": "Target.detachedFromTarget", "params": map[string]any{"sessionId": "S1", "targetId": "T1"}})
+		case "crash-exit":
+			os.Exit(1)
+		}
 	}
 }

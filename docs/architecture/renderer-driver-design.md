@@ -231,6 +231,19 @@ change; the manifest records the driver version instead of the CLI chunk.
   (the planned derived unit PDFs), with derived outputs bound to the primary
   unit PDF digest and the appearance set digest.
 
+## Failure contract
+
+A render's deadline (`Options.Timeout`) bounds every browser command, but a
+render never waits for it when the work cannot finish: if the tab's
+renderer crashes or the tab detaches (`Inspector.targetCrashed`,
+`Target.targetCrashed`, `Target.detachedFromTarget`), or the browser exits
+or its pipe closes, every pending wait is cancelled at once and `Render`
+returns a `*CrashError` naming the stage (target, navigate, layout,
+extract, print or appearances) with the browser's last output, which holds
+Chrome's crash line (for example `Received signal 11 SEGV_MAPERR`). The tab
+is closed with a bounded wait; other renders on the same browser continue
+while the browser runs. There are no automatic retries; callers decide.
+
 ## Browser and renderer pinning
 
 * The driver drives **Chrome for Testing** at a pinned version. Other
