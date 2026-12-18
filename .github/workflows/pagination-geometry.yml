@@ -35,9 +35,9 @@ on:
         options: ['none', 'svg', 'png']
         default: 'none'
       mode:
-        description: research (geometry-change probe), production (no probe) or profile (probe plus print profile)
+        description: research (geometry-change probe), production (no probe), profile (probe plus print profile) or draft (production, untagged, DRAFT ONLY)
         type: choice
-        options: ['research', 'production', 'profile']
+        options: ['research', 'production', 'profile', 'draft']
         default: 'research'
       dpi:
         description: Resolution of the full-page color raster comparison of every page
@@ -50,9 +50,9 @@ on:
         options: ['1', '2', '3']
         default: '1'
       lanes:
-        description: Tabs that lay out the same publication and share the derived prints
+        description: Tabs that lay out the same publication and share the derived prints (1v2 = one, and two for comparison)
         type: choice
-        options: ['1', '2', '3']
+        options: ['1', '2', '3', '1v2']
         default: '1'
 
 permissions:
@@ -111,6 +111,9 @@ jobs:
         run: |
           flags=()
           if [ "$MODE" = "production" ]; then flags+=(--no-probe); fi
+          if [ "$MODE" = "draft" ]; then flags+=(--no-probe --untagged-draft); fi
+          lanes="$LANES"
+          if [ "$LANES" = "1v2" ]; then lanes=1; flags+=(--compare-lanes 2); fi
           if [ "$MODE" = "profile" ]; then flags+=(--print-profile); fi
           others="sepia,ember,frost"
           if [ "$THEMES" = "two" ]; then others=""; fi
@@ -118,7 +121,7 @@ jobs:
           if [ -n "$others" ]; then themes="$themes,$others"; fi
           python3 examples/pagination/geometry.py --browser "$CHROME" --out build/geometry \
             --scale "$SCALE" --chapters "$CHAPTERS" --themes "$themes" --theme-style "$STYLE" \
-            --themed-images "$THEMED" --dpi "$DPI" --samples "$SAMPLES" --lanes "$LANES" "${flags[@]}"
+            --themed-images "$THEMED" --dpi "$DPI" --samples "$SAMPLES" --lanes "$lanes" "${flags[@]}"
       - name: Summary
         if: always()
         run: |
@@ -146,5 +149,6 @@ jobs:
             build/geometry/*/*.log
             build/geometry/*/*.preflight.json
             build/geometry/compare/
+            build/geometry/compare-alt/
             build/geometry/derived/print-profile/*.pdf
             build/geometry/derived/print-profile/*.txt

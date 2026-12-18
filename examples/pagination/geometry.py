@@ -307,6 +307,10 @@ def main():
                         help="production path: skip the deliberate geometry-change control")
     parser.add_argument("--lanes", type=int, choices=range(1, 5), default=1,
                         help="tabs that lay out the same publication and share the derived prints")
+    parser.add_argument("--compare-lanes", type=int, choices=range(1, 5),
+                        help="also time and verify the derived run with this many lanes, on the same runner")
+    parser.add_argument("--untagged-draft", action="store_true",
+                        help="DRAFT ONLY: print every appearance untagged (no structure tree)")
     parser.add_argument("--print-profile", action="store_true",
                         help="time and compare extra print variants after the derived prints")
     parser.add_argument("--inventory", action="store_true",
@@ -326,7 +330,8 @@ def main():
     out.mkdir()
     report = dict(schema_version=2, scale=args.scale, chapters=args.chapters, renderer=RENDERER,
                   themes=themes, primary=primary, derived=others, theme_style=args.theme_style,
-                  themed_images=args.themed_images, probe=args.probe, lanes=args.lanes, port=args.port,
+                  themed_images=args.themed_images, probe=args.probe, lanes=args.lanes,
+                  compare_lanes=args.compare_lanes, untagged_draft=args.untagged_draft, port=args.port,
                   chunk=CHUNK[0], chunk_sha256=CHUNK[1], dpi=args.dpi, stages=[], passed=False)
     try:
         report["identity"] = benchmark.identity(args.browser)
@@ -368,14 +373,22 @@ def main():
         render(out / "warmup", warm, args)
         report["warmup_seconds"] = stage(warm)["seconds"]
 
-        def derived_spec(path, profile=False):
+        def derived_spec(path, profile=False, lanes=None):
             return dict(chunk=CHUNK[0], sha256=CHUNK[1], paint=PAINT_PATTERN, fingerprint=True,
                         report=str(path / "pl4-run.json"),
                         inventory=dict(path=str(path / "inventory.json"), html_pages=4) if args.inventory else None,
                         derived=[dict(theme=t, output=str(path / f"{t}.pdf"), transform=transforms[t])
                                  for t in others if t in transforms] + ([PROBE] if args.probe else []),
                         print_profile=dict(dir=str(path / "print-profile")) if profile else None,
-                        lanes=args.lanes, production=not args.probe)
+                        lanes=lanes or args.lanes, production=not args.probe, untagged=args.untagged_draft)
+
+        def copy_derived(path):
+            path.mkdir(parents=True)
+            names = list(report["prepare"]["derived"]["sources"])
+            names += [n for t in transforms.values() for n in t["images"].values()]
+            for file in names:
+                (path / file).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(out / "derived" / file, path / file)
 
         def check_hook(path, hook):
             geometry_pages = (hook["primary"]["geometry"] or {}).get("pages")
@@ -389,8 +402,18 @@ def main():
             return None
         # Independent controls, then one layout with derived prints.
         controls = {}
-        order = [primary, "derived", *others]
+        order = [primary, "derived", *others] + (["alt"] if args.compare_lanes else [])
         for item in order:
+            if item == "alt":
+                # The same derived run with another lane count, verified below.
+                path = out / "derived-alt"
+                copy_derived(path)
+                record = report.setdefault("alt_run", dict(stages=[]))
+                render(path, record, args, derived_spec(path, lanes=args.compare_lanes))
+                record["hook"] = hook = json.loads((path / "pl4-run.json").read_text())
+                check_hook(path, hook)
+                benchmark.save(out / "report.json", report)
+                continue
             if item == "derived":
                 path = out / "derived"
                 record = report.setdefault("derived_run", dict(stages=[]))
@@ -424,6 +447,16 @@ def main():
                 report["equivalence"][theme] = equivalence(controls[theme], produced, out / "compare" / theme,
                                                            args.dpi)
             benchmark.save(out / "report.json", report)
+        if args.compare_lanes:
+            alt = out / "derived-alt"
+            report["alt_equivalence"] = {}
+            for theme in themes:
+                produced = alt / ("book.pdf" if theme == primary else f"{theme}.pdf")
+                if produced.exists():
+                    preflight(alt, produced, report["alt_run"], args)
+                    report["alt_equivalence"][theme] = equivalence(controls[theme], produced,
+                                                                   out / "compare-alt" / theme, args.dpi)
+            benchmark.save(out / "report.json", report)
         if args.print_profile:
             report["print_profile"] = print_profile(derived_dir / "print-profile", report["derived_run"]["hook"])
         # Further timing samples in rotated order; sources are copied, outputs
@@ -432,18 +465,18 @@ def main():
         for i in range(1, args.samples):
             sample = {}
             for item in order[i % len(order):] + order[:i % len(order)]:
-                name = "derived" if item == "derived" else f"control-{item}"
                 path = out / f"sample{i}" / item
-                path.mkdir(parents=True)
-                names = list(report["prepare"][name]["sources"])
-                if item == "derived":
-                    names += [n for t in transforms.values() for n in t["images"].values()]
-                for file in names:
-                    (path / file).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(out / name / file, path / file)
+                derived = item in ("derived", "alt")
+                if derived:
+                    copy_derived(path)
+                else:
+                    path.mkdir(parents=True)
+                    for file in report["prepare"][f"control-{item}"]["sources"]:
+                        shutil.copy2(out / f"control-{item}" / file, path / file)
                 record = dict(stages=[])
-                render(path, record, args, derived_spec(path) if item == "derived" else None)
-                if item == "derived":
+                spec = derived_spec(path, lanes=args.compare_lanes if item == "alt" else None) if derived else None
+                render(path, record, args, spec)
+                if derived:
                     hook = json.loads((path / "pl4-run.json").read_text())
                     check_hook(path, hook)
                     missing = [t for t in transforms if not (path / f"{t}.pdf").exists()]
@@ -457,7 +490,9 @@ def main():
         report["timing"] = timing(report, themes, transforms)
         report["passed"] = (all(c["accepted"] for c in report["contracts"].values())
                             and set(report["equivalence"]) == set(themes)
-                            and all(e["passed"] for e in report["equivalence"].values()))
+                            and all(e["passed"] for e in report["equivalence"].values())
+                            and (not args.compare_lanes or (set(report["alt_equivalence"]) == set(themes) and all(
+                                e["passed"] for e in report["alt_equivalence"].values()))))
     finally:
         benchmark.save(out / "report.json", report)
     if not report["passed"]:
@@ -487,15 +522,25 @@ def timing(report, themes, transforms):
     first = dict(separate={t: stage(report["controls"][t])["seconds"] for t in themes},
                  derived=stage(report["derived_run"])["seconds"],
                  hook=hook_totals(report["derived_run"]["hook"]["events"]))
-    runs = [first] + [dict(separate={t: s[t]["seconds"] for t in themes}, derived=s["derived"]["seconds"],
-                           hook=hook_totals(s["derived"]["hook_events"]))
-                      for s in report.get("samples", [])]
+    if "alt_run" in report:
+        first["alt"] = stage(report["alt_run"])["seconds"]
+        first["alt_hook"] = hook_totals(report["alt_run"]["hook"]["events"])
+    runs = [first]
+    for s in report.get("samples", []):
+        run = dict(separate={t: s[t]["seconds"] for t in themes}, derived=s["derived"]["seconds"],
+                   hook=hook_totals(s["derived"]["hook_events"]))
+        if "alt" in s:
+            run.update(alt=s["alt"]["seconds"], alt_hook=hook_totals(s["alt"]["hook_events"]))
+        runs.append(run)
     for r in runs:
         r["separate_total"] = sum(r["separate"].values())
         r["pipeline"] = r["derived"] + sum(r["separate"][t] for t in refused)
-    median = {k: statistics.median(r[k] for r in runs) for k in ("separate_total", "derived", "pipeline")}
+    keys = ("separate_total", "derived", "pipeline") + (("alt",) if "alt" in first else ())
+    median = {k: statistics.median(r[k] for r in runs) for k in keys}
     median["saving"] = median["separate_total"] - median["pipeline"]
     median["saving_fraction"] = median["saving"] / median["separate_total"]
+    if "alt" in median:
+        median["alt_saving_fraction"] = (median["separate_total"] - median["alt"]) / median["separate_total"]
     return dict(samples=len(runs), per_sample=runs, median=median, refused=refused,
                 separate_phases={t: stage(report["controls"][t]).get("phase_seconds") for t in themes},
                 derived_phases=stage(report["derived_run"]).get("phase_seconds"))
