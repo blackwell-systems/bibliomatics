@@ -58,20 +58,63 @@ const fingerprintScript = `(function (selector) {
 })`
 
 // transformScript replaces every sentinel in every inline style value of the
-// laid-out pages and in every CSSOM rule of the viewer document (the
-// renderer keeps paint it cannot write inline, such as ::marker, in style
-// rules), swaps theme images, records an undo log and reports any sentinel
+// laid-out pages and in every CSSOM rule of the viewer document, matching
+// sentinel colors by value as well as by text (the renderer writes list
+// marker colors into a custom property, --viv-marker-color, in its own
+// serialization, which the browser keeps as written), swaps theme images, records an undo log and reports any sentinel
 // left in inline values, style rules or computed paint values of elements
 // and their ::marker, ::before, ::after and ::first-letter boxes.
 const transformScript = `(async function ({ selector, replace, images, sentinels }) {
   const pages = [...document.querySelectorAll(selector)];
   const undo = window.__bibliomaticsUndo = [];
+  // Sentinel colors are also matched by value: the renderer may write a
+  // color in another form (for example "rgb(1,2,3)" or hex in a custom
+  // property such as the one it uses for list markers), which the browser
+  // keeps as written.
+  const key = (r, g, b) => r + "," + g + "," + b;
+  const colorTo = new Map(), sentinelColors = new Set();
+  const asRGB = /^rgb\((\d+), (\d+), (\d+)\)$/;
+  for (const [from, to] of replace) {
+    const m = asRGB.exec(from);
+    if (m) colorTo.set(key(m[1], m[2], m[3]), to);
+  }
+  for (const s of sentinels) {
+    const m = asRGB.exec(s);
+    if (m) sentinelColors.add(key(m[1], m[2], m[3]));
+  }
+  const colorToken = /rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)\s*(?:[,\/]\s*([\d.]+)(%?)\s*)?\)|#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_-])/g;
+  const tokenKey = (r, g, b, a, pct, hex) => {
+    if (a !== undefined && Number(a) !== (pct ? 100 : 1)) return null;
+    if (hex !== undefined) {
+      const h = hex.length === 3 ? hex.replace(/./g, (c) => c + c) : hex;
+      return key(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16));
+    }
+    return key(Number(r), Number(g), Number(b));
+  };
   const swap = (v) => {
     let out = v;
     for (const [from, to] of replace) if (out.includes(from)) out = out.split(from).join(to);
-    return out;
+    return out.replace(colorToken, (tok, r, g, b, a, pct, hex) => {
+      const k = tokenKey(r, g, b, a, pct, hex);
+      return k !== null && colorTo.has(k) ? colorTo.get(k) : tok;
+    });
   };
-  const has = (v) => sentinels.some((s) => v.includes(s));
+  // Detection ignores alpha: a sentinel's channels at any opacity remain.
+  const anyColor = /rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)|#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])/g;
+  const has = (v) => {
+    if (sentinels.some((s) => v.includes(s))) return true;
+    for (const m of v.matchAll(anyColor)) {
+      let k;
+      if (m[4] !== undefined) {
+        const h = m[4].length <= 4 ? m[4].replace(/./g, (c) => c + c) : m[4];
+        k = key(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16));
+      } else {
+        k = key(Number(m[1]), Number(m[2]), Number(m[3]));
+      }
+      if (sentinelColors.has(k)) return true;
+    }
+    return false;
+  };
   let replaced = 0, replacedRules = 0;
   for (const page of pages) {
     for (const el of [page, ...page.querySelectorAll("*")]) {
