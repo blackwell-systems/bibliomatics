@@ -1170,7 +1170,7 @@ jobs:
         if: always()
         run: |
           # Units renders measure every destination target before printing
-          # (positionsScript, internal/units/pagemap.go). Print the cold
+          # (driver.TargetTopsScript). Print the cold
           # control's edition with the driver twice without and once with
           # that measurement: the measured print must equal both plain ones
           # but for /ID, dates and the renderer's structure node IDs (which
@@ -1178,9 +1178,8 @@ jobs:
           test -f build/units/control/run0/book.html || { echo "::error::no control edition"; exit 1; }
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
-          awk '/^const positionsScript = `/ {f = 1; sub(/^const positionsScript = `/, ""); print; next}
-               f && /^}`$/ {print "}"; exit} f {print}' internal/units/pagemap.go > build/positions.js
-          { printf '('; cat build/positions.js; printf ')()'; } > build/measure.js
+          awk '/^const TargetTopsScript = `/ {f = 1; sub(/^const TargetTopsScript = `/, ""); print; next}
+               f && /^}\)\(\)`$/ {print "})()"; exit} f {print}' internal/driver/targets.go > build/measure.js
           mkdir -p build/units/equiv
           for v in plain plain2 measured; do
             extra=(); [ "$v" = measured ] && extra=(--inspect build/measure.js)

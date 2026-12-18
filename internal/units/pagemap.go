@@ -21,7 +21,7 @@ type pageMap struct {
 	// Targets records, for every element the renderer can name as a
 	// destination (an id in its viv-id- form), its page (0-based) and its
 	// top and left relative to its page, in unscaled CSS px at full
-	// precision (positionsScript): what assembly writes the edition's
+	// precision (driver.TargetTopsScript): what assembly writes the edition's
 	// destination views from (views.go).
 	Targets json.RawMessage `json:"targets,omitempty"`
 }
@@ -31,33 +31,6 @@ func pageMapPath(render string) string { return render + ".pages.json" }
 // inspectScript runs after layout: the folio map (folioScript) and the
 // selector impact of materialized page references (impactScript).
 const inspectScript = `(async () => ({folios: %s, impact: await (%s)(), targets: (%s)()}))()`
-
-// positionsScript lists every element with a viv-id- id inside a page
-// container: [id, page index, top, left], relative to the page container
-// in unscaled CSS px (the viewer may scale the spread on screen).
-const positionsScript = `() => {
-  // Measure under the viewer's print rules for page containers (its
-  // @media print block), as Chrome lays them out when it prints: the raw
-  // top and left of every target relative to its page container.
-  const style = document.createElement("style");
-  style.textContent = "[data-vivliostyle-outer-zoom-box],[data-vivliostyle-spread-container]{width:100%!important;height:100%!important}" +
-    "[data-vivliostyle-spread-container]{--viv-outputScale:1!important;--viv-devicePixelRatio:1!important;zoom:normal!important;transform:none!important}" +
-    "[data-vivliostyle-spread-container] [data-vivliostyle-page-container]{zoom:var(--viv-outputPixelRatio,1);" +
-    "transform:matrix(calc(1 / var(--viv-outputPixelRatio,1)),0,5e-324,calc(1 / var(--viv-outputPixelRatio,1)),0,0);" +
-    "transform-origin:left top;display:block!important}";
-  document.head.appendChild(style);
-  const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
-  const out = [];
-  pages.forEach((p, i) => {
-    const pr = p.getBoundingClientRect();
-    for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
-      const r = el.getBoundingClientRect();
-      out.push([el.id, i, r.top - pr.top, r.left - pr.left, r.height, pr.height]);
-    }
-  });
-  style.remove();
-  return out;
-}`
 
 // impactScript checks that materialized page-reference markup changes no
 // selector match beyond its own generated rules: it parses the unit's

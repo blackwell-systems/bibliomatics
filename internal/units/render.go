@@ -674,10 +674,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// Each render also records which pages print the folio box (see
 	// pageMap), beside its cache entry; a cache entry without it renders again.
 	// It also records every destination target's top on its page, in
-	// unscaled CSS px (positionsScript: the viewer's print rules for page
-	// containers applied for the measurement and removed before the print),
-	// from which assembly writes the edition's destination views.
-	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, positionsScript)
+	// unscaled CSS px (driver.TargetTopsScript: the viewer's print rules for
+	// page containers applied for the measurement and removed before the
+	// print), from which assembly writes the edition's destination views.
+	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, strings.TrimSuffix(driver.TargetTopsScript, "()"))
 	var batch func(jobs []job, force bool) (map[string]unitResult, error)
 	// complete reads a cached render's page map and, for a Set render, the
 	// set record and every appearance's PDF; anything missing is an error.
