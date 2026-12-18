@@ -38,12 +38,16 @@ const positionsScript = `() => {
   const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
   const out = [];
   pages.forEach((p, i) => {
+    // The viewer shows one page at a time on screen; show each while it is measured.
+    const shown = p.style.getPropertyValue("display"), priority = p.style.getPropertyPriority("display");
+    p.style.setProperty("display", "block", "important");
     const pr = p.getBoundingClientRect();
     const scale = p.offsetHeight ? pr.height / p.offsetHeight : 1;
     for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
       const r = el.getBoundingClientRect();
-      out.push([el.id, i, (r.top - pr.top) / scale, (r.left - pr.left) / scale]);
+      out.push([el.id, i, (r.top - pr.top) / scale, (r.left - pr.left) / scale, r.height / scale]);
     }
+    p.style.setProperty("display", shown, priority);
   });
   return out;
 }`
