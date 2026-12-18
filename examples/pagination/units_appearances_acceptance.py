@@ -32,10 +32,26 @@ THEMES = appearances_acceptance.THEMES
 FILES = ("book.html", "layout.css", "base.css", "targets.json")
 
 
+MARKER_CSS = """
+/* PL3 x PL4 units: ordered list markers painted by a role */
+.olist li::marker { color: var(--hyperlink); }
+"""
+
+
+def markers(path):
+    """An ordered list in the first chapter whose markers take a role's colour."""
+    lines = (path / "book.adoc").read_text().split("\n")
+    at = edits.after_first_station(lines, 0)
+    steps = [". Calibrate the gauge.", ". Record the reading.", ". Compare it with the reference.", ""]
+    (path / "book.adoc").write_text("\n".join(lines[:at] + steps + lines[at:]))
+    (path / "layout.css").write_text((path / "layout.css").read_text() + MARKER_CSS)
+
+
 def prepare(path, assets, scale, theme, chapters, edit):
     """One theme's converted edition, as geometry.prepare in the roles style, with an optional edit."""
     path.mkdir(parents=True)
     geometry.sources(path, assets, scale, theme, chapters, "roles")
+    markers(path)
     edits.apply(path, edit, chapters)
     env = dict(os.environ, BOOKTOOL_PRINT_INDEX_TARGETS=str(path / "targets.json"))
     subprocess.run(["asciidoctor", "--failure-level", "WARN", "-r", str(assets / "print_index.rb"), "-a",
