@@ -71,9 +71,6 @@ func TestRenderAddsNothingAtWorkspaceRoot(t *testing.T) {
 	if got := strings.Join(entries(t, string(root)), ","); got != "build,input" {
 		t.Fatalf("workspace root holds %s; a render may add only its output directory", got)
 	}
-	if got := strings.Join(entries(t, filepath.Join(string(root), "build")), ","); got != "out,out.cache.json,out.cache.lock" {
-		t.Fatalf("output directory holds %s", got)
-	}
 }
 
 func TestRenderRefusesInputAtOutputLock(t *testing.T) {

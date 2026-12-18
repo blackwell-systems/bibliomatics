@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -62,4 +63,14 @@ func TestOutputLockHonorsLegacyRootLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
+}
+
+func TestOutputLockBesideCacheMetadata(t *testing.T) {
+	root, req := renderFixture(t)
+	if _, err := Render(context.Background(), root, req, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(entries(t, filepath.Join(string(root), "build")), ","); got != "out,out.cache.json,out.cache.lock" {
+		t.Fatalf("output directory holds %s", got)
+	}
 }
