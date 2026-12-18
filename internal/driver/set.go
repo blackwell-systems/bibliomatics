@@ -39,11 +39,12 @@ type Derived struct {
 
 // Checks is what the in-page transform reports.
 type Checks struct {
-	Replaced     int      `json:"replaced"`
-	Images       int      `json:"images"`
-	ImageErrors  []string `json:"image_errors"`
-	Residue      []string `json:"residue"`
-	ResidueCount int      `json:"residue_count"`
+	Replaced      int      `json:"replaced"`
+	ReplacedRules int      `json:"replaced_rules"`
+	Images        int      `json:"images"`
+	ImageErrors   []string `json:"image_errors"`
+	Residue       []string `json:"residue"`
+	ResidueCount  int      `json:"residue_count"`
 }
 
 // Fingerprint identifies the laid-out geometry.

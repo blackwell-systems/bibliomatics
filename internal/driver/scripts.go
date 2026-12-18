@@ -58,8 +58,11 @@ const fingerprintScript = `(function (selector) {
 })`
 
 // transformScript replaces every sentinel in every inline style value of the
-// laid-out pages, swaps theme images, records an undo log and reports any
-// sentinel left in inline or computed paint values.
+// laid-out pages and in every CSSOM rule of the viewer document (the
+// renderer keeps paint it cannot write inline, such as ::marker, in style
+// rules), swaps theme images, records an undo log and reports any sentinel
+// left in inline values, style rules or computed paint values of elements
+// and their ::marker, ::before, ::after and ::first-letter boxes.
 const transformScript = `(async function ({ selector, replace, images, sentinels }) {
   const pages = [...document.querySelectorAll(selector)];
   const undo = window.__bibliomaticsUndo = [];
@@ -68,7 +71,8 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
     for (const [from, to] of replace) if (out.includes(from)) out = out.split(from).join(to);
     return out;
   };
-  let replaced = 0;
+  const has = (v) => sentinels.some((s) => v.includes(s));
+  let replaced = 0, replacedRules = 0;
   for (const page of pages) {
     for (const el of [page, ...page.querySelectorAll("*")]) {
       for (const p of [...el.style]) {
@@ -80,6 +84,36 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
         el.style.setProperty(p, next, priority);
         replaced++;
       }
+    }
+  }
+  // Every style rule reachable from the document's sheets, nested rules
+  // (media, supports, layer, nesting, page margins) included.
+  const sheets = [...document.styleSheets, ...(document.adoptedStyleSheets || [])];
+  const rules = [];
+  const collect = (list) => {
+    for (const rule of list || []) {
+      rules.push(rule);
+      let nested = null;
+      try { nested = rule.cssRules; } catch (e) { nested = null; }
+      if (nested) collect(nested);
+    }
+  };
+  for (const sheet of sheets) {
+    let list = null;
+    try { list = sheet.cssRules; } catch (e) { list = null; }
+    collect(list);
+  }
+  for (const rule of rules) {
+    const style = rule.style;
+    if (!style) continue;
+    for (const p of [...style]) {
+      const v = style.getPropertyValue(p);
+      const next = swap(v);
+      if (next === v) continue;
+      const priority = style.getPropertyPriority(p);
+      undo.push(["style", style, p, v, priority, true]);
+      style.setProperty(p, next, priority);
+      replacedRules++;
     }
   }
   const keys = Object.keys(images || {}).sort((a, b) => b.length - a.length);
@@ -97,27 +131,40 @@ const transformScript = `(async function ({ selector, replace, images, sentinels
   const errors = (await Promise.all(loads)).filter(Boolean);
   const residue = [];
   let count = 0;
-  const has = (v) => sentinels.some((s) => v.includes(s));
+  const report = (text) => { count++; if (residue.length < 20) residue.push(text); };
   const paint = ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color",
     "border-left-color", "outline-color", "text-decoration-color", "text-emphasis-color", "column-rule-color",
     "caret-color", "-webkit-text-stroke-color", "-webkit-text-fill-color", "fill", "stroke", "stop-color",
     "flood-color", "lighting-color", "box-shadow", "text-shadow", "color-scheme", "opacity", "stroke-width"];
+  const checkStyle = (cs, where) => {
+    for (const p of paint) {
+      const v = cs.getPropertyValue(p);
+      if (v && has(v)) report(where + " " + p + ": " + v);
+    }
+  };
+  for (const rule of rules) {
+    if (rule.style && has(rule.style.cssText)) report("rule " + (rule.selectorText || rule.cssText.slice(0, 60)));
+  }
   for (const page of pages) {
     for (const el of [page, ...page.querySelectorAll("*")]) {
       for (const p of [...el.style]) {
         const v = el.style.getPropertyValue(p);
-        if (has(v)) { count++; if (residue.length < 20) residue.push("inline " + el.localName + " " + p + ": " + v); }
+        if (has(v)) report("inline " + el.localName + " " + p + ": " + v);
       }
     }
     for (const el of page.querySelectorAll("[data-vivliostyle-bleed-box], [data-vivliostyle-bleed-box] *")) {
       const cs = getComputedStyle(el);
-      for (const p of paint) {
-        const v = cs.getPropertyValue(p);
-        if (v && has(v)) { count++; if (residue.length < 20) residue.push("computed " + el.localName + " " + p + ": " + v); }
+      checkStyle(cs, "computed " + el.localName);
+      if (cs.display.includes("list-item")) checkStyle(getComputedStyle(el, "::marker"), "computed " + el.localName + "::marker");
+      for (const pseudo of ["::before", "::after", "::first-letter"]) {
+        const ps = getComputedStyle(el, pseudo);
+        if (pseudo === "::first-letter" || (ps.content && ps.content !== "none" && ps.content !== "normal")) {
+          checkStyle(ps, "computed " + el.localName + pseudo);
+        }
       }
     }
   }
-  return { replaced, images: swapped, image_errors: errors, residue, residue_count: count };
+  return { replaced, replaced_rules: replacedRules, images: swapped, image_errors: errors, residue, residue_count: count };
 })`
 
 // restoreScript undoes the last transform.
@@ -126,8 +173,9 @@ const restoreScript = `(async () => {
   const loads = [];
   for (const entry of undo.reverse()) {
     if (entry[0] === "style") {
-      const [, el, p, value, priority] = entry;
-      if (value === "") el.style.removeProperty(p); else el.style.setProperty(p, value, priority);
+      const [, target, p, value, priority, isRule] = entry;
+      const style = isRule ? target : target.style;
+      if (value === "") style.removeProperty(p); else style.setProperty(p, value, priority);
     } else {
       const [, img, src] = entry;
       img.setAttribute("src", src);
