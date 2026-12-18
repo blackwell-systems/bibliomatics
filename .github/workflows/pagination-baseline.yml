@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade', 'incremental']
+        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade', 'incremental', 'stress']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -837,3 +837,123 @@ jobs:
             build/incremental/summary.jsonl
             build/incremental/faults.json
             build/incremental/interrupted.txt
+
+  # PL2 stress cases on assembled units with start-independent units and a
+  # folio overlay: body cross-references that print target pages, a page
+  # count change, moved forward and backward targets, a digit-width
+  # transition that grows a unit, and a reconciliation bound that must refuse
+  # and fall back to the sequential render.
+  stress:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'stress'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      RENDERER: ${{ inputs.renderer }}
+      WORKERS: ${{ inputs.unit_workers }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and the pinned renderer
+        run: |
+          if [ "$RENDERER" != "11.6.1" ]; then echo "::error::the stress cases use renderer 11.6.1 (--browser-url)"; exit 1; fi
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Render the stress fixture control and cold units
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          mkdir build/stress
+          bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer 11.6.1 --xrefs pages --stable-index-ids "$@"; }
+          units=(--layout units-assembled --split part --workers "$WORKERS" --unit-browser shared --unit-folios overlay)
+          bench --out build/stress/base-monolithic --layout monolithic
+          bench --out build/stress/cold "${units[@]}" --unit-cache build/stress/cache-cold \
+            --reference build/stress/base-monolithic/run0/book.pdf
+          cp -a build/stress/cache-cold build/stress/cache-noop
+          bench --out build/stress/noop "${units[@]}" --unit-cache build/stress/cache-noop \
+            --reference build/stress/base-monolithic/run0/book.pdf
+      - name: Render each stress edit against a clean monolithic render of it
+        run: |
+          bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer 11.6.1 --xrefs pages --stable-index-ids "$@"; }
+          units=(--layout units-assembled --split part --workers "$WORKERS" --unit-browser shared --unit-folios overlay)
+          status=0
+          for edit in grow xref-move digits; do
+            bench --out "build/stress/$edit-monolithic" --layout monolithic --edit "$edit" || { status=1; continue; }
+            cp -a build/stress/cache-cold "build/stress/cache-$edit"
+            bench --out "build/stress/$edit" "${units[@]}" --edit "$edit" --unit-cache "build/stress/cache-$edit" \
+              --reference "build/stress/$edit-monolithic/run0/book.pdf" || status=1
+          done
+          # A bound of one round cannot reconcile the digit edit: refuse and render sequentially.
+          cp -a build/stress/cache-cold build/stress/cache-bounded
+          bench --out build/stress/digits-bounded "${units[@]}" --edit digits --max-iterations 1 \
+            --unit-cache build/stress/cache-bounded --reference build/stress/digits-monolithic/run0/book.pdf || status=1
+          exit "$status"
+      - name: Summarize and require equivalence or a recorded refusal
+        if: always()
+        run: |
+          cd build/stress
+          for out in */report.json; do
+            jq -c '{out: input_filename, edit, layout, equivalent, pages: .runs[0].pages, seconds: .runs[0].seconds,
+              render: [.runs[0].stages[] | select(.stage | startswith("render")) | .seconds],
+              units: (if .layout == "units-assembled" and .runs[0].units_wall_seconds then (.runs[0].units_wall_seconds + .runs[0].assembly.seconds) else null end),
+              rendered: .runs[0].incremental.rendered_finals, renders: .runs[0].incremental.renders,
+              iterations: .runs[0].schedule.iterations, fallback: .runs[0].incremental.fallback,
+              digit_width_changes: .runs[0].incremental.digit_width_changes,
+              lengths: [.runs[0].units[]? | .length],
+              tagging: (.runs[0].tagging | {passed, roles_match}),
+              reasons: [.runs[0].incremental.events[]? | select(.status == "rendered") | "\(.kind) \(.document): \(.reasons | join(", "))"],
+              findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out" | tee -a summary.jsonl
+          done
+          ok() { jq -e "$1" "$2/report.json" > /dev/null || { echo "::error::$2: $1"; failed=1; }; }
+          failed=0
+          for run in cold noop grow xref-move digits; do
+            ok '.equivalent and .runs[0].incremental.fallback == null and .runs[0].incremental.unexplained == []' "$run"
+            ok '.runs[0].tagging.passed and .runs[0].tagging.roles_match' "$run"
+            ok '.processes.leftover == [] and .processes.remaining == []' "$run"
+          done
+          ok '.runs[0].incremental.renders == 0' noop
+          ok '.runs[0].incremental.upstream_reused' grow
+          # Moving two calibration targets re-renders only the units that hold or print them.
+          ok '(.runs[0].incremental.rendered_finals | length) <= 2' xref-move
+          ok '.runs[0].incremental.fallback != null and .equivalent' digits-bounded
+          if [ "$SCALE" -ge 500 ]; then
+            # The probes' target crosses from two to three digits and their unit grows by two pages.
+            ok '.runs[0].incremental.digit_width_changes > 0 and (.runs[0].schedule.iterations | length) >= 2' digits
+            jq -e --slurpfile c cold/report.json '.runs[0].units[2].length == $c[0].runs[0].units[2].length + 2' \
+              digits/report.json > /dev/null || { echo "::error::digits: the probe unit did not grow by two pages"; failed=1; }
+          fi
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl2-stress-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/stress/*/report.json
+            build/stress/*/run0/*.json
+            build/stress/*/run0/*.log
+            build/stress/*/run0/book.pdf
+            build/stress/*/run0/book.html
+            build/stress/summary.jsonl

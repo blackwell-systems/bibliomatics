@@ -44,6 +44,7 @@ import incremental
 import logical
 import partition
 import tagging
+import xrefs
 from profile_run import measure as measured
 
 STYLE = ("<style>.tbk-unit-target { visibility: hidden; }\n"
@@ -152,13 +153,67 @@ def literal_css(css):
     return out
 
 
+def page_users(items):
+    """Units that print page numbers of link targets: contents, index and body page references."""
+    return [i for i, text in enumerate(items.values())
+            if 'id="toc"' in text or 'class="tbk-index-page"' in text or xrefs.users(text)]
+
+
 def consumers(items):
     """Units that print page numbers of link targets; only the first and last."""
-    found = [i for i, text in enumerate(items.values())
-             if 'id="toc"' in text or 'class="tbk-index-page"' in text]
+    found = page_users(items)
     if not set(found) <= {0, len(items) - 1}:
-        raise ValueError("page references outside the first and last unit")
+        raise ValueError("page references outside the first and last unit need --unit-folios overlay")
     return found
+
+
+SPANS = re.compile(r'<span class="(?:pageref|tbk-digit-box)">.*?</span>', re.S)
+
+
+def printing(text):
+    """[(start, end)] of the text whose links print their target's page.
+
+    The contents list, page-reference and digit-probe spans; index page links
+    are recognised by their class. Other links (hidden target links, notes,
+    plain cross-references) print no page number.
+    """
+    regions = [m.span() for m in SPANS.finditer(text)]
+    toc = text.find('<div id="toc"')
+    if toc >= 0:
+        depth, at = 0, toc
+        for m in re.finditer(r"<div\b|</div>", text[toc:]):
+            depth += 1 if m.group(0) == "<div" else -1
+            if depth == 0:
+                at = toc + m.end()
+                break
+        regions.append((toc, at))
+    return regions
+
+
+class Placeholder(dict):
+    """Every target on page 8888: a provisional page number of four digits."""
+
+    def __contains__(self, key):
+        return True
+
+    def __getitem__(self, key):
+        return 8888
+
+
+def number_printed(text, pages):
+    """Like ``number`` for printing links only; returns (text, {anchor: page printed})."""
+    regions, shown = printing(text), {}
+
+    def literal(match):
+        inside = any(a <= match.start() < b for a, b in regions) or "tbk-index-page" in match.group(1)
+        if not inside:
+            return match.group(0)
+        anchor = match.group(3)
+        if anchor not in pages:
+            raise ValueError(f"no page for link target {anchor}")
+        shown[anchor] = pages[anchor]
+        return f'<a{match.group(1)} data-tbk-page="{pages[anchor]}" href="{match.group(2)}#{anchor}"'
+    return LINK.sub(literal, text), shown
 
 
 def starts(lengths):
@@ -261,7 +316,34 @@ ATTEMPTS = 3
 
 
 class Unconverged(RuntimeError):
-    """The contents length did not converge within the bound."""
+    """Page references did not converge within the bound, or cycled."""
+
+
+def reconcile(users, known, render_all, bound, names):
+    """Render page-printing units until none changes its own length or anchors.
+
+    ``users`` lists the units that print pages of link targets, the last
+    (the index) last: nothing depends on its own length. ``render_all(units)``
+    renders them with the pages implied by ``known`` (updated in place) and
+    returns their results in order. Refuses with ``Unconverged`` after
+    ``bound`` iterations, or as soon as a state repeats (a cycle). Returns
+    (results of the last iteration, per-iteration record).
+    """
+    last, seen, iterations = users[-1], set(), []
+    for attempt in range(1, bound + 1):
+        results = dict(zip(users, render_all(users)))
+        changed = [i for i in users if i != last and (results[i]["length"], results[i]["anchors"])
+                   != (known[i]["length"], known[i]["anchors"])]
+        iterations.append(dict(rendered=sorted(names[i] for i in users if results[i].get("status") == "rendered"),
+                               changed=sorted(names[i] for i in changed)))
+        known.update({i: results[i] for i in users if i != last})
+        if not changed:
+            return results, iterations
+        state = json.dumps([[known[i]["length"], sorted(known[i]["anchors"].items())] for i in sorted(known)])
+        if state in seen:
+            raise Unconverged(f"page references cycle after {attempt} iterations; use the sequential render")
+        seen.add(state)
+    raise Unconverged(f"page references did not converge in {bound} iterations; use the sequential render")
 
 
 def converge(count, workers, final, finals, known):
@@ -408,6 +490,8 @@ def incremental_record(cache, names, events, seed=()):
                                  if e["kind"] == "measure" and e["status"] == "rendered"),
         renders=sum(e["status"] == "rendered" for e in events), reuses=sum(e["status"] == "reused" for e in events),
         render_seconds=sum(e["seconds"] for e in events if e["status"] == "rendered"),
+        digit_width_changes=sum(int(m) for e in events for r in e["reasons"]
+                                for m in re.findall(r"([0-9]+) digit-width", r)),
         unexplained=[e for e in events if e["unexplained"]], events=events, fallback=None)
 
 
@@ -570,13 +654,15 @@ def build_overlay(path, record, args, cli, cache, browser=None):
     items, carried = partition.carry(items, "instrument", "h2")
     names = list(items)
     count, last = len(names), len(names) - 1
-    if consumers(items) != [0, last] or count < 3:
+    users = page_users(items)
+    if users[:1] != [0] or users[-1:] != [last] or count < 3:
         raise ValueError("folio overlay needs the contents first and the index last")
+    inner = users[1:-1]  # Body units that print pages of link targets.
     targets = incoming(items)
     base = prepare(items, targets)
     css = (path / "layout.css").read_text() + FOLIO_OFF
     literal = literal_css(css)
-    if args.port + 2 + count > 65535:
+    if args.port + 2 + 2 * count > 65535:
         raise ValueError("not enough ports above --port for every unit render")
     svg = (path / "pulse.svg").read_bytes()
     styles = [incremental.digest(css), incremental.digest(literal)]
@@ -589,13 +675,11 @@ def build_overlay(path, record, args, cli, cache, browser=None):
         return direct(i, "final", text, style, state, args.port + 1 + i)
 
     def consumer(i, known):
-        """Contents or index with the global page of every link target."""
+        """A unit that prints pages, with the global page of every printed link target."""
         lengths = [known[j]["length"] for j in range(last)]
         pages = global_pages({j: known[j] for j in range(last)}, lengths)
-        text = number(base[names[i]], pages)
-        linked = {m[2] for m in LINK.findall(text)}
-        state = dict(printed={a: p for a, p in pages.items() if a in linked})
-        return render(i, text, literal, state)
+        text, shown = number_printed(base[names[i]], pages)
+        return render(i, text, literal, dict(printed=shown))
 
     head = html[:html.index("<body")] + "<body>"
     sheets = []
@@ -621,10 +705,10 @@ def build_overlay(path, record, args, cli, cache, browser=None):
         sheets.append(dict(pages=size, status=status, seconds=stages["stages"][0]["seconds"], pdf=pdf))
         return sheets[-1]
 
-    def probe():
-        """The contents length, rendered with four-digit placeholders while the bodies render."""
-        text = LINK.sub(lambda m: f'<a{m.group(1)} data-tbk-page="8888" href="{m.group(2)}#{m.group(3)}"', base[names[0]])
-        return direct(0, "probe", text, literal, dict(printed={"*": 8888}), args.port + 2 + count)
+    def probe(i):
+        """A provisional length for a page-printing unit, with four-digit placeholder pages."""
+        text, _ = number_printed(base[names[i]], Placeholder())
+        return direct(i, "probe", text, literal, dict(printed={"*": 8888}), args.port + 2 + count + i)
 
     begin = time.monotonic()
     timeline = []
@@ -634,33 +718,33 @@ def build_overlay(path, record, args, cli, cache, browser=None):
             result = fn(*a)
             timeline.append(dict(kind=kind, unit=i, start=started, end=time.monotonic() - begin))
             return result
-        middle = list(range(1, last))
-        # The contents length is assumed from its cached PDF, or probed alongside the bodies.
-        latest = cache.latest(names[0], "final")
-        probing = None if latest else pool.submit(timed, "probe", 0, probe)
-        bodies = {i: pool.submit(timed, "body", i, render, i, base[names[i]], css) for i in middle}
+        plain = [i for i in range(1, last) if i not in inner]
+        # A page-printing unit's length is assumed from its cached PDF, or probed alongside the bodies.
+        provisional = {}
+        for i in users[:-1]:
+            latest = cache.latest(names[i], "final")
+            provisional[i] = (dict(inspect(i, latest, latest), unit="cached") if latest
+                              else pool.submit(timed, "probe", i, probe, i))
+        bodies = {i: pool.submit(timed, "body", i, render, i, base[names[i]], css) for i in plain}
         cached_sheet = cache.latest("folios.html", "sheet")
         early = None
         if cached_sheet:
             # Usually reused: start it with the bodies.
             early = pool.submit(timed, "sheet", count, folio_sheet, inspect_pages(cached_sheet))
         known = {i: future.result() for i, future in bodies.items()}
-        known[0] = (dict(inspect(0, latest, latest), unit="cached contents") if latest
-                    else dict(probing.result(), unit="probe"))
-        assumed, attempts = known[0], 0
+        for i, value in provisional.items():
+            known[i] = value if isinstance(value, dict) else dict(value.result(), unit="probe")
+        assumed, attempts = {names[i]: known[i]["length"] for i in users[:-1]}, 0
         if early is None:
             # Estimate the page count before the contents and index exist; checked below.
             index_guess = inspect_pages(cache.latest(names[last], "final")) if cache.latest(names[last], "final") else 8
             estimate = sum(known[i]["length"] for i in range(last)) + index_guess
             early = pool.submit(timed, "sheet", count, folio_sheet, sheet_size(estimate))
-        for attempts in range(1, ATTEMPTS + 1):
-            front, index = pool.map(lambda i: timed("consumer", i, consumer, i, known), (0, last))
-            if (front["length"], front["anchors"]) == (known[0]["length"], known[0]["anchors"]):
-                break
-            known[0] = front
-        else:
-            raise Unconverged("contents length did not converge; use the sequential render")
-        finals = {**known, 0: front, last: index}
+        results, iterations = reconcile(
+            users, known, lambda batch: pool.map(lambda i: timed("consumer", i, consumer, i, known), batch),
+            getattr(args, "max_iterations", 4), names)
+        attempts = len(iterations)
+        finals = {**known, last: results[last]}
         lengths = [finals[i]["length"] for i in range(count)]
         total = sum(lengths)
         chosen = early.result()
@@ -699,9 +783,9 @@ def build_overlay(path, record, args, cli, cache, browser=None):
     keep = ("unit", "length", "pages", "port", "seconds", "render", "status", "reasons")
     record.update(
         partition=dict(items=names, cross_item_links=crossing, incoming_strings=carried,
-                       exposed_targets={k: len(v) for k, v in targets.items()}, consumers=[0, last]),
+                       exposed_targets={k: len(v) for k, v in targets.items()}, consumers=users),
         schedule=dict(policy="overlay", workers=args.workers, convergence_rerenders=attempts - 1,
-                      contents_assumed=assumed["length"], timeline=sorted(timeline, key=lambda t: t["start"]),
+                      iterations=iterations, page_users=[names[i] for i in users], assumed_lengths=assumed, timeline=sorted(timeline, key=lambda t: t["start"]),
                       renders=len(timeline)),
         units=[dict({k: finals[i][k] for k in keep if k in finals[i]}, start=first[i], label=str(first[i]))
                for i in range(count)],

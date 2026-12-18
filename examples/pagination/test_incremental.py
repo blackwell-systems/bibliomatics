@@ -16,11 +16,12 @@ import time
 import unittest
 
 import edits
-from fixture import HERE, index_terms, manuscript
+from fixture import HERE, SHAPES, index_terms, manuscript
 import incremental
 import processes
 import profile_run
 import stableids
+import xrefs
 import tagging
 import assemble
 import unitplan
@@ -33,9 +34,12 @@ TOOLCHAIN = dict(renderer=dict(cli="test"), viewer_sha256="v", browser="b")
 class Edits(unittest.TestCase):
     def test_every_case_is_deterministic_and_local(self):
         for scale, chapters in ((16, 8), (100, 8), (500, 48)):
-            base = manuscript(scale, chapters)
-            k = edits.chapter(chapters)
+            plain = manuscript(scale, chapters)
+            designed = xrefs.manuscript(plain, chapters, SHAPES[chapters])
             for case in edits.CASES:
+                base = designed if case in ("xref-move", "digits") else plain
+                k = {"xref-move": edits.chapter(chapters) - 1, "digits": edits.DIGITS_CHAPTER}.get(
+                    case, edits.chapter(chapters))
                 text = edits.manuscript(base, case, chapters)
                 self.assertEqual(text, edits.manuscript(base, case, chapters))
                 if case == "style":
@@ -559,3 +563,75 @@ class Tagging(unittest.TestCase):
             result = tagging.check(Path(tmp) / "a.pdf")
             self.assertFalse(result["passed"])
             self.assertFalse(result["tagged"])
+
+
+class CrossReferences(unittest.TestCase):
+    def test_design(self):
+        text = xrefs.manuscript(manuscript(500, 48), 48, 4)
+        self.assertEqual(xrefs.shape(48, 4), (7, 8))
+        self.assertEqual(text.count("[[calib-"), 48)
+        self.assertEqual(text.count('href="#unit-8"></a></span></div>'), 2)
+        # The probes close chapter 7, before the next chapter's anchor.
+        self.assertLess(text.index("tbk-digit-probe"), text.index("[#unit-8]"))
+        self.assertGreater(text.index("tbk-digit-probe"), text.index("[#unit-7]"))
+        self.assertIn("[.pageref]#<<calib-9,calibration 9>>#", text)
+        with self.assertRaises(ValueError):
+            xrefs.shape(8, 4)
+        self.assertIn("target-counter(attr(href url), page)", xrefs.CSS)
+        self.assertNotIn("target-counter", unitplan.literal_css(xrefs.CSS))
+        self.assertEqual(xrefs.digit_widths({"a": 99, "b": 98, "c": 7}, {"a": 101, "b": 99, "c": 10}), ["a", "c"])
+
+    def test_edits_move_anchors_and_add_pages(self):
+        text = xrefs.manuscript(manuscript(500, 48), 48, 4)
+        moved = edits.manuscript(text, "xref-move", 48)
+        for c in (23, 24):
+            self.assertEqual(moved.count(f"[[calib-{c}]]"), 1)
+            self.assertLess(moved.index(f"Station {c:02}-0000 "), moved.index(f"[[calib-{c}]]Calibration checked."))
+        grown = edits.manuscript(text, "digits", 48)
+        self.assertEqual(grown.count("[.station]") - text.count("[.station]"), edits.DIGITS_PAGES)
+        self.assertLess(grown.index("Station 01-D0 "), grown.index("[#unit-2]"))
+
+    def test_printing_links_only(self):
+        html = ('<div id="toc"><ul><li><a href="#u1">U1</a></li></ul></div>'
+                '<a class="tbk-unit-target" href="#x"></a><span class="pageref"><a href="b.html#u2">next</a></span>'
+                '<a href="#_footnotedef_1">1</a><a class="tbk-index-page" href="b.html#ix"></a>')
+        text, shown = unitplan.number_printed(html, {"u1": 3, "u2": 9, "ix": 11, "x": 1, "_footnotedef_1": 5})
+        self.assertEqual(shown, {"u1": 3, "u2": 9, "ix": 11})
+        self.assertIn('<a class="tbk-unit-target" href="#x">', text)
+        self.assertIn('data-tbk-page="9" href="b.html#u2"', text)
+        self.assertIn('<a href="#_footnotedef_1">', text)
+        probe, _ = unitplan.number_printed(html, unitplan.Placeholder())
+        self.assertEqual(probe.count('data-tbk-page="8888"'), 3)
+        self.assertEqual(unitplan.page_users({"a": '<div id="toc">', "b": '<span class="pageref">', "c": "x",
+                                              "d": 'class="tbk-index-page"'}), [0, 1, 3])
+        with self.assertRaisesRegex(ValueError, "overlay"):
+            unitplan.consumers({"a": '<div id="toc">', "b": '<span class="pageref">', "c": "x"})
+
+
+class Reconciliation(unittest.TestCase):
+    NAMES = ["front", "body", "index"]
+
+    def run_with(self, lengths, bound=4):
+        """Each round's results come from ``lengths``; the unit's own state is its length."""
+        known = {0: dict(length=2, anchors={}), 1: dict(length=4, anchors={})}
+        rounds = iter(lengths)
+
+        def render_all(batch):
+            front, body = next(rounds)
+            return [dict(length=front, anchors={}, status="rendered"), dict(length=body, anchors={}, status="reused"),
+                    dict(length=1, anchors={}, status="rendered")]
+        return unitplan.reconcile([0, 1, 2], known, render_all, bound, self.NAMES)
+
+    def test_converges(self):
+        results, iterations = self.run_with([(2, 6), (2, 6)])
+        self.assertEqual(len(iterations), 2)
+        self.assertEqual(iterations[0]["changed"], ["body"])
+        self.assertEqual(iterations[1]["changed"], [])
+        self.assertEqual(iterations[0]["rendered"], ["front", "index"])
+
+    def test_bound_and_cycle_refuse(self):
+        with self.assertRaisesRegex(unitplan.Unconverged, "did not converge in 1"):
+            self.run_with([(2, 6)], bound=1)
+        # Lengths 4 -> 6 -> 4 -> 6: the state repeats, which is a cycle.
+        with self.assertRaisesRegex(unitplan.Unconverged, "cycle"):
+            self.run_with([(2, 6), (2, 4), (2, 6), (2, 4)], bound=10)

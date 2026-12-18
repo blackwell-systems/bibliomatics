@@ -28,6 +28,7 @@ import stableids
 import tagging
 from profile_run import measure
 import unitplan
+import xrefs
 
 ROOT = HERE.parents[1]
 TOOL = ROOT / "build/bibliomatics"
@@ -342,6 +343,7 @@ def run(path, record, args):
     path.mkdir()
     generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios,
              args.page_labels, args.footnotes)
+    xrefs.apply(path, args.xrefs, args.chapters, SHAPES[args.chapters])  # Design first, then the edit.
     edits.apply(path, args.edit, args.chapters)  # Control and candidates alike; None is unchanged.
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
@@ -544,6 +546,10 @@ def main():
                         help="overlay: start-independent units and one folio overlay (needs --unit-cache)")
     parser.add_argument("--unit-browser", choices=("launch", "shared"), default="launch",
                         help="shared: unit builds attach to one long-lived browser (renderer 11.6.1, --unit-cache)")
+    parser.add_argument("--xrefs", choices=xrefs.XREFS, default="none",
+                        help="pages: body cross-references and digit probes that print target pages (PL2 stress)")
+    parser.add_argument("--max-iterations", type=int, default=4, choices=range(1, 11),
+                        help="bound on page-reference reconciliation rounds before the sequential fallback")
     parser.add_argument("--unit-timeout", type=float,
                         help="seconds before a unit render is stopped and the run fails")
     parser.add_argument("--stable-index-ids", action="store_true",
@@ -580,6 +586,7 @@ def main():
                   blank_folios=args.blank_folios, page_labels=args.page_labels, footnotes=args.footnotes,
                   renderer=args.renderer, edit=args.edit, unit_folios=args.unit_folios,
                   unit_browser=args.unit_browser, stable_index_ids=args.stable_index_ids,
+                  xrefs=args.xrefs, max_iterations=args.max_iterations,
                   cache=str(args.unit_cache.resolve()) if args.unit_cache else "disabled",
                   runs=[], passed=False, processes=dict(subreaper=processes.subreaper()))
 

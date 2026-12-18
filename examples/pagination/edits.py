@@ -18,10 +18,23 @@ before and after it. Every text replacement must match exactly once.
   occurrence anchors in document order, so every later occurrence anchor is
   renamed as well.
 * ``style``: a shared stylesheet change, which invalidates every unit.
+
+Two PL2 stress cases need the ``--xrefs pages`` design (``xrefs.py``):
+
+* ``xref-move``: moves the calibration anchors of the edited chapter and of
+  the chapter before it (a forward and a backward cross-unit reference
+  target, each printed with its page by the neighbouring chapters) from the
+  first station to the chapter's last station, without adding pages.
+* ``digits``: ten extra station pages early in the book (chapter 1), so
+  that targets after it move from two-digit to three-digit pages where the
+  book is long enough; the digit probes then wrap and grow their unit.
 """
+import re
+
 from fixture import index_terms
 
-CASES = ("length", "grow", "parity", "anchor", "index", "style")
+CASES = ("length", "grow", "parity", "anchor", "index", "style", "xref-move", "digits")
+DIGITS_CHAPTER, DIGITS_PAGES = 1, 10
 STYLE = "\n/* PL3 shared style edit */\nth { font-style: italic; }\n"
 
 
@@ -46,7 +59,8 @@ def replace_once(text, old, new):
 
 def after_first_station(lines, k):
     """Index just after the first station's table of chapter ``k``."""
-    head = [i for i, line in enumerate(lines) if line.startswith(f"Station {k:02}-0000 ")]
+    # The first station may open with an inline anchor (``--xrefs pages``).
+    head = [i for i, line in enumerate(lines) if re.match(rf"(\[\[[^\]]+\]\])?Station {k:02}-0000 ", line)]
     if len(head) != 1:
         raise ValueError("first station not found")
     closes = [i for i in range(head[0], len(lines)) if lines[i] == "|==="]
@@ -89,6 +103,20 @@ def manuscript(text, case, chapters):
         return replace_once(text, f"Record ((Sensor {k})) using", f"Record ((Sensor {k})) and ((Gauge {k})) using")
     if case == "style":
         return text
+    if case == "xref-move":
+        for c in (k, k - 1):
+            anchor = f"[[calib-{c}]]"
+            text = replace_once(text, anchor + f"Station {c:02}-0000 records", f"Station {c:02}-0000 records")
+            lines = text.split("\n")
+            end = last_station_end(lines, c, chapters)
+            at = end - 1 if lines[end - 1] == "--" else end
+            text = "\n".join(lines[:at] + ["", f"{anchor}Calibration checked.", ""] + lines[at:])
+        return text
+    if case == "digits":
+        lines = text.split("\n")
+        at = after_first_station(lines, DIGITS_CHAPTER)
+        extra = [line for n in range(DIGITS_PAGES) for line in station(f"{DIGITS_CHAPTER:02}-D{n}")]
+        return "\n".join(lines[:at] + extra + lines[at:])
     raise ValueError(f"unknown edit {case}")
 
 

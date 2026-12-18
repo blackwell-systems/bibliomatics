@@ -126,7 +126,9 @@ def changes(prior, new):
     pa, pb = a.get("printed") or {}, b.get("printed") or {}
     moved = sorted(k for k in pa.keys() | pb.keys() if pa.get(k) != pb.get(k))
     if moved:
-        out.append(f"printed pages ({len(moved)} targets)")
+        digits = [k for k in moved if len(str(pa.get(k, ""))) != len(str(pb.get(k, ""))) and k in pa and k in pb]
+        out.append(f"printed pages ({len(moved)} targets, {len(digits)} digit-width)" if digits
+                   else f"printed pages ({len(moved)} targets)")
     if not out and prior.get("files") != new.get("files"):
         out.append("input files")
     return out
