@@ -289,7 +289,8 @@ Units and appearances compose; version 1 ships them separately:
   appearance set digest, which is part of the unit identity, so a changed
   palette never reuses a stale derived PDF. A primary hit without a matching
   derived entry is a miss. This needs a multi-output cache entry or derived
-  entries stored next to the primary.
+  entries stored next to the primary; see [units with
+  appearances](#units-with-appearances-design).
 * **Assembly reuse:** appearances that share geometry by the PL4 contract
   have identical lengths, anchors and printed numbers, so reconciliation runs
   once and assembly runs once per appearance from the same plan. Each
@@ -410,6 +411,94 @@ or narrows slots; it only verifies them:
 Consumers who print references as labels ("see Instrument 9") need none of
 this: label references do not depend on pages and never limit reuse.
 
+## Units with appearances (design)
+
+A consumer that edits often and publishes several reading themes needs both:
+an edit renders only the changed units, and each changed unit is laid out
+once and printed once per appearance (the PL4 roles path on the renderer
+driver), instead of once per appearance. This section specifies that
+combination; it replaces the "later, derived unit PDFs" bullet above.
+
+**Configuration.** A units configuration may add an `appearances` section:
+
+    "appearances": {
+      "derive": "roles",
+      "primary": "light",
+      "appearances": [
+        {"name": "light", "entry": "build/light/book.html", "output": "build/light.pdf"},
+        {"name": "dark", "entry": "build/dark/book.html", "output": "build/dark.pdf"}
+      ]
+    }
+
+The primary's entry is the configuration's `entry`. With `appearances`,
+`render.output` is refused (each appearance names its output). Every entry
+is a whole converted edition; by the PL4 contract they differ only in theme
+image sources and in paint values of their stylesheets.
+
+**Contracts, once per edition.** `units check` runs the unit contract on the
+primary edition as today, and `appearance.CheckRoles` on all entries, primary
+first, once per edition. Its role set (sentinel stylesheets by href, one
+replacement list per appearance, theme images) is computed from whole
+editions, never per unit: sentinel allocation depends on the colours in the
+document it was computed from, so every unit must share one allocation. A
+role refusal refuses the units build with appearances; version 1 has no
+per-appearance fallback inside a units build (the consumer can still run one
+units configuration per appearance).
+
+**One split, one layout per unit.** The primary edition is split as today.
+Units keep the edition's stylesheet hrefs, so the driver's overlay replaces
+each edition stylesheet with its sentinel text for every unit render. The
+unit sheets and the injected unit style that units render generates set no
+paint (breaks, visibility, generated text and counters only), so the
+sentinel palette covers every painted value. Each unit, probe and folio
+sheet chunk renders as one driver `Set`: the layout once under the
+sentinels, the page map from that layout, then one print per appearance with
+its replacements and theme images. The in-browser gates (no sentinel
+residue, every theme image swapped, geometry equal to the sentinel layout)
+apply to every print; any refusal fails the build and names the unit and the
+appearance.
+
+**Cache identity: one entry, several outputs.** A unit's render-cache entry
+is a set record (`<id>-<digest>.set.json`) that lists one PDF per appearance
+(`<id>-<digest>.<appearance>.pdf`) with its SHA-256. The record is the cache
+output; the per-appearance PDFs and the page map are written beside it by
+the same render. The entry's identity adds the appearance set digest: the
+sentinel sheets, every appearance's replacements and the digests of its
+theme images. A hit requires the record and every listed PDF with its
+digest; anything missing or different is a miss and renders again, so a
+changed palette never reuses a stale print. The prune keeps every file a
+used record lists.
+
+**Reconcile once, assemble per appearance.** The geometry gate makes every
+appearance of a unit share its pages, so lengths, anchors, page maps and
+printed page numbers come from the primary appearance's PDF and
+reconciliation runs once; units render also checks that every appearance's
+page count equals the primary's. Assembly then runs once per appearance
+from the same plan (starts, kept pages, stamped folio pages, destinations,
+merged structure tree), each with that appearance's unit PDFs and its own
+folio sheet (the folio sheet chunks are sets too, because folio paint
+follows the theme). Appearances assemble concurrently up to `workers`. The
+folio and structure gates run on every appearance's output.
+
+**Edition reuse and verify.** The edition key adds the appearance set digest
+and every entry; an unchanged edition reuses all outputs only when every
+output still has its recorded digest. The manifest records, per appearance,
+its output digest and gates, and per unit the digest of each appearance's
+PDF; `units verify` re-checks all of them.
+
+**Acceptance.** The five-theme synthetic fixture of the appearances
+acceptance. For every appearance, its assembled PDF must pass the PL3 gates
+against that appearance's own CLI monolithic render (preflight with the
+print index, edition comparison including destination names, logical anchors
+and rasters, tagging with the artifact folios), cold and after a grow edit,
+at 16, 100 and 500 pages with 48 chapters, with no refusal.
+
+**Expected cost.** An edit lays out each changed unit once and prints it
+once per appearance (about a fifth of a layout each, by the PL4
+measurements), then runs assembly once per appearance. Assembly does not
+share work across appearances in version 1; reusing one assembled structure
+and swapping only page content streams per appearance is a later option.
+
 ## Research only
 
 * Shared browser (`--browser-url`); no measured gain.
@@ -420,8 +509,8 @@ this: label references do not depend on pages and never limit reuse.
   fixed-width page-number slots until measured (see the option above).
 * Page-label resets, unnumbered blanks and parity crossing unit boundaries
   with the overlay.
-* Derived unit PDFs for several appearances, and color-only style changes
-  through the PL4 path.
+* Colour-only style changes through the PL4 path (derived unit PDFs for
+  several appearances are specified above).
 
 ## Open questions
 
