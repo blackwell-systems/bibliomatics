@@ -35,31 +35,26 @@ const inspectScript = `(async () => ({folios: %s, impact: await (%s)(), targets:
 // container: [id, page index, top, left], relative to the page container
 // in unscaled CSS px (the viewer may scale the spread on screen).
 const positionsScript = `() => {
+  // Measure under the viewer's print rules for page containers (its
+  // @media print block), as Chrome lays them out when it prints: the raw
+  // top and left of every target relative to its page container.
+  const style = document.createElement("style");
+  style.textContent = "[data-vivliostyle-outer-zoom-box],[data-vivliostyle-spread-container]{width:100%!important;height:100%!important}" +
+    "[data-vivliostyle-spread-container]{--viv-outputScale:1!important;--viv-devicePixelRatio:1!important;zoom:normal!important;transform:none!important}" +
+    "[data-vivliostyle-spread-container] [data-vivliostyle-page-container]{zoom:var(--viv-outputPixelRatio,1);" +
+    "transform:matrix(calc(1 / var(--viv-outputPixelRatio,1)),0,5e-324,calc(1 / var(--viv-outputPixelRatio,1)),0,0);" +
+    "transform-origin:left top;display:block!important}";
+  document.head.appendChild(style);
   const pages = [...document.querySelectorAll("#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")];
-  // Measure in layout px: the viewer scales and zooms the spread on screen.
-  const spread = pages.length ? pages[0].parentElement : null;
-  const saved = spread ? [spread.style.getPropertyValue("transform"), spread.style.getPropertyPriority("transform"),
-    spread.style.getPropertyValue("zoom"), spread.style.getPropertyPriority("zoom")] : null;
-  if (spread) {
-    spread.style.setProperty("transform", "none", "important");
-    spread.style.setProperty("zoom", "1", "important");
-  }
   const out = [];
   pages.forEach((p, i) => {
-    // The viewer shows one page at a time on screen; show each while it is measured.
-    const shown = p.style.getPropertyValue("display"), priority = p.style.getPropertyPriority("display");
-    p.style.setProperty("display", "block", "important");
     const pr = p.getBoundingClientRect();
     for (const el of p.querySelectorAll('[id^="viv-id-"]')) {
       const r = el.getBoundingClientRect();
       out.push([el.id, i, r.top - pr.top, r.left - pr.left, r.height, pr.height]);
     }
-    p.style.setProperty("display", shown, priority);
   });
-  if (spread) {
-    spread.style.setProperty("transform", saved[0], saved[1]);
-    spread.style.setProperty("zoom", saved[2], saved[3]);
-  }
+  style.remove();
   return out;
 }`
 
