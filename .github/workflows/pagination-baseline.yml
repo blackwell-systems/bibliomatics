@@ -1021,10 +1021,13 @@ jobs:
             --chapters "$CHAPTERS" --workers "$WORKERS" "$@"; }
           status=0
           accept --out build/ua/cold || status=1
-          accept --out build/ua/grow --edit grow || status=1
+          # Unchanged rebuild: every appearance targets no page.
+          accept --out build/ua/noop --previous-manifest build/ua/cold/manifest.json --expect-targeted 0 || status=1
+          accept --out build/ua/grow --edit grow --previous-manifest build/ua/cold/manifest.json || status=1
           # A contents entry for the isolated index heading (a page the front prints).
           accept --out build/ua/d-index-link --workspace build/ua/ws-index-link --units-design index-link || status=1
-          accept --out build/ua/d-index-link-grow --workspace build/ua/ws-index-link --units-design index-link --edit grow || status=1
+          accept --out build/ua/d-index-link-grow --workspace build/ua/ws-index-link --units-design index-link --edit grow \
+            --previous-manifest build/ua/d-index-link/manifest.json || status=1
           # Declared page reference forms in a middle part, and contents rules keyed on href values.
           accept --out build/ua/d-lookup-index --workspace build/ua/ws-lookup-index --units-design lookup-index || status=1
           accept --out build/ua/d-href-rule --workspace build/ua/ws-href-rule --units-design href-rule || status=1
@@ -1034,12 +1037,14 @@ jobs:
           accept --out build/ua/d-anchor-break --workspace build/ua/ws-anchor-break --units-design anchor-break || status=1
           # Destination views on a second page geometry.
           accept --out build/ua/d-trim-trade --workspace build/ua/ws-trim-trade --units-design trim-trade || status=1
+          accept --out build/ua/d-trim-trade-grow --workspace build/ua/ws-trim-trade --units-design trim-trade --edit grow \
+            --previous-manifest build/ua/d-trim-trade/manifest.json || status=1
           exit "$status"
       - name: Summarize and require every gate
         if: always()
         run: |
           cd build/ua
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested d-heading-view d-anchor-break d-trim-trade; do
+          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested noop d-heading-view d-anchor-break d-trim-trade d-trim-trade-grow; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
               assembly: [.manifest.appearances[]? | "\(.name): \(.assembly)"],
@@ -1048,7 +1053,7 @@ jobs:
               failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
           done
           failed=0
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested d-heading-view d-anchor-break d-trim-trade; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
+          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested noop d-heading-view d-anchor-break d-trim-trade d-trim-trade-grow; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()

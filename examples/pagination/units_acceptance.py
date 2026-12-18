@@ -137,17 +137,21 @@ def main():
         (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 
-def targeted_gate(tool, manifest, previous, pdf, control, out):
+def targeted_gate(tool, manifest, previous, pdf, control, out, appearance=None, previous_pdf=None):
     """Targeted verification of this build against an earlier one (#54 item 6).
 
     `units pages` must target every page whose raster differs from the
     earlier build's output (a full visual comparison of the two outputs
     finds them), and visual --pages against the control must give, for
-    every targeted page, the full comparison's entry.
+    every targeted page, the full comparison's entry. With ``appearance``,
+    the selection is that appearance's and ``previous_pdf`` its earlier
+    output (default: the earlier build's units.pdf).
     """
     selection = out / "targeted-pages.json"
+    out.mkdir(parents=True, exist_ok=True)
+    extra = ["--appearance", appearance] if appearance else []
     p = subprocess.run([tool, "units", "pages", "--manifest", str(manifest), "--previous", str(previous),
-                        "--out", str(selection)], capture_output=True, text=True)
+                        *extra, "--out", str(selection)], capture_output=True, text=True)
     if p.returncode != 0:
         return dict(passed=False, exit=p.returncode, error=p.stderr[-2000:])
     pages = json.loads(selection.read_text())
@@ -161,7 +165,7 @@ def targeted_gate(tool, manifest, previous, pdf, control, out):
         return json.loads(path.read_text()), round(time.monotonic() - begin, 2)
 
     # Pages whose raster changed since the earlier build.
-    since, since_seconds = visual(previous.parent / "units.pdf", pdf, "visual-since-previous")
+    since, since_seconds = visual(previous_pdf or previous.parent / "units.pdf", pdf, "visual-since-previous")
     changed = sorted(pg["page"] for pg in since["pages"] if not pg["same_dimensions"] or pg["changed_pixels"])
     changed += list(range(len(since["pages"]) + 1, since["candidate_pages"] + 1))
     missed = sorted(set(changed) - targeted)

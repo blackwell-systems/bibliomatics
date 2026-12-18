@@ -80,6 +80,11 @@ def main():
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--unit-timeout", type=int, default=300, help="seconds before one unit render fails")
+    parser.add_argument("--previous-manifest", type=Path,
+                        help="manifest of an earlier passing build in this workspace (its outputs copied beside it): "
+                             "check targeted verification (#54 item 6) of every appearance against it")
+    parser.add_argument("--expect-targeted", type=int,
+                        help="with --previous-manifest: require exactly this many targeted pages in every appearance")
     args = parser.parse_args()
     out, ws = args.out.resolve(), args.workspace.resolve()
     # The controls run from each theme's directory.
@@ -143,6 +148,19 @@ def main():
                                               printed=printed,
                                               extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design)),
                                               manifest=manifest)
+            # Keep this build's output for a later build's targeted check.
+            (out / "outputs").mkdir(exist_ok=True)
+            shutil.copyfile(pdf, out / "outputs" / f"{theme}.pdf")
+            if args.previous_manifest:
+                previous = args.previous_manifest.resolve()
+                t = units_acceptance.targeted_gate(tool, out / "manifest.json", previous, pdf,
+                                                   out / "control" / f"{theme}.pdf", out / "gates" / theme / "targeted",
+                                                   appearance=theme,
+                                                   previous_pdf=previous.parent / "outputs" / f"{theme}.pdf")
+                if args.expect_targeted is not None:
+                    t["expected_targeted"] = args.expect_targeted
+                    t["passed"] = t["passed"] and t.get("targeted") == args.expect_targeted
+                g["targeted"] = t
             result["appearances"][theme] = g
             for name, v in g.items():
                 gate(f"{theme}:{name}", v["passed"], **{k: x for k, x in v.items() if k != "passed"})
