@@ -208,8 +208,7 @@ func Render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	output, err := root.Resolve("", req.Output)
-	if err != nil {
+	if _, err := root.Resolve("", req.Output); err != nil {
 		return false, err
 	}
 	if err := checkLockPaths(root, req); err != nil {
@@ -220,7 +219,7 @@ func Render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 		return false, err
 	}
 	defer unlock()
-	release, err := lockOutput(root, output)
+	release, err := lockOutput(root, req.Output)
 	if err != nil {
 		return false, err
 	}

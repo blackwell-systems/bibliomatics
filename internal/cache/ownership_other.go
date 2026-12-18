@@ -14,7 +14,7 @@ import (
 // Conservative portable fallback: one writer in the entire workspace.
 // A hard interruption may leave the marker; do not automatically break it.
 func lockWorkspace(root workspace.Root, _ bool) (func(), error) {
-	dir, err := root.Resolve("", lockDirectory)
+	dir, err := root.Resolve("", legacyLockDirectory)
 	if err != nil {
 		return nil, err
 	}

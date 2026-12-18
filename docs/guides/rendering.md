@@ -168,11 +168,19 @@ stage that uses a port; the batch does not check that the ports are free.
 
 On Linux/macOS, advisory locks exclude other cache writers during a batch;
 standalone invocations use shared workspace ownership and exclusive output
-locks. The reserved .bibliomatics-render-locks directory contains persistent
-lock files; do not remove it while any writer may be active. Other platforms
-use an exclusive directory marker, require manual recovery after a hard
-interruption, have no process groups and report `process_ownership` as
-`command`. Optional `timeout_seconds` (0–86400, zero means no stage deadline)
+locks. A batch locks the workspace root directory itself and creates no file
+there. A standalone render keeps a persistent `<output>.cache.lock` file
+beside the output's `.cache.json` metadata, so rendering adds nothing at the
+workspace root and a clean-worktree check sees only the output directory;
+do not remove a lock file while any writer may be active. Builds before this
+change kept those lock files in a `.bibliomatics-render-locks` directory at
+the root. That name stays reserved, nothing creates it any more, and if it
+exists a render also takes the output's lock in it, so writers from older
+and newer builds still exclude each other; delete it once no older writer
+can run. Other platforms use `.bibliomatics-render-locks` as an exclusive
+workspace marker that is removed when the writer ends, require manual
+recovery after a hard interruption, have no process groups and report
+`process_ownership` as `command`. Optional `timeout_seconds` (0–86400, zero means no stage deadline)
 bounds a stage. Automatic discovery of renderer dependencies remains outside
 this contract.
 

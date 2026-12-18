@@ -37,23 +37,51 @@ func lockWorkspace(root workspace.Root, exclusive bool) (func(), error) {
 	return flock(f, mode)
 }
 
+// lockOutput takes the exclusive lock of one output: a persistent
+// "<output>.cache.lock" file beside the output's cache metadata. When a
+// legacy root lock directory exists (left by an older build), the output's
+// lock file there is taken as well, so writers of both builds exclude each
+// other; the directory is never created.
 func lockOutput(root workspace.Root, output string) (func(), error) {
-	dir, err := root.Resolve("", lockDirectory)
+	path, err := root.Resolve("", output+lockSuffix)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return nil, err
 	}
-	name, err := root.Resolve("", filepath.ToSlash(filepath.Join(lockDirectory, outputLockName(output))))
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0600)
+	release, err := flock(f, syscall.LOCK_EX)
 	if err != nil {
 		return nil, err
 	}
-	return flock(f, syscall.LOCK_EX)
+	dir, err := root.Resolve("", legacyLockDirectory)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return release, nil
+	}
+	resolved, err := root.Resolve("", output)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	legacy, err := os.OpenFile(filepath.Join(dir, outputLockName(resolved)), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	releaseLegacy, err := flock(legacy, syscall.LOCK_EX)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	return func() { releaseLegacy(); release() }, nil
 }
 
 // groupsSupported: commands lead their own process group.
