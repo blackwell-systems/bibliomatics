@@ -613,6 +613,86 @@ measurements), then runs assembly once per appearance. Assembly does not
 share work across appearances in version 1; reusing one assembled structure
 and swapping only page content streams per appearance is a later option.
 
+## Destination views: the one-pixel snap (open, author decision)
+
+**Status:** not fixed. The units acceptance compares every named
+destination's page and view exactly, and a few destination tops differ from
+the monolithic control by exactly one CSS px.
+
+**Symptom.** Every difference seen so far is the same: same page, same left,
+and a top 0.75 pt (one CSS px) higher in the units output than in the
+control. Nothing else in a destination differs. Census on the synthetic
+fixture, destinations compared over all cases of each run (measured runs
+of 2026-12-18):
+
+| Run | Destinations compared | Tops one CSS px higher |
+| --- | ---: | ---: |
+| units-driver 16 (all designs, three page geometries) | 2,907 | 13 (anchor-break design only) |
+| units-driver 100 | 11,077 | 109 |
+| units-driver 500 (incl. 170 x 240 mm design) | 11,583 | 444 (88 in the 170 x 240 mm design) |
+| units-driver 2,021 pages (cold, noop, grow) | 759 | 72 |
+| units-appearances 16, grow, five themes | 225 | 5 |
+| units-appearances 100, grow, five themes | 1,265 | 10 |
+
+The outline, logical and edition comparisons read the same destinations,
+so at 2,021 pages they fail with it.
+
+**Cause, as far as it is established.** The renderer records a
+destination's top as a whole CSS px, and where that snap falls depends on
+the page's index in the printed document as well as on the target's place
+on its page: the same page content printed as the edition's page K and as a
+unit render's page k < K can snap to adjacent pixels. A unit render's own
+snap therefore cannot be copied when the target lies close to a pixel edge.
+
+**What was tried.** With the diagnostic `render.measure_targets` (the
+target's top t on its page, under the viewer's print rules), a rule of the
+form top = B - 0.75 * floor(t + (K + 11) / 4096) reproduced every A5
+control destination at 16 pages (every design) and 2,021 pages (cold and
+grow builds), and every case at 100 and 500 pages except those below, with B
+the top of the render's own document destination (the empty name) and the
+text written by `driver.FormatReal` (the CLI's real formatter) from single
+precision arithmetic; the appearances experiment matched at 16 and 100
+pages. B and the text held in every case, including three other page
+geometries. The per-page term did not:
+
+* the `digits` control (station pages inserted early) needs a larger drift
+  at K = 201 (100-page fixture) and a smaller one at K = 524 (500-page
+  fixture) than every other document;
+* the 170 x 240 mm geometry at 500 pages needs a different per-page drift
+  altogether (60 of its 504 tops mispredicted with the A5 constants).
+
+Across all A5 controls no two documents disagree at the same page index,
+so a drift that depends on the page index alone is not ruled out, but no
+formula for it was found. The fits also assume that a target's top in a
+unit render equals its top in the monolithic print. The driver's monolithic
+render equals the CLI's in every measured target top and every destination
+(origin probe, 16 and 100 pages); unit against monolithic has not been
+measured.
+
+**Options.**
+
+1. Settle the assumption first: measure the CLI's own target tops on the
+   `digits` control (the origin probe's CLI hook) for the destinations that
+   break the rule. If they equal the unit render's tops, the drift is a
+   property of the document and an assembly-side rule needs more than the
+   page index; if they differ, the measurement is the gap.
+2. Print each unit at its edition index: the unit render places its pages
+   after K0 empty page containers and prints only its own pages, so the
+   renderer's own snap is the monolithic one. Cost: the empty containers'
+   layout, and any edit that changes a unit's length moves K for every
+   later unit, so every later unit renders again (today only units whose
+   page numbers change do).
+3. A documented, gated tolerance on destination tops only: a difference of
+   exactly one CSS px upward, recorded per destination in the manifest.
+   The outline, logical and edition comparisons would need the same
+   tolerance (the edition comparison belongs to the driver work). Author
+   decision; not implemented.
+4. Keep the exact gate and the current output: units stay unadopted for
+   editions with destinations near pixel edges.
+
+The measurement stays a diagnostic option (off by default); nothing in
+assembly rewrites destination views.
+
 ## Research only
 
 * Shared browser (`--browser-url`); no measured gain.
