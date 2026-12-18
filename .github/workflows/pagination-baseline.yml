@@ -1171,23 +1171,29 @@ jobs:
         run: |
           # Units renders measure every destination target before printing
           # (positionsScript, internal/units/pagemap.go). Print the cold
-          # control's edition with the driver with and without that
-          # measurement: the PDFs must be identical but for /ID and dates.
+          # control's edition with the driver twice without and once with
+          # that measurement: the measured print must equal both plain ones
+          # but for /ID, dates and the renderer's structure node IDs (which
+          # differ between any two renders).
           test -f build/units/control/run0/book.html || { echo "::error::no control edition"; exit 1; }
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
           awk '/^const positionsScript = `/ {f = 1; sub(/^const positionsScript = `/, ""); print; next}
                f && /^}`$/ {print "}"; exit} f {print}' internal/units/pagemap.go > build/positions.js
           { printf '('; cat build/positions.js; printf ')()'; } > build/measure.js
-          for v in plain measured; do
+          mkdir -p build/units/equiv
+          for v in plain plain2 measured; do
             extra=(); [ "$v" = measured ] && extra=(--inspect build/measure.js)
             build/driverprobe --browser "$CHROME" --viewer-lib "$viewer" --entry build/units/control/run0/book.html \
-              --out "build/equiv-$v.pdf" --report "build/equiv-$v.json" "${extra[@]}"
-            qpdf --qdf --static-id --object-streams=disable "build/equiv-$v.pdf" "build/equiv-$v.qdf"
-            sed -E -i '/\/(CreationDate|ModDate) \(D:/d; /\/ID \[</d' "build/equiv-$v.qdf"
+              --out "build/equiv-$v.pdf" --report "build/units/equiv/$v.json" "${extra[@]}"
+            qpdf --qdf --static-id --object-streams=disable "build/equiv-$v.pdf" "build/units/equiv/$v.qdf"
+            sed -E -i '/\/(CreationDate|ModDate) \(D:/d; /\/ID \[</d; s/\((u[0-9]+-)?node[0-9]+\)/(node)/g' "build/units/equiv/$v.qdf"
           done
-          jq -e '.result.inspect | length > 0' build/equiv-measured.json > /dev/null || { echo "::error::the measurement returned nothing"; exit 1; }
-          cmp build/equiv-plain.qdf build/equiv-measured.qdf && echo "print identical with and without the target measurement"
+          jq -e '.result.inspect | length > 0' build/units/equiv/measured.json > /dev/null || { echo "::error::the measurement returned nothing"; exit 1; }
+          if ! cmp build/units/equiv/plain.qdf build/units/equiv/plain2.qdf; then
+            echo "::error::two plain driver prints differ after normalization; the check cannot decide"; exit 1
+          fi
+          cmp build/units/equiv/plain.qdf build/units/equiv/measured.qdf && echo "print identical with and without the target measurement"
       - name: Summarize and require every gate
         if: always()
         run: |
@@ -1223,6 +1229,7 @@ jobs:
             build/units/*/cache/*.pages.json
             build/units/ws/.bibliomatics-unit-*.html
             build/units/digits.txt
+            build/units/equiv/
             build/units/rounds.txt
             build/units/*/*.json
             build/units/*/run0/book.pdf
