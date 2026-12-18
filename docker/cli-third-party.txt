@@ -1,0 +1,38 @@
+Third-party software in the bibliomatics CLI image
+==================================================
+
+The bibliomatics binary (/usr/local/bin/bibliomatics) is licensed under the
+Apache License 2.0; see LICENSE.txt in this directory. The Go toolchain
+notices for the code compiled into it are in GO-LICENSE.txt and
+GO-SOURCE-NOTICES.txt.
+
+The image also contains unmodified Debian 12 (bookworm) packages from the
+Debian archive snapshot named below. bibliomatics runs the Poppler
+utilities and qpdf as separate programs.
+
+Packages installed for bibliomatics, with the license their Debian
+copyright file states:
+
+  poppler-utils 22.12.0-2+deb12u3 (source package poppler)
+      GPL-2 or GPL-3 (GNU General Public License, version 2 or version 3)
+  qpdf 11.3.0-1+deb12u1 (source package qpdf)
+      Apache-2.0
+  ca-certificates 20250419~deb12u2 (source package ca-certificates)
+      GPL-2+ and MPL-2.0
+
+THIRD-PARTY-PACKAGES.txt in this directory lists every package in the
+image, these three, their dependencies (among them libpoppler126, GPL-2 or
+GPL-3) and the Debian base system, with its version, its source package and
+the license of its machine-readable copyright file. It is generated when the
+image is built. The complete copyright and license terms of each package
+are in /usr/share/doc/<package>/copyright.
+
+Debian archive snapshot: 20261123T000000Z
+  http://snapshot.debian.org/archive/debian/20261123T000000Z/
+  http://snapshot.debian.org/archive/debian-security/20261123T000000Z/
+The source of each package is in that snapshot (for example
+"apt-get source <package>=<version>" with these archives configured) and at
+https://snapshot.debian.org/package/<source package>/<source version>/.
+
+Base image: docker.io/library/debian:bookworm-slim
+  sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
