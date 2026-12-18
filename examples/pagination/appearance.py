@@ -406,15 +406,15 @@ EXTRA_THEMES = {
 }
 # Custom-property themes: the shared rules consume the variables; each theme
 # only declares them. Used as an alternative fixture (--theme-style custom).
-CUSTOM_RULES = ("html, body { color: var(--text); background: var(--canvas); }\na { color: var(--link); }\n"
+CUSTOM_RULES = ("html, body { color: var(--text); background: var(--canvas); }\na { color: var(--hyperlink); }\n"
                 "pre { background: var(--code); border: 1px solid var(--rule); }\n")
 CUSTOM_THEMES = {
-    "light": dict(text="#17212b", canvas="#fff", link="#075c85", code="#eef2f5", rule="#9aa7b3", page=None),
-    "dark": dict(text="#eef2f5", canvas="#18212a", link="#9bdaf7", code="#24313c", rule="#4b5a68", page="#18212a"),
-    "sepia": dict(text="#3b2f22", canvas="#f4ecd8", link="#8a4b08", code="#e9dcc0", rule="#b9a27c", page=None),
-    "ember": dict(text="#f2e2c9", canvas="#2a1f1a", link="#f0a35e", code="#3a2b23", rule="#6b5444",
+    "light": dict(text="#17212b", canvas="#fff", hyperlink="#075c85", code="#eef2f5", rule="#9aa7b3", page=None),
+    "dark": dict(text="#eef2f5", canvas="#18212a", hyperlink="#9bdaf7", code="#24313c", rule="#4b5a68", page="#18212a"),
+    "sepia": dict(text="#3b2f22", canvas="#f4ecd8", hyperlink="#8a4b08", code="#e9dcc0", rule="#b9a27c", page=None),
+    "ember": dict(text="#f2e2c9", canvas="#2a1f1a", hyperlink="#f0a35e", code="#3a2b23", rule="#6b5444",
                   page="#2a1f1a"),
-    "frost": dict(text="#1d2b3a", canvas="#eef3f8", link="#1f6fb2", code="#dde7f0", rule="#8fa5ba",
+    "frost": dict(text="#1d2b3a", canvas="#eef3f8", hyperlink="#1f6fb2", code="#dde7f0", rule="#8fa5ba",
                   page="#eef3f8"),
 }
 THEME_STROKE = {"light": "#1f5fbf", "dark": "#f0c050", "wide": "#1f5fbf", "sepia": "#8a4b08",
@@ -424,7 +424,7 @@ THEME_STROKE = {"light": "#1f5fbf", "dark": "#f0c050", "wide": "#1f5fbf", "sepia
 def custom_theme(theme):
     """A theme stylesheet that declares root custom properties only, plus @page paint."""
     v = CUSTOM_THEMES[theme]
-    css = ":root { " + " ".join(f"--{k}: {v[k]};" for k in ("text", "canvas", "link", "code", "rule")) + " }\n"
+    css = ":root { " + " ".join(f"--{k}: {v[k]};" for k in ("text", "canvas", "hyperlink", "code", "rule")) + " }\n"
     if v["page"]:
         css += f"@page {{ background: {v['page']}; color: var(--text); }}\n"
     return css + CUSTOM_RULES
@@ -461,14 +461,14 @@ def pulse_png(stroke):
 # (through var() and as a literal), and (from appearances_acceptance.py)
 # theme images whose sources start with "./" and a listing whose text looks
 # like attributes.
-ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --link: {link}; --code: {code}; --heading-stroke: {stroke};
+ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --hyperlink: {hyperlink}; --code: {code}; --heading-stroke: {stroke};
   --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted}; }}
 @page {{ background: var(--canvas);
   @top-left {{ content: "Synthetic roles"; font: 8pt sans-serif; color: var(--text-muted); }}
   @bottom-center {{ color: {folio}; }}
-  @bottom-right {{ content: "R"; font: 8pt sans-serif; color: var(--link); }} }}
+  @bottom-right {{ content: "R"; font: 8pt sans-serif; color: var(--hyperlink); }} }}
 html, body {{ color: var(--text); background: var(--canvas); }}
-a {{ color: var(--link); }}
+a {{ color: var(--hyperlink); }}
 pre {{ background: var(--code); box-shadow: 0 1px 2px #33445566; }}
 h1 {{ -webkit-text-stroke: 0.4px var(--heading-stroke); }}
 tr:nth-child(even) td {{ background: color-mix(in srgb, var(--canvas) 85%, var(--text)); }}
@@ -483,20 +483,20 @@ td, th { border-bottom: 0.5pt solid var(--rule-line); }
 th { background: var(--rule-fill); }
 """
 ROLE_PALETTES = {
-    "light": dict(text="#17212b", canvas="#ffffff", link="#075c85", code="#eef2f5", stroke="#0b3d5c",
+    "light": dict(text="#17212b", canvas="#ffffff", hyperlink="#075c85", code="#eef2f5", stroke="#0b3d5c",
                   ink="#1f5fbf", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#9aa7b3",
                   text_muted="#5b6b7a", folio="#33414f"),
-    "dark": dict(text="#eef2f5", canvas="#18212a", link="#9bdaf7", code="#24313c", stroke="#9bdaf7",
+    "dark": dict(text="#eef2f5", canvas="#18212a", hyperlink="#9bdaf7", code="#24313c", stroke="#9bdaf7",
                  ink="#f0c050", weight="1.5", scheme="dark", box_bg="#24313c", box_rule="#4b5a68",
                  text_muted="#a9b6c2", folio="#c8d3dc"),
-    "sepia": dict(text="#3b2f22", canvas="#f4ecd8", link="#8a4b08", code="#e9dcc0", stroke="#5a4632",
+    "sepia": dict(text="#3b2f22", canvas="#f4ecd8", hyperlink="#8a4b08", code="#e9dcc0", stroke="#5a4632",
                   ink="#8a4b08", weight="2", scheme="light", box_bg="#efe3c8", box_rule="#b9a27c",
                   text_muted="#7a6650", folio="#5a4632"),
-    "ember": dict(text="#f2e2c9", canvas="#2a1f1a", link="#f0a35e", code="#3a2b23", stroke="#f0a35e",
+    "ember": dict(text="#f2e2c9", canvas="#2a1f1a", hyperlink="#f0a35e", code="#3a2b23", stroke="#f0a35e",
                   ink="#f0a35e", weight="1.25", scheme="dark", box_bg="#3a2b23", box_rule="#6b5444",
                   text_muted="#c9b39a", folio="#f0a35e"),
     # Collisions: one value for roles the other themes keep apart.
-    "frost": dict(text="#1d2b3a", canvas="#eef3f8", link="#1d2b3a", code="#eef3f8", stroke="#1d2b3a",
+    "frost": dict(text="#1d2b3a", canvas="#eef3f8", hyperlink="#1d2b3a", code="#eef3f8", stroke="#1d2b3a",
                   ink="#1d2b3a", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#1d2b3a",
                   text_muted="#1d2b3a", folio="#1d2b3a"),
 }

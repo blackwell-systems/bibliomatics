@@ -147,13 +147,13 @@ func TestSentinelsAvoidContentColors(t *testing.T) {
 // whose text looks like attributes.
 func TestRolesRealThemePatterns(t *testing.T) {
 	theme := func(muted, canvas, link, folio string) string {
-		return `:root { --text-muted: ` + muted + `; --canvas: ` + canvas + `; --link: ` + link + `;
+		return `:root { --text-muted: ` + muted + `; --canvas: ` + canvas + `; --hyperlink: ` + link + `;
   --rule-line: color-mix(in srgb, var(--text-muted) 30%, var(--canvas)); }
 @page { background: var(--canvas);
   @top-left { content: "T"; color: var(--text-muted); }
   @bottom-center { color: ` + folio + `; }
-  @bottom-right { content: "R"; color: var(--link); } }
-@page :left { @bottom-left { content: counter(page); color: var(--link); border-top: 0.5pt solid ` + folio + `; } }
+  @bottom-right { content: "R"; color: var(--hyperlink); } }
+@page :left { @bottom-left { content: counter(page); color: var(--hyperlink); border-top: 0.5pt solid ` + folio + `; } }
 html, body { color: var(--text-muted); background: var(--canvas); }
 td { border-bottom: 0.5pt solid var(--rule-line); }
 `
