@@ -66,11 +66,6 @@ on:
         type: choice
         options: ['2', '3', '4']
         default: '2'
-      units_settle_print:
-        description: Research only (units-appearances) - discard one extra primary print before each unit's real prints
-        type: choice
-        options: ['0', '1']
-        default: '0'
       unit_browsers:
         description: Browsers sharing the concurrent tabs in units-driver (at most unit_workers)
         type: choice
@@ -987,7 +982,6 @@ jobs:
       WORKERS: ${{ inputs.unit_workers }}
       TZ: UTC
       LC_ALL: C.UTF-8
-      BIBLIOMATICS_UNITS_SETTLE_PRINT: ${{ inputs.units_settle_print }}
     steps:
       - uses: actions/checkout@v4
         with:
