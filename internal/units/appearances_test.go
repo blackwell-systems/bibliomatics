@@ -39,14 +39,7 @@ func TestAppearancesConfig(t *testing.T) {
 	}
 }
 
-func TestThemedCountAndSetRecord(t *testing.T) {
-	html := `<p><img src="./pulse.svg" alt=""><img src="pulse.svg"><img src="other.svg"></p>`
-	if n := themedCount(html, map[string]string{"pulse.svg": "data:x"}); n != 2 {
-		t.Fatal(n)
-	}
-	if n := themedCount(html, nil); n != 0 {
-		t.Fatal(n)
-	}
+func TestSetRecord(t *testing.T) {
 	dir := t.TempDir()
 	a := &appearanceSet{names: []string{"light", "dark"}, digest: "d1"}
 	final := filepath.Join(dir, "unit-1-0123.set.json")

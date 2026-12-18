@@ -2,15 +2,12 @@ package units
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,8 +15,6 @@ import (
 	"github.com/blackwell-systems/bibliomatics/internal/appearance"
 	"github.com/blackwell-systems/bibliomatics/internal/driver"
 )
-
-var imgSrc = regexp.MustCompile(`<img\b[^>]*\ssrc="([^"]*)"`)
 
 // UnitAppearances declares the appearances (for example reading themes) a
 // units build prints from one layout per unit, by the PL4 roles contract.
@@ -69,17 +64,16 @@ func (a *UnitAppearances) validate(c *Config) error {
 	return nil
 }
 
-// appearanceSet is the role contract's result for one edition, ready for
-// driver Set renders of its units.
+// appearanceSet is the role contract's result for one edition, prepared
+// for driver Set renders of its units by appearance.NewDriverSet (the same
+// preparation the appearances command uses).
 type appearanceSet struct {
-	names     []string // primary first
-	outputs   []string // absolute
-	overlay   map[string][]byte
-	sentinels []string
-	replace   [][][2]string
-	images    []map[string]string // theme image source -> data URL
-	digest    string
-	roles     *appearance.RoleSet
+	names   []string // primary first
+	outputs []string // absolute
+	overlay map[string][]byte
+	ds      *appearance.DriverSet
+	digest  string
+	roles   *appearance.RoleSet
 }
 
 // loadAppearances runs the role contract once on the whole editions,
@@ -95,7 +89,7 @@ func loadAppearances(c *Config) (*appearanceSet, error) {
 		}
 	}
 	var docs []*appearance.Document
-	set := &appearanceSet{overlay: map[string][]byte{}}
+	set := &appearanceSet{}
 	for _, x := range order {
 		d, err := appearance.Load(c.Path(x.Entry))
 		if err != nil {
@@ -109,90 +103,41 @@ func loadAppearances(c *Config) (*appearanceSet, error) {
 	if err != nil {
 		return nil, fmt.Errorf("role contract: %w", err)
 	}
-	set.roles, set.sentinels = rs, rs.Sentinels()
+	if set.ds, err = appearance.NewDriverSet(rs, docs); err != nil {
+		return nil, err
+	}
+	set.roles, set.overlay = rs, set.ds.Overlay
+	// The appearance set digest: sentinel sheets, sentinels, and every
+	// appearance's replacements and inlined theme images.
 	h := sha256.New()
-	hrefs := make([]string, 0, len(rs.Sheets))
-	for href := range rs.Sheets {
+	hrefs := make([]string, 0, len(set.overlay))
+	for href := range set.overlay {
 		hrefs = append(hrefs, href)
 	}
 	sort.Strings(hrefs)
 	for _, href := range hrefs {
-		set.overlay[path.Clean(href)] = []byte(rs.Sheets[href])
-		fmt.Fprintf(h, "sheet %s %s\n", path.Clean(href), textSHA(rs.Sheets[href]))
+		fmt.Fprintf(h, "sheet %s %s\n", href, textSHA(string(set.overlay[href])))
 	}
-	for i, name := range set.names {
-		set.replace = append(set.replace, rs.Replacements(i))
-		inline := map[string]string{}
-		var froms []string
-		for from := range rs.Images[name] {
+	all := set.ds.For("")
+	fmt.Fprintf(h, "sentinels %q\n", all.Sentinels)
+	for _, x := range all.Appearances {
+		fmt.Fprintf(h, "appearance %s %q\n", x.Name, x.Replace)
+		froms := make([]string, 0, len(x.Images))
+		for from := range x.Images {
 			froms = append(froms, from)
 		}
 		sort.Strings(froms)
 		for _, from := range froms {
-			du, err := imageDataURL(filepath.Join(docs[i].Dir, filepath.FromSlash(rs.Images[name][from])))
-			if err != nil {
-				return nil, err
-			}
-			inline[from] = du
-			fmt.Fprintf(h, "image %s %s %s\n", name, from, textSHA(du))
+			fmt.Fprintf(h, "image %s %s %s\n", x.Name, from, textSHA(x.Images[from]))
 		}
-		set.images = append(set.images, inline)
-		fmt.Fprintf(h, "appearance %s %q\n", name, set.replace[i])
 	}
-	fmt.Fprintf(h, "sentinels %q\n", set.sentinels)
 	set.digest = hex.EncodeToString(h.Sum(nil))
 	return set, nil
 }
 
-// imageDataURL inlines a theme image, as the appearances command does.
-func imageDataURL(name string) (string, error) {
-	b, err := os.ReadFile(name)
-	if err != nil {
-		return "", err
-	}
-	var mime string
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".svg":
-		mime = "image/svg+xml"
-	case ".png":
-		mime = "image/png"
-	case ".jpg", ".jpeg":
-		mime = "image/jpeg"
-	default:
-		return "", fmt.Errorf("unsupported theme image format: %s", name)
-	}
-	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
-}
-
 // driverSet is the Set that prints every appearance of one document (a
 // unit, probe or folio chunk) from its sentinel layout.
-func (a *appearanceSet) driverSet(html string) *driver.Set {
-	s := &driver.Set{Sentinels: a.sentinels}
-	for i, name := range a.names {
-		s.Appearances = append(s.Appearances, driver.Appearance{Name: name, Replace: a.replace[i], Images: a.images[i],
-			ImageCount: themedCount(html, a.images[i])})
-	}
-	return s
-}
-
-// themedCount counts the theme images a document shows: img sources that
-// the appearance replaces (compared without a leading "./").
-func themedCount(html string, images map[string]string) int {
-	if len(images) == 0 {
-		return 0
-	}
-	keys := map[string]bool{}
-	for k := range images {
-		keys[strings.TrimPrefix(k, "./")] = true
-	}
-	n := 0
-	for _, m := range imgSrc.FindAllStringSubmatch(html, -1) {
-		if keys[strings.TrimPrefix(m[1], "./")] {
-			n++
-		}
-	}
-	return n
-}
+func (a *appearanceSet) driverSet(html string) *driver.Set { return a.ds.For(html) }
 
 // setRecord is the render-cache output of a Set render: one PDF per
 // appearance, written beside the record, with its digest.
