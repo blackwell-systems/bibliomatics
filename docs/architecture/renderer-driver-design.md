@@ -233,7 +233,9 @@ change; the manifest records the driver version instead of the CLI chunk.
 2. **D1, equivalence.** Full plan at 16, 100, 500 and full scale, light and
    dark; every difference removed or justified in this note.
 3. **D2, appearances.** `renderer.driver` selects the driver or the CLI hook
-   in `appearances` configuration; acceptance runs both.
+   in `appearances` configuration; acceptance runs both. The role-based
+   sentinel transform (below) ships on the driver only, with its own
+   fixture themes.
 4. **D3, units.** Units render on the driver, proved against monolithic
    controls; incremental timings measured again.
 5. **D4, retire the hook.** After acceptance and maintainer approval, the CLI
@@ -258,6 +260,198 @@ cost about 1 s, headless Edge stalls of 20 to 50 s per page open on macOS.
 These are estimates from measured components, not measurements of the
 driver. D0 and D1 record the real figures.
 
+## Role-based appearances: a sentinel palette
+
+The value-based contract of `appearances` v1 maps each primary color to one
+derived color. Real theme stylesheets break it in five ways (reproduced here
+with synthetic examples only):
+
+1. **Scoped paint custom properties.** A content-mode box declares
+   `.note { --box-bg: #eef3f8; }` instead of `:root`.
+2. **Paint inside a shorthand that v1 treats as layout.** `h1 { -webkit-text-stroke: 0.4px var(--heading-stroke); }`.
+3. **Color functions.** `tr:nth-child(even) td { background: color-mix(in srgb, var(--canvas) 85%, var(--text)); }`.
+4. **Non-color theme values.** `:root { color-scheme: dark; --diagram-weight: 1.5; }`, with the number
+   consumed by inline diagrams (`stroke-width: var(--diagram-weight)`).
+5. **Palette collisions.** One theme uses one value for two roles another
+   theme separates (`--canvas` and `--box-bg` both `#ffffff` in one theme,
+   different in another), so no value-to-value map exists from any primary.
+
+The fix is to stop deriving from a real theme. The driver lays the
+publication out once with a **sentinel theme**, in which every paint role
+has its own unique value, and derives **every** appearance, the primary
+included, by mapping each sentinel to that theme's value for the same role.
+
+### Roles
+
+A role is one place where a theme supplies a paint value, identified by its
+position in the stylesheets (sheet, rule, declaration and property, after the
+selector and at-rule context), never by its value:
+
+* **custom property roles:** every declaration of a custom property, at the
+  root or on any selector (the `.note` declaration of `--box-bg` and the
+  `:root` declaration are two roles);
+* **literal roles:** every literal paint value in a declaration, one role per
+  value token (the color of `border: 1px solid #ccc`, each color of a
+  multi-layer `box-shadow`, the color of `-webkit-text-stroke`).
+
+Kinds:
+
+* **color roles**, whose value is a color the contract can evaluate exactly
+  (hex, `rgb()`, `hsl()`, named colors, `transparent`, and `color-mix(in srgb ...)`
+  and `color-mix(in srgb-linear ...)` of evaluable colors with explicit or
+  default percentages). `light-dark()`, `currentColor` inside a function,
+  relative color syntax, `lab()`, `oklch()` and other spaces are refused until
+  each has an exact evaluator and equivalence evidence;
+* **numeric paint roles**, whose consumers are all paint properties (below)
+  and whose value is a number or length, for example `--diagram-weight`
+  consumed only by `stroke-width` in inline SVG;
+* **color-scheme**, under the evidence rule below.
+
+A custom property's kind is decided by its consumers, computed transitively
+through `var()`: if every consumer is a paint property it is a paint role;
+if any consumer is not, it is layout and must be equal in every theme.
+
+**Paint properties** (extended): `color`, `background-color`, the four border
+colors, `outline-color`, `text-decoration-color`, `text-emphasis-color`,
+`column-rule-color`, `caret-color`, `fill`, `stroke`, `stop-color`,
+`flood-color`, `lighting-color`, `-webkit-text-stroke-color`,
+`-webkit-text-fill-color`, the color tokens of `box-shadow` and
+`text-shadow`, and for numeric roles `opacity`, `fill-opacity`,
+`stroke-opacity`, `stop-opacity` and `stroke-width` on SVG elements inside an
+inline `<svg>` with explicit width, height and viewBox. In shorthands
+(`border*`, `outline`, `column-rule`, `text-decoration`, `background`,
+`-webkit-text-stroke`, shadows) only the color tokens are paint; every other
+token, including stroke width and shadow offsets, must be equal across
+themes. `accent-color`, `filter`, `backdrop-filter`, `mix-blend-mode` and
+`background-image` are not paint here and must be equal.
+
+### Extended static contract
+
+Themes share geometry when, after root and scoped custom properties are
+resolved per declaration site:
+
+* the stylesheets have the **same structure**: the same rules in the same
+  order, the same selectors, and the same declarations (same properties,
+  including the same custom property declaration sites). Only role values
+  may differ. A role present in one theme and absent in another is refused,
+  because the cascade winner could then differ by element;
+* every non-role token is byte-equal;
+* every color role evaluates exactly in every theme, and every numeric role
+  parses to a number with a unit the contract knows;
+* the converted HTML is equal except for theme image sources (as in v1);
+* `color-scheme` meets the evidence rule.
+
+Value collisions between roles, inside one theme or across themes, are
+allowed: roles are positions, not values.
+
+### color-scheme
+
+`color-scheme` changes the used value of system colors (`Canvas`,
+`CanvasText` and others), the default page and form-control colors and
+`light-dark()`. In Chrome it also changes form-control and scrollbar
+rendering, whose metrics are not specified to be scheme-independent. It is
+treated as a paint role only when all of these hold, and refused otherwise:
+
+* the converted HTML has no form controls (`input`, `select`, `textarea`,
+  `button`, `meter`, `progress`) and no `light-dark()` or system color appears
+  in any stylesheet or inline style;
+* every theme sets explicit `color` and `background-color` on the root, so
+  no UA default color depends on the scheme;
+* in the browser, applying each theme's `color-scheme` (with the rest of its
+  transform) leaves the geometry fingerprint unchanged;
+* the equivalence gate below passes for every theme that sets it.
+
+Evidence to record per renderer version: the fingerprint results and the
+separate-render comparisons of the fixture themes that set `color-scheme: dark`.
+
+### Sentinel allocation
+
+* **Order:** roles are numbered in stylesheet order (sheet, rule,
+  declaration, token), so the same stylesheets always get the same sentinels.
+* **Colors:** opaque 8-bit sRGB values drawn in order from a fixed sequence
+  that skips any value already **forbidden**: every color literal in any
+  theme stylesheet, in the HTML (inline `style` attributes, color
+  attributes, inline SVG) and in SVG theme images; black, white, `transparent`
+  and the browser's default link, visited and system colors. Raster image
+  pixels cannot be in the DOM's paint values, so they are not enumerated.
+* **Function results:** every color function with a sentinel argument is
+  evaluated in Go. Every result must also be unique and unforbidden; on a
+  collision the allocation retries with the next deterministic offset of the
+  sequence, a bounded number of times, then refuses.
+* **Numeric roles** get unique values in an unused range (for example
+  `1.0001` to `1.9999` with four decimal places), checked against every
+  numeric literal of the same property in the stylesheets and the HTML.
+* **Layout:** the sentinel theme is each theme's stylesheet with every role
+  value replaced by its sentinel. Its non-role text is identical to every
+  theme's, so its geometry is theirs by construction; the fingerprint
+  checks it.
+
+### Browser-side transform and residue check
+
+Which form reaches the laid-out DOM for a color function is decided by a D0
+inventory of the pinned viewer (Vivliostyle resolves the cascade itself and
+writes inline styles), and the transform supports both:
+
+* if the inline value keeps the function with sentinel arguments
+  (`color-mix(in srgb, rgb(...) 85%, rgb(...))`), the transform replaces each
+  sentinel argument with the theme's value for that role, and the browser
+  evaluates the function exactly as it would in a separate render;
+* if the inline value is already a computed color, the transform maps that
+  computed sentinel result to the Go-evaluated theme result. Before any
+  print, a **self-check** evaluates every sentinel and theme function result
+  in the page (a probe element's computed style) and refuses if any differs
+  from Go's value.
+
+Per derived appearance, in every page:
+
+1. replace every sentinel color and numeric sentinel in every inline paint
+   value (longhands and the color tokens of shadows), page-context boxes
+   included, with that theme's value for the role; set each theme's
+   `color-scheme` where the theme declares it;
+2. **refuse** if any inline paint value contains a color or number that is
+   neither a known sentinel nor allowed fixed content (a value the transform
+   cannot explain);
+3. swap theme images (as in v1) and wait for them;
+4. **residue check:** no computed paint value of any element in the printed
+   page (including SVG `fill` and `stroke`, `-webkit-text-stroke-color`,
+   shadows and `::marker`) may contain any sentinel color, sentinel function
+   result or numeric sentinel;
+5. geometry fingerprint equal to the sentinel layout's; print; restore from
+   the undo log; restored fingerprint equal.
+
+The sentinel layout itself is never printed or published.
+
+### Equivalence gate
+
+For every theme, the primary included, the derived PDF is compared with an
+independent separate render of that theme (the CLI, or the driver rendering
+the theme's own stylesheet directly) on the same port: edition comparison,
+logical anchors, a full-page color raster of every page and the semantic
+object comparison with the masking set above. Acceptance runs it at 16, 100,
+500 and full scale on the fixture themes below, and periodically on one
+rotating theme in production.
+
+### Fixture themes for the five patterns
+
+A synthetic `roles` theme family in the research fixture (an opt-in source
+and stylesheet variant in the geometry harness, so the hosted baseline
+sources stay byte-identical) adds admonition blocks, a striped table and an
+inline SVG diagram to the generated book, and five themes:
+
+| Theme | Pattern |
+| --- | --- |
+| `roles-light` | `:root` palette, `.admonitionblock { --box-bg; --box-rule }` scoped, `color-scheme: light` |
+| `roles-dark` | same structure, dark values, `color-scheme: dark`, `-webkit-text-stroke: 0.4px var(--heading-stroke)` on headings |
+| `roles-mix` | striped rows `color-mix(in srgb, var(--canvas) 85%, var(--text))`, shadows with theme colors |
+| `roles-diagram` | `--diagram-weight` consumed only by `stroke-width` in the inline SVG, `--diagram-ink` color role |
+| `roles-collide` | `--canvas` and `--box-bg` equal, `--text` equal to `--heading-stroke`, colliding with other themes' separate values |
+
+Each must pass the equivalence gate against its own separate render, and the
+contract must still refuse: a role declared in one theme only, a changed
+stroke width, a `light-dark()` value, a form control with `color-scheme`, a
+custom property consumed by `margin`, and a function the evaluator does not
+support.
+
 ## Open questions
 
 * Whether a reused tab really amortizes the viewer's fixed cost.
@@ -265,3 +459,5 @@ driver. D0 and D1 record the real figures.
 * Whether to keep a webpub mode for consumers whose sources need the CLI's
   manifest and theme handling.
 * The licensing review above.
+* Which form color functions take in the laid-out DOM (D0 inventory), and
+  whether Go's evaluation matches Chrome's for every supported function.
