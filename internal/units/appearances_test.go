@@ -83,3 +83,13 @@ func TestRenderDefaultsWithAppearances(t *testing.T) {
 		t.Fatal("accepted render.output with appearances")
 	}
 }
+
+func TestBBoxWordGeometry(t *testing.T) {
+	folio := bboxWord{text: "7", xMin: 200, yMin: 560, xMax: 205, yMax: 570}
+	if !folio.near(bboxWord{xMin: 200.3, yMin: 559.8, xMax: 205.2, yMax: 570.4}, 0.5) || folio.near(bboxWord{xMin: 201, yMin: 560, xMax: 206, yMax: 570}, 0.5) {
+		t.Fatal("near")
+	}
+	if !folio.overlaps(bboxWord{xMin: 204, yMin: 565, xMax: 230, yMax: 575}) || folio.overlaps(bboxWord{xMin: 300, yMin: 560, xMax: 320, yMax: 570}) {
+		t.Fatal("overlaps")
+	}
+}

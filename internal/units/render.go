@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"os/exec"
@@ -978,7 +979,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return nil, err
 		}
 		gates := map[string]string{}
-		if err := checkPrintedFolios(partials[ai], total, stamped); err != nil {
+		if err := checkPrintedFolios(partials[ai], sheet.pdf, total, stamped); err != nil {
 			m.Gates["folios"] = "failed: " + name + ": " + err.Error()
 			return m, finish(err)
 		}
@@ -1098,36 +1099,99 @@ func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entr
 	return m, writeManifest(manifestPath, m, nil)
 }
 
-// checkPrintedFolios requires the last line of every stamped page to show
-// its physical page number; pages whose folio the edition suppresses are
-// skipped.
-func checkPrintedFolios(pdf string, pages int, stamped []int) error {
-	out, err := exec.Command("pdftotext", "-layout", "-l", strconv.Itoa(pages), pdf, "-").Output()
+// checkPrintedFolios checks every folio by position. The folio sheet's
+// page p holds one word, p, in the folio margin box: that word's box is the
+// folio region. On every stamped page the output must show exactly one word
+// in that region, equal to the page number and at the sheet's position; on
+// every page whose folio the edition suppresses, the region must be empty.
+func checkPrintedFolios(pdf, sheet string, pages int, stamped []int) error {
+	want, err := bboxWords(sheet, pages)
 	if err != nil {
-		return fmt.Errorf("pdftotext: %w", err)
+		return err
 	}
-	texts := strings.Split(string(out), "\f")
-	if len(texts) < pages {
-		return fmt.Errorf("extracted %d pages, expected %d", len(texts), pages)
+	got, err := bboxWords(pdf, pages)
+	if err != nil {
+		return err
 	}
-	for _, page := range stamped {
-		// The last line holds the bottom margin boxes: the folio and any
-		// neighbouring box (for example a corner mark).
-		var last []string
-		for _, line := range strings.Split(texts[page-1], "\n") {
-			if f := strings.Fields(line); len(f) > 0 {
-				last = f
+	if len(want) < pages || len(got) < pages {
+		return fmt.Errorf("extracted %d sheet and %d output pages, expected %d", len(want), len(got), pages)
+	}
+	isStamped := map[int]bool{}
+	for _, p := range stamped {
+		isStamped[p] = true
+	}
+	for page := 1; page <= pages; page++ {
+		folio := want[page-1]
+		if len(folio) != 1 || folio[0].text != strconv.Itoa(page) {
+			return fmt.Errorf("folio sheet page %d does not hold exactly its number", page)
+		}
+		region := folio[0]
+		var inside []bboxWord
+		for _, w := range got[page-1] {
+			if w.overlaps(region) {
+				inside = append(inside, w)
 			}
 		}
-		found := false
-		for _, word := range last {
-			found = found || word == strconv.Itoa(page)
+		if !isStamped[page] {
+			if len(inside) > 0 {
+				return fmt.Errorf("page %d suppresses its folio but shows %q in the folio region", page, inside[0].text)
+			}
+			continue
 		}
-		if !found {
-			return fmt.Errorf("page %d prints no folio on its last line %q", page, strings.Join(last, " "))
+		if len(inside) != 1 || inside[0].text != region.text || !inside[0].near(region, 0.5) {
+			var words []string
+			for _, w := range inside {
+				words = append(words, w.text)
+			}
+			return fmt.Errorf("page %d shows %q in its folio region, expected exactly %q at the folio position", page, words, region.text)
 		}
 	}
 	return nil
+}
+
+// bboxWord is one word of pdftotext -bbox output, in points.
+type bboxWord struct {
+	text                   string
+	xMin, yMin, xMax, yMax float64
+}
+
+func (w bboxWord) overlaps(r bboxWord) bool {
+	return w.xMin < r.xMax && r.xMin < w.xMax && w.yMin < r.yMax && r.yMin < w.yMax
+}
+
+func (w bboxWord) near(r bboxWord, tol float64) bool {
+	d := func(a, b float64) bool { return a-b <= tol && b-a <= tol }
+	return d(w.xMin, r.xMin) && d(w.yMin, r.yMin) && d(w.xMax, r.xMax) && d(w.yMax, r.yMax)
+}
+
+var (
+	bboxPage   = regexp.MustCompile(`<page\b`)
+	bboxWordRe = regexp.MustCompile(`<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>`)
+)
+
+// bboxWords returns the words of the first pages of a PDF with their boxes.
+func bboxWords(pdf string, pages int) ([][]bboxWord, error) {
+	out, err := exec.Command("pdftotext", "-bbox", "-l", strconv.Itoa(pages), pdf, "-").Output()
+	if err != nil {
+		return nil, fmt.Errorf("pdftotext -bbox %s: %w", pdf, err)
+	}
+	text := string(out)
+	starts := bboxPage.FindAllStringIndex(text, -1)
+	result := make([][]bboxWord, len(starts))
+	for i, st := range starts {
+		end := len(text)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		for _, m := range bboxWordRe.FindAllStringSubmatch(text[st[0]:end], -1) {
+			var v [4]float64
+			for k := range v {
+				v[k], _ = strconv.ParseFloat(m[k+1], 64)
+			}
+			result[i] = append(result[i], bboxWord{text: html.UnescapeString(m[5]), xMin: v[0], yMin: v[1], xMax: v[2], yMax: v[3]})
+		}
+	}
+	return result, nil
 }
 
 func writeManifest(path string, m *Manifest, cause error) error {
