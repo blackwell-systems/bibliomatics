@@ -1,0 +1,367 @@
+# Incremental layout units: rebuild one edition from cached parts (design)
+
+**Status:** design only, for maintainer approval. No product code, command or
+release is implied. The research prototype is `examples/pagination/unitplan.py`,
+`incremental.py`, `assemble.py`, `tagging.py`, `stableids.py`, `xrefs.py`,
+`edits.py` and `processes.py` (PL2 and PL3 in the
+[research roadmap](parallel-pagination-roadmap.md)); its measurements are in
+the [partition results](../../examples/pagination/results/partition/README.md).
+
+## Goal
+
+A consumer's Makefile rebuilds one edition after an edit through one
+supported `bibliomatics` command. Only the parts of the book whose layout
+inputs changed are rendered again; the rest come from a cache. The command
+assembles one tagged, navigable PDF that is the same edition a monolithic
+render would produce, says what it reused and why, and refuses (or falls back
+to the monolithic render, recorded) whenever it cannot prove that.
+
+## Evidence the design rests on
+
+Hosted runs on the synthetic fixture with CLI 11.6.1 (Core 2.47.2) and Chrome
+for Testing 152.0.7977.75. Every incremental result was compared with a clean
+monolithic render of the same edited fixture on the same runner and port:
+native edition comparison, the same physical page for every logical anchor,
+grayscale rasters of sampled pages and every blank page, native preflight
+with every print-index entry, and a structure-tree check. All pass.
+
+Full scale, 2,021 pages, 48 chapters, part split (14 units), folio overlay,
+stable index anchors, two workers ([50224504873](https://github.com/blackwell-systems/bibliomatics/actions/runs/50224504873)):
+
+| Edit | Units re-rendered | Units (s) | Monolithic (s) |
+| --- | --- | ---: | ---: |
+| none | 0 of 14 | under 1 | 158 |
+| same-length word change | 1 | 8 | 155 |
+| one extra page | 1 | 8 | 148 |
+| index occurrence moved | 2 | 11 | 153 |
+| two extra pages | 3 | 12 | 149 |
+| one added index term | 2 | 11 | 150 |
+| shared style rule | 14 | 105 | 155 |
+| empty cache | 14 | 110 | 158 |
+| four damaged cache entries | exactly those 4 | 20 | |
+
+At 515 pages ([50223614068](https://github.com/blackwell-systems/bibliomatics/actions/runs/50223614068)) local edits take 6.6 to 9.6 s against a 16 s
+monolithic render, but an empty cache (41.6 s) and a shared style change
+(38.9 s) take more than twice as long.
+
+**Measured limits that shape the design:**
+
+* **Per-unit fixed cost about 2.6 s** (0.74 s process start, 0.6 s CLI setup,
+  about 1 s viewer), whatever the unit's length. Units must stay large: a
+  62-unit chapter split was no faster for edits (6.8 to 9.8 s at 515 pages)
+  and doubled the empty-cache time ([50222459864](https://github.com/blackwell-systems/bibliomatics/actions/runs/50222459864)). A shared browser saved
+  nothing (the connect is about 0.15 s).
+* **Assembly costs about 3.4 s at 515 pages**, half of a small edit; the
+  folio overlay is about 1.7 s of it.
+* **Printed cross-unit page numbers limit reuse.** When body chapters print
+  other units' page numbers, an early length change re-renders every unit
+  that prints a shifted number: 8 of 14 units for two extra pages, all 14 and
+  three reconciliation rounds for a page-number digit transition, slower than
+  monolithic at 515 pages ([50239154038](https://github.com/blackwell-systems/bibliomatics/actions/runs/50239154038)). Moving a target without
+  changing lengths re-renders only the units that hold or print it.
+* **The incremental path pays off as books grow.** The monolithic render
+  grows with page count; a local edit costs a few units plus assembly.
+
+## Command surface
+
+One new command with three verbs, mirroring `appearances`:
+
+```sh
+bibliomatics units check  --config units.json --report build/units-contract.json
+bibliomatics units render --config units.json --manifest build/units.json
+bibliomatics units verify --manifest build/units.json
+```
+
+* `check` runs the static unit contract on the converted edition (no
+  browser): boundaries, converter requirements and the folio design. Exit 0
+  when the edition can be built from units, 1 when it cannot (the report
+  names every refusal), 2 on a usage or input error.
+* `render` splits the converted edition into units, renders the units whose
+  identity changed, reconciles page-printing units, assembles, applies the
+  folios, runs the production gates and writes a manifest: the output PDF and
+  its SHA-256, every unit with its identity, cache outcome and reasons, the
+  reconciliation rounds, the gate results and any fallback.
+* `verify` re-checks a manifest without rendering: the output digest, every
+  cached unit it names, the gates it recorded, the configuration and toolchain
+  identity. A missing or failed gate is reported as such, never as a pass.
+
+The configuration is trusted operator input, like a render-cache plan:
+
+```json
+{
+  "schema_version": 1,
+  "renderer": {"dir": "node_modules", "cli": "11.6.1", "browser": "/path/to/chrome"},
+  "entry": "build/book.html",
+  "print_index_targets": "build/targets.json",
+  "output": "build/book.pdf",
+  "cache": "build/units-cache",
+  "split": {"by": "part", "isolate_index": true},
+  "running_strings": [{"name": "instrument", "from": "h2"}],
+  "port": 14571,
+  "workers": 2,
+  "class": {"limit": 2, "memory_sensitive": true},
+  "reconcile": {"max_iterations": 4},
+  "fallback": "monolithic",
+  "verify": {"manifest": "build/pdf-manifest.json", "monolithic": "periodic"}
+}
+```
+
+**Alternative considered: render-cache plan entries.** Rejected as the
+interface, kept as the engine. A unit's final inputs depend on the lengths of
+other units and on reconciliation, so they cannot be written into a static
+plan, and plan dependencies would key a unit on its predecessors' output
+bytes, defeating reuse after a length-preserving edit (measured in PL3).
+Instead `units render` builds one in-memory plan per reconciliation round and
+runs it with the #49 scheduler (see below), so consumers get classes, memory
+admission, process ownership, timeouts and stable ports unchanged.
+
+## Declaring unit boundaries
+
+Version 1 supports one boundary kind: **parts**. The converted HTML is cut
+before every part heading (`h1.sect0` in Asciidoctor output), with the
+front matter (title and contents) as the first unit and the print index
+isolated as the last. Conversion runs once, on the unchanged manuscript, so
+anchors, numbering, contents and index are identical to the monolithic
+edition. Fragment links into another unit are rewritten to address that unit;
+an anchor that only other units link to gets a hidden empty link in its own
+unit so the renderer emits a destination for it.
+
+Every unit boundary must be a forced recto break in the edition's own CSS
+(`break-before: right` on the part heading). The contract refuses an edition
+where a boundary is not, because only then is a unit's layout independent of
+where it starts and parity never crosses a boundary. Chapter split works and
+is equivalent, but is not offered in version 1 because of the per-unit fixed
+cost. A book whose boundaries may start on either side would need per-side
+unit identity; refused until then.
+
+Running heads that the renderer does not carry across documents are declared
+(`running_strings`: the string name and the element that sets it); the value
+current at each cut is applied to the next unit as a literal. Any other
+cross-document state is refused.
+
+## What the consumer's converter must provide
+
+`units check` verifies each item on the converted output and refuses
+anything it cannot verify:
+
+1. **Edit-stable anchors.** Index occurrence anchors must be derived from an
+   edit-stable section identity plus a section-local ordinal (the research
+   transform names them `tbk-ix-<section>-<k>`), not from a document-wide
+   counter. Otherwise one added term renames every later anchor and
+   invalidates every later unit (7 units instead of 2 in the research
+   fixture). Section IDs must be explicit or otherwise stable under unrelated
+   edits. The bundled print-index extension would gain this as an option;
+   consumers with their own converters implement the same rule.
+2. **Link targets are elements with IDs**, not void elements, so a hidden
+   link can be placed in them.
+3. **Page-number generated content is declared and limited.** The contents
+   and index use exactly `target-counter(attr(href url), page)` on known
+   selectors. Body cross-references that print page numbers are allowed only
+   in the declared form (for example `.pageref a::after { content: " (p. "
+   target-counter(attr(href url), page) ")" }`). Units then carry the printed
+   number as elements with the renderer's own structure (a pseudo-element span
+   holding the text and a span for the number), because a literal number
+   shaped with the surrounding text moves the glyphs after it by a fraction of
+   a pixel. No other `target-counter`, `target-counters`, `target-text` or
+   page-dependent content may remain.
+4. **A folio design compatible with the overlay:** continuous decimal folios
+   in one margin box on every page, blanks included, and no `@page :first`
+   rules. Page-label resets (for example roman front matter) and unnumbered
+   blanks are refused in version 1; both have working research designs for
+   the inline-folio path but not yet for the overlay.
+
+## Folio overlay and artifact tagging
+
+Units are rendered with the folio margin box switched off and no page-counter
+reset, so a unit's PDF depends only on its own content and is reused after
+edits that only move it. A **folio sheet** (the edition's head and
+stylesheet, one empty page per folio, transparent page and root backgrounds,
+no running head) is rendered once at the next power of two of the page count
+and cached, so a few added pages reuse it. Its marked content is turned into
+`/Artifact` marked content before use (overlaid folios are pagination
+artifacts, and the sheet's own structure tree is discarded), and `qpdf
+--overlay` draws page `n` of the sheet over page `n` of the assembled book.
+The folio of every page is then checked against its physical page. Overlaid
+output passed every gate, including rasters of every blank page.
+
+Theme note: the sheet carries paint (folio color), so with several
+appearances there is one sheet per appearance (see below).
+
+## Reconciliation, bounds and fallback
+
+Units that print page numbers of targets in other units (the contents, the
+index, and declared body cross-references) are reconciled to a fixed point:
+
+1. Every other unit renders once, all at the same time; its length and local
+   anchor pages are read from its PDF.
+2. Each page-printing unit starts from a provisional length: its cached PDF,
+   or a probe render with four-digit placeholder numbers alongside the
+   bodies.
+3. Each round renders every page-printing unit with the global pages implied
+   by the current lengths and anchors (reused when its printed numbers are
+   unchanged) until no unit changes its own length or anchors.
+4. The bound is `max_iterations` (default 4). A repeated state is a cycle and
+   is refused at once.
+
+A refused or unconverged reconciliation never produces a unit PDF. With
+`fallback: monolithic` the command renders the edition monolithically and
+records the reason in the manifest; with `fallback: none` the build fails.
+The research harness exercised a bound of one round on a digit-width
+transition: refused, recorded, and the fallback output was equivalent.
+
+## Tagged assembly
+
+Assembly concatenates the kept pages of every unit (dropping each unit's
+trailing sentinel page) and rewrites document structure through qpdf's JSON
+interface from standard-library Go:
+
+* one destination dictionary named as the monolithic edition, every
+  cross-unit link and outline entry pointing to it;
+* one rebuilt structure tree: one `Document` element holding every unit's
+  top-level elements in order; every element copied under a new object
+  number with page and annotation references remapped; parent-tree keys
+  offset, with page `/StructParents` and annotation `/StructParent` values
+  offset to match; per-unit element IDs prefixed (each renderer document
+  numbers its nodes from the start, and table header attributes refer to
+  them); marked content of dropped pages removed; content directly under a
+  unit's `Document` kept in an element of its own.
+
+Mixed tagged and untagged units, streams in a structure tree, and role or
+class maps that differ between units are refused. qpdf becomes a runtime
+requirement of `units render` (Poppler already is for verification); its
+version is part of the toolchain identity.
+
+## Cache identity
+
+Each unit render is one single-output render-cache entry. Its key binds:
+
+* the materialized unit inputs (unit HTML after the hidden target links,
+  carried strings and printed numbers are applied, stylesheet, images,
+  configuration);
+* the toolchain: CLI, Core and viewer versions and bundle digest, lockfile,
+  browser binary and version, fonts, Node, qpdf, and the unit contract
+  version;
+* the unit's fixed port (part of its command, so of its key);
+* its incoming layout state: with the overlay only the page numbers it
+  prints; never its start page.
+
+A unit is reused only on an exact key match. A sidecar next to each cached
+PDF records the identity components of the render that produced it, bound to
+the PDF digest and the cache key. It never decides reuse; it explains every
+outcome in the manifest (which component changed, or a missing, corrupted or
+foreign entry) and provides provisional lengths, which are always re-derived
+from the verified PDF. A reuse that contradicts the recorded identity fails
+the build. The folio sheet and its artifact-marked form are cache entries of
+their own, the latter bound to the sheet's digest and its own.
+
+For the Makefile, `units render` runs under `render-cache` as one stage
+whose single output is the manifest, with the configuration, converted
+edition and toolchain identity as inputs, as `appearances` does. On a cache
+hit, `units verify` re-checks every digest the manifest lists, so a missing or
+altered output forces a render.
+
+## Integration with render-cache scheduling
+
+Each reconciliation round is an in-memory plan run with the #49 scheduler:
+
+* unit renders form one resource class (`class.limit`, default 2; three
+  workers were not faster than two on four cores), optionally memory
+  sensitive, so they wait for normal host pressure and can be aborted after
+  sustained pressure at the configured level;
+* every unit command leads its own process group; cancellation, timeouts
+  and aborts stop the group, every descendant recorded while the unit ran
+  (by PID and start time, which reaches a browser the CLI detached on macOS),
+  and on Linux any orphan;
+* each unit's port is allocated stably from a declared range, so destination
+  names in unit PDFs stay comparable across runs and workers;
+* an aborted or failed unit fails the round; the build then fails or falls
+  back as configured, and completed units stay cached for the next build.
+
+## Interaction with appearances
+
+Units and appearances compose; version 1 ships them separately:
+
+* **Version 1:** `units render` builds one appearance. Several appearances
+  are several configurations sharing nothing but the converted HTML.
+* **Later, derived unit PDFs:** each unit render lays the unit out once and
+  prints every derivable appearance (the PL4 hook). A unit then has one cache
+  entry per appearance, bound to the primary unit PDF's digest and the
+  appearance set digest, which is part of the unit identity, so a changed
+  palette never reuses a stale derived PDF. A primary hit without a matching
+  derived entry is a miss. This needs a multi-output cache entry or derived
+  entries stored next to the primary.
+* **Assembly reuse:** appearances that share geometry by the PL4 contract
+  have identical lengths, anchors and printed numbers, so reconciliation runs
+  once and assembly runs once per appearance from the same plan. Each
+  appearance gets its own folio sheet, derived from the primary sheet the
+  same way.
+* A shared style change that only changes paint could route to the PL4
+  derived-appearance path instead of invalidating every unit; that needs the
+  appearance contract to be applied between two versions of one theme.
+
+## Production gates
+
+Always, and fail closed:
+
+1. The static unit contract (`units check`) on the converted edition.
+2. Per unit: every exposed target has a destination, none is on the dropped
+   sentinel page, the kept length is consistent, and a reused unit's length
+   and anchors equal its recorded seed.
+3. Assembly: every link, outline entry and destination resolves; `qpdf
+   --check`; the folio of every page equals its physical page.
+4. Structure: the catalog is marked, every page's marked content and every
+   annotation resolves through the parent tree to a reachable element whose
+   parent links back.
+5. Native `pdf-verify` preflight against the consumer's manifest (fonts,
+   links, print-index entries).
+
+Periodically, and always before a release (`verify.monolithic`: `periodic`,
+`release` or `always`): render the edition monolithically on the same host
+and port and require edition comparison, the logical anchor comparison,
+rasters of sampled and blank pages, and equal counts of headings, tables,
+rows, cells, figures, lists, code and asides (the control has one more aside
+per page, because overlaid folios are artifacts). This is the only gate that
+compares the assembled book with the renderer's own monolithic layout; the
+others prove internal consistency.
+
+## Failure modes
+
+| Failure | Behavior |
+| --- | --- |
+| Contract refusal (boundary, converter, folio design) | No unit render; fallback or failure as configured, reason in the manifest |
+| Unknown renderer version | Refusal: the unit contract is verified per renderer version |
+| Missing, corrupted, stale or foreign cache entry | That unit renders again; the manifest says why |
+| Interrupted render | Nothing published for that unit (staging and rename); the next build reuses completed units |
+| Reconciliation unconverged or cyclic | Refusal; fallback or failure, recorded |
+| Reused unit disagrees with its recorded identity or seed | Build fails |
+| Assembly, folio or structure gate fails | Build fails; the output stays but the manifest marks it failed |
+| Memory admission timeout or abort | The round fails; completed units stay cached |
+| Periodic monolithic comparison fails | Release refused; the manifest records the failing rules |
+
+A refusal is never silent and never produces an assembled PDF that skipped a
+gate.
+
+## Research only
+
+* Shared browser (`--browser-url`); no measured gain.
+* Chapter split and finer units, until the per-unit fixed cost falls (for
+  example several unit builds in one long-lived renderer process, which the
+  CLI's process-wide logger and cleanup state currently make unsafe).
+* The PL2 stress fixture (digit probes, wrapping page references) and
+  fixed-width page-number slots as an explicit design constraint.
+* Page-label resets, unnumbered blanks and parity crossing unit boundaries
+  with the overlay.
+* Derived unit PDFs for several appearances, and color-only style changes
+  through the PL4 path.
+
+## Open questions
+
+* Whether the folio overlay and assembly (about 3.4 s at 515 pages) should
+  move into one pass over the unit PDFs, and whether qpdf is acceptable as a
+  runtime dependency or a Go writer is preferred.
+* Whether the bundled print-index extension should emit section-local
+  occurrence anchors by default or behind an attribute.
+* How often the periodic monolithic comparison must run for a consumer's
+  confidence (every N builds, nightly, release only).
+* Measured benefit on a real consumer, in its own private workspace, under
+  PL6.

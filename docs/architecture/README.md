@@ -16,6 +16,7 @@ Maintainer contracts and implementation details; advanced execution and persiste
 - [Parallel pagination and shared-layout research roadmap](parallel-pagination-roadmap.md)
 - [Parallel pagination agent handoff](parallel-pagination-handoff.md)
 - [Geometry reuse: one layout, many appearances (design)](geometry-reuse-design.md)
+- [Incremental layout units: rebuild one edition from cached parts (design)](incremental-units-design.md)
 - [Persistence overview](persistence-overview.md)
 - [Persistence contract](persistence-contract.md)
 - [Persistence profiles](persistence-profiles.md)
