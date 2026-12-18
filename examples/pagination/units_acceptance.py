@@ -115,7 +115,8 @@ def main():
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
         printed = {} if manifest.get("fallback") else overlaid_folios(manifest)
         for name, g in output_gates(tool, pdf, control, run / "targets.json", args.chapters, args.edit, args.port,
-                                    out, folios, printed=printed).items():
+                                    out, folios, printed=printed,
+                                    extra_terms=unitdesigns.terms(unitdesigns.parse(args.units_design))).items():
             result["gates"][name] = g
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result
@@ -139,7 +140,7 @@ def overlaid_folios(manifest):
 
 
 def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None, nonstruct=True,
-                 printed=None):
+                 printed=None, extra_terms=()):
     """The PL3 gates of one assembled output against its monolithic control.
 
     ``folios`` is the number of pages whose folio is an overlaid artifact
@@ -155,7 +156,7 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     text.pop()
     targets = json.loads(Path(targets_path).read_text())
     names = logical.destinations(pdf)
-    terms = edits.terms(chapters, edit)
+    terms = sorted(edits.terms(chapters, edit) + list(extra_terms), key=str.lower)
     manifest_path = out / "preflight-manifest.json"
     benchmark.save(manifest_path, benchmark.expectations(text, targets, port, names, chapters, 1, terms))
     preflight = subprocess.run([tool, "pdf-verify", "--input", str(pdf), "--manifest", str(manifest_path),
@@ -192,8 +193,12 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     gate("roles-all", not differ and len(folio_trees) == overlaid and set(folio_trees) == set(printed), differences=differ,
          folio_subtrees=len(folio_trees), overlaid_folios=overlaid,
          nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
-    # The document outline (titles, target anchors and pages, nesting) and
-    # the catalog's entries equal the control's.
+    # Every named destination (by anchor) has the control's page and view
+    # exactly, the document outline (titles, target anchors, pages and views,
+    # nesting) and the catalog's entries equal the control's.
+    mine_d, theirs_d = destinations(pdf), destinations(control)
+    differ_d = [[a, mine_d.get(a), theirs_d.get(a)] for a in sorted(set(mine_d) | set(theirs_d)) if mine_d.get(a) != theirs_d.get(a)]
+    gate("destinations", not differ_d, count=[len(mine_d), len(theirs_d)], differences=len(differ_d), sample=differ_d[:5])
     mine, theirs = document_outline(pdf), document_outline(control)
     gate("outline", mine == theirs, entries=[len(mine), len(theirs)],
          first_difference=next(([a, b] for a, b in zip(mine + [None] * len(theirs), theirs + [None] * len(mine)) if a != b), None))
@@ -234,8 +239,20 @@ def _anchor(name):
     return "".join(out).split("#", 1)[-1]
 
 
+def destinations(pdf):
+    """{anchor: (page, view)} of the named destinations, the view exactly as written."""
+    get, root, pages = _graph(pdf)
+    out = {}
+    for name, value in (get(root.get("/Dests")) or {}).items():
+        value = get(value)
+        if isinstance(value, dict):
+            value = get(value.get("/D"))
+        out[_anchor(name)] = (pages.get(value[0]), tuple(str(x) for x in value[1:]))
+    return out
+
+
 def document_outline(pdf):
-    """[(depth, title, anchor, page)] of the outline in order."""
+    """[(depth, title, anchor, page, view, count)] of the outline in order."""
     get, root, pages = _graph(pdf)
     dests = get(root.get("/Dests")) or {}
     out = []
@@ -246,14 +263,15 @@ def document_outline(pdf):
             seen += 1
             item = get(ref)
             name = get(item.get("/Dest"))
-            page = None
+            page, view = None, None
             if isinstance(name, str):
                 target = get(dests.get(name))
                 if isinstance(target, dict):
                     target = get(target.get("/D"))
                 page = pages.get(target[0]) if target else None
+                view = tuple(str(x) for x in target[1:]) if target else None
                 name = _anchor(name)
-            out.append((depth, item.get("/Title"), name, page, item.get("/Count")))
+            out.append((depth, item.get("/Title"), name, page, view, item.get("/Count")))
             if item.get("/First"):
                 walk(item["/First"], depth + 1)
             ref = item.get("/Next")

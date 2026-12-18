@@ -53,12 +53,20 @@ alike, after the cross-reference design and before an edit.
 * ``href-nested``: the same contents numbering, with the entries to skip
   chosen by ``:has(> a[href^=...])`` and ``[href$=...]`` selectors nested in
   ``:is()`` and ``:not()``.
+* ``heading-view``: links inside headings are styled larger than the
+  heading text; contents entries link to headings in later units, whose
+  destinations (and the outline's) must keep the control's exact view.
+* ``anchor-break``: a long paragraph of short sentences in a middle part,
+  each followed by an empty index anchor, so that some anchor falls exactly
+  where a line, and a page, breaks; every occurrence's page in the print
+  index must equal the control's.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
-           "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule", "href-nested")
+           "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule", "href-nested",
+           "heading-view", "anchor-break")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -177,6 +185,25 @@ HREF_NESTED_CSS = """
 #toc :is(li:has(> a[href^="#unit-6"]), li:not(:has(> a[href*="sector"])):has(> a[href$="-2" s])) { counter-increment: none; }
 """
 
+HEADING_VIEW_CSS = """
+/* PL3 design: links in headings are set larger than the heading text */
+h1 a, h2 a { font-size: 160%; line-height: 1.6; }
+"""
+
+ANCHOR_BREAK_SENTENCES = 400
+
+
+def anchor_break_source():
+    """Short sentences, each followed by an empty (concealed) index anchor."""
+    return " ".join(f"Pulse noted.(((Mark {n:03})))" for n in range(1, ANCHOR_BREAK_SENTENCES + 1)) + "\n"
+
+
+def terms(names):
+    """Index terms the designs add to the fixture."""
+    if "anchor-break" in names:
+        return [f"Mark {n:03}" for n in range(1, ANCHOR_BREAK_SENTENCES + 1)]
+    return []
+
 
 def lookup_source(chapters, k):
     """A lookup list for chapter ``k``: chapters in other parts and its own."""
@@ -228,6 +255,14 @@ def apply(path, names):
         css += HREF_RULE_CSS
     if "href-nested" in names:
         css += HREF_NESTED_CSS
+    if "heading-view" in names:
+        css += HEADING_VIEW_CSS
+    if "anchor-break" in names:
+        lines = text.split("\n")
+        chapters = sum(1 for line in lines if line.startswith("[#unit-"))
+        k = edits.chapter(chapters)
+        at = edits.last_station_end(lines, k, chapters)
+        text = "\n".join(lines[:at] + ["", anchor_break_source().rstrip("\n"), ""] + lines[at:])
     if "long-ids" in names:
         text = text.replace(":toclevels: 1\n", ":toclevels: 1\n:tbk-index-anchors: section\n", 1)
         lines = text.split("\n")

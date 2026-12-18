@@ -48,14 +48,19 @@ func TestSplitEdition(t *testing.T) {
 		!strings.Contains(docs[3].HTML, `href="unit-2.html#tbk-ix-unit-1-1"`) {
 		t.Fatal("cross-unit links not rewritten")
 	}
-	// Targets that only other units link to get a hidden link in their own unit.
+	// Targets that only other units link to get a hidden link on their own
+	// unit's end sentinel page, which assembly drops; the targets are untouched.
 	hidden := `<a class="tbk-unit-target" href="#unit-1" aria-hidden="true" tabindex="-1"></a>`
-	if !strings.Contains(docs[2].HTML, `<h2 id="unit-1">`+hidden+`U1</h2>`) || !docs[2].Target["tbk-ix-unit-1-1"] {
+	if !strings.Contains(docs[2].HTML, `<h2 id="unit-1">U1</h2>`) || !strings.Contains(docs[2].HTML, `<span id="tbk-ix-unit-1-1"></span>`) ||
+		!strings.Contains(docs[2].HTML, `<div class="tbk-unit-end">`) || !strings.Contains(docs[2].HTML, hidden+"</div>\n"+closing) ||
+		!docs[2].Target["tbk-ix-unit-1-1"] {
 		t.Fatal(docs[2].HTML)
 	}
-	// Every unit but the last ends with the recto sentinel.
+	// Every unit but the last ends with the recto sentinel; the last has no
+	// exposure page when nothing links into it.
 	for i, d := range docs {
-		if strings.HasSuffix(d.HTML, sentinel+closing) != (i < len(docs)-1) || !strings.Contains(d.HTML, unitStyle) {
+		ends := strings.HasSuffix(d.HTML, "</div>\n"+closing) && strings.Contains(d.HTML, `<div class="tbk-unit-end">`)
+		if ends != (i < len(docs)-1) || !strings.Contains(d.HTML, unitStyle) || d.Trailer {
 			t.Fatal(i, d.HTML[len(d.HTML)-80:])
 		}
 	}
@@ -153,6 +158,12 @@ func TestContentsLinkToIndexHeadingTargetsTheLastUnit(t *testing.T) {
 	last := docs[len(docs)-1]
 	if last.Kind != "index" || !last.Target["tbk-print-index"] || !strings.Contains(docs[0].HTML, `href="unit-3.html#tbk-print-index"`) {
 		t.Fatal(last.Kind, last.Target, docs[0].HTML)
+	}
+	// The last unit gets a page of its own for the exposure link, dropped by
+	// assembly; its heading is untouched.
+	if !last.Trailer || !strings.Contains(last.HTML, `<div class="tbk-unit-end-page"><a class="tbk-unit-target" href="#tbk-print-index" aria-hidden="true" tabindex="-1"></a></div>`) ||
+		!strings.Contains(last.HTML, `<h2 id="tbk-print-index">Index</h2>`) {
+		t.Fatal(last.HTML)
 	}
 	text, shown, err := NumberPrinted(docs[0].HTML, map[string]int{"unit-0": 3, "unit-1": 5, "tbk-print-index": 9}, nil)
 	if err != nil || shown["tbk-print-index"] != 9 || !strings.Contains(text, `data-tbk-page="9" href="unit-3.html#tbk-print-index"`) {

@@ -838,8 +838,8 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		r.folios = r.folios[r.skip:]
 		r.length -= r.skip
-		if i != last {
-			r.length--
+		if i != last || docs[i].Trailer {
+			r.length-- // The end sentinel page, or the last unit's exposure page.
 		}
 		for a, p := range r.anchors {
 			if p > r.length {

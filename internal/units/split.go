@@ -55,6 +55,10 @@ type Document struct {
 	// FreeStart is set on an index whose boundary is a page break, not a
 	// recto break: it starts on either side.
 	FreeStart bool
+	// Trailer is set on a last unit that ends with a page holding its
+	// exposure links (see exposureLinks), which assembly drops like every
+	// other unit's end sentinel page.
+	Trailer bool
 }
 
 // SplitEdition cuts the converted HTML before each part heading and before the print
@@ -177,7 +181,8 @@ func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Docu
 		}
 	}
 	for i := range texts {
-		text, err := expose(withStyle(texts[i]), docs[i].Target)
+		text := withStyle(texts[i])
+		links, err := exposureLinks(text, docs[i].Target)
 		if err != nil {
 			return nil, fmt.Errorf("unit %d: %w", i, err)
 		}
@@ -189,7 +194,15 @@ func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Docu
 			if i == len(texts)-2 && docs[i+1].FreeStart {
 				end = sentinelPage
 			}
+			end = strings.Replace(end, "></div>", ">"+links+"</div>", 1)
 			text = text[:len(text)-len(closing)] + end + closing
+		} else if links != "" {
+			at := strings.LastIndex(text, "</body>")
+			if at < 0 {
+				return nil, fmt.Errorf("unit %d: no body end", i)
+			}
+			text = text[:at] + strings.Replace(sentinelPage, "></div>", ">"+links+"</div>", 1) + text[at:]
+			docs[i].Trailer = true
 		}
 		docs[i].HTML = text
 	}
@@ -244,39 +257,27 @@ func carry(c *Config, idx cascadeIndex, source string, texts []string, cuts []in
 	return out, nil
 }
 
-// expose inserts a hidden empty same-document link to each anchor, so that
-// the renderer emits a named destination for it. The link goes at the start
-// of the anchored element's content, or after the element when it is itself
-// a link; it has no text and is hidden, so it paints nothing.
-func expose(text string, anchors map[string]bool) (string, error) {
+// exposureLinks returns a hidden empty same-document link to each anchor,
+// so that the renderer emits a named destination for it. The links go on
+// the unit's end sentinel page (or, for the last unit, a trailing page of
+// their own), which assembly drops with its link annotations: the anchored
+// elements and the text around them are untouched, so every destination
+// keeps the position and page it has in the edition.
+func exposureLinks(text string, anchors map[string]bool) (string, error) {
 	var names []string
 	for a := range anchors {
 		names = append(names, a)
 	}
 	sort.Strings(names)
+	var b strings.Builder
 	for _, anchor := range names {
-		re := regexp.MustCompile(`<([a-zA-Z][a-zA-Z0-9]*)\b[^>]*\sid="` + regexp.QuoteMeta(anchor) + `"[^>]*>`)
-		loc := re.FindStringSubmatchIndex(text)
-		if loc == nil {
+		re := regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9]*\b[^>]*\sid="` + regexp.QuoteMeta(anchor) + `"[^>]*>`)
+		if !re.MatchString(text) {
 			return "", fmt.Errorf("anchor %s not found", anchor)
 		}
-		tag := strings.ToLower(text[loc[2]:loc[3]])
-		if voidTags[tag] || strings.HasSuffix(text[loc[0]:loc[1]], "/>") {
-			return "", fmt.Errorf("cannot expose void element %s %s", tag, anchor)
-		}
-		link := `<a class="tbk-unit-target" href="#` + html.EscapeString(anchor) + `" aria-hidden="true" tabindex="-1"></a>`
-		rest := text[loc[1]:]
-		at := loc[1] + len(rest) - len(strings.TrimLeft(rest, " \t\r\n"))
-		if tag == "a" {
-			end := strings.Index(text[at:], "</a>")
-			if end < 0 {
-				return "", fmt.Errorf("unterminated link %s", anchor)
-			}
-			at += end + len("</a>")
-		}
-		text = text[:at] + link + text[at:]
+		b.WriteString(`<a class="tbk-unit-target" href="#` + html.EscapeString(anchor) + `" aria-hidden="true" tabindex="-1"></a>`)
 	}
-	return text, nil
+	return b.String(), nil
 }
 
 // pages looks up a target's page in a map or the placeholder.

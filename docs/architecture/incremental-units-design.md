@@ -126,7 +126,12 @@ isolated as the last. Conversion runs once, on the unchanged manuscript, so
 anchors, numbering, contents and index are identical to the monolithic
 edition. Fragment links into another unit are rewritten to address that unit;
 an anchor that only other units link to gets a hidden empty link in its own
-unit so the renderer emits a destination for it.
+unit so the renderer emits a destination for it. Those links sit on the
+unit's end sentinel page (the last unit gets a trailing page of its own for
+them), which assembly drops: the anchored element and the text around it
+are untouched, so its destination keeps the edition's exact page and view
+(a link inside a heading could raise the destination's top, and one inside
+an empty anchor at a line break could move it to the previous page).
 
 Every unit boundary must be a forced recto break in the edition's own CSS
 (`break-before: right` on the part heading). The contract refuses an edition
