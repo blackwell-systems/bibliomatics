@@ -1,0 +1,78 @@
+package units
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/blackwell-systems/bibliomatics/internal/driver"
+)
+
+func TestAppearancesConfig(t *testing.T) {
+	dir := t.TempDir()
+	write := func(text string) error {
+		p := filepath.Join(dir, "units.json")
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ReadConfig(p)
+		return err
+	}
+	base := `{"schema_version": 1, "entry": "light/book.html", "split": {"by": "part"}, "appearances": `
+	good := base + `{"derive": "roles", "primary": "light", "appearances": [
+		{"name": "light", "entry": "light/book.html", "output": "light.pdf"},
+		{"name": "dark", "entry": "dark/book.html", "output": "dark.pdf"}]}}`
+	if err := write(good); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		strings.Replace(good, `"roles"`, `"paint"`, 1),
+		strings.Replace(good, `"primary": "light"`, `"primary": "sepia"`, 1),
+		strings.Replace(good, `"entry": "light/book.html", "output"`, `"entry": "other/book.html", "output"`, 1),
+		strings.Replace(good, `"output": "dark.pdf"`, `"output": "light.pdf"`, 1),
+		strings.Replace(good, `"split": {"by": "part"},`, `"split": {"by": "part"}, "render": {"viewer_lib": "v", "browser": "b", "output": "o.pdf", "cache": "c", "port": 14571},`, 1),
+	} {
+		if err := write(bad); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+}
+
+func TestThemedCountAndSetRecord(t *testing.T) {
+	html := `<p><img src="./pulse.svg" alt=""><img src="pulse.svg"><img src="other.svg"></p>`
+	if n := themedCount(html, map[string]string{"pulse.svg": "data:x"}); n != 2 {
+		t.Fatal(n)
+	}
+	if n := themedCount(html, nil); n != 0 {
+		t.Fatal(n)
+	}
+	dir := t.TempDir()
+	a := &appearanceSet{names: []string{"light", "dark"}, digest: "d1"}
+	final := filepath.Join(dir, "unit-1-0123.set.json")
+	staged := filepath.Join(dir, "staged.json")
+	res := &driver.Result{Appearances: map[string]*driver.Derived{"light": {PDF: []byte("L")}, "dark": {PDF: []byte("D")}}}
+	if err := a.writeSet(staged, final, res); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(staged, final); err != nil {
+		t.Fatal(err)
+	}
+	pdfs, err := a.readSet(final)
+	if err != nil || filepath.Base(pdfs["dark"]) != "unit-1-0123.dark.pdf" {
+		t.Fatal(pdfs, err)
+	}
+	if _, err := (&appearanceSet{names: a.names, digest: "d2"}).readSet(final); err == nil {
+		t.Fatal("reused a print of another appearance set")
+	}
+	if err := os.WriteFile(pdfs["dark"], []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.readSet(final); err == nil {
+		t.Fatal("accepted a changed print")
+	}
+	res.Appearances["dark"].Refused = []string{"geometry differs"}
+	if err := a.writeSet(staged, final, res); err == nil || !strings.Contains(err.Error(), "dark refused") {
+		t.Fatal("accepted a refused print", err)
+	}
+}

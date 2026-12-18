@@ -45,6 +45,8 @@ type Config struct {
 	BookCounters []string `json:"book_counters,omitempty"`
 	// Render configures units render (research preview); check ignores it.
 	Render *RenderConfig `json:"render,omitempty"`
+	// Appearances, if set, prints every appearance from one layout per unit.
+	Appearances *UnitAppearances `json:"appearances,omitempty"`
 
 	base   string
 	digest string
@@ -122,6 +124,11 @@ func ReadConfig(name string) (*Config, error) {
 	for _, n := range c.BookCounters {
 		if !identifier.MatchString(n) || n == "page" || n == "pages" || local[n] {
 			return nil, fmt.Errorf("units config: book counter %q is not allowed", n)
+		}
+	}
+	if c.Appearances != nil {
+		if err := c.Appearances.validate(&c); err != nil {
+			return nil, fmt.Errorf("units config: %w", err)
 		}
 	}
 	return &c, nil
@@ -253,6 +260,12 @@ func Check(c *Config) (*Report, error) {
 	checkStructure(c, doc.HTML, sheets, r, refuse)
 	checkGeneratedContent(c, sheets, refuse)
 	checkFolios(sheets, refuse)
+	if c.Appearances != nil {
+		// The PL4 role contract, once per edition, on the whole editions.
+		if _, err := loadAppearances(c); err != nil {
+			refuse("roles", "%v", err)
+		}
+	}
 	r.Passed = len(r.Refusals) == 0
 	return r, nil
 }

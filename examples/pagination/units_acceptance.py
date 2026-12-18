@@ -103,32 +103,50 @@ def main():
         gate("verify", verify.returncode == 0, exit=verify.returncode)
         pdf, control = ws / "units.pdf", run / "book.pdf"
         (out / "units.pdf").write_bytes(pdf.read_bytes())
-        text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True).split("\f")
-        text.pop()
-        targets = json.loads((run / "targets.json").read_text())
-        names = logical.destinations(pdf)
-        terms = edits.terms(args.chapters, args.edit)
-        manifest_path = out / "preflight-manifest.json"
-        benchmark.save(manifest_path, benchmark.expectations(text, targets, args.port, names, args.chapters, 1, terms))
-        preflight = subprocess.run([tool, "pdf-verify", "--input", str(pdf), "--manifest", str(manifest_path),
-                                    "--report", str(out / "preflight.json")], capture_output=True, text=True)
-        gate("preflight", preflight.returncode == 0, exit=preflight.returncode)
-        status = subprocess.run([tool, "pdf-compare", "--mode", "edition", "--reference", str(control), "--candidate", str(pdf),
-                                 "--report", str(out / "edition.json")]).returncode
-        edition = json.loads((out / "edition.json").read_text())
-        gate("edition", status == 0, findings=[f["rule"] for f in edition["findings"]][:10])
-        compared = logical.compare(control, pdf, edition, out / "raster")
-        logical.save(out / "logical.json", compared)
-        gate("logical", compared["passed"], findings=[f["rule"] for f in compared["findings"]])
-        tags = tagging.check(pdf)
-        # Overlaid folios are artifacts; a monolithic fallback keeps the renderer's tagged folios.
-        folios = 0 if manifest.get("fallback") else manifest.get("folio_pages") or len(text)
-        tags.update(tagging.compare(tags, tagging.check(control), folios))
-        gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
+        folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
+        for name, g in output_gates(tool, pdf, control, run / "targets.json", args.chapters, args.edit, args.port,
+                                    out, folios).items():
+            result["gates"][name] = g
         result["passed"] = all(g["passed"] for g in result["gates"].values())
         return result
     finally:
         (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, folios=None):
+    """The PL3 gates of one assembled output against its monolithic control.
+
+    ``folios`` is the number of pages whose folio is an overlaid artifact
+    (0 for a monolithic fallback; None means every page).
+    """
+    gates = {}
+
+    def gate(name, ok, **detail):
+        gates[name] = dict(passed=bool(ok), **detail)
+
+    out.mkdir(parents=True, exist_ok=True)
+    text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True).split("\f")
+    text.pop()
+    targets = json.loads(Path(targets_path).read_text())
+    names = logical.destinations(pdf)
+    terms = edits.terms(chapters, edit)
+    manifest_path = out / "preflight-manifest.json"
+    benchmark.save(manifest_path, benchmark.expectations(text, targets, port, names, chapters, 1, terms))
+    preflight = subprocess.run([tool, "pdf-verify", "--input", str(pdf), "--manifest", str(manifest_path),
+                                "--report", str(out / "preflight.json")], capture_output=True, text=True)
+    gate("preflight", preflight.returncode == 0, exit=preflight.returncode)
+    status = subprocess.run([tool, "pdf-compare", "--mode", "edition", "--reference", str(control), "--candidate", str(pdf),
+                             "--report", str(out / "edition.json")]).returncode
+    edition = json.loads((out / "edition.json").read_text())
+    gate("edition", status == 0, findings=[f["rule"] for f in edition["findings"]][:10])
+    compared = logical.compare(control, pdf, edition, out / "raster")
+    logical.save(out / "logical.json", compared)
+    gate("logical", compared["passed"], findings=[f["rule"] for f in compared["findings"]])
+    tags = tagging.check(pdf)
+    # Overlaid folios are artifacts; a monolithic fallback keeps the renderer's tagged folios.
+    tags.update(tagging.compare(tags, tagging.check(control), len(text) if folios is None else folios))
+    gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
+    return gates
 
 
 if __name__ == "__main__":

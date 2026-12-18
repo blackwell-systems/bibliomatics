@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade', 'incremental', 'stress', 'units-driver']
+        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade', 'incremental', 'stress', 'units-driver', 'units-appearances']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -968,6 +968,79 @@ jobs:
             build/stress/*/run0/book.html
             build/stress/summary.jsonl
             build/stress/digits.txt
+
+  # PL3 units with five appearances (research preview): each unit laid out
+  # once under the role sentinels and printed once per theme; every theme's
+  # assembled PDF must pass the PL3 gates against its own CLI monolithic
+  # render, cold and after a grow edit from the cached workspace.
+  units-appearances:
+    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-appearances'
+    runs-on: ubuntu-24.04
+    env:
+      SCALE: ${{ inputs.scale }}
+      CHAPTERS: ${{ inputs.chapters }}
+      WORKERS: ${{ inputs.unit_workers }}
+      TZ: UTC
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Install public publishing tools and the pinned renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
+          gem install asciidoctor -v 2.0.23 --no-document --user-install
+          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
+          npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
+          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
+          "$chrome" --version | grep -F '152.0.7977.75'
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          mkdir build
+          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+      - name: Build five appearances from units, cold and after a grow edit, against CLI controls
+        run: |
+          python3 -m unittest discover -s examples/pagination
+          viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
+          accept() { python3 examples/pagination/units_appearances_acceptance.py --browser "$CHROME" --viewer-lib "$viewer" \
+            --renderer examples/pagination/renderers/11.6.1/node_modules --workspace build/ua/ws --scale "$SCALE" \
+            --chapters "$CHAPTERS" --workers "$WORKERS" "$@"; }
+          status=0
+          accept --out build/ua/cold || status=1
+          accept --out build/ua/grow --edit grow || status=1
+          exit "$status"
+      - name: Summarize and require every gate
+        if: always()
+        run: |
+          cd build/ua
+          for out in cold grow; do
+            test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
+              controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
+              failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
+          done
+          failed=0
+          for out in cold grow; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pl3-units-appearances-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/ua/*/result.json
+            build/ua/*/manifest.json
+            build/ua/*/render.log
+            build/ua/ws/*.pdf
 
   # PL3 units render on the renderer driver (research preview): the edition
   # built from units by `bibliomatics units render` must pass the PL3 gates

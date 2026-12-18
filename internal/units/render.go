@@ -97,6 +97,9 @@ type UnitRecord struct {
 	// Unnumbered lists the unit's pages (1-based) whose folio the edition
 	// suppresses, as the renderer laid them out.
 	Unnumbered []int `json:"unnumbered,omitempty"`
+	// Prints gives, with appearances, the SHA-256 of each appearance's
+	// print of the unit's layout.
+	Prints map[string]string `json:"prints,omitempty"`
 }
 
 // Iteration is one reconciliation round.
@@ -124,6 +127,9 @@ type Manifest struct {
 	// Unexplained lists rendered units that nothing in the previous passing
 	// build's record explains.
 	Unexplained []string `json:"unexplained,omitempty"`
+	// Appearances records each appearance's assembled output, with
+	// appearances configured.
+	Appearances []AppearanceRecord `json:"appearances,omitempty"`
 	// FolioPages counts the pages that print their folio.
 	FolioPages int `json:"folio_pages,omitempty"`
 	// Reused is set when nothing the output depends on changed since the
@@ -147,6 +153,10 @@ type unitResult struct {
 	status  string
 	elapsed int64
 	skip    int // leading pages dropped (a lead page for a verso start)
+	// With appearances: the render's set record and each appearance's PDF
+	// (pdf is then the primary appearance's).
+	record string
+	pdfs   map[string]string
 }
 
 func fileSHA(name string) (string, error) {
@@ -253,6 +263,7 @@ func sheetStyle(box string) string {
 type job struct {
 	id, html, name string
 	extra          []string // inputs besides the document and the edition's shared ones
+	plain          bool     // with appearances: print the sentinel layout once (a probe)
 }
 
 // sheetChunk is the folio sheet chunk size: even, so every chunk starts on
@@ -419,6 +430,18 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	m.Toolchain["viewer_sha256"], m.Toolchain["browser_sha256"], m.Toolchain["driver"] = viewerSHA, browserSHA, "D0"
 	identity := fmt.Sprintf("units/2 driver=D0 viewer=%s browser=%s", viewerSHA, browserSHA)
+	// With appearances, the role contract runs once on the whole editions,
+	// and its appearance set is part of every render's identity.
+	var aset *appearanceSet
+	if c.Appearances != nil {
+		if aset, err = loadAppearances(c); err != nil {
+			m.Gates["roles"] = "refused: " + err.Error()
+			return m, writeManifest(manifestPath, m, err)
+		}
+		m.Gates["roles"] = "passed"
+		m.Toolchain["appearance_set_sha256"] = aset.digest
+		identity += " appearances=" + aset.digest
+	}
 	// One browser renders every unit in up to rc.Workers concurrent tabs,
 	// served by one server, both started only when a unit must render.
 	session := &renderSession{ctx: ctx, browser: rc.Browser, count: rc.Browsers, port: rc.Port + 1, dir: dir, viewerLib: rc.ViewerLib}
@@ -442,7 +465,14 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	prior := readState(cacheDir)
 	state := &buildState{SchemaVersion: 1, Identity: identity, Inputs: inputs, Units: map[string]unitDigests{}}
 	output := c.Path(rc.Output)
-	if state.Edition, err = editionKey(identity, inputs, c.digest, doc.HTML, output); err != nil {
+	if aset != nil {
+		output = aset.outputs[0]
+	}
+	keyOutputs := output
+	if aset != nil {
+		keyOutputs = strings.Join(aset.outputs, "\n")
+	}
+	if state.Edition, err = editionKey(identity, inputs, c.digest, doc.HTML, keyOutputs); err != nil {
 		return nil, err
 	}
 	if r := reuse(prior, state.Edition, output); r != nil {
@@ -460,6 +490,27 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// pageMap), beside its cache entry; a cache entry without it renders again.
 	inspectFolios := fmt.Sprintf(folioScript, box)
 	var batch func(jobs []job, force bool) (map[string]unitResult, error)
+	// complete reads a cached render's page map and, for a Set render, the
+	// set record and every appearance's PDF; anything missing is an error.
+	complete := func(j job, r unitResult) (unitResult, error) {
+		var err error
+		if r.folios, err = readPageMap(r.pdf); err != nil {
+			return r, err
+		}
+		used[filepath.Base(pageMapPath(r.pdf))] = true
+		if aset == nil || j.plain {
+			return r, nil
+		}
+		pdfs, err := aset.readSet(r.pdf)
+		if err != nil {
+			return r, err
+		}
+		for _, p := range pdfs {
+			used[filepath.Base(p)] = true
+		}
+		r.record, r.pdfs, r.pdf = r.pdf, pdfs, pdfs[aset.names[0]]
+		return r, nil
+	}
 	run := func(jobs []job) (map[string]unitResult, error) {
 		out, err := batch(jobs, false)
 		if err != nil {
@@ -467,8 +518,8 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		var missing []job
 		for _, j := range jobs {
-			r := out[j.id]
-			if r.folios, err = readPageMap(r.pdf); err != nil {
+			r, err := complete(j, out[j.id])
+			if err != nil {
 				missing = append(missing, j)
 				continue
 			}
@@ -482,8 +533,8 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return nil, err
 		}
 		for _, j := range missing {
-			r := again[j.id]
-			if r.folios, err = readPageMap(r.pdf); err != nil {
+			r, err := complete(j, again[j.id])
+			if err != nil {
 				return nil, fmt.Errorf("%s: %w", j.id, err)
 			}
 			out[j.id] = r
@@ -496,12 +547,26 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		names := make([]string, len(jobs))
 		for k, j := range jobs {
 			names[k] = j.id + "-" + textSHA(j.html)[:16] + ".pdf"
+			if aset != nil && !j.plain {
+				names[k] = strings.TrimSuffix(names[k], ".pdf") + ".set.json"
+			}
 			used[names[k]] = true
 			final := filepath.Join(cacheDir, names[k])
 			path, err := writeHidden(j.name, j.html)
 			if err != nil {
 				return nil, err
 			}
+			opts := driver.Options{Entry: path, Timeout: timeout, SingleDocument: true, Inspect: inspectFolios}
+			if aset != nil {
+				// Every render of an appearance build lays out under the
+				// sentinel stylesheets (the shared server serves them to all
+				// its renders while any is active); a Set prints each appearance.
+				opts.Overlay = aset.overlay
+				if !j.plain {
+					opts.Set = aset.driverSet(j.html)
+				}
+			}
+			set := opts.Set != nil
 			rel, err := root.Relative(path)
 			if err != nil {
 				return nil, err
@@ -514,14 +579,18 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 					if err != nil {
 						return err
 					}
-					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Server: srv, Timeout: timeout, SingleDocument: true,
-						Inspect: inspectFolios})
+					o := opts
+					o.Server = srv
+					res, err := driver.Render(ctx, b, o)
 					done()
 					if err != nil {
 						return err
 					}
 					if err := writePageMap(final, res.Inspect); err != nil {
 						return err
+					}
+					if set {
+						return aset.writeSet(output, final, res)
 					}
 					return os.WriteFile(output, res.PDF, 0o644)
 				}})
@@ -614,7 +683,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		if err != nil {
 			return nil, err
 		}
-		first = append(first, job{id: fmt.Sprintf("probe-%d", i), name: strings.TrimSuffix(docs[i].Name, ".html") + "-probe.html",
+		first = append(first, job{id: fmt.Sprintf("probe-%d", i), name: strings.TrimSuffix(docs[i].Name, ".html") + "-probe.html", plain: true,
 			html: withSheet(text, literal(i)), extra: []string{cssRel(literal(i))}})
 	}
 	results, err := run(first)
@@ -772,7 +841,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			return m, finish(fmt.Errorf("%s", reason))
 		}
 		m.Fallback = reason + "; rendered as one document"
-		return fallback(ctx, session, rc, entry, c, manifestPath, m, timeout)
+		return fallback(ctx, session, rc, entry, c, aset, manifestPath, m, timeout)
 	}
 	m.Gates["reconcile"] = "passed"
 	for i := 1; i < last; i++ {
@@ -799,22 +868,21 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if err != nil {
 		return nil, err
 	}
-	sheet, err := joinSheet(sheetJobs, sheetRes, cacheDir, chunk)
-	if err != nil {
-		return nil, err
-	}
-	used[filepath.Base(sheet.pdf)] = true
 	lap("sheet")
-	work, err := os.MkdirTemp(cacheDir, ".assemble-")
-	if err != nil {
-		return nil, err
+	// One assembly per appearance from the same plan; a build without
+	// appearances has one, named "".
+	names, outs := []string{""}, []string{output}
+	if aset != nil {
+		names, outs = aset.names, aset.outputs
 	}
-	defer os.RemoveAll(work)
-	var parts []AssemblyUnit
+	pick := func(r unitResult, name string) unitResult {
+		if name != "" {
+			r.pdf = r.pdfs[name]
+		}
+		return r
+	}
 	var stamped []int // the edition's pages that print their folio
 	for i := 0; i < count; i++ {
-		parts = append(parts, AssemblyUnit{PDF: finals[i].pdf, Document: docs[i].Name, Pages: lengths[i],
-			Skip: finals[i].skip, FreeStart: docs[i].FreeStart})
 		var unnumbered []int
 		for p := 0; p < lengths[i]; p++ {
 			if finals[i].folios[p] {
@@ -831,41 +899,90 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				m.Unexplained = append(m.Unexplained, docs[i].Name)
 			}
 		}
-		m.Units = append(m.Units, UnitRecord{Name: docs[i].Name, Kind: docs[i].Kind, Pages: lengths[i], Start: first0[i],
+		rec := UnitRecord{Name: docs[i].Name, Kind: docs[i].Kind, Pages: lengths[i], Start: first0[i],
 			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed, Reasons: reasons,
-			Unnumbered: unnumbered})
+			Unnumbered: unnumbered}
+		if aset != nil {
+			rec.Prints = map[string]string{}
+			for _, name := range names {
+				p := finals[i].pdfs[name]
+				rec.Prints[name], _ = fileSHA(p)
+				if n, err := pageCount(p); err != nil || n != len(finals[i].folios)+finals[i].skip {
+					return nil, fmt.Errorf("%s: appearance %s has %d pages, the layout %d", docs[i].Name, name, n, len(finals[i].folios)+finals[i].skip)
+				}
+			}
+		}
+		m.Units = append(m.Units, rec)
 	}
 	m.FolioPages = len(stamped)
-	sheetSHA, _ := fileSHA(sheet.pdf)
-	m.FolioSheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
-	stage := filepath.Join(work, "unfolioed.pdf")
-	if m.Assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
-		return nil, fmt.Errorf("assembly: %w", err)
-	}
-	artifacts := filepath.Join(work, "folios.pdf")
-	if _, err := Artifacts(sheet.pdf, artifacts, work); err != nil {
-		return nil, err
-	}
-	partial := output + ".partial"
-	if err := Overlay(stage, artifacts, stamped, partial); err != nil {
-		return nil, err
+	partials := make([]string, len(names))
+	for ai, name := range names {
+		res := map[string]unitResult{}
+		for id, r := range sheetRes {
+			res[id] = pick(r, name)
+		}
+		sheet, err := joinSheet(sheetJobs, res, cacheDir, chunk)
+		if err != nil {
+			return nil, err
+		}
+		used[filepath.Base(sheet.pdf)] = true
+		work, err := os.MkdirTemp(cacheDir, ".assemble-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(work)
+		var parts []AssemblyUnit
+		for i := 0; i < count; i++ {
+			parts = append(parts, AssemblyUnit{PDF: pick(finals[i], name).pdf, Document: docs[i].Name, Pages: lengths[i],
+				Skip: finals[i].skip, FreeStart: docs[i].FreeStart})
+		}
+		sheetSHA, _ := fileSHA(sheet.pdf)
+		sheetRec := &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
+		stage := filepath.Join(work, "unfolioed.pdf")
+		assembly, err := Assemble(parts, stage, documentURL, work, false)
+		if err != nil {
+			return nil, fmt.Errorf("assembly %s: %w", name, err)
+		}
+		artifacts := filepath.Join(work, "folios.pdf")
+		if _, err := Artifacts(sheet.pdf, artifacts, work); err != nil {
+			return nil, err
+		}
+		partials[ai] = outs[ai] + ".partial"
+		if err := Overlay(stage, artifacts, stamped, partials[ai]); err != nil {
+			return nil, err
+		}
+		gates := map[string]string{}
+		if err := checkPrintedFolios(partials[ai], total, stamped); err != nil {
+			m.Gates["folios"] = "failed: " + name + ": " + err.Error()
+			return m, finish(err)
+		}
+		gates["folios"] = "passed"
+		tags, err := CheckTags(partials[ai])
+		if err != nil {
+			return nil, err
+		}
+		if !tags.Passed {
+			m.Gates["structure"] = "failed: " + name
+			return m, finish(fmt.Errorf("structure check failed (%s): %v", name, tags.Findings))
+		}
+		gates["structure"] = "passed"
+		if ai == 0 {
+			m.FolioSheet, m.Assembly, m.Tagging = sheetRec, assembly, tags
+		}
+		if aset != nil {
+			m.Appearances = append(m.Appearances, AppearanceRecord{Name: name, Output: outs[ai], FolioSheetSHA256: sheetSHA,
+				Pages: total, Gates: gates})
+		}
 	}
 	lap("assemble")
-	if err := checkPrintedFolios(partial, total, stamped); err != nil {
-		m.Gates["folios"] = "failed: " + err.Error()
-		return m, finish(err)
-	}
-	m.Gates["folios"] = "passed"
-	if m.Tagging, err = CheckTags(partial); err != nil {
-		return nil, err
-	}
-	if !m.Tagging.Passed {
-		m.Gates["structure"] = "failed"
-		return m, finish(fmt.Errorf("structure check failed: %v", m.Tagging.Findings))
-	}
-	m.Gates["structure"] = "passed"
-	if err := os.Rename(partial, output); err != nil {
-		return nil, err
+	m.Gates["folios"], m.Gates["structure"] = "passed", "passed"
+	for ai := range names {
+		if err := os.Rename(partials[ai], outs[ai]); err != nil {
+			return nil, err
+		}
+		if aset != nil {
+			m.Appearances[ai].OutputSHA256, _ = fileSHA(outs[ai])
+		}
 	}
 	m.Pages = total
 	m.OutputSHA256, _ = fileSHA(output)
@@ -911,24 +1028,44 @@ func stateOf(known map[int]unitResult, last int) []any {
 	return out
 }
 
-// fallback renders the edition as one document and records why.
-func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entry string, c *Config,
+// fallback renders the edition as one document (each appearance's edition,
+// with appearances) and records why.
+func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entry string, c *Config, aset *appearanceSet,
 	manifestPath string, m *Manifest, timeout time.Duration) (*Manifest, error) {
-	b, _, done, err := session.acquire()
-	if err != nil {
-		return nil, err
+	entries, outputs := []string{entry}, []string{c.Path(rc.Output)}
+	if aset != nil {
+		entries, outputs = nil, aset.outputs
+		for _, name := range aset.names {
+			for _, a := range c.Appearances.Appearances {
+				if a.Name == name {
+					entries = append(entries, c.Path(a.Entry))
+				}
+			}
+		}
 	}
-	// In book mode on the edition's own port, as the monolithic CLI renders it.
-	res, err := driver.Render(ctx, b, driver.Options{Entry: entry, Port: rc.Port, ViewerLib: rc.ViewerLib, Timeout: timeout})
-	done()
-	if err != nil {
-		return nil, fmt.Errorf("fallback render: %w", err)
+	for k := range entries {
+		b, _, done, err := session.acquire()
+		if err != nil {
+			return nil, err
+		}
+		// In book mode on the edition's own port, as the monolithic CLI renders it.
+		res, err := driver.Render(ctx, b, driver.Options{Entry: entries[k], Port: rc.Port, ViewerLib: rc.ViewerLib, Timeout: timeout})
+		done()
+		if err != nil {
+			return nil, fmt.Errorf("fallback render: %w", err)
+		}
+		if err := driver.WriteFile(outputs[k], res.PDF); err != nil {
+			return nil, err
+		}
+		sum, _ := fileSHA(outputs[k])
+		if k == 0 {
+			m.OutputSHA256 = sum
+		}
+		if aset != nil {
+			m.Appearances = append(m.Appearances, AppearanceRecord{Name: aset.names[k], Output: outputs[k], OutputSHA256: sum,
+				Gates: map[string]string{"reconcile": "fallback"}})
+		}
 	}
-	output := c.Path(rc.Output)
-	if err := driver.WriteFile(output, res.PDF); err != nil {
-		return nil, err
-	}
-	m.OutputSHA256, _ = fileSHA(output)
 	m.Gates["reconcile"] = "fallback"
 	m.Passed = true
 	session.record(m)
@@ -1016,8 +1153,18 @@ func Verify(c *Config, manifestPath string) (*VerifyReport, error) {
 			add("%s %s: digest changed", what, path)
 		}
 	}
+	if c.Appearances != nil {
+		if len(m.Appearances) != len(c.Appearances.Appearances) {
+			add("manifest records %d appearances, the configuration %d", len(m.Appearances), len(c.Appearances.Appearances))
+		}
+		for _, a := range m.Appearances {
+			digest("output "+a.Name, a.Output, a.OutputSHA256)
+		}
+	}
 	if c.Render != nil {
-		digest("output", c.Path(c.Render.Output), m.OutputSHA256)
+		if c.Appearances == nil {
+			digest("output", c.Path(c.Render.Output), m.OutputSHA256)
+		}
 		if sha, err := fileSHA(filepath.Join(c.Render.ViewerLib, "js", "vivliostyle-viewer.js")); err != nil || sha != m.Toolchain["viewer_sha256"] {
 			add("viewer differs from the render's")
 		}

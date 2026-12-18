@@ -84,6 +84,12 @@ func reuse(prior *buildState, key, output string) *Manifest {
 		sheet.Status, sheet.Seconds = "cache-hit", 0
 		m.FolioSheet = &sheet
 	}
+	m.Appearances = append([]AppearanceRecord(nil), prior.Manifest.Appearances...)
+	for _, a := range m.Appearances {
+		if sum, err := fileSHA(a.Output); err != nil || sum != a.OutputSHA256 {
+			return nil
+		}
+	}
 	m.Reused, m.Unexplained, m.Browser, m.CachePruned = true, nil, nil, 0
 	m.Seconds = map[string]float64{}
 	return &m
@@ -174,7 +180,7 @@ func renderReasons(prior *buildState, current *buildState, name string) []string
 
 // cacheEntry matches the render cache entries a units build writes, with
 // their cache metadata and lock files.
-var cacheEntry = regexp.MustCompile(`^(unit|probe|folios)-[0-9a-z-]+\.pdf(\.cache\.json|\.cache\.lock)?$`)
+var cacheEntry = regexp.MustCompile(`^(unit|probe|folios)-[0-9a-z-]+(\.set\.json|\.[A-Za-z][A-Za-z0-9_-]*\.pdf|\.pdf)(\.cache\.json|\.cache\.lock|\.pages\.json)?$`)
 
 // pruneCache removes the unit, probe and folio renders in dir (with their
 // cache metadata and lock files) that the build did not use, so the cache
