@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -411,12 +412,14 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		common = append(common, rel)
 	}
-	// Local sources of real elements only; escaped markup in listings (for
-	// example &lt;img src=...&gt; in a code block) loads nothing.
-	srcRef := regexp.MustCompile(`<[A-Za-z][A-Za-z0-9]*\b[^<>]*\ssrc="([^"#?:]+)"`)
+	// Local sources of real start tags, read with the appearances contract's
+	// HTML scanner (escaped markup in listings and raw text load nothing).
 	assets := map[string]bool{}
-	for _, mm := range srcRef.FindAllStringSubmatch(doc.HTML, -1) {
-		if p, err := root.Relative(filepath.Join(dir, filepath.FromSlash(mm[1]))); err == nil {
+	for _, src := range appearance.SrcValues(doc.HTML) {
+		if src == "" || strings.ContainsAny(src, "#?:") {
+			continue
+		}
+		if p, err := root.Relative(filepath.Join(dir, filepath.FromSlash(path.Clean(src)))); err == nil {
 			assets[p] = true
 		}
 	}
@@ -1095,8 +1098,9 @@ func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entr
 	return m, writeManifest(manifestPath, m, nil)
 }
 
-// checkPrintedFolios requires the last word of every stamped page to be its
-// physical page number; pages whose folio the edition suppresses are skipped.
+// checkPrintedFolios requires the last line of every stamped page to show
+// its physical page number; pages whose folio the edition suppresses are
+// skipped.
 func checkPrintedFolios(pdf string, pages int, stamped []int) error {
 	out, err := exec.Command("pdftotext", "-layout", "-l", strconv.Itoa(pages), pdf, "-").Output()
 	if err != nil {
@@ -1107,15 +1111,20 @@ func checkPrintedFolios(pdf string, pages int, stamped []int) error {
 		return fmt.Errorf("extracted %d pages, expected %d", len(texts), pages)
 	}
 	for _, page := range stamped {
-		i := page - 1
-		var last string
-		for _, line := range strings.Split(texts[i], "\n") {
+		// The last line holds the bottom margin boxes: the folio and any
+		// neighbouring box (for example a corner mark).
+		var last []string
+		for _, line := range strings.Split(texts[page-1], "\n") {
 			if f := strings.Fields(line); len(f) > 0 {
-				last = f[len(f)-1]
+				last = f
 			}
 		}
-		if last != strconv.Itoa(i+1) {
-			return fmt.Errorf("page %d prints folio %q", i+1, last)
+		found := false
+		for _, word := range last {
+			found = found || word == strconv.Itoa(page)
+		}
+		if !found {
+			return fmt.Errorf("page %d prints no folio on its last line %q", page, strings.Join(last, " "))
 		}
 	}
 	return nil
