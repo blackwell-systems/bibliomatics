@@ -24,6 +24,7 @@ Design notes behind these commands, for maintainers:
 - [Geometry reuse: one layout, many appearances](../architecture/geometry-reuse-design.md): the appearance contract, in-browser gates and evidence behind `appearances`.
 - [Renderer driver](../architecture/renderer-driver-design.md): driving the unmodified Vivliostyle viewer without the CLI, the equivalence plan and masking set, the role-based sentinel transform and the licensing note.
 - [Incremental layout units](../architecture/incremental-units-design.md): the unit contract, reconciliation, assembly, cache identity and units with appearances behind `units`.
+- [Verification performance](../architecture/verification-performance-design.md): measurements of the PDF checks at scale and the plan to make them faster, reusable and parallel without changing any verdict ([#54](https://github.com/blackwell-systems/bibliomatics/issues/54)).
 
 ## Advanced operator previews
 
