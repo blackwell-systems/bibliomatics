@@ -42,6 +42,13 @@ def main():
     parser.add_argument("--edit", choices=edits.CASES)
     parser.add_argument("--port", type=int, default=14571)
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--xrefs", choices=("none", "pages"), default="none",
+                        help="the control uses the page-number cross-reference design (declares its page references)")
+    parser.add_argument("--max-iterations", type=int, default=4)
+    parser.add_argument("--expect-fallback", action="store_true",
+                        help="require a recorded monolithic fallback instead of a units build")
+    parser.add_argument("--min-changed-rounds", type=int, default=0,
+                        help="require at least this many reconciliation rounds that changed a unit")
     args = parser.parse_args()
     run, out, ws = args.control.resolve(), args.out.resolve(), args.workspace.resolve()
     out.mkdir(parents=True)
@@ -53,7 +60,9 @@ def main():
                   running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                   render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
                               output="units.pdf", cache="cache", port=args.port,
-                              workers=args.workers))
+                              workers=args.workers, max_iterations=args.max_iterations))
+    if args.xrefs == "pages":
+        config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
     config_path = ws / "units.json"
     config_path.write_text(json.dumps(config, indent=2) + "\n")
     result = dict(schema_version=1, control=str(run), edit=args.edit, gates={}, passed=False)
@@ -77,6 +86,12 @@ def main():
         result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds")}
         result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
+        changed = sum(1 for it in manifest.get("iterations") or [] if it.get("changed"))
+        if args.expect_fallback:
+            gate("fallback", manifest.get("fallback") is not None, fallback=manifest.get("fallback"))
+        else:
+            gate("reconcile", manifest.get("fallback") is None and changed >= args.min_changed_rounds,
+                 changed_rounds=changed, fallback=manifest.get("fallback"))
         verify = subprocess.run([tool, "units", "verify", "--config", str(config_path), "--manifest", str(out / "manifest.json")],
                                 capture_output=True, text=True)
         gate("verify", verify.returncode == 0, exit=verify.returncode)

@@ -1017,19 +1017,40 @@ jobs:
           accept --control build/units/control/run0 --out build/units/noop || status=1
           bench --out build/units/grow-control --edit grow
           accept --control build/units/grow-control/run0 --out build/units/grow --edit grow || status=1
+          # Page-number cross-references: reconciliation rounds that change units, and a forced fallback.
+          bench --out build/units/x-control --xrefs pages
+          accept --control build/units/x-control/run0 --xrefs pages --workspace build/units/ws-x --out build/units/x-cold || status=1
+          target=$(cd examples/pagination && python3 -c "import xrefs; from fixture import SHAPES; print(xrefs.shape($CHAPTERS, SHAPES[$CHAPTERS])[1])")
+          page=$(pdfinfo -dests build/units/x-control/run0/book.pdf | awk -v a=":0023unit-$target\"" 'index($0, a) {print $1; exit}')
+          digits=$(python3 -c "p = $page; print(max(10, 10 ** len(str(p)) - p + 2))")
+          echo "probe target unit-$target on page $page: the digits edit adds $digits pages" | tee build/units/digits.txt
+          for edit in xref-move digits; do
+            min=0; [ "$edit" = digits ] && min=1
+            bench --out "build/units/$edit-control" --xrefs pages --edit "$edit" --digit-pages "$digits" || { status=1; continue; }
+            cp -a build/units/ws-x "build/units/ws-$edit"
+            accept --control "build/units/$edit-control/run0" --xrefs pages --workspace "build/units/ws-$edit" --out "build/units/$edit" \
+              --edit "$edit" --min-changed-rounds "$min" || status=1
+          done
+          # One reconciliation round cannot settle the digit edit: the units render must fall back.
+          cp -a build/units/ws-x build/units/ws-bounded
+          accept --control build/units/digits-control/run0 --xrefs pages --workspace build/units/ws-bounded --out build/units/digits-bounded \
+            --edit digits --max-iterations 1 --expect-fallback || status=1
           exit "$status"
       - name: Summarize and require every gate
         if: always()
         run: |
           cd build/units
-          for out in cold noop grow; do
+          cases="cold noop grow x-cold xref-move digits digits-bounded"
+          for out in $cases; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered,
               iterations: [.manifest.iterations[]? | .changed | length], fallback: .manifest.fallback,
               gates: (.gates | map_values(.passed)), failed: [.gates | to_entries[] | select(.value.passed | not) | .value]}' "$out/result.json"
           done
-          jq -c '{control: .runs[0].stages[] | select(.stage == "render") | .seconds}' control/report.json grow-control/report.json || true
+          for c in control grow-control x-control xref-move-control digits-control; do
+            test -f "$c/report.json" && jq -c --arg c "$c" '{control: $c, pages: .runs[0].pages, render: [.runs[0].stages[] | select(.stage == "render") | .seconds]}' "$c/report.json"
+          done
           failed=0
-          for out in cold noop grow; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
+          for out in $cases; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
           jq -e '.rendered == []' noop/result.json > /dev/null || { echo "::error::noop rendered units"; failed=1; }
           exit "$failed"
       - uses: actions/upload-artifact@v4
@@ -1043,6 +1064,7 @@ jobs:
             build/units/*/manifest.json
             build/units/*/render.log
             build/units/*/units.pdf
+            build/units/digits.txt
             build/units/*/*.json
             build/units/*/run0/book.pdf
             build/units/*/run0/report.json
