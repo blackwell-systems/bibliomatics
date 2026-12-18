@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import signal
 import statistics
 import subprocess
 import time
@@ -21,6 +22,8 @@ import edits
 import incremental
 import logical
 import partition
+import processes
+import profile_run
 import stableids
 from profile_run import measure
 import unitplan
@@ -495,6 +498,10 @@ def run(path, record, args):
     record.update(seconds=time.monotonic()-start, passed=True)
 
 
+class Interrupted(BaseException):
+    """SIGTERM: stop every started process, record the report and exit."""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scale", type=int, choices=SCALES, default=16)
@@ -530,6 +537,8 @@ def main():
                         help="overlay: start-independent units and one folio overlay (needs --unit-cache)")
     parser.add_argument("--unit-browser", choices=("launch", "shared"), default="launch",
                         help="shared: unit builds attach to one long-lived browser (renderer 11.6.1, --unit-cache)")
+    parser.add_argument("--unit-timeout", type=float,
+                        help="seconds before a unit render is stopped and the run fails")
     parser.add_argument("--stable-index-ids", action="store_true",
                         help="section-local index occurrence anchors (control and candidate alike)")
     parser.add_argument("--reference", type=Path,
@@ -565,7 +574,16 @@ def main():
                   renderer=args.renderer, edit=args.edit, unit_folios=args.unit_folios,
                   unit_browser=args.unit_browser, stable_index_ids=args.stable_index_ids,
                   cache=str(args.unit_cache.resolve()) if args.unit_cache else "disabled",
-                  runs=[], passed=False)
+                  runs=[], passed=False, processes=dict(subreaper=processes.subreaper()))
+
+    def interrupted(signum, frame):
+        # Stop the process tree first, so worker threads waiting on renders return.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        report["processes"]["at_interrupt"] = sorted(processes.descendants().values())
+        processes.stop(sorted(profile_run.RUNNING))
+        raise Interrupted(f"signal {signum}")
+    signal.signal(signal.SIGTERM, interrupted)
+    status = 0
     try:
         report["identity"] = identity(args.browser)
         args.toolchain = report["identity"]
@@ -582,8 +600,18 @@ def main():
             report["equivalent"] = all(r["control"]["passed"] for r in report["runs"])
         if args.layout in ("units", "units-assembled"):
             report["workers"] = args.workers
+    except Interrupted as e:
+        report["interrupted"] = str(e)
+        status = 143
     finally:
+        # Every process this run started, including detached browsers, must be gone.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        left = processes.descendants()
+        report["processes"].update(leftover=sorted(left.values()),
+                                   remaining=sorted(processes.stop(sorted(profile_run.RUNNING)).values()))
         save(out/"report.json", report)
+    if status:
+        os._exit(status)
 
 
 if __name__ == "__main__":

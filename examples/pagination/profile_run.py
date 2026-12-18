@@ -10,6 +10,8 @@ MARKERS = (("Launching PDF build environment", "browser"),
            ("Building pages", "layout"), ("Building PDF", "export"),
            ("Processing PDF", "finalize"), ("Finished building", "shutdown"))
 PROC = Path("/proc")
+# Process group leaders of commands currently measured, for interrupt cleanup.
+RUNNING = set()
 
 
 def rss(root, table):
@@ -93,12 +95,13 @@ class Progress:
         os.close(stream)
 
 
-def measure(path, report, stage, argv, env=None, on_marker=None, progress=False):
+def measure(path, report, stage, argv, env=None, on_marker=None, progress=False, timeout=None):
     """Run and measure one command; ``progress`` times renderer markers when present.
 
     A stage named ``render*`` requires every marker. With ``progress`` the
     markers are optional (a cache hit prints none); phases are recorded only
-    when all of them arrived in order.
+    when all of them arrived in order. After ``timeout`` seconds the command's
+    process group receives SIGTERM and the stage fails.
     """
     start = time.monotonic()
     linux = PROC.is_dir()
@@ -108,6 +111,8 @@ def measure(path, report, stage, argv, env=None, on_marker=None, progress=False)
     report["stages"].append(record)
     read, write = os.pipe()
     p = subprocess.Popen(argv, cwd=path, stdout=write, stderr=write, env=env, start_new_session=True)
+    RUNNING.add(p.pid)
+    timed_out = False
     os.close(write)
     render = stage.startswith("render")
     optional = progress and not render
@@ -131,6 +136,12 @@ def measure(path, report, stage, argv, env=None, on_marker=None, progress=False)
                 record["peak_work_bytes"] = max(record["peak_work_bytes"], usage(path))
             except FileNotFoundError:
                 pass  # Renderer scratch files can disappear between directory reads.
+            if timeout and not timed_out and time.monotonic() - start > timeout:
+                timed_out = True
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
             done.wait(0.2)
         p.returncode = os.waitstatus_to_exitcode(exited["status"])
         elapsed, ru = exited["at"], exited["usage"]
@@ -143,6 +154,7 @@ def measure(path, report, stage, argv, env=None, on_marker=None, progress=False)
             done.wait(30)  # The waiter thread owns reaping; never wait twice.
         # Inherited pipes can outlive the direct child; stop waiting after a bound.
         progress.thread.join(timeout=30)
+        RUNNING.discard(p.pid)
     content = progress.text
     record.update(seconds=elapsed, cpu_user=ru.ru_utime, cpu_system=ru.ru_stime,
                   cpu_percent=100*(ru.ru_utime + ru.ru_stime)/elapsed,
@@ -154,6 +166,9 @@ def measure(path, report, stage, argv, env=None, on_marker=None, progress=False)
         record["tree_cpu_seconds"] = max(tree, ru.ru_utime + ru.ru_stime)
         record["tree_cpu_percent"] = 100*record["tree_cpu_seconds"]/elapsed
     print(stage, round(elapsed, 2), "seconds", flush=True)
+    if timed_out:
+        record["timed_out"] = True
+        raise RuntimeError(f"{stage} timed out after {timeout} seconds, see {stage}.log")
     if p.returncode:
         raise RuntimeError(f"{stage} failed, see {stage}.log")
     marks = record["progress_seconds"]

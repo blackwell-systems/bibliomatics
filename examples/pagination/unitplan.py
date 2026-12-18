@@ -334,6 +334,7 @@ def renderer(path, args, cli, cache, browser, names, base, targets, content, eve
     """
     last = len(names) - 1
     ports, lock, attempts = itertools.count(args.port + 1), threading.Lock(), {}
+    timeout = getattr(args, "unit_timeout", None)
     svg = (path / "pulse.svg").read_bytes()
 
     def inspect(i, pdf, where):
@@ -372,7 +373,7 @@ def renderer(path, args, cli, cache, browser, names, base, targets, content, eve
             try:
                 if browser is not None:
                     browser.ensure()
-                measured(unit, stages, "unit-render", job["argv"], progress=True)
+                measured(unit, stages, "unit-render", job["argv"], progress=True, timeout=timeout)
             except RuntimeError:
                 if browser is None or browser.alive():
                     raise
@@ -380,7 +381,7 @@ def renderer(path, args, cli, cache, browser, names, base, targets, content, eve
                 browser.ensure()
                 stages = dict(stages=[])
                 (unit / "unit-render.log").rename(unit / "unit-render.failed.log")
-                measured(unit, stages, "unit-render", job["argv"], progress=True)
+                measured(unit, stages, "unit-render", job["argv"], progress=True, timeout=timeout)
             status = incremental.outcome(unit / "unit-render.log")
             reasons, unexplained, pdf = cache.finish(job, status, content[i])
             extra = dict(status=status, entry=job["entry"], reasons=reasons)

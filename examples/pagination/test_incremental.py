@@ -18,6 +18,8 @@ import unittest
 import edits
 from fixture import HERE, index_terms, manuscript
 import incremental
+import processes
+import profile_run
 import stableids
 import unitplan
 from test_assembly import pdf as small_pdf
@@ -407,3 +409,27 @@ class SharedBrowserLaunch(unittest.TestCase):
                     "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"):
             self.assertIn(json.dumps(arg), source)
             self.assertIn(json.dumps(arg), launcher)
+
+
+@unittest.skipUnless(Path("/proc").is_dir(), "Linux process ancestry is required")
+class ProcessOwnership(unittest.TestCase):
+    def test_detached_orphans_are_found_and_stopped(self):
+        self.assertTrue(processes.subreaper())
+        # The shell exits at once; its detached child is reparented to this process.
+        out = subprocess.run(["sh", "-c", "setsid sleep 300 > /dev/null 2>&1 & echo $!"], capture_output=True,
+                             text=True, check=True)
+        orphan = int(out.stdout.strip())
+        deadline = time.monotonic() + 5
+        while orphan not in processes.descendants() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertIn(orphan, processes.descendants())
+        self.assertEqual(processes.stop(grace=2), {})
+        self.assertNotIn(orphan, processes.descendants())
+
+    def test_timeout_stops_the_process_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record = dict(stages=[])
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                profile_run.measure(Path(tmp), record, "slow", ["sh", "-c", "sleep 300 & sleep 300"], timeout=0.5)
+            self.assertTrue(record["stages"][0]["timed_out"])
+            self.assertEqual(processes.stop(grace=2), {})

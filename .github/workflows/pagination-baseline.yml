@@ -56,6 +56,11 @@ on:
         type: choice
         options: ['11.3.3', '11.6.1']
         default: '11.3.3'
+      unit_split:
+        description: Incremental unit boundary (chapter = one unit per part heading and per chapter)
+        type: choice
+        options: ['part', 'chapter']
+        default: 'part'
       incremental_mode:
         description: Incremental units (baseline; shared = one browser; overlay = shared plus start-independent units with a folio overlay; overlay-stable = overlay plus section-local index anchors)
         type: choice
@@ -630,6 +635,7 @@ jobs:
       RPATCH: ${{ inputs.renderer_patch }}
       RENDERER: ${{ inputs.renderer }}
       MODE: ${{ inputs.incremental_mode }}
+      USPLIT: ${{ inputs.unit_split }}
       WORKERS: '2'
       TZ: UTC
       LC_ALL: C.UTF-8
@@ -687,11 +693,11 @@ jobs:
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer "$RENDERER" "${fixture[@]}" "$@"; }
           bench --out build/incremental/base-monolithic --layout monolithic
-          bench --out build/incremental/cold --layout units-assembled --split part --workers "$WORKERS" "${unit[@]}" \
+          bench --out build/incremental/cold --layout units-assembled --split "$USPLIT" --workers "$WORKERS" "${unit[@]}" \
             --unit-cache build/incremental/cache-cold --reference build/incremental/base-monolithic/run0/book.pdf
           # No edit: every unit must be reused from a copy of the cold cache.
           cp -a build/incremental/cache-cold build/incremental/cache-noop
-          bench --out build/incremental/noop --layout units-assembled --split part --workers "$WORKERS" "${unit[@]}" \
+          bench --out build/incremental/noop --layout units-assembled --split "$USPLIT" --workers "$WORKERS" "${unit[@]}" \
             --unit-cache build/incremental/cache-noop --reference build/incremental/base-monolithic/run0/book.pdf
       - name: Render each edit incrementally against a clean monolithic render of the edited fixture
         run: |
@@ -703,7 +709,7 @@ jobs:
           for edit in length grow parity anchor index style; do
             bench --out "build/incremental/$edit-monolithic" --layout monolithic --edit "$edit" || { status=1; continue; }
             cp -a build/incremental/cache-cold "build/incremental/cache-$edit"
-            bench --out "build/incremental/$edit" --layout units-assembled --split part --workers "$WORKERS" "${unit[@]}" \
+            bench --out "build/incremental/$edit" --layout units-assembled --split "$USPLIT" --workers "$WORKERS" "${unit[@]}" \
               --edit "$edit" --unit-cache "build/incremental/cache-$edit" \
               --reference "build/incremental/$edit-monolithic/run0/book.pdf" || status=1
           done
@@ -720,7 +726,7 @@ jobs:
           read -r -a unit <<< "$UNIT_FLAGS"
           python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer "$RENDERER" "${fixture[@]}" "${unit[@]}" --out build/incremental/faults \
-            --layout units-assembled --split part --workers "$WORKERS" --unit-cache build/incremental/cache-faults \
+            --layout units-assembled --split "$USPLIT" --workers "$WORKERS" --unit-cache build/incremental/cache-faults \
             --reference build/incremental/base-monolithic/run0/book.pdf
       - name: Interrupt the style edit after its first unit is published, then resume
         if: success() || failure()
@@ -732,24 +738,40 @@ jobs:
           touch build/incremental/resume.marker
           python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer "$RENDERER" "${fixture[@]}" "${unit[@]}" --out build/incremental/style-interrupted \
-            --layout units-assembled --split part --workers "$WORKERS" --edit style --unit-cache "$root" &
+            --layout units-assembled --split "$USPLIT" --workers "$WORKERS" --edit style --unit-cache "$root" &
           pid=$!
           while kill -0 "$pid" 2>/dev/null; do
             if [ -n "$(find "$root/units" -name final.pdf -newer build/incremental/resume.marker -print -quit)" ]; then break; fi
             sleep 1
           done
-          # The render cache cancels its renderer's process group on SIGTERM.
-          pkill -TERM -f -- "render-cache --root $root" || true
+          # The benchmark stops its own process tree on SIGTERM, detached browsers included.
           kill -TERM "$pid" 2>/dev/null || true
-          pkill -TERM -f -- "browser_server.mjs" || true
           wait "$pid" || true
-          # Each cancelled render-cache process releases its output lock when it exits.
-          for _ in $(seq 60); do pgrep -f -- "render-cache --root $root" > /dev/null || break; sleep 1; done
+          # Verification only: nothing it started may still run.
+          if pgrep -af -- "$CHROME" || pgrep -af -- "render-cache --root $root" || pgrep -af -- browser_server.mjs; then
+            echo "::error::processes survived the interrupt"; exit 1
+          fi
           find "$root/units" -name final.pdf -newer build/incremental/resume.marker | sort | tee build/incremental/interrupted.txt
           python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer "$RENDERER" "${fixture[@]}" "${unit[@]}" --out build/incremental/style-resumed \
-            --layout units-assembled --split part --workers "$WORKERS" --edit style --unit-cache "$root" \
+            --layout units-assembled --split "$USPLIT" --workers "$WORKERS" --edit style --unit-cache "$root" \
             --reference build/incremental/style-monolithic/run0/book.pdf
+      - name: Stop a run whose unit renders time out, leaving no process behind
+        if: success() || failure()
+        run: |
+          read -r -a fixture <<< "$FIXTURE_FLAGS"
+          read -r -a unit <<< "$UNIT_FLAGS"
+          cp -a build/incremental/cache-cold build/incremental/cache-timeout
+          status=0
+          python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
+            --theme light --repetitions 1 --renderer "$RENDERER" "${fixture[@]}" "${unit[@]}" --out build/incremental/timeout \
+            --layout units-assembled --split "$USPLIT" --workers "$WORKERS" --edit style \
+            --unit-cache build/incremental/cache-timeout --unit-timeout 1 || status=$?
+          test "$status" != 0
+          jq -e '.passed == false and .processes.remaining == []' build/incremental/timeout/report.json
+          if pgrep -af -- "$CHROME" || pgrep -af -- browser_server.mjs; then
+            echo "::error::processes survived the timeout"; exit 1
+          fi
       - name: Summarize and require equivalence and dependency-correct reuse
         if: always()
         run: |
@@ -772,6 +794,7 @@ jobs:
           failed=0
           for run in cold noop length grow parity anchor index style faults style-resumed; do
             ok '.equivalent and .runs[0].incremental.fallback == null and .runs[0].incremental.unexplained == []' "$run"
+            ok '.processes.leftover == [] and .processes.remaining == []' "$run"
           done
           ok '.runs[0].incremental.renders == 0' noop
           ok '.runs[0].incremental.rendered == [.runs[0].incremental.edited_unit]' length
@@ -788,11 +811,12 @@ jobs:
           jq -e --slurpfile d faults.json '.runs[0].incremental.rendered_finals == $d[0].documents' faults/report.json \
             || { echo "::error::faults: rendered finals differ from the damaged entries"; failed=1; }
           ok '(.runs[0].incremental.reused_finals | length) > 0' style-resumed
+          ok '.interrupted != null and .processes.remaining == []' style-interrupted
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl3-incremental-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RENDERER }}-${{ env.RPATCH }}-${{ env.MODE }}
+          name: pl3-incremental-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RENDERER }}-${{ env.RPATCH }}-${{ env.MODE }}-${{ env.USPLIT }}
           if-no-files-found: error
           retention-days: 7
           path: |
