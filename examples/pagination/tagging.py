@@ -47,6 +47,24 @@ def tree_items(get, node, key):
     return out
 
 
+def kids(objects, element):
+    """An element's /K items: a single item, an array, or an indirect array."""
+    items = element.get("/K", [])
+    if is_ref(items):
+        entry = objects["obj:" + items]
+        if isinstance(entry.get("value"), list):
+            items = entry["value"]
+    return items if isinstance(items, list) else [items]
+
+
+def is_element(objects, item):
+    """Whether a /K item is a structure element (indirect or direct)."""
+    if is_ref(item):
+        entry = objects["obj:" + item]
+        item = entry.get("value")
+    return isinstance(item, dict) and "/S" in item and item.get("/Type", "/StructElem") == "/StructElem"
+
+
 def prefixed(text, prefix):
     if not isinstance(text, str) or not text.startswith("u:"):
         raise ValueError(f"unsupported structure element ID {text!r}")
@@ -64,7 +82,7 @@ def merge(units, graphs, merged, first, alloc):
     """
     objects, offsets = {}, []
     root_ref, doc_ref = alloc(), alloc()
-    kids, nums, ids = [], [], []
+    top, nums, ids = [], [], []
     roles = None
     report = dict(elements=0, dropped_marked_content=0, removed_elements=0, units=len(units))
     next_key = 0
@@ -100,9 +118,8 @@ def merge(units, graphs, merged, first, alloc):
         document = graph.get(document_ref)
         if not is_ref(document_ref) or not isinstance(document, dict) or document.get("/S") != "/Document":
             raise ValueError(f"{unit['document']}: structure root is not one Document element")
-        unit_kids = graph.get(document.get("/K", []))
-        unit_kids = unit_kids if isinstance(unit_kids, list) else [unit_kids]
-        direct = [k for k in unit_kids if not is_ref(k)]
+        unit_kids = kids(graph.objects, document)
+        direct = [k for k in unit_kids if not is_element(graph.objects, k)]
         # Marked content directly under a unit's Document moves to one element of its own,
         # which then also owns the parent-tree entries that named the unit's Document.
         holder = alloc() if direct else doc_ref
@@ -136,18 +153,23 @@ def merge(units, graphs, merged, first, alloc):
         if u == 0:
             lang = document.get("/Lang")
         for kid in unit_kids:
-            if not is_ref(kid):
-                if holder not in kids:
+            if not is_element(graph.objects, kid):
+                if holder not in top:
                     element = {"/Type": "/StructElem", "/S": "/NonStruct", "/P": doc_ref,
                                "/K": [copy(k) for k in direct]}
                     if "/Pg" in document:
                         element["/Pg"] = copy(document["/Pg"])
                     objects[holder] = element
-                    kids.append(holder)
+                    top.append(holder)
+                continue
+            if not is_ref(kid):
+                kid_ref = alloc()  # A direct element becomes indirect so that it can be the parent of its kids.
+                objects[kid_ref] = dict(copy(kid), **{"/P": doc_ref})
+                top.append(kid_ref)
                 continue
             new = copy(kid)
             objects[new] = dict(objects[new], **{"/P": doc_ref})
-            kids.append(new)
+            top.append(new)
         keys = tree_items(graph.get, tree["/ParentTree"], "/Nums")
         # Keys of dropped pages and their annotations have no assembled owner.
         gone = {graph.get(ref).get("/StructParents") for ref in graph.pages[unit["pages"]:]}
@@ -159,7 +181,7 @@ def merge(units, graphs, merged, first, alloc):
             ids.append((prefixed(key, prefix), copy(value)))
         offsets.append(next_key)
         next_key += max([k for k, _ in keys] + [graph.get(tree.get("/ParentTreeNextKey", 0)) - 1]) + 1
-    report["removed_elements"], report["dropped_marked_content"] = prune(objects, kids)
+    report["removed_elements"], report["dropped_marked_content"] = prune(objects, top)
     for ref, value in objects.items():
         if isinstance(value, dict) and value.get("/Type") == "/StructElem":
             report["elements"] += 1
@@ -175,7 +197,7 @@ def merge(units, graphs, merged, first, alloc):
         if v is not None:
             tree[k] = v
     objects[root_ref] = tree
-    document = {"/Type": "/StructElem", "/S": "/Document", "/P": root_ref, "/K": kids}
+    document = {"/Type": "/StructElem", "/S": "/Document", "/P": root_ref, "/K": top}
     if lang is not None:
         document["/Lang"] = lang
     objects[doc_ref] = document
@@ -187,7 +209,7 @@ def merge(units, graphs, merged, first, alloc):
     return objects, root_ref, offsets, report
 
 
-def prune(objects, kids):
+def prune(objects, top):
     """Remove references to dropped pages and elements left empty; return counts."""
     removed = dropped = 0
     changed = True
@@ -220,7 +242,7 @@ def prune(objects, kids):
                 value = dict(value, **{"/K": keep})
                 changed = True
             objects[ref] = value
-    kids[:] = [k for k in kids if k in objects]
+    top[:] = [k for k in top if k in objects]
     for value in objects.values():
         if isinstance(value, dict):
             for k, v in list(value.items()):
@@ -269,10 +291,11 @@ def check(pdf):
         roles[element.get("/S")] = roles.get(element.get("/S"), 0) + 1
         if element.get("/P") != expected:
             findings.append(f"{ref}: parent link")
-        items = get(element.get("/K", []))
-        for item in items if isinstance(items, list) else [items]:
-            if is_ref(item) and get(item).get("/Type", "/StructElem") == "/StructElem":
+        for item in kids(objects, element):
+            if is_ref(item) and is_element(objects, item):
                 todo.append((item, ref))
+            elif is_element(objects, item):
+                findings.append(f"{ref}: direct structure element")
     marked = 0
     for index, ref in enumerate(page_refs, 1):
         page = get(ref)
