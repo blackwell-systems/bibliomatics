@@ -367,8 +367,15 @@ def artifacts(source, out, work):
     return count
 
 
-def compare(candidate, reference):
-    """Semantic element counts of a candidate against its control."""
+def compare(candidate, reference, artifact_folios=0):
+    """Semantic element counts of a candidate against its control.
+
+    The renderer tags each page's margin boxes (running head, folio) as
+    ``/Aside``. With overlaid folios, ``artifact_folios`` pages carry their
+    folio as an artifact instead, so the control has that many more.
+    """
     a, b = (dict(r.get("roles", {})) for r in (candidate, reference))
-    differ = {role: [a.get(role, 0), b.get(role, 0)] for role in SEMANTIC if a.get(role, 0) != b.get(role, 0)}
-    return dict(roles_match=not differ, role_differences=differ, control_roles=b)
+    expected = dict(b, **{"/Aside": b.get("/Aside", 0) - artifact_folios})
+    differ = {role: [a.get(role, 0), expected.get(role, 0)] for role in SEMANTIC
+              if a.get(role, 0) != expected.get(role, 0)}
+    return dict(roles_match=not differ, role_differences=differ, control_roles=b, artifact_folios=artifact_folios)

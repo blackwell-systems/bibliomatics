@@ -203,8 +203,10 @@ sentinel pages removed. Mixed tagged and untagged units are refused. Every run
 checks the result: the catalog is marked, every page's marked-content IDs and
 every annotation key resolve through the parent tree to a reachable element
 whose parent links back, and assembled units have the control's counts of
-headings, tables, rows, cells, figures, lists, code and asides. Font subsets
-are repeated per unit. The workflow's `assembled` variant runs the control, the chapter-split
+headings, tables, rows, cells, figures, lists, code and asides (the renderer
+tags margin boxes as asides; with overlaid folios the control has one more
+per page, because the overlaid folios are artifacts). Font subsets are
+repeated per unit. The workflow's `assembled` variant runs the control, the chapter-split
 reconciled spine, and pipelined one and two workers plus two-pass two workers.
 
 `--reference` names an independent monolithic PDF rendered on the same host,

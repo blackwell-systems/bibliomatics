@@ -61,6 +61,11 @@ on:
         type: choice
         options: ['part', 'chapter']
         default: 'part'
+      unit_workers:
+        description: Concurrent unit renders in the incremental experiment
+        type: choice
+        options: ['2', '3', '4']
+        default: '2'
       incremental_mode:
         description: Incremental units (baseline; shared = one browser; overlay = shared plus start-independent units with a folio overlay; overlay-stable = overlay plus section-local index anchors)
         type: choice
@@ -636,7 +641,7 @@ jobs:
       RENDERER: ${{ inputs.renderer }}
       MODE: ${{ inputs.incremental_mode }}
       USPLIT: ${{ inputs.unit_split }}
-      WORKERS: '2'
+      WORKERS: ${{ inputs.unit_workers }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
