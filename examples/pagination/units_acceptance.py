@@ -1,0 +1,112 @@
+"""Acceptance of `bibliomatics units render` against a monolithic control (PL3 on the driver).
+
+Given a monolithic CLI control run directory from benchmark.py (with its
+converted book.html, stylesheet, image, index targets and book.pdf) and a
+persistent workspace (which holds the units render cache across builds),
+this:
+
+1. copies the control's converted edition into the workspace and writes the
+   units configuration there (render section on the driver);
+2. runs `bibliomatics units check`, `units render` and `units verify`;
+3. compares the assembled PDF with the control under the PL3 gates: native
+   preflight with every print-index entry, the native edition comparison
+   (destination names included), the logical anchor comparison and sampled
+   and blank-page rasters, and the structure-tree check with the control's
+   semantic element counts (one /Aside per page fewer, for the artifact
+   folios).
+
+Writes a JSON result; exits nonzero unless every gate passes. Public
+synthetic fixture only; run on Actions, not locally.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import benchmark
+import edits
+import logical
+import tagging
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--control", type=Path, required=True, help="monolithic run directory (benchmark run0)")
+    parser.add_argument("--viewer-lib", type=Path, required=True)
+    parser.add_argument("--browser", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True, help="units workspace; its cache persists across builds")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--chapters", type=int, default=8)
+    parser.add_argument("--edit", choices=edits.CASES)
+    parser.add_argument("--port", type=int, default=14571)
+    parser.add_argument("--workers", type=int, default=2)
+    args = parser.parse_args()
+    run, out, ws = args.control.resolve(), args.out.resolve(), args.workspace.resolve()
+    out.mkdir(parents=True)
+    ws.mkdir(parents=True, exist_ok=True)
+    for name in ("book.html", "layout.css", "pulse.svg"):
+        (ws / name).write_bytes((run / name).read_bytes())
+    tool = str(benchmark.TOOL)
+    config = dict(schema_version=1, entry="book.html", split=dict(by="part", isolate_index=True),
+                  running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
+                  render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
+                              output="units.pdf", cache="cache", port=args.port,
+                              workers=args.workers))
+    config_path = ws / "units.json"
+    config_path.write_text(json.dumps(config, indent=2) + "\n")
+    result = dict(schema_version=1, control=str(run), edit=args.edit, gates={}, passed=False)
+
+    def gate(name, ok, **detail):
+        result["gates"][name] = dict(passed=bool(ok), **detail)
+
+    try:
+        check = subprocess.run([tool, "units", "check", "--config", str(config_path), "--report", str(out / "contract.json")],
+                               capture_output=True, text=True)
+        gate("contract", check.returncode == 0, exit=check.returncode)
+        begin = time.monotonic()
+        render = subprocess.run([tool, "units", "render", "--config", str(config_path), "--manifest", str(out / "manifest.json")],
+                                capture_output=True, text=True)
+        result["render_seconds"] = time.monotonic() - begin
+        (out / "render.log").write_text(render.stdout + render.stderr)
+        gate("render", render.returncode == 0, exit=render.returncode)
+        if render.returncode != 0:
+            return result
+        manifest = json.loads((out / "manifest.json").read_text())
+        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds")}
+        result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
+        result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
+        verify = subprocess.run([tool, "units", "verify", "--config", str(config_path), "--manifest", str(out / "manifest.json")],
+                                capture_output=True, text=True)
+        gate("verify", verify.returncode == 0, exit=verify.returncode)
+        pdf, control = ws / "units.pdf", run / "book.pdf"
+        (out / "units.pdf").write_bytes(pdf.read_bytes())
+        text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True).split("\f")
+        text.pop()
+        targets = json.loads((run / "targets.json").read_text())
+        names = logical.destinations(pdf)
+        terms = edits.terms(args.chapters, args.edit)
+        manifest_path = out / "preflight-manifest.json"
+        benchmark.save(manifest_path, benchmark.expectations(text, targets, args.port, names, args.chapters, 1, terms))
+        preflight = subprocess.run([tool, "pdf-verify", "--input", str(pdf), "--manifest", str(manifest_path),
+                                    "--report", str(out / "preflight.json")], capture_output=True, text=True)
+        gate("preflight", preflight.returncode == 0, exit=preflight.returncode)
+        status = subprocess.run([tool, "pdf-compare", "--mode", "edition", "--reference", str(control), "--candidate", str(pdf),
+                                 "--report", str(out / "edition.json")]).returncode
+        edition = json.loads((out / "edition.json").read_text())
+        gate("edition", status == 0, findings=[f["rule"] for f in edition["findings"]][:10])
+        compared = logical.compare(control, pdf, edition, out / "raster")
+        logical.save(out / "logical.json", compared)
+        gate("logical", compared["passed"], findings=[f["rule"] for f in compared["findings"]])
+        tags = tagging.check(pdf)
+        tags.update(tagging.compare(tags, tagging.check(control), len(text)))
+        gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
+        result["passed"] = all(g["passed"] for g in result["gates"].values())
+        return result
+    finally:
+        (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main()["passed"] else 1)

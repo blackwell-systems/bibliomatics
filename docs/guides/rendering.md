@@ -236,7 +236,21 @@ browser, and refuses anything it cannot verify:
 
 It exits 0 when the edition can be built from units, 1 when it cannot (the
 report lists every refusal and the planned units) and 2 on a usage or input
-error. Rendering and assembling units are not available yet.
+error.
+
+**Research preview: `units render` and `units verify`.** With a `render`
+section (`viewer_lib`, `browser`, `output`, `cache`, `port`, optional
+`workers`, `max_iterations`, `fallback` `monolithic` or `none`,
+`memory_sensitive`, `timeout_seconds`), `render` builds the edition on the
+renderer driver: units are rendered without folios through the render cache
+(one persistent browser per worker, a `tabs` class under the #49 scheduler),
+page-printing units are reconciled to a fixed point (bounded, refused on a
+cycle, with a recorded fallback), the units are assembled with one merged
+structure tree, a cached folio sheet is overlaid as artifacts, every folio
+and the structure are checked, and a manifest is written. `verify` re-checks
+the manifest without rendering. Hidden working files (`.bibliomatics-unit*`)
+are written next to the entry and removed afterwards. Not accepted: use the
+monolithic render for real editions until the acceptance on Actions passes.
 
 ## Several appearances from one layout (preview)
 

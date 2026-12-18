@@ -194,3 +194,52 @@ func TestSelectors(t *testing.T) {
 		t.Fatal(sel)
 	}
 }
+
+func TestRenderHelpers(t *testing.T) {
+	css := layout + `.pageref a::after { content: " (p. " target-counter(attr(href url), page) ")"; }` + "\n"
+	rules, err := appearanceRules(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheets := []sheetRules{{href: "layout.css", rules: rules}}
+	refs, overrides := references(&Config{}, sheets)
+	if len(refs) != 1 || refs[0] != (Reference{Span: "pageref", Before: " (p. ", After: ")"}) {
+		t.Fatal(refs)
+	}
+	for _, want := range []string{".pageref a::after { content: none; }", "#toc a::after { content: \" \" attr(data-tbk-page); }",
+		".tbk-index-page::after { content: attr(data-tbk-page); }"} {
+		if !strings.Contains(overrides, want) {
+			t.Fatal(overrides)
+		}
+	}
+	if folioBox(sheets) != "bottom-center" {
+		t.Fatal(folioBox(sheets))
+	}
+	style := sheetStyle("bottom-center")
+	if strings.Contains(style, "@bottom-center") || !strings.Contains(style, "@top-center { content: none; }") {
+		t.Fatal(style)
+	}
+	if sheetSize(1) != 64 || sheetSize(515) != 1024 || sheetSize(2021) != 2048 {
+		t.Fatal("sheet sizes")
+	}
+}
+
+func TestVerifyRefusesAMissingRender(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "units.json")
+	if err := os.WriteFile(name, []byte(`{"schema_version": 1, "entry": "book.html", "split": {"by": "part"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := ReadConfig(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, "m.json")
+	if err := os.WriteFile(manifest, []byte(`{"schema_version": 1, "passed": false, "gates": {}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Verify(c, manifest)
+	if err != nil || r.Passed || len(r.Findings) < 2 {
+		t.Fatal(r, err)
+	}
+}

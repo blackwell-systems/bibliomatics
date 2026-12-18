@@ -1,0 +1,793 @@
+package units
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/blackwell-systems/bibliomatics/internal/appearance"
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
+	"github.com/blackwell-systems/bibliomatics/internal/driver"
+	"github.com/blackwell-systems/bibliomatics/internal/workspace"
+)
+
+// Research preview: units render on the renderer driver (internal/driver) and
+// is selected only by an explicit configuration. See
+// docs/architecture/incremental-units-design.md.
+
+// RenderConfig is the part of the configuration only units render reads.
+type RenderConfig struct {
+	ViewerLib string `json:"viewer_lib"` // the installed @vivliostyle/viewer/lib directory
+	Browser   string `json:"browser"`    // the pinned browser executable
+	// Output is the assembled PDF; Cache the render-cache directory, both
+	// inside the configuration's directory.
+	Output        string `json:"output"`
+	Cache         string `json:"cache"`
+	Port          int    `json:"port"`
+	Workers       int    `json:"workers,omitempty"`
+	MaxIterations int    `json:"max_iterations,omitempty"`
+	// Fallback is "monolithic" (render the edition in one piece, recorded) or
+	// "none" (fail) when units cannot be reconciled.
+	Fallback        string `json:"fallback,omitempty"`
+	MemorySensitive bool   `json:"memory_sensitive,omitempty"`
+	TimeoutSeconds  int    `json:"timeout_seconds,omitempty"`
+}
+
+func (r *RenderConfig) defaults() error {
+	if r.ViewerLib == "" || r.Browser == "" || r.Output == "" || r.Cache == "" {
+		return fmt.Errorf("render needs viewer_lib, browser, output and cache")
+	}
+	if r.Port < 1024 || r.Port > 60000 {
+		return fmt.Errorf("render.port must be between 1024 and 60000")
+	}
+	if r.Workers == 0 {
+		r.Workers = 2
+	}
+	if r.MaxIterations == 0 {
+		r.MaxIterations = 4
+	}
+	if r.Fallback == "" {
+		r.Fallback = "monolithic"
+	}
+	if r.TimeoutSeconds == 0 {
+		r.TimeoutSeconds = 1800
+	}
+	switch {
+	case r.Workers < 1 || r.Workers > 8:
+		return fmt.Errorf("render.workers must be between 1 and 8")
+	case r.MaxIterations < 1 || r.MaxIterations > 10:
+		return fmt.Errorf("render.max_iterations must be between 1 and 10")
+	case r.Fallback != "monolithic" && r.Fallback != "none":
+		return fmt.Errorf("render.fallback must be monolithic or none")
+	}
+	return nil
+}
+
+// UnitRecord is one unit in the manifest.
+type UnitRecord struct {
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Pages     int    `json:"pages"`
+	Start     int    `json:"start"`
+	Status    string `json:"status"`
+	PDF       string `json:"pdf"`
+	PDFSHA256 string `json:"pdf_sha256"`
+	Seconds   int64  `json:"elapsed_ms"`
+}
+
+// Iteration is one reconciliation round.
+type Iteration struct {
+	Rendered []string `json:"rendered"`
+	Changed  []string `json:"changed"`
+}
+
+// Manifest records one units render.
+type Manifest struct {
+	SchemaVersion int                `json:"schema_version"`
+	Research      string             `json:"research"`
+	ConfigSHA256  string             `json:"config_sha256"`
+	Output        string             `json:"output"`
+	OutputSHA256  string             `json:"output_sha256,omitempty"`
+	Pages         int                `json:"pages"`
+	Toolchain     map[string]string  `json:"toolchain"`
+	Units         []UnitRecord       `json:"units"`
+	Iterations    []Iteration        `json:"iterations"`
+	FolioSheet    *UnitRecord        `json:"folio_sheet,omitempty"`
+	Assembly      *AssemblyReport    `json:"assembly,omitempty"`
+	Gates         map[string]string  `json:"gates"`
+	Tagging       *TagReport         `json:"tagging,omitempty"`
+	Fallback      string             `json:"fallback,omitempty"`
+	Passed        bool               `json:"passed"`
+	Seconds       map[string]float64 `json:"seconds"`
+}
+
+// unitResult is what a rendered unit PDF says about its layout.
+type unitResult struct {
+	length  int
+	anchors map[string]int // local page (1-based) of every anchor
+	pdf     string
+	status  string
+	elapsed int64
+}
+
+func fileSHA(name string) (string, error) {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:]), nil
+}
+
+var cssLink = regexp.MustCompile(`(?i)<link\b[^>]*rel="stylesheet"[^>]*>`)
+
+// references derives the materialized page-reference forms from the
+// declared page references: a ".CLASS a::after" rule whose content prints
+// text after the number. The renderer lays such content out with the
+// number in its own span, so units carry the same structure as elements.
+func references(c *Config, sheets []sheetRules) ([]Reference, string) {
+	var refs []Reference
+	var overrides strings.Builder
+	selector := regexp.MustCompile(`^\.([A-Za-z_][A-Za-z0-9_-]*) a::after$`)
+	for _, sh := range sheets {
+		for _, rule := range sh.rules {
+			if len(rule.Context) != 1 {
+				continue
+			}
+			for _, d := range rule.Decls {
+				if strings.ToLower(d.Property) != "content" || !strings.Contains(d.Value, pageRef) {
+					continue
+				}
+				before, after, _ := strings.Cut(d.Value, pageRef)
+				sel := strings.TrimSpace(rule.Context[0])
+				literal := strings.ReplaceAll(d.Value, pageRef, "attr(data-tbk-page)")
+				if m := selector.FindStringSubmatch(sel); m != nil && strings.TrimSpace(after) != "" {
+					refs = append(refs, Reference{Span: m[1], Before: unquote(before), After: unquote(after)})
+					fmt.Fprintf(&overrides, "%s { content: none; }\n", sel)
+					continue
+				}
+				fmt.Fprintf(&overrides, "%s { content: %s; }\n", sel, literal)
+			}
+		}
+	}
+	return refs, overrides.String()
+}
+
+// unquote joins the CSS string tokens of a content fragment.
+func unquote(s string) string {
+	var out strings.Builder
+	for _, m := range regexp.MustCompile(`"([^"]*)"|'([^']*)'`).FindAllStringSubmatch(s, -1) {
+		out.WriteString(m[1] + m[2])
+	}
+	return out.String()
+}
+
+// folioOff removes the folio margin box from unit renders; the folios are
+// drawn once for the whole book from the folio sheet.
+const folioOff = "@page { @%s { content: none; } }\n"
+
+var marginBoxes = []string{"top-left-corner", "top-left", "top-center", "top-right", "top-right-corner",
+	"bottom-left-corner", "bottom-left", "bottom-center", "bottom-right", "bottom-right-corner",
+	"left-top", "left-middle", "left-bottom", "right-top", "right-middle", "right-bottom"}
+
+// folioBox finds the margin box that prints the folio.
+func folioBox(sheets []sheetRules) string {
+	for _, sh := range sheets {
+		for _, rule := range sh.rules {
+			if len(rule.Context) == 2 && strings.TrimSpace(rule.Context[0]) == "@page" {
+				for _, d := range rule.Decls {
+					if strings.ToLower(d.Property) == "content" && strings.Contains(d.Value, "counter(page") {
+						return strings.TrimPrefix(rule.Context[1], "@")
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// sheetStyle keeps only the folio: every other margin box is empty and no
+// background is painted, so the sheet adds nothing but the folio.
+func sheetStyle(box string) string {
+	var b strings.Builder
+	b.WriteString("@page { background: transparent;")
+	for _, m := range marginBoxes {
+		if m != box {
+			fmt.Fprintf(&b, " @%s { content: none; }", m)
+		}
+	}
+	b.WriteString(" }\nhtml, body { background: transparent !important; }\n")
+	b.WriteString(".tbk-folio-page { break-before: page; height: 1px; }\n.tbk-folio-page:first-child { break-before: auto; }\n")
+	return b.String()
+}
+
+func sheetSize(pages int) int {
+	size := 64
+	for size < pages {
+		size *= 2
+	}
+	return size
+}
+
+// Render builds the configured edition from units on the renderer driver
+// and writes the assembled output and the manifest.
+func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer) (*Manifest, error) {
+	if c.Render == nil {
+		return nil, fmt.Errorf("units config: render section required")
+	}
+	rc := *c.Render
+	if err := rc.defaults(); err != nil {
+		return nil, fmt.Errorf("units config: %w", err)
+	}
+	m := &Manifest{SchemaVersion: 1, Research: "PL3 units on the renderer driver; not accepted", ConfigSHA256: c.digest,
+		Output: rc.Output, Toolchain: map[string]string{}, Units: []UnitRecord{}, Iterations: []Iteration{},
+		Gates: map[string]string{}, Seconds: map[string]float64{}}
+	begin := time.Now()
+	lap := func(name string) { m.Seconds[name] = time.Since(begin).Seconds() }
+	report, err := Check(c)
+	if err != nil {
+		return nil, err
+	}
+	if !report.Passed {
+		m.Gates["contract"] = "failed"
+		return m, writeManifest(manifestPath, m, fmt.Errorf("unit contract refused: %s", report.Refusals[0].Detail))
+	}
+	m.Gates["contract"] = "passed"
+	root, err := workspace.Open(c.base)
+	if err != nil {
+		return nil, err
+	}
+	entry := c.Path(c.Entry)
+	doc, err := appearance.Load(entry)
+	if err != nil {
+		return nil, err
+	}
+	var sheets []sheetRules
+	for _, s := range doc.Sheets {
+		rules, err := appearance.ParseCSS(s.Text)
+		if err != nil {
+			return nil, err
+		}
+		sheets = append(sheets, sheetRules{href: s.Href, rules: rules})
+	}
+	refs, overrides := references(c, sheets)
+	box := folioBox(sheets)
+	dir := filepath.Dir(entry)
+	prefix := ".bibliomatics-unit"
+	docs, err := SplitEdition(c, doc.HTML, prefix)
+	if err != nil {
+		return nil, err
+	}
+	// Unit stylesheets: the edition's own, then the folio removal and, for
+	// page-printing units, the literal page-number forms.
+	bodyCSS := fmt.Sprintf(folioOff, box)
+	literalCSS := bodyCSS + overrides
+	writeHidden := func(name, text string) (string, error) {
+		path := filepath.Join(dir, name)
+		return path, os.WriteFile(path, []byte(text), 0o644)
+	}
+	if _, err := writeHidden(prefix+"-body.css", bodyCSS); err != nil {
+		return nil, err
+	}
+	if _, err := writeHidden(prefix+"-literal.css", literalCSS); err != nil {
+		return nil, err
+	}
+	defer func() {
+		matches, _ := filepath.Glob(filepath.Join(dir, prefix+"*"))
+		for _, f := range matches {
+			_ = os.Remove(f)
+		}
+	}()
+	withSheet := func(text, sheet string) string {
+		return strings.Replace(text, "</head>", `<link rel="stylesheet" href="./`+sheet+`">`+"\n</head>", 1)
+	}
+	// Inputs every unit depends on besides its own HTML.
+	common := []string{}
+	for _, s := range doc.Sheets {
+		rel, err := root.Relative(s.Path)
+		if err != nil {
+			return nil, err
+		}
+		common = append(common, rel)
+	}
+	srcRef := regexp.MustCompile(`\ssrc="([^"#?:]+)"`)
+	assets := map[string]bool{}
+	for _, mm := range srcRef.FindAllStringSubmatch(doc.HTML, -1) {
+		if p, err := root.Relative(filepath.Join(dir, filepath.FromSlash(mm[1]))); err == nil {
+			assets[p] = true
+		}
+	}
+	for a := range assets {
+		common = append(common, a)
+	}
+	sort.Strings(common)
+	viewerSHA, err := fileSHA(filepath.Join(rc.ViewerLib, "js", "vivliostyle-viewer.js"))
+	if err != nil {
+		return nil, fmt.Errorf("viewer: %w", err)
+	}
+	browserSHA, err := fileSHA(rc.Browser)
+	if err != nil {
+		return nil, fmt.Errorf("browser: %w", err)
+	}
+	m.Toolchain["viewer_sha256"], m.Toolchain["browser_sha256"], m.Toolchain["driver"] = viewerSHA, browserSHA, "D0"
+	identity := fmt.Sprintf("units/1 driver=D0 viewer=%s browser=%s", viewerSHA, browserSHA)
+	// One browser per worker until the driver supports concurrent tabs.
+	browsers := make(chan *driver.Browser, rc.Workers)
+	for i := 0; i < rc.Workers; i++ {
+		b, err := driver.Launch(ctx, rc.Browser)
+		if err != nil {
+			return nil, fmt.Errorf("browser: %w", err)
+		}
+		defer b.Close()
+		if i == 0 {
+			if v, err := b.Version(); err == nil {
+				m.Toolchain["browser"] = v
+			}
+		}
+		browsers <- b
+	}
+	lap("browsers")
+	timeout := time.Duration(rc.TimeoutSeconds) * time.Second
+	documentURL := fmt.Sprintf("http://localhost:%d/vivliostyle/%s", rc.Port, filepath.Base(entry))
+	count, last := len(docs), len(docs)-1
+	cacheDir := c.Path(rc.Cache)
+	cacheRel, err := root.Relative(cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	type job struct {
+		id, html, name string
+		port           int
+		extra          []string
+	}
+	// run renders a batch of jobs through the render cache in-process.
+	run := func(jobs []job) (map[string]unitResult, error) {
+		plan := cache.BatchPlan{SchemaVersion: 1, Classes: map[string]cache.BatchClass{
+			"tabs": {Limit: rc.Workers, MemorySensitive: rc.MemorySensitive}}}
+		for _, j := range jobs {
+			path, err := writeHidden(j.name, j.html)
+			if err != nil {
+				return nil, err
+			}
+			rel, err := root.Relative(path)
+			if err != nil {
+				return nil, err
+			}
+			port := j.port
+			plan.Stages = append(plan.Stages, cache.BatchStage{ID: j.id, Class: "tabs",
+				Inputs: append(append([]string{rel}, common...), j.extra...), Output: filepath.ToSlash(filepath.Join(cacheRel, j.id+".pdf")),
+				Command: []string{"bibliomatics-units-driver", "port=" + strconv.Itoa(port), "{output}"}, Identity: identity,
+				Produce: func(ctx context.Context, output string) error {
+					b := <-browsers
+					defer func() { browsers <- b }()
+					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Port: port, ViewerLib: rc.ViewerLib, Timeout: timeout})
+					if err != nil {
+						return err
+					}
+					return os.WriteFile(output, res.PDF, 0o644)
+				}})
+		}
+		result, err := cache.RunBatchWith(ctx, root, plan, cache.BatchOptions{Workers: rc.Workers, Logs: logs})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %+v", err, result.Stages)
+		}
+		out := map[string]unitResult{}
+		for i, s := range result.Stages {
+			out[jobs[i].id] = unitResult{pdf: filepath.Join(cacheDir, jobs[i].id+".pdf"), status: s.Status, elapsed: s.ElapsedMillis}
+		}
+		return out, nil
+	}
+	cssRel := func(name string) string {
+		p, _ := root.Relative(filepath.Join(dir, name))
+		return p
+	}
+	// inspect reads a unit PDF's kept length and local anchor pages.
+	inspect := func(i int, r unitResult) (unitResult, error) {
+		g, err := loadGraph(r.pdf)
+		if err != nil {
+			return r, err
+		}
+		dests, err := unitDestinations(g)
+		if err != nil {
+			return r, err
+		}
+		r.anchors = map[string]int{}
+		for name, d := range dests {
+			if name == "" {
+				continue
+			}
+			_, frag, err := decodeDest(name)
+			if err != nil {
+				return r, err
+			}
+			r.anchors[frag] = d.page + 1
+		}
+		r.length = len(g.pages)
+		if i != last {
+			r.length--
+		}
+		for a, p := range r.anchors {
+			if p > r.length {
+				return r, fmt.Errorf("%s: destination %s on the dropped sentinel page", docs[i].Name, a)
+			}
+		}
+		for a := range docs[i].Target {
+			if _, ok := r.anchors[a]; !ok {
+				return r, fmt.Errorf("%s: no destination for exposed target %s", docs[i].Name, a)
+			}
+		}
+		return r, nil
+	}
+	users := []int{}
+	for i, d := range docs {
+		if i == 0 || i == last || strings.Contains(d.HTML, `class="pageref"`) || strings.Contains(d.HTML, `class="tbk-digit-box"`) {
+			users = append(users, i)
+		}
+	}
+	isUser := map[int]bool{}
+	for _, i := range users {
+		isUser[i] = true
+	}
+	// Round 0: every body unit that prints no page, and a probe of every
+	// page-printing unit but the index, at the same time.
+	var first []job
+	for i := 1; i < last; i++ {
+		if !isUser[i] {
+			first = append(first, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
+				html: withSheet(docs[i].HTML, prefix+"-body.css"), port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-body.css")}})
+		}
+	}
+	for _, i := range users[:len(users)-1] {
+		text, _, err := NumberPrinted(docs[i].HTML, nil, refs)
+		if err != nil {
+			return nil, err
+		}
+		first = append(first, job{id: fmt.Sprintf("probe-%d", i), name: strings.TrimSuffix(docs[i].Name, ".html") + "-probe.html",
+			html: withSheet(text, prefix+"-literal.css"), port: rc.Port + 1 + count + i, extra: []string{cssRel(prefix + "-literal.css")}})
+	}
+	results, err := run(first)
+	if err != nil {
+		return nil, err
+	}
+	known := map[int]unitResult{}
+	for i := 0; i < last; i++ {
+		id := fmt.Sprintf("unit-%d", i)
+		if isUser[i] {
+			id = fmt.Sprintf("probe-%d", i)
+		}
+		r, ok := results[id]
+		if !ok {
+			continue
+		}
+		if known[i], err = inspect(i, r); err != nil {
+			return nil, err
+		}
+	}
+	lap("bodies")
+	globalPages := func() (map[string]int, error) {
+		pages, page := map[string]int{}, 1
+		for i := 0; i < last; i++ {
+			if page%2 == 0 {
+				return nil, fmt.Errorf("unit %d would start on verso page %d", i, page)
+			}
+			for a, p := range known[i].anchors {
+				pages[a] = page + p - 1
+			}
+			page += known[i].length
+		}
+		return pages, nil
+	}
+	finals := map[int]unitResult{}
+	converged, cycle := false, false
+	seen := map[string]bool{}
+	for round := 1; round <= rc.MaxIterations && !converged; round++ {
+		pages, err := globalPages()
+		if err != nil {
+			return nil, err
+		}
+		var jobs []job
+		for _, i := range users {
+			text, _, err := NumberPrinted(docs[i].HTML, pages, refs)
+			if err != nil {
+				return nil, err
+			}
+			jobs = append(jobs, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
+				html: withSheet(text, prefix+"-literal.css"), port: rc.Port + 1 + i, extra: []string{cssRel(prefix + "-literal.css")}})
+		}
+		res, err := run(jobs)
+		if err != nil {
+			return nil, err
+		}
+		it := Iteration{Rendered: []string{}, Changed: []string{}}
+		for _, i := range users {
+			r, err := inspect(i, res[fmt.Sprintf("unit-%d", i)])
+			if err != nil {
+				return nil, err
+			}
+			finals[i] = r
+			if r.status == "rendered" {
+				it.Rendered = append(it.Rendered, docs[i].Name)
+			}
+			if i != last && (r.length != known[i].length || !sameAnchors(r.anchors, known[i].anchors)) {
+				it.Changed = append(it.Changed, docs[i].Name)
+			}
+			if i != last {
+				known[i] = r
+			}
+		}
+		m.Iterations = append(m.Iterations, it)
+		if len(it.Changed) == 0 {
+			converged = true
+			break
+		}
+		state := fmt.Sprint(stateOf(known, last))
+		if seen[state] {
+			cycle = true
+			break
+		}
+		seen[state] = true
+	}
+	lap("reconcile")
+	if !converged {
+		reason := fmt.Sprintf("page references did not converge in %d iterations", len(m.Iterations))
+		if cycle {
+			reason = fmt.Sprintf("page references cycle after %d iterations", len(m.Iterations))
+		}
+		if rc.Fallback == "none" {
+			m.Gates["reconcile"] = "refused"
+			return m, writeManifest(manifestPath, m, fmt.Errorf("%s", reason))
+		}
+		m.Fallback = reason + "; rendered as one document"
+		return fallback(ctx, browsers, rc, entry, c, manifestPath, m, timeout)
+	}
+	m.Gates["reconcile"] = "passed"
+	for i := 1; i < last; i++ {
+		if !isUser[i] {
+			finals[i] = known[i]
+		}
+	}
+	lengths := make([]int, count)
+	total := 0
+	for i := 0; i < count; i++ {
+		lengths[i] = finals[i].length
+		total += lengths[i]
+	}
+	first0, err := starts(lengths)
+	if err != nil {
+		return nil, err
+	}
+	// The folio sheet: the edition's head and stylesheets, one empty page per folio.
+	size := sheetSize(total)
+	head := doc.HTML[:strings.Index(doc.HTML, "<body")]
+	var body strings.Builder
+	for i := 0; i < size; i++ {
+		body.WriteString("<div class=\"tbk-folio-page\"></div>\n")
+	}
+	if _, err := writeHidden(prefix+"-sheet.css", sheetStyle(box)); err != nil {
+		return nil, err
+	}
+	sheetHTML := withSheet(head, prefix+"-sheet.css") + "<body>\n" + body.String() + "</body>\n</html>\n"
+	sheetRes, err := run([]job{{id: fmt.Sprintf("folios-%d", size), name: prefix + "-folios.html", html: sheetHTML,
+		port: rc.Port + 1 + 2*count, extra: []string{cssRel(prefix + "-sheet.css")}}})
+	if err != nil {
+		return nil, err
+	}
+	sheet := sheetRes[fmt.Sprintf("folios-%d", size)]
+	lap("sheet")
+	work, err := os.MkdirTemp(cacheDir, ".assemble-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	var parts []AssemblyUnit
+	for i := 0; i < count; i++ {
+		parts = append(parts, AssemblyUnit{PDF: finals[i].pdf, Document: docs[i].Name, Pages: lengths[i]})
+		sha, _ := fileSHA(finals[i].pdf)
+		m.Units = append(m.Units, UnitRecord{Name: docs[i].Name, Kind: docs[i].Kind, Pages: lengths[i], Start: first0[i],
+			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed})
+	}
+	sheetSHA, _ := fileSHA(sheet.pdf)
+	m.FolioSheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: size, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
+	stage := filepath.Join(work, "unfolioed.pdf")
+	if m.Assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
+		return nil, fmt.Errorf("assembly: %w", err)
+	}
+	artifacts := filepath.Join(work, "folios.pdf")
+	if _, err := Artifacts(sheet.pdf, artifacts, work); err != nil {
+		return nil, err
+	}
+	output := c.Path(rc.Output)
+	partial := output + ".partial"
+	if err := Overlay(stage, artifacts, total, partial); err != nil {
+		return nil, err
+	}
+	lap("assemble")
+	if err := checkPrintedFolios(partial, total); err != nil {
+		m.Gates["folios"] = "failed: " + err.Error()
+		return m, writeManifest(manifestPath, m, err)
+	}
+	m.Gates["folios"] = "passed"
+	if m.Tagging, err = CheckTags(partial); err != nil {
+		return nil, err
+	}
+	if !m.Tagging.Passed {
+		m.Gates["structure"] = "failed"
+		return m, writeManifest(manifestPath, m, fmt.Errorf("structure check failed: %v", m.Tagging.Findings))
+	}
+	m.Gates["structure"] = "passed"
+	if err := os.Rename(partial, output); err != nil {
+		return nil, err
+	}
+	m.Pages = total
+	m.OutputSHA256, _ = fileSHA(output)
+	m.Passed = true
+	lap("total")
+	return m, writeManifest(manifestPath, m, nil)
+}
+
+func sameAnchors(a, b map[string]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func stateOf(known map[int]unitResult, last int) []any {
+	var out []any
+	for i := 0; i < last; i++ {
+		keys := make([]string, 0, len(known[i].anchors))
+		for k := range known[i].anchors {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out = append(out, known[i].length)
+		for _, k := range keys {
+			out = append(out, k, known[i].anchors[k])
+		}
+	}
+	return out
+}
+
+// fallback renders the edition as one document and records why.
+func fallback(ctx context.Context, browsers chan *driver.Browser, rc RenderConfig, entry string, c *Config,
+	manifestPath string, m *Manifest, timeout time.Duration) (*Manifest, error) {
+	b := <-browsers
+	defer func() { browsers <- b }()
+	res, err := driver.Render(ctx, b, driver.Options{Entry: entry, Port: rc.Port, ViewerLib: rc.ViewerLib, Timeout: timeout})
+	if err != nil {
+		return nil, fmt.Errorf("fallback render: %w", err)
+	}
+	output := c.Path(rc.Output)
+	if err := driver.WriteFile(output, res.PDF); err != nil {
+		return nil, err
+	}
+	m.OutputSHA256, _ = fileSHA(output)
+	m.Gates["reconcile"] = "fallback"
+	m.Passed = true
+	return m, writeManifest(manifestPath, m, nil)
+}
+
+// checkPrintedFolios requires the last line of every page with text to be its physical page number.
+func checkPrintedFolios(pdf string, pages int) error {
+	out, err := exec.Command("pdftotext", "-layout", "-l", strconv.Itoa(pages), pdf, "-").Output()
+	if err != nil {
+		return fmt.Errorf("pdftotext: %w", err)
+	}
+	texts := strings.Split(string(out), "\f")
+	if len(texts) < pages {
+		return fmt.Errorf("extracted %d pages, expected %d", len(texts), pages)
+	}
+	for i := 0; i < pages; i++ {
+		var last string
+		for _, line := range strings.Split(texts[i], "\n") {
+			if f := strings.Fields(line); len(f) > 0 {
+				last = f[len(f)-1]
+			}
+		}
+		if last != strconv.Itoa(i+1) {
+			return fmt.Errorf("page %d prints folio %q", i+1, last)
+		}
+	}
+	return nil
+}
+
+func writeManifest(path string, m *Manifest, cause error) error {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".partial"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return cause
+}
+
+// VerifyReport is the result of re-checking a units manifest without rendering.
+type VerifyReport struct {
+	SchemaVersion int      `json:"schema_version"`
+	Manifest      string   `json:"manifest"`
+	Passed        bool     `json:"passed"`
+	Findings      []string `json:"findings"`
+}
+
+// Verify re-checks a manifest: the configuration digest, the output and every
+// unit and folio sheet PDF it names by digest, its recorded gates, and the
+// viewer and browser identity. A missing or failed gate is a finding.
+func Verify(c *Config, manifestPath string) (*VerifyReport, error) {
+	b, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	var m Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("manifest: %w", err)
+	}
+	r := &VerifyReport{SchemaVersion: 1, Manifest: manifestPath, Findings: []string{}}
+	add := func(format string, args ...any) { r.Findings = append(r.Findings, fmt.Sprintf(format, args...)) }
+	if m.SchemaVersion != 1 {
+		add("unsupported manifest schema %d", m.SchemaVersion)
+	}
+	if m.ConfigSHA256 != c.digest {
+		add("configuration changed since the render")
+	}
+	if !m.Passed {
+		add("the render did not pass")
+	}
+	digest := func(what, path, want string) {
+		got, err := fileSHA(path)
+		switch {
+		case err != nil:
+			add("%s %s: %v", what, path, err)
+		case got != want:
+			add("%s %s: digest changed", what, path)
+		}
+	}
+	if c.Render != nil {
+		digest("output", c.Path(c.Render.Output), m.OutputSHA256)
+		if sha, err := fileSHA(filepath.Join(c.Render.ViewerLib, "js", "vivliostyle-viewer.js")); err != nil || sha != m.Toolchain["viewer_sha256"] {
+			add("viewer differs from the render's")
+		}
+		if sha, err := fileSHA(c.Render.Browser); err != nil || sha != m.Toolchain["browser_sha256"] {
+			add("browser differs from the render's")
+		}
+	}
+	if m.Fallback == "" {
+		for _, u := range m.Units {
+			digest("unit", u.PDF, u.PDFSHA256)
+		}
+		if m.FolioSheet == nil {
+			add("no folio sheet recorded")
+		} else {
+			digest("folio sheet", m.FolioSheet.PDF, m.FolioSheet.PDFSHA256)
+		}
+		for _, g := range []string{"contract", "reconcile", "folios", "structure"} {
+			if m.Gates[g] != "passed" {
+				add("gate %s: %q", g, m.Gates[g])
+			}
+		}
+	} else if m.Gates["contract"] != "passed" || m.Gates["reconcile"] != "fallback" {
+		add("fallback recorded without its gates")
+	}
+	r.Passed = len(r.Findings) == 0
+	return r, nil
+}

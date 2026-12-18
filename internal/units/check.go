@@ -8,6 +8,8 @@
 package units
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -37,8 +39,11 @@ type Config struct {
 	// LocalCounters are CSS counters used in body content that the consumer
 	// asserts are reset inside every unit, so no value crosses a boundary.
 	LocalCounters []string `json:"local_counters,omitempty"`
+	// Render configures units render (research preview); check ignores it.
+	Render *RenderConfig `json:"render,omitempty"`
 
-	base string
+	base   string
+	digest string
 }
 
 // Split declares unit boundaries. Version 1 supports parts only.
@@ -70,6 +75,8 @@ func ReadConfig(name string) (*Config, error) {
 		return nil, err
 	}
 	c.base = filepath.Dir(abs)
+	sum := sha256.Sum256(b)
+	c.digest = hex.EncodeToString(sum[:])
 	if c.SchemaVersion != 1 {
 		return nil, fmt.Errorf("units config: schema_version must be 1")
 	}

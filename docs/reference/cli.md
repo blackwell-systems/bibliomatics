@@ -26,7 +26,7 @@ The native binary is `bibliomatics`. Run `bibliomatics --help` or `bibliomatics 
 | `quality` | JSON and HTML destinations; report directory or evidence plan/run | Standalone summary; bound mode rejects noncurrent evidence |
 | `render-cache` | Declared inputs, output, identity, renderer argv | Rendered file and cache metadata |
 | `appearances` | Trusted appearances configuration naming each appearance's converted entry HTML and output; a supported renderer installation for `render` | Static contract report, or one PDF per appearance with a verification manifest |
-| `units` | Trusted units configuration naming the converted edition, its boundaries, running strings, declared page references and local counters | Static unit contract report (`check`; rendering is not available yet) |
+| `units` | Trusted units configuration naming the converted edition, its boundaries, running strings, declared page references and local counters | Static unit contract report (`check`); research preview: assembled PDF and manifest (`render`), manifest re-check (`verify`) |
 | `pdf-verify` | PDF and expectation manifest | PDF preflight JSON, optional link and print-index checks, and verification exit status |
 | `pdf-review` | Review manifest naming one entry's PDF in each reading theme | Advisory review JSON with per-check states and findings merged across themes; exit 1 only with `--gate` |
 | `pdf-compare` | Distinct reference and candidate PDFs, explicit edition or bytes mode | Comparison JSON; optional report file |
@@ -394,7 +394,7 @@ bibliomatics appearances verify --config appearances.json --manifest build/appea
 bibliomatics units check --config units.json --report build/units-contract.json
 ```
 
-`check` runs the static contract for [incremental layout units](../architecture/incremental-units-design.md) on a converted edition, without a browser: part boundaries and the print index must be forced recto breaks, page-number generated content must use declared forms, the folio must be one continuous decimal margin box on every page, running strings and body counters must be declared, index occurrence anchors must be section-local, and every fragment link must reach a non-void element. It exits 0 when the edition can be built from units, 1 when it cannot (the report lists every refusal and the planned units) and 2 on a usage or input error. Building and assembling units is not available yet. See [incremental layout units](../guides/rendering.md#incremental-layout-units-contract-preview).
+`check` runs the static contract for [incremental layout units](../architecture/incremental-units-design.md) on a converted edition, without a browser: part boundaries and the print index must be forced recto breaks, page-number generated content must use declared forms, the folio must be one continuous decimal margin box on every page, running strings and body counters must be declared, index occurrence anchors must be section-local, and every fragment link must reach a non-void element. It exits 0 when the edition can be built from units, 1 when it cannot (the report lists every refusal and the planned units) and 2 on a usage or input error. `render` and `verify` are a research preview on the renderer driver, not yet accepted; see the rendering guide. See [incremental layout units](../guides/rendering.md#incremental-layout-units-contract-preview).
 
 ### Review one entry across reading themes
 

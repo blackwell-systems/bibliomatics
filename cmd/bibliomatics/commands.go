@@ -98,8 +98,10 @@ func commandRegistry() []commandEntry {
 				bindAppearancesFlags(f, action)
 			}
 		}},
-		{description: commandDescription{Name: "units", Summary: "check whether an edition can be built from incremental layout units", Group: "rendering", Authority: "local-read-write", Children: []commandDescription{
+		{description: commandDescription{Name: "units", Summary: "build one edition from incremental layout units (check; render and verify are a research preview)", Group: "rendering", Authority: "trusted-execution", Children: []commandDescription{
 			{Name: "check", Summary: "check the static unit contract of a converted edition (no browser)", Group: "rendering", Authority: "local-read-write"},
+			{Name: "render", Summary: "research preview: build the edition from cached units on the renderer driver", Group: "rendering", Authority: "trusted-execution"},
+			{Name: "verify", Summary: "re-check a units render manifest's outputs, gates and identity", Group: "rendering", Authority: "local-read-write"},
 		}}, run: unitsCommand, bind: func(f *flag.FlagSet, action string) {
 			if action != "" {
 				bindUnitsFlags(f, action)

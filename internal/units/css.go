@@ -381,3 +381,5 @@ func checkFolios(sheets []sheetRules, refuse func(string, string, ...any)) {
 		}
 	}
 }
+
+func appearanceRules(css string) ([]appearance.Rule, error) { return appearance.ParseCSS(css) }
