@@ -131,7 +131,7 @@ Patch ledger:
 
 ## Next steps
 
-1. **Productize PL4** per the [design note](geometry-reuse-design.md): `bibliomatics appearances check|render`, embedded digest-pinned hook, static contract in Go, fail-closed gates, per-appearance fallback. AGPL review of the hook before release.
+1. **PL4 productized (v1, monolithic path):** `bibliomatics appearances check|render` per the [design note](geometry-reuse-design.md); hosted acceptance passes at 29, 109 and 515 pages against independent separate renders ([50242632848](https://github.com/blackwell-systems/bibliomatics/actions/runs/50242632848): 41.1 s against 73.8 s for five appearances). Next: a 2,021-page acceptance, `appearances verify --manifest`, lane and draft acceptance. The AGPL review of the in-memory hook is required before any release.
 2. **Then PL3** as a supported mode (folio overlay, stable anchors, tagged assembly), with multi-output cache entries so PL4 appearances can be cached per unit.
 3. **PL2 at 2,021 pages,** and an explicit fixed-width page-number slot design option for consumers that print cross-unit page numbers.
 4. **Upgrade consumers.** A consumer moving to CLI 11.5.0 or later re-proves its editions, then adopts parse reuse, batch themes, PL4 and PL3 as each is proven.
