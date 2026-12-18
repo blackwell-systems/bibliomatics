@@ -13,6 +13,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"sync"
+	"time"
+
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
 )
 
 // rangePages is how many pages the ranges method rasterizes at a time:
@@ -201,6 +205,84 @@ func pdfsByRange(ctx context.Context, reference, candidate string, o Options, si
 }
 
 func pdfsByRangeWith(ctx context.Context, reference, candidate string, o Options, size int, refs ReferenceDigests) (Report, error) {
+	return pdfsByRangeRun(ctx, reference, candidate, o, size, refs, Parallel{})
+}
+
+// Parallel runs page ranges concurrently (#54 item 4). Each range is
+// independent and the report is assembled in page order, so it is the
+// sequential report whatever the order the ranges finish in.
+type Parallel struct {
+	// Workers is how many ranges may be rasterized and compared at once
+	// (0 or 1: one at a time).
+	Workers int
+	// AdmitAt is the highest host memory pressure at which a second or
+	// later concurrent range starts (normal or warning); one range always
+	// runs, so the comparison progresses without adding memory use.
+	// Critical pressure never admits one.
+	AdmitAt cache.PressureLevel
+	// Pressure reads host memory pressure (default: the host's signal).
+	// Without a signal, ranges run one at a time.
+	Pressure cache.PressureSource
+	// Logs receives admission waits (nil: nowhere).
+	Logs io.Writer
+}
+
+// PDFsParallel is PDFsWithReference (refs may be nil) with ranges run
+// concurrently under memory admission; the report is the sequential one.
+func PDFsParallel(ctx context.Context, reference, candidate string, o Options, refs ReferenceDigests, par Parallel) (Report, error) {
+	return pdfsByRangeRun(ctx, reference, candidate, o, rangePages, refs, par)
+}
+
+// slots admits ranges: the first always, others only at or below admitAt.
+type slots struct {
+	mu       sync.Mutex
+	running  int
+	par      Parallel
+	noSignal bool
+	logged   time.Time
+}
+
+func (s *slots) acquire(ctx context.Context) error {
+	for {
+		s.mu.Lock()
+		admit := s.running == 0
+		var level cache.PressureLevel
+		if !admit && !s.noSignal {
+			var err error
+			if level, err = s.par.Pressure.Pressure(); err != nil {
+				if s.par.Logs != nil {
+					fmt.Fprintf(s.par.Logs, "visual: no host memory pressure signal (%v); comparing one range at a time\n", err)
+				}
+				s.noSignal = true
+			} else {
+				admit = level <= s.par.AdmitAt && level < cache.PressureCritical
+			}
+		}
+		if admit {
+			s.running++
+			s.mu.Unlock()
+			return nil
+		}
+		if s.par.Logs != nil && !s.noSignal && (s.logged.IsZero() || time.Since(s.logged) >= cache.AdmissionLogEvery) {
+			fmt.Fprintf(s.par.Logs, "visual: memory admission: a range waits at %s pressure (admits at %s)\n", level, s.par.AdmitAt)
+			s.logged = time.Now()
+		}
+		s.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+func (s *slots) release() {
+	s.mu.Lock()
+	s.running--
+	s.mu.Unlock()
+}
+
+func pdfsByRangeRun(ctx context.Context, reference, candidate string, o Options, size int, refs ReferenceDigests, par Parallel) (Report, error) {
 	r := Report{DPI: o.DPI, ChannelThreshold: o.ChannelThreshold, AllowedChangedFraction: o.AllowedFraction, Pages: []Page{}}
 	if e := o.Validate(); e != nil {
 		return r, e
@@ -227,75 +309,152 @@ func pdfsByRangeWith(ctx context.Context, reference, candidate string, o Options
 			return r, err
 		}
 	}
-	learned := false
 	dir, err := os.MkdirTemp("", "booktool-visual-")
 	if err != nil {
 		return r, err
 	}
 	defer os.RemoveAll(dir)
 	r.ReferencePages, r.CandidatePages = na, nb
-	r.Passed = na == nb
 	n := min(na, nb)
+	var firsts []int
 	for first := 1; first <= n; first += size {
-		if err := ctx.Err(); err != nil {
-			return r, err
-		}
+		firsts = append(firsts, first)
+	}
+	results := make([][]Page, len(firsts))
+	var mu sync.Mutex
+	learned := false
+	work := func(ctx context.Context, idx int) error {
+		first := firsts[idx]
 		last := min(first+size-1, n)
 		rd, cd := filepath.Join(dir, fmt.Sprintf("r%d", first)), filepath.Join(dir, fmt.Sprintf("c%d", first))
+		defer os.RemoveAll(rd)
+		defer os.RemoveAll(cd)
 		b, err := rasterizeRangeFn(ctx, candidate, cd, o.DPI, first, last)
 		if err != nil {
-			return r, err
+			return err
 		}
-		ys := make([]rgb, len(b))
+		// Read the candidate's pages one at a time (at most two page
+		// buffers per worker), keeping only their digests.
+		cands := make([]PageDigest, len(b))
 		needReference := refs == nil
-		for i := range b {
-			if ys[i], err = readPPM(b[i]); err != nil {
-				return r, err
+		for i := 0; refs != nil && i < len(b); i++ {
+			y, err := readPPM(b[i])
+			if err != nil {
+				return err
 			}
-			if d, ok := known[first+i]; !ok || d != digestOf(ys[i]) {
+			cands[i] = digestOf(y)
+			mu.Lock()
+			if d, ok := known[first+i]; !ok || d != cands[i] {
 				needReference = true
 			}
+			mu.Unlock()
 		}
-		var xs []rgb
-		if needReference {
-			a, err := rasterizeRangeFn(ctx, reference, rd, o.DPI, first, last)
-			if err != nil {
-				return r, err
-			}
-			xs = make([]rgb, len(a))
-			for i := range a {
-				if xs[i], err = readPPM(a[i]); err != nil {
-					return r, err
-				}
-				if refs != nil {
-					if d := digestOf(xs[i]); known[first+i] != d {
-						known[first+i] = d
-						learned = true
-					}
-				}
-			}
-		}
-		for i := range ys {
-			var p Page
-			if xs == nil {
+		pages := make([]Page, len(b))
+		if !needReference {
+			for i, c := range cands {
 				// The candidate page's digest and size equal the reference
 				// page's: the rasters are identical.
 				zero := 0
-				p = Page{ReferenceSize: [2]int{ys[i].w, ys[i].h}, CandidateSize: [2]int{ys[i].w, ys[i].h},
+				pages[i] = Page{ReferenceSize: [2]int{c.Width, c.Height}, CandidateSize: [2]int{c.Width, c.Height},
 					SameDimensions: true, ChangedPixels: &zero, ChangedFraction: 0}
-			} else {
-				p = compareRGB(xs[i], ys[i], o.ChannelThreshold)
 			}
-			p.Page = first + i
-			p.Passed = p.SameDimensions && p.ChangedFraction <= o.AllowedFraction
+		} else {
+			a, err := rasterizeRangeFn(ctx, reference, rd, o.DPI, first, last)
+			if err != nil {
+				return err
+			}
+			for i := range a {
+				x, err := readPPM(a[i])
+				if err != nil {
+					return err
+				}
+				y, err := readPPM(b[i])
+				if err != nil {
+					return err
+				}
+				pages[i] = compareRGB(x, y, o.ChannelThreshold)
+				if refs != nil {
+					d := digestOf(x)
+					mu.Lock()
+					if known[first+i] != d {
+						known[first+i] = d
+						learned = true
+					}
+					mu.Unlock()
+				}
+			}
+		}
+		for i := range pages {
+			pages[i].Page = first + i
+			pages[i].Passed = pages[i].SameDimensions && pages[i].ChangedFraction <= o.AllowedFraction
+		}
+		results[idx] = pages
+		return nil
+	}
+	workers := max(par.Workers, 1)
+	if workers == 1 {
+		for idx := range firsts {
+			if err := ctx.Err(); err != nil {
+				return r, err
+			}
+			if err := work(ctx, idx); err != nil {
+				return r, err
+			}
+		}
+	} else {
+		if par.Pressure == nil {
+			par.Pressure = cache.HostPressure{}
+		}
+		admission := &slots{par: par}
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		next := make(chan int)
+		errs := make(chan error, workers)
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for idx := range next {
+					if err := admission.acquire(ctx); err != nil {
+						errs <- err
+						cancel()
+						return
+					}
+					err := work(ctx, idx)
+					admission.release()
+					if err != nil {
+						errs <- err
+						cancel()
+						return
+					}
+				}
+			}()
+		}
+	feed:
+		for idx := range firsts {
+			select {
+			case next <- idx:
+			case <-ctx.Done():
+				break feed
+			}
+		}
+		close(next)
+		wg.Wait()
+		select {
+		case err := <-errs:
+			return r, err
+		default:
+		}
+		if err := ctx.Err(); err != nil {
+			return r, err
+		}
+	}
+	r.Passed = na == nb
+	for _, pages := range results {
+		for _, p := range pages {
 			r.Passed = r.Passed && p.Passed
 			r.Pages = append(r.Pages, p)
-		}
-		if err := os.RemoveAll(rd); err != nil {
-			return r, err
-		}
-		if err := os.RemoveAll(cd); err != nil {
-			return r, err
 		}
 	}
 	if refs != nil && learned {

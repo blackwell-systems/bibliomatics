@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
 	"github.com/blackwell-systems/bibliomatics/internal/receipt"
 	"github.com/blackwell-systems/bibliomatics/internal/visual"
 	"io"
@@ -36,20 +37,32 @@ func compareVisual(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	method := visual.Method(*cliOpts.method)
+	if *cliOpts.workers < 1 || *cliOpts.workers > 16 {
+		fmt.Fprintln(errOut, "visual: --workers must be between 1 and 16")
+		return 2
+	}
+	admitAt, e := cache.ParseAdmitAt(*cliOpts.admitAt)
+	if e != nil {
+		fmt.Fprintln(errOut, "visual:", e)
+		return 2
+	}
 	var r visual.Report
-	e := withReceipt(errOut, "visual", cliOpts.receipts, func() (receipt.Key, error) {
+	e = withReceipt(errOut, "visual", cliOpts.receipts, func() (receipt.Key, error) {
 		return receipt.NewKey("visual", visualParams{Options: o, Method: method},
 			map[string]string{"reference": *reference, "candidate": *candidate}, []string{"pdftoppm", "-v"}, []string{"pdfinfo", "-v"})
 	}, &r, func() (err error) {
-		if *cliOpts.referenceCache != "" && method == visual.MethodRanges {
-			refs, err := newReferenceDigests(*cliOpts.referenceCache, *reference, o.DPI, errOut)
-			if err != nil {
-				return err
-			}
-			r, err = visual.PDFsWithReference(context.Background(), *reference, *candidate, o, refs)
+		if method != visual.MethodRanges {
+			r, err = visual.PDFsWith(context.Background(), *reference, *candidate, o, method)
 			return err
 		}
-		r, err = visual.PDFsWith(context.Background(), *reference, *candidate, o, method)
+		var refs visual.ReferenceDigests
+		if *cliOpts.referenceCache != "" {
+			if refs, err = newReferenceDigests(*cliOpts.referenceCache, *reference, o.DPI, errOut); err != nil {
+				return err
+			}
+		}
+		r, err = visual.PDFsParallel(context.Background(), *reference, *candidate, o, refs,
+			visual.Parallel{Workers: *cliOpts.workers, AdmitAt: admitAt, Logs: errOut})
 		return err
 	})
 	if e != nil {
@@ -82,6 +95,8 @@ type cliVisualOptions struct {
 	receipts  cliReceiptOptions
 	// referenceCache keeps the reference's page digests across runs.
 	referenceCache *string
+	workers        *int
+	admitAt        *string
 }
 
 // visualParams is everything that shapes a visual report, for its receipt key.
@@ -102,6 +117,8 @@ func bindVisualFlags(f *flag.FlagSet) cliVisualOptions {
 		receipts:       bindReceiptFlags(f),
 		referenceCache: f.String("reference-cache", "", "keep the reference's page raster digests in this directory, so pages the candidate reproduces need no reference raster (ranges method)"),
 		method:         method,
+		workers:        f.Int("workers", 2, "page ranges to rasterize and compare at once (ranges method); a second or later range starts only at or below --memory-admit-at host memory pressure"),
+		admitAt:        f.String("memory-admit-at", "normal", "highest host memory pressure (normal or warning) at which a second or later concurrent range starts; critical pressure never does"),
 		reference:      reference,
 		candidate:      candidate,
 		dpi:            dpi,

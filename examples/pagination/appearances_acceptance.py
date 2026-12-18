@@ -310,19 +310,21 @@ def main():
                  "different": (separate_out / "book-light.pdf", separate_out / "book-dark.pdf")}
         for name, (a, b) in pairs.items():
             reports = {}
-            for method_name in ("legacy", "ranges"):
+            for method_name, extra in (("legacy", ["--method", "legacy"]), ("ranges", ["--workers", "1"]),
+                                       ("parallel", ["--workers", "2"])):
                 path = out / f"visual-{name}-{method_name}.json"
                 begin = time.monotonic()
                 p = subprocess.run([str(tool), "visual", "--reference", str(a), "--candidate", str(b), "--dpi", "96",
-                                    "--method", method_name, "--report", str(path)], capture_output=True, text=True)
+                                    *extra, "--report", str(path)], capture_output=True, text=True)
                 reports[method_name] = dict(exit=p.returncode, seconds=time.monotonic() - begin,
                                             text=path.read_text() if path.exists() else None)
             data = json.loads(reports["legacy"]["text"] or "{}")
             changed = [pg.get("changed_pixels") for pg in data.get("pages", [])]
             report["visual_methods"][name] = dict(
-                identical=reports["legacy"]["text"] is not None and reports["legacy"]["text"] == reports["ranges"]["text"],
-                exits=[reports["legacy"]["exit"], reports["ranges"]["exit"]],
-                seconds=[round(reports["legacy"]["seconds"], 2), round(reports["ranges"]["seconds"], 2)],
+                identical=reports["legacy"]["text"] is not None
+                and reports["legacy"]["text"] == reports["ranges"]["text"] == reports["parallel"]["text"],
+                exits=[reports[m]["exit"] for m in ("legacy", "ranges", "parallel")],
+                seconds=[round(reports[m]["seconds"], 2) for m in ("legacy", "ranges", "parallel")],
                 pages=len(changed), pages_changed=sum(1 for c in changed if c), pixels_changed=sum(c or 0 for c in changed))
         # Receipts: a stored and a reused result must equal the uncached
         # report byte for byte, for the visual check and the edition
@@ -363,7 +365,7 @@ def main():
                                            for r in report["receipts"].values())
         vm = report["visual_methods"]
         report["checks"]["visual_methods"] = (vm["identical"]["identical"] and vm["different"]["identical"]
-                                              and vm["identical"]["exits"] == [0, 0] and vm["different"]["exits"] == [1, 1]
+                                              and vm["identical"]["exits"] == [0, 0, 0] and vm["different"]["exits"] == [1, 1, 1]
                                               and vm["different"]["pages_changed"] > 0)
 
         # 2. A page-size change is refused and rendered separately, or fails without fallback.

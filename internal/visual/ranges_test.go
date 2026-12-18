@@ -9,7 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/blackwell-systems/bibliomatics/internal/cache"
 )
 
 // writePDF writes a PDF whose pages have the given MediaBox sizes and
@@ -215,5 +219,95 @@ func TestReferenceDigestsKeepReports(t *testing.T) {
 	b, _ := json.Marshal(got)
 	if string(a) != string(b) || digests.pages[3] != right {
 		t.Fatalf("a wrong digest changed the report or stayed:\n%s\n%s", a, b)
+	}
+}
+
+// Parallel ranges give the sequential report, with and without reference
+// digests, and admit a second range only under the allowed pressure.
+func TestParallelRangesMatchSequential(t *testing.T) {
+	requirePoppler(t)
+	square := func(x, gray string) string {
+		return fmt.Sprintf("%s %s 0.6 rg %s 20 40 40 re f 0 0 1 RG 2 w 5 5 m 90 70 l S", gray, gray, x)
+	}
+	var refPages, candPages [][3]string
+	for i := 0; i < 9; i++ {
+		refPages = append(refPages, [3]string{"100", "80", square(strconv.Itoa(5+i), "0.2")})
+		c := refPages[i]
+		switch i {
+		case 2:
+			c = [3]string{"100", "80", square("7", "0.3")}
+		case 5:
+			c = [3]string{"100", "80", square("10.4", "0.2")}
+		case 7:
+			c = [3]string{"120", "80", square("12", "0.2")}
+		}
+		candPages = append(candPages, c)
+	}
+	ref, cand := writePDF(t, "ref.pdf", refPages), writePDF(t, "cand.pdf", candPages)
+	o := Options{96, 0, 0}
+	want, err := pdfsByRange(context.Background(), ref, cand, o, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantJSON, _ := json.Marshal(want)
+	var mu sync.Mutex
+	inFlight, most := 0, 0
+	rasterizeRangeFn = func(ctx context.Context, pdf, dir string, dpi, first, last int) ([]string, error) {
+		if pdf == cand {
+			mu.Lock()
+			inFlight++
+			most = max(most, inFlight)
+			mu.Unlock()
+			defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
+			time.Sleep(30 * time.Millisecond)
+		}
+		return rasterizeRange(ctx, pdf, dir, dpi, first, last)
+	}
+	defer func() { rasterizeRangeFn = rasterizeRange }()
+	level := func(l cache.PressureLevel, err error) cache.PressureSource {
+		return cache.FuncPressure(func() (cache.PressureLevel, error) { return l, err })
+	}
+	for _, c := range []struct {
+		name     string
+		par      Parallel
+		refs     bool
+		wantMost int
+	}{
+		{"three workers", Parallel{Workers: 3, Pressure: level(cache.PressureNormal, nil)}, false, 3},
+		{"three workers with digests", Parallel{Workers: 3, Pressure: level(cache.PressureNormal, nil)}, true, 3},
+		{"warning, admits at normal", Parallel{Workers: 3, Pressure: level(cache.PressureWarning, nil)}, false, 1},
+		{"warning, admits at warning", Parallel{Workers: 3, AdmitAt: cache.PressureWarning, Pressure: level(cache.PressureWarning, nil)}, false, 3},
+		{"critical", Parallel{Workers: 3, AdmitAt: cache.PressureWarning, Pressure: level(cache.PressureCritical, nil)}, false, 1},
+		{"no signal", Parallel{Workers: 3, Pressure: level(0, cache.ErrPressureUnavailable)}, false, 1},
+	} {
+		var refs ReferenceDigests
+		if c.refs {
+			refs = &memoryDigests{pages: map[int]PageDigest{}}
+		}
+		for round := 0; round < 2; round++ {
+			most = 0
+			got, err := pdfsByRangeRun(context.Background(), ref, cand, o, 2, refs, c.par)
+			if err != nil {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+			gotJSON, _ := json.Marshal(got)
+			if string(gotJSON) != string(wantJSON) {
+				t.Fatalf("%s: parallel report differs:\n%s\n%s", c.name, gotJSON, wantJSON)
+			}
+			if round == 0 && most != c.wantMost {
+				t.Fatalf("%s: %d ranges at once, want %d", c.name, most, c.wantMost)
+			}
+		}
+	}
+	// A failing range fails the comparison.
+	rasterizeRangeFn = func(ctx context.Context, pdf, dir string, dpi, first, last int) ([]string, error) {
+		if pdf == cand && first == 5 {
+			return nil, fmt.Errorf("synthetic rasterizer failure")
+		}
+		return rasterizeRange(ctx, pdf, dir, dpi, first, last)
+	}
+	if _, err := pdfsByRangeRun(context.Background(), ref, cand, o, 2, nil, Parallel{Workers: 2, Pressure: level(cache.PressureNormal, nil)}); err == nil ||
+		!strings.Contains(err.Error(), "synthetic rasterizer failure") {
+		t.Fatalf("a failing range: %v", err)
 	}
 }
