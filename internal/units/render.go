@@ -50,6 +50,11 @@ type RenderConfig struct {
 	Fallback        string `json:"fallback,omitempty"`
 	MemorySensitive bool   `json:"memory_sensitive,omitempty"`
 	TimeoutSeconds  int    `json:"timeout_seconds,omitempty"`
+	// AssemblyWorkers bounds how many appearances assemble and are checked
+	// at once (default the CPU count, at most 4; between 1 and 16). With
+	// memory_sensitive, a second or later concurrent assembly starts only
+	// under normal host memory pressure.
+	AssemblyWorkers int `json:"assembly_workers,omitempty"`
 }
 
 // defaults fills and checks the render settings; with appearances, each
@@ -76,6 +81,9 @@ func (r *RenderConfig) defaults(appearances bool) error {
 	if r.TimeoutSeconds == 0 {
 		r.TimeoutSeconds = 1800
 	}
+	if r.AssemblyWorkers == 0 {
+		r.AssemblyWorkers = min(runtime.NumCPU(), 4)
+	}
 	switch {
 	case r.Workers < 1 || r.Workers > 8:
 		return fmt.Errorf("render.workers must be between 1 and 8")
@@ -85,6 +93,8 @@ func (r *RenderConfig) defaults(appearances bool) error {
 		return fmt.Errorf("render.max_iterations must be between 1 and 10")
 	case r.Fallback != "monolithic" && r.Fallback != "none":
 		return fmt.Errorf("render.fallback must be monolithic or none")
+	case r.AssemblyWorkers < 1 || r.AssemblyWorkers > 16:
+		return fmt.Errorf("render.assembly_workers must be between 1 and 16")
 	}
 	return nil
 }
@@ -995,26 +1005,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		m.Units = append(m.Units, rec)
 	}
 	m.FolioPages = len(stamped)
-	// assembleOne assembles one appearance into its partial output and
-	// checks it; a derived appearance first tries the primary's assembly.
-	type assembled struct {
-		partial, method string
-		sheet           *UnitRecord
-		assembly        *AssemblyReport
-		tags            *TagReport
-		gates           map[string]string
-		seconds         map[string]float64
-		failed          error // a gate failure (as opposed to an error)
-	}
 	works := make([]string, len(names)) // full assemblies' work directories, by appearance
 	var refsMu sync.Mutex
 	var fullWorks []string // full assemblies to reuse, in preference order
 	refCache := &ReferenceCache{}
-	assembleOne := func(ai int) (*assembled, error) {
+	// buildOne assembles one appearance into its partial output; a derived
+	// appearance first tries an earlier full assembly. checkOne then runs
+	// the output's checks.
+	buildOne := func(ai int) (*assembled, error) {
 		name := names[ai]
-		a := &assembled{method: "primary", gates: map[string]string{}, seconds: map[string]float64{}}
-		t0 := time.Now()
-		step := func(k string) { a.seconds[k] = time.Since(t0).Seconds() }
+		a := &assembled{method: "primary", gates: map[string]string{}, seconds: map[string]float64{}, t0: time.Now()}
+		step := a.step
 		res := map[string]unitResult{}
 		for id, r := range sheetRes {
 			res[id] = pick(r, name)
@@ -1048,7 +1049,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			refsMu.Lock()
 			try := append([]string(nil), fullWorks...)
 			refsMu.Unlock()
-			k, diff, err := AssembleLike(parts, try, refCache, a.partial, work, post...)
+			k, diff, err := assembleLike(parts, try, refCache, a.partial, work, false, post...)
 			if err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
@@ -1061,7 +1062,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		if !strings.HasPrefix(a.method, "reused") {
-			if a.assembly, err = assemble(parts, a.partial, documentURL, work, true, post); err != nil {
+			if a.assembly, err = assemble(parts, a.partial, documentURL, work, false, post); err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
 			refsMu.Lock()
@@ -1069,55 +1070,100 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			refsMu.Unlock()
 		}
 		step("assemble")
-		if err := checkPrintedFolios(a.partial, sheet.pdf, total, stamped); err != nil {
-			a.failed = fmt.Errorf("folios: %s: %w", name, err)
-			return a, nil
+		a.sheetPDF = sheet.pdf
+		return a, nil
+	}
+	// checkOne runs the fail-closed checks of an assembled output at the
+	// same time (each reads the finished file and decides nothing for the
+	// others), then reports them in a fixed order: the PDF check (an error),
+	// the folio positions, the structure tree and, with appearances, the
+	// sentinel scan; the first failure is the appearance's.
+	checkOne := func(ai int, a *assembled) error {
+		name := names[ai]
+		var wg sync.WaitGroup
+		var pdfErr, folioErr, tagErr, leakErr error
+		var tags *TagReport
+		var leak string
+		run := func(key string, f func()) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				f()
+				a.step(key)
+			}()
 		}
-		a.gates["folios"] = "passed"
-		step("folios")
-		if a.tags, err = CheckTags(a.partial); err != nil {
-			return nil, err
+		run("check", func() { pdfErr = checkPDF(a.partial) })
+		run("folios", func() { folioErr = checkPrintedFolios(a.partial, a.sheetPDF, total, stamped) })
+		run("structure", func() { tags, tagErr = CheckTags(a.partial) })
+		if aset != nil {
+			run("sentinel_scan", func() { leak, leakErr = sentinelLeak(a.partial, aset.roles.SentinelColors()) })
 		}
-		if !a.tags.Passed {
-			a.failed = fmt.Errorf("structure check failed (%s): %v", name, a.tags.Findings)
-			return a, nil
+		wg.Wait()
+		if pdfErr != nil {
+			return fmt.Errorf("assembly %s: %w", name, pdfErr)
 		}
-		a.gates["structure"] = "passed"
-		step("structure")
+		if tagErr != nil {
+			return tagErr
+		}
+		if leakErr != nil {
+			return leakErr
+		}
+		// Every check ran: record each outcome, and the first failure in
+		// order as the appearance's.
+		a.tags = tags
+		if folioErr != nil {
+			a.fail("folios", fmt.Errorf("folios: %s: %w", name, folioErr))
+		} else {
+			a.gates["folios"] = "passed"
+		}
+		if !tags.Passed {
+			a.fail("structure", fmt.Errorf("structure check failed (%s): %v", name, tags.Findings))
+		} else {
+			a.gates["structure"] = "passed"
+		}
 		if aset != nil {
 			// Every appearance prints from a sentinel layout: no sentinel
 			// colour may reach the assembled output.
-			if leak, err := sentinelLeak(a.partial, aset.roles.SentinelColors()); err != nil {
-				return nil, err
-			} else if leak != "" {
-				a.failed = fmt.Errorf("sentinel_scan: %s: %s", name, leak)
-				return a, nil
+			if leak != "" {
+				a.fail("sentinel_scan", fmt.Errorf("sentinel_scan: %s: %s", name, leak))
+			} else {
+				a.gates["sentinel_scan"] = "passed"
 			}
-			a.gates["sentinel_scan"] = "passed"
-			step("sentinel_scan")
 		}
-		return a, nil
+		return nil
 	}
-	// The primary first, then the first derived appearance (its print
-	// sometimes differs from the primary's in object count while the derived
-	// prints agree, so it is a second reference), then the others
-	// concurrently, each reusing the first full assembly it matches.
+	// The primary first; once its assembly exists, its checks and every
+	// derived appearance (assembled reusing the first full assembly it
+	// matches, then checked) run concurrently, each appearance holding one
+	// of render.assembly_workers slots from its assembly to its last check.
 	built := make([]*assembled, len(names))
 	errs := make([]error, len(names))
-	built[0], errs[0] = assembleOne(0)
-	if errs[0] == nil && len(names) > 1 {
-		built[1], errs[1] = assembleOne(1)
+	slots := newAssemblySlots(rc.AssemblyWorkers, rc.MemorySensitive, nil)
+	if errs[0] = slots.acquire(ctx); errs[0] == nil {
+		built[0], errs[0] = buildOne(0)
+		if errs[0] != nil {
+			slots.release()
+		}
 	}
-	if errs[0] == nil && (len(names) < 2 || errs[1] == nil) {
+	if errs[0] == nil {
 		var wg sync.WaitGroup
-		sem := make(chan struct{}, max(1, runtime.NumCPU()))
-		for ai := 2; ai < len(names); ai++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer slots.release()
+			errs[0] = checkOne(0, built[0])
+		}()
+		for ai := 1; ai < len(names); ai++ {
 			wg.Add(1)
 			go func(ai int) {
 				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				built[ai], errs[ai] = assembleOne(ai)
+				if errs[ai] = slots.acquire(ctx); errs[ai] != nil {
+					return
+				}
+				defer slots.release()
+				if built[ai], errs[ai] = buildOne(ai); errs[ai] == nil {
+					errs[ai] = checkOne(ai, built[ai])
+				}
 			}(ai)
 		}
 		wg.Wait()
@@ -1129,21 +1175,15 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 	}()
 	partials := make([]string, len(names))
+	for ai := range names {
+		partials[ai] = outs[ai] + ".partial"
+	}
+	failed, err := settleAssemblies(built, errs)
+	if err != nil {
+		_ = publishOutputs(partials, outs, err)
+		return nil, err
+	}
 	for ai, a := range built {
-		if errs[ai] != nil {
-			return nil, errs[ai]
-		}
-		if a.failed != nil {
-			gate := "structure"
-			for _, g := range []string{"folios", "sentinel_scan"} {
-				if strings.HasPrefix(a.failed.Error(), g+":") {
-					gate = g
-				}
-			}
-			m.Gates[gate] = "failed: " + a.failed.Error()
-			return m, finish(a.failed)
-		}
-		partials[ai] = a.partial
 		used[filepath.Base(a.sheet.PDF)] = true
 		used[filepath.Base(artifactsPath(a.sheet.PDF))] = true
 		if ai == 0 {
@@ -1159,11 +1199,26 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 	}
 	lap("assemble")
-	m.Gates["folios"], m.Gates["structure"] = "passed", "passed"
-	for ai := range names {
-		if err := os.Rename(partials[ai], outs[ai]); err != nil {
+	if aset == nil {
+		for k, v := range built[0].gates {
+			m.Gates[k] = v // Every check's outcome, passed or failed.
+		}
+	}
+	if failed >= 0 {
+		// One failed check fails the build: no appearance's output is
+		// published, including derived ones assembled before it failed.
+		a := built[failed]
+		m.Gates[a.failedGate] = "failed: " + a.failed.Error()
+		if err := publishOutputs(partials, outs, a.failed); err != nil {
 			return nil, err
 		}
+		return m, finish(a.failed)
+	}
+	m.Gates["folios"], m.Gates["structure"] = "passed", "passed"
+	if err := publishOutputs(partials, outs, nil); err != nil {
+		return nil, err
+	}
+	for ai := range names {
 		if aset != nil {
 			m.Appearances[ai].OutputSHA256, _ = fileSHA(outs[ai])
 		}

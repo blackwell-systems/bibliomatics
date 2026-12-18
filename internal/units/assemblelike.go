@@ -265,6 +265,12 @@ func (c *ReferenceCache) get(dir string) (*reference, error) {
 // folio overlay) in the same pass. It returns the reference used, or -1 with
 // the first reference's differences (the caller then assembles in full).
 func AssembleLike(units []AssemblyUnit, refs []string, cache *ReferenceCache, out, work string, post ...string) (int, []string, error) {
+	return assembleLike(units, refs, cache, out, work, true, post...)
+}
+
+// assembleLike is AssembleLike that runs qpdf --check on the output only
+// when check is set (the caller may check it alongside other gates).
+func assembleLike(units []AssemblyUnit, refs []string, cache *ReferenceCache, out, work string, check bool, post ...string) (int, []string, error) {
 	stage := filepath.Join(work, "stage.pdf")
 	args := []string{units[0].PDF, "--pages"}
 	for _, u := range units {
@@ -299,6 +305,9 @@ func AssembleLike(units []AssemblyUnit, refs []string, cache *ReferenceCache, ou
 		update := append(append([]string{stage, "--update-from-json=" + filepath.Join(dir, "assemble.json")}, post...), out)
 		if err := runQPDF(update...); err != nil {
 			return -1, nil, err
+		}
+		if !check {
+			return k, nil, nil
 		}
 		return k, nil, checkPDF(out)
 	}

@@ -285,7 +285,7 @@ error.
 **Research preview: `units render` and `units verify`.** With a `render`
 section (`viewer_lib`, `browser`, `output`, `cache`, `port`, optional
 `workers`, `browsers`, `max_iterations`, `fallback` `monolithic` or `none`,
-`memory_sensitive`, `timeout_seconds`), `render` builds the edition on the
+`memory_sensitive`, `timeout_seconds`, `assembly_workers`), `render` builds the edition on the
 renderer driver: units are rendered without folios through the render cache
 (one server and `browsers` browsers, default 1, launched only when a unit
 must render, with up to `workers` concurrent tabs as a `tabs` class under
@@ -327,7 +327,15 @@ whole editions and every unit is laid out once under the role sentinels and
 printed once per appearance; each appearance is assembled from its own unit
 prints with its own folio sheet, and every assembled output must pass the
 same printed sentinel colour scan as the appearances command
-(`sentinel_scan`, also in `units verify`) (see [units with
+(`sentinel_scan`, also in `units verify`). Derived appearances start
+assembling as soon as the primary's assembly exists, while the primary is
+checked; up to `assembly_workers` appearances (default the CPU count, at
+most 4) are assembled and checked at once, and with `memory_sensitive` a
+second or later concurrent one starts only under normal host memory
+pressure. Each output's checks (qpdf `--check`, folio positions, structure
+and, with appearances, the sentinel scan) run at the same time and every
+outcome is recorded; any failure fails the build and no appearance is
+published (see [units with
 appearances](../architecture/incremental-units-design.md#units-with-appearances-design)).
 Hidden working files (`.bibliomatics-unit*`)
 are written next to the entry and removed afterwards. Not accepted: use the

@@ -208,9 +208,16 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 			}
 			switch t := v.(type) {
 			case dict:
+				// In key order, so that new object numbers (and the output)
+				// do not depend on map iteration order.
+				keys := make([]string, 0, len(t))
+				for k := range t {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
 				out := dict{}
-				for k, x := range t {
-					out[k] = copyValue(x, k)
+				for _, k := range keys {
+					out[k] = copyValue(t[k], k)
 				}
 				return out
 			case []any:
