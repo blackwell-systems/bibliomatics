@@ -501,6 +501,53 @@ stroke width, a `light-dark()` value, a form control with `color-scheme`, a
 custom property consumed by `margin`, and a function the evaluator does not
 support.
 
+## Destination tops (Chrome printing behaviour)
+
+Chrome writes a named destination's view as `[page /XYZ left top null]`,
+with the top a whole CSS px: for a target whose top is t CSS px below its
+page container's top, on page index K (0-based) of the printed document,
+
+    top = B - 0.75 * floor(t + o_K)  pt
+
+where B is the top of the document destination (the empty name) and o_K is
+a per-page offset. Measured with injected probes (below) on Chrome for
+Testing 152.0.7977.75 and 159.0.8154.112 with the viewer 2.47.2, identical
+in the CLI 11.6.1 and the driver:
+
+    o_K = 2^(floor(log2(K * P)) - 21) px   once K * P >= 4096 px
+
+with P the paper height in CSS px: the viewer prints on
+`@page {size: ...}` with the largest page height rounded up to whole points
+(A5 prints on 596 pt, P = 794.67 px), not the page container's height
+(793.70 px for A5; the two first disagree at K = 165, and the paper height
+fits). Below 4096 px the offset is under the probe's resolution of 1/512 px.
+So it is a staircase: 1/512 px from K * P = 4096, doubling at every power
+of two (1/32 px at 65,536 px, about page 83 of an A5 edition; 1/16 px from
+page 165; 1/8 px from page 330). It does not depend on the target's height
+on its page (the same at t of about 60, 300 and 700 px), only on the page's
+origin. t lies on the viewer's layout grid (1/512 px inside its 8x zoomed
+pages) and each measured offset is in [o_K, o_K + 1/512), so
+floor(t + o_K) is exact. `driver.DestinationOffset` returns o_K.
+
+Consequences: the same page content printed at a different index can snap
+to a different pixel when its target lies within o_K of a whole pixel. A
+unit document printed on its own has a smaller page origin than the same
+page in the edition, so its tops can be one px higher.
+
+How it was measured: `examples/pagination/snap_probe.py`
+(`.github/workflows/snap-probe.yml`) prints a side PDF after injecting,
+into chosen page containers, absolutely positioned zero-height targets at
+t = base + j/512 px, each with a link so Chrome names it. Where their
+floored tops jump bounds o_K to an interval 1/512 px wide; the page's own
+layout does not change. The probe measures t right before printing with
+each page container shown on its own and nothing injected
+(`driver.ShownTargetsScript`); measuring under injected print rules in
+screen media gives different tops (the spread container stays a flex box
+and containers are capped at the viewport height). The CLI lays out and
+prints in screen media, as the driver does. Runs: 50369736573 (155 pages,
+every page), 50370673344 and 50370687763 (515 pages, pages around the
+boundaries at 2^17 and 2^18, on 152 and 159).
+
 ## Open questions
 
 * Whether a reused tab really amortizes the viewer's fixed cost.

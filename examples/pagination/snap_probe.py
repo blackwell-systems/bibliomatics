@@ -116,6 +116,10 @@ def main():
         subprocess.run([*driver_args, "--out", str(out / "driver-probes.pdf"), "--report", str(out / "driver-probes.json"),
                         "--inspect", str(out / "instrument.js")], check=True)
 
+        # driver.ShownTargetsScript (the Go-exported measurement) must give
+        # the probe's own "shown" tops.
+        subprocess.run([*driver_args, "--out", str(out / "driver-shown.pdf"), "--report", str(out / "driver-shown.json"),
+                        "--shown-targets"], check=True)
         cli_m = json.loads((out / "cli-measure.json").read_text())
         drv_m = json.loads((out / "driver.json").read_text())["result"]["inspect"]
         report["probes_injected"] = dict(cli=cli_m.get("probes"),
@@ -136,6 +140,8 @@ def main():
             return {suffix(t[0]): t for t in m["shown"]["targets"]}
         sc, sd = shown(cli_m), shown(drv_m)
         report["shown_equal"] = dict(targets=len(sc), equal=sum(1 for k in sc if sd.get(k) and sd[k][1:3] == sc[k][1:3]))
+        exported = json.loads((out / "driver-shown.json").read_text())["result"]["inspect"]
+        report["exported_script_equal"] = [[t[0], t[1], t[2], t[4]] for t in drv_m["shown"]["targets"]] == exported
         rows = []
         for frag in wanted or []:
             name = next((n for n in dests["cli"] if suffix(n) == frag), None)

@@ -166,6 +166,21 @@ prints, as the driver is; a release that changes that shows up here as
 at 16, 100 and 500 pages (runs 50367034743, 50367050534, 50367065303):
 every destination identical, 0 of 2,000 knife-edge targets differing.
 
+## Chrome's destination offsets
+
+Units assembly predicts destination tops with Chrome's per-page offset
+(see [destination tops](../architecture/renderer-driver-design.md), and
+`driver.DestinationOffset`). A Chrome release can change it. After a
+browser upgrade, run `snap-probe.yml` with `control` `plain`, at `scale`
+16 with probes on every page (`all@300:512`) and at 500 and 48 with probes
+around the power-of-two boundaries (for A5:
+`160,...,170,325,...,335@300:512;165,166,330,331@60:512;165,166,330,331@700:512`).
+In the report, `offsets_equal` and `exported_script_equal` must be true,
+`destinations_equal.differ` 0, and every `offsets` interval must start at
+`DestinationOffset(K, paper height in pt) * 512` (its unit test lists the
+measured values). If they do not, record the new law in the design and in
+`DestinationOffset` before adopting the browser.
+
 ## When equivalence fails
 
 * Do not add the row. Consumers keep the previous pin, or the fallback.

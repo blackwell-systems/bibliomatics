@@ -94,7 +94,7 @@ jobs:
             --entry build/units/digits-control/run0/book.html --control-pdf build/units/digits-control/run0/book.pdf \
             --probes "$PROBES" --targets "$TARGETS"
           jq '{document_top, destinations_equal: (.destinations_equal | del(.sample)), control_equal: (.control_equal // {} | del(.sample)),
-               shown_equal, probes_injected, offsets_equal, offsets: (.offsets.cli | map([.page, .base, .lo_512, .hi_512])),
+               shown_equal, exported_script_equal, probes_injected, offsets_equal, offsets: (.offsets.cli | map([.page, .base, .lo_512, .hi_512])),
                targets_detail}' build/snap/digits-control/report.json
       - uses: actions/upload-artifact@v4
         if: always()
