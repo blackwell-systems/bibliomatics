@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -168,3 +169,51 @@ func TestAssemblyWorkersDefaultAndBounds(t *testing.T) {
 		t.Fatal("accepted 17 assembly workers")
 	}
 }
+
+// A wait on memory pressure is logged and recorded; admit_at warning admits
+// at warning pressure but still waits at critical.
+func TestAssemblySlotsLogWaitsAndAdmitAtWarning(t *testing.T) {
+	var level atomic.Int32
+	level.Store(int32(cache.PressureWarning))
+	var logs strings.Builder
+	var mu sync.Mutex
+	s := newAssemblySlots(4, true, cache.FuncPressure(func() (cache.PressureLevel, error) {
+		return cache.PressureLevel(level.Load()), nil
+	}))
+	s.poll, s.logs = time.Millisecond, writerFunc(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return logs.Write(p) })
+	_ = s.acquire(context.Background())
+	got := make(chan error, 1)
+	go func() { got <- s.acquire(context.Background()) }()
+	time.Sleep(20 * time.Millisecond)
+	level.Store(int32(cache.PressureNormal))
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	text := logs.String()
+	mu.Unlock()
+	if !strings.Contains(text, "memory admission: assembly waiting at warning pressure (admits at normal), 0s elapsed, gives up at 30m0s") ||
+		!strings.Contains(text, "memory admission: assembly admitted at normal pressure after") || s.waited <= 0 {
+		t.Fatalf("%q, waited %s", text, s.waited)
+	}
+	w := newAssemblySlots(4, true, cache.FuncPressure(func() (cache.PressureLevel, error) { return cache.PressureWarning, nil }))
+	w.admitAt = cache.PressureWarning
+	_ = w.acquire(context.Background())
+	if err := w.acquire(context.Background()); err != nil || w.waited != 0 {
+		t.Fatal("admit_at warning waited at warning pressure", err, w.waited)
+	}
+	c := newAssemblySlots(4, true, cache.FuncPressure(func() (cache.PressureLevel, error) { return cache.PressureCritical, nil }))
+	c.admitAt, c.poll, c.timeout = cache.PressureWarning, time.Millisecond, 10*time.Millisecond
+	_ = c.acquire(context.Background())
+	if err := c.acquire(context.Background()); err == nil {
+		t.Fatal("admit_at warning admitted at critical pressure")
+	}
+	r := RenderConfig{ViewerLib: "v", Browser: "b", Cache: "c", Output: "o.pdf", Port: 14571, MemoryAdmitAt: "critical"}
+	if err := r.defaults(false); err == nil {
+		t.Fatal("accepted memory_admit_at critical")
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

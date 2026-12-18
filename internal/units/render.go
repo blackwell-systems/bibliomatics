@@ -55,6 +55,10 @@ type RenderConfig struct {
 	// memory_sensitive, a second or later concurrent assembly starts only
 	// under normal host memory pressure.
 	AssemblyWorkers int `json:"assembly_workers,omitempty"`
+	// MemoryAdmitAt is the highest host memory pressure at which a memory
+	// sensitive render or extra assembly starts: normal (the default) or
+	// warning (critical still waits).
+	MemoryAdmitAt string `json:"memory_admit_at,omitempty"`
 }
 
 // defaults fills and checks the render settings; with appearances, each
@@ -95,6 +99,8 @@ func (r *RenderConfig) defaults(appearances bool) error {
 		return fmt.Errorf("render.fallback must be monolithic or none")
 	case r.AssemblyWorkers < 1 || r.AssemblyWorkers > 16:
 		return fmt.Errorf("render.assembly_workers must be between 1 and 16")
+	case r.MemoryAdmitAt != "" && r.MemoryAdmitAt != "normal" && r.MemoryAdmitAt != "warning":
+		return fmt.Errorf("render.memory_admit_at must be normal or warning")
 	}
 	return nil
 }
@@ -160,9 +166,12 @@ type Manifest struct {
 	// passing build did not use them.
 	CachePruned int `json:"cache_pruned,omitempty"`
 	// Browser records the build's one browser, when any unit rendered.
-	Browser *BrowserUsage      `json:"browser,omitempty"`
-	Passed  bool               `json:"passed"`
-	Seconds map[string]float64 `json:"seconds"`
+	Browser *BrowserUsage `json:"browser,omitempty"`
+	// MemoryAdmissionWaitSeconds is the time renders and assemblies spent
+	// waiting for memory admission (render.memory_sensitive).
+	MemoryAdmissionWaitSeconds float64            `json:"memory_admission_wait_seconds,omitempty"`
+	Passed                     bool               `json:"passed"`
+	Seconds                    map[string]float64 `json:"seconds"`
 }
 
 // unitResult is what a rendered unit PDF says about its layout.
@@ -632,7 +641,8 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	batch = func(jobs []job, force bool) (map[string]unitResult, error) {
 		plan := cache.BatchPlan{SchemaVersion: 1, Classes: map[string]cache.BatchClass{
-			"tabs": {Limit: rc.Workers, MemorySensitive: rc.MemorySensitive}}}
+			"tabs": {Limit: rc.Workers, MemorySensitive: rc.MemorySensitive}},
+			Memory: &cache.MemoryPolicy{AdmitAt: rc.MemoryAdmitAt}}
 		names := make([]string, len(jobs))
 		for k, j := range jobs {
 			names[k] = j.id + "-" + textSHA(j.html)[:16] + ".pdf"
@@ -691,6 +701,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		out := map[string]unitResult{}
 		for i, s := range result.Stages {
 			out[jobs[i].id] = unitResult{pdf: filepath.Join(cacheDir, names[i]), status: s.Status, elapsed: s.ElapsedMillis}
+			m.MemoryAdmissionWaitSeconds += float64(s.AdmissionWaitMillis) / 1000
 		}
 		return out, nil
 	}
@@ -1158,6 +1169,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	built := make([]*assembled, len(names))
 	errs := make([]error, len(names))
 	slots := newAssemblySlots(rc.AssemblyWorkers, rc.MemorySensitive, nil)
+	slots.admitAt, _ = cache.ParseAdmitAt(rc.MemoryAdmitAt)
+	slots.logs = logs
+	defer func() { m.MemoryAdmissionWaitSeconds += slots.waited.Seconds() }()
 	if errs[0] = slots.acquire(ctx); errs[0] == nil {
 		built[0], errs[0] = buildOne(0)
 		if errs[0] != nil {

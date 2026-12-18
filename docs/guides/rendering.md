@@ -117,7 +117,15 @@ are refused. Classes and limits are scheduling only: they are not part of any
 cache key.
 
 **Memory-aware admission.** A stage of a class marked `memory_sensitive`
-starts only when host memory pressure is normal. On macOS the level is
+starts only when host memory pressure is at most `admit_at`: `normal` (the
+default) or `warning`, which also starts stages at warning pressure but
+still waits at critical. macOS commonly reports warning pressure under
+ordinary desktop load, with swap to spare, so a default build on a busy Mac
+may wait for the whole admission timeout; `admit_at: "warning"` (or
+`render.memory_admit_at` for `units render`) admits it there. A wait is
+never silent: the batch logs the number of waiting stages, the pressure,
+the elapsed time and when it gives up when the wait starts and every 30
+seconds, and one line when each stage is admitted or gives up. On macOS the level is
 `kern.memorystatus_vm_pressure_level`; on Linux it is pressure stall
 information (`/proc/pressure/memory`: critical when the full 10-second
 average reaches 10%, warning when the partial average does), or without it
@@ -288,7 +296,7 @@ error.
 **Research preview: `units render` and `units verify`.** With a `render`
 section (`viewer_lib`, `browser`, `output`, `cache`, `port`, optional
 `workers`, `browsers`, `max_iterations`, `fallback` `monolithic` or `none`,
-`memory_sensitive`, `timeout_seconds`, `assembly_workers`), `render` builds the edition on the
+`memory_sensitive`, `memory_admit_at`, `timeout_seconds`, `assembly_workers`), `render` builds the edition on the
 renderer driver: units are rendered without folios through the render cache
 (one server and `browsers` browsers, default 1, launched only when a unit
 must render, with up to `workers` concurrent tabs as a `tabs` class under
@@ -334,8 +342,10 @@ same printed sentinel colour scan as the appearances command
 assembling as soon as the primary's assembly exists, while the primary is
 checked; up to `assembly_workers` appearances (default the CPU count, at
 most 4) are assembled and checked at once, and with `memory_sensitive` a
-second or later concurrent one starts only under normal host memory
-pressure. Each output's checks (qpdf `--check`, folio positions, structure
+second or later concurrent one starts only at or below `memory_admit_at`
+pressure (logged while it waits). The manifest records the total time
+renders and assemblies waited for admission
+(`memory_admission_wait_seconds`). Each output's checks (qpdf `--check`, folio positions, structure
 and, with appearances, the sentinel scan) run at the same time and every
 outcome is recorded; any failure fails the build and no appearance is
 published (see [units with

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -94,9 +95,12 @@ type assemblySlots struct {
 	running   int
 	limit     int
 	sensitive bool
+	admitAt   cache.PressureLevel // the highest pressure that admits
 	pressure  cache.PressureSource
 	poll      time.Duration
 	timeout   time.Duration
+	logs      io.Writer     // where a wait is reported (nil: nowhere)
+	waited    time.Duration // total admission wait
 }
 
 func newAssemblySlots(limit int, sensitive bool, pressure cache.PressureSource) *assemblySlots {
@@ -109,30 +113,51 @@ func newAssemblySlots(limit int, sensitive bool, pressure cache.PressureSource) 
 
 // acquire waits for a slot, failing when the context ends, the host
 // offers no pressure signal to a memory-sensitive build, or pressure stays
-// above normal for the admission timeout.
+// above the admission level for the admission timeout. A wait on memory
+// pressure is logged when it starts and every cache.AdmissionLogEvery.
 func (s *assemblySlots) acquire(ctx context.Context) error {
-	deadline := time.Now().Add(s.timeout)
+	began := time.Now()
+	deadline := began.Add(s.timeout)
+	var logged time.Time
+	var level cache.PressureLevel
+	pressured := false
+	defer func() {
+		if pressured {
+			s.mu.Lock()
+			s.waited += time.Since(began)
+			s.mu.Unlock()
+		}
+	}()
 	for {
 		s.mu.Lock()
 		if s.running < s.limit {
 			admit := s.running == 0 || !s.sensitive
 			if !admit {
-				level, err := s.pressure.Pressure()
-				if err != nil {
+				var err error
+				if level, err = s.pressure.Pressure(); err != nil {
 					s.mu.Unlock()
 					return fmt.Errorf("assembly memory admission: %w", err)
 				}
-				admit = level == cache.PressureNormal
+				admit = level <= s.admitAt
+				pressured = pressured || !admit
 			}
 			if admit {
 				s.running++
 				s.mu.Unlock()
+				if pressured && s.logs != nil {
+					fmt.Fprintf(s.logs, "memory admission: assembly admitted at %s pressure after %s\n", level, time.Since(began).Round(time.Second))
+				}
 				return nil
 			}
 		}
 		s.mu.Unlock()
+		if pressured && s.logs != nil && (logged.IsZero() || time.Since(logged) >= cache.AdmissionLogEvery) {
+			fmt.Fprintf(s.logs, "memory admission: assembly waiting at %s pressure (admits at %s), %s elapsed, gives up at %s\n",
+				level, s.admitAt, time.Since(began).Round(time.Second), s.timeout)
+			logged = time.Now()
+		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("assembly memory admission: no slot under normal memory pressure within %s", s.timeout)
+			return fmt.Errorf("assembly memory admission: no slot at %s pressure or lower within %s", s.admitAt, s.timeout)
 		}
 		select {
 		case <-ctx.Done():

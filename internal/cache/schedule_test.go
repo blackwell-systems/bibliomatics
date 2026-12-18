@@ -284,12 +284,18 @@ func TestPlanMemoryAdmission(t *testing.T) {
 		return PressureNormal, nil
 	})
 	clock := &fakeClock{now: time.Unix(0, 0), step: time.Second}
-	report, err := RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2, Pressure: pressure, Now: clock.Now})
+	var logs lockedBuffer
+	report, err := RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2, Pressure: pressure, Now: clock.Now, Logs: &logs})
 	if err != nil {
 		t.Fatal(err, report)
 	}
 	if report.Stages[0].AdmissionWaitMillis < 2000 || report.Stages[1].AdmissionWaitMillis != 0 {
 		t.Fatal("admission wait not recorded for the sensitive class only", report)
+	}
+	// The wait is logged when it starts and when it ends.
+	if text := logs.String(); !strings.Contains(text, "memory admission: 1 stage(s) waiting at warning pressure (admits at normal), 0s elapsed, gives up at 1m0s") ||
+		!strings.Contains(text, "memory admission: heavy admitted at normal pressure after") {
+		t.Fatal(text)
 	}
 	// Pressure that never clears fails the stage after the bounded wait.
 	plan.Memory.AdmissionTimeoutSeconds = 5
@@ -299,6 +305,33 @@ func TestPlanMemoryAdmission(t *testing.T) {
 		report.Stages[1].Status != "rendered" {
 		t.Fatal(report, err)
 	}
+	// A long wait is logged periodically, then its end.
+	AdmissionLogEvery = 2 * time.Second
+	t.Cleanup(func() { AdmissionLogEvery = 30 * time.Second })
+	logs.Reset()
+	_, err = RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2, Force: true, Now: clock.Now, Logs: &logs,
+		Pressure: FuncPressure(func() (PressureLevel, error) { return PressureCritical, nil })})
+	if text := logs.String(); err == nil || strings.Count(text, "stage(s) waiting at critical pressure") < 2 ||
+		!strings.Contains(text, "memory admission: heavy gave up after 5s at critical pressure (admits at normal)") {
+		t.Fatal(err, text)
+	}
+	// admit_at warning starts at warning pressure, but still waits at critical.
+	plan.Memory.AdmitAt = "warning"
+	report, err = RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2, Force: true, Now: clock.Now,
+		Pressure: FuncPressure(func() (PressureLevel, error) { return PressureWarning, nil })})
+	if err != nil || report.Stages[0].AdmissionWaitMillis != 0 {
+		t.Fatal(report, err)
+	}
+	report, err = RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2, Force: true, Now: clock.Now,
+		Pressure: FuncPressure(func() (PressureLevel, error) { return PressureCritical, nil })})
+	if err == nil || !strings.Contains(report.Stages[0].Error, "admission timed out") {
+		t.Fatal(report, err)
+	}
+	plan.Memory.AdmitAt = "critical"
+	if _, err := RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2}); err == nil || !strings.Contains(err.Error(), "admit_at") {
+		t.Fatal("accepted admit_at critical", err)
+	}
+	plan.Memory.AdmitAt = ""
 	// An unavailable signal is never treated as normal.
 	report, err = RunBatchWith(context.Background(), root, plan, BatchOptions{Workers: 2, Force: true,
 		Pressure: FuncPressure(func() (PressureLevel, error) { return PressureCritical, ErrPressureUnavailable })})
@@ -568,4 +601,28 @@ func TestPlanInProcessProducer(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(string(root), "build/unit.pdf")); string(b) != "unit" {
 		t.Fatal("a failed producer replaced the published output")
 	}
+}
+
+// lockedBuffer is a bytes.Buffer safe for concurrent writes and reads.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func (l *lockedBuffer) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.b.Reset()
 }

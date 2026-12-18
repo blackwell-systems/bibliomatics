@@ -46,7 +46,26 @@ type MemoryPolicy struct {
 	AbortLevel string `json:"abort_level,omitempty"`
 	// PollMillis is the pressure sampling interval (default 1000, 10 to 60000).
 	PollMillis int `json:"poll_ms,omitempty"`
+	// AdmitAt is the highest pressure at which a memory-sensitive stage
+	// starts: "normal" (the default) or "warning" (critical pressure still
+	// waits). macOS commonly reports warning pressure under ordinary desktop
+	// load, with swap to spare.
+	AdmitAt string `json:"admit_at,omitempty"`
 }
+
+// ParseAdmitAt parses an admission threshold ("" is normal).
+func ParseAdmitAt(s string) (PressureLevel, error) {
+	switch s {
+	case "", "normal":
+		return PressureNormal, nil
+	case "warning":
+		return PressureWarning, nil
+	}
+	return 0, fmt.Errorf("memory: admit_at must be normal or warning")
+}
+
+// AdmissionLogEvery is how often a wait for memory admission is logged.
+var AdmissionLogEvery = 30 * time.Second
 
 // PortRange is the inclusive range a {port} placeholder is allocated from.
 type PortRange struct {
@@ -320,7 +339,7 @@ func prepareBatch(root workspace.Root, plan BatchPlan, opts BatchOptions) (prepa
 			return none, fmt.Errorf("class %s is declared but no stage uses it", name)
 		}
 	}
-	memory := MemoryPolicy{AdmissionTimeoutSeconds: 1800, PollMillis: 1000, AbortLevel: "critical"}
+	memory := MemoryPolicy{AdmissionTimeoutSeconds: 1800, PollMillis: 1000, AbortLevel: "critical", AdmitAt: "normal"}
 	if m := plan.Memory; m != nil {
 		if m.AdmissionTimeoutSeconds < 0 || m.AdmissionTimeoutSeconds > 86400 || m.AbortAfterSeconds < 0 ||
 			m.AbortAfterSeconds > 86400 || (m.PollMillis != 0 && (m.PollMillis < 10 || m.PollMillis > 60000)) {
@@ -340,6 +359,12 @@ func prepareBatch(root workspace.Root, plan BatchPlan, opts BatchOptions) (prepa
 			memory.AbortLevel = "warning"
 		default:
 			return none, fmt.Errorf("memory: abort_level must be warning or critical")
+		}
+		if _, err := ParseAdmitAt(m.AdmitAt); err != nil {
+			return none, err
+		}
+		if m.AdmitAt != "" {
+			memory.AdmitAt = m.AdmitAt
 		}
 	}
 	ports, err := allocatePorts(plan)
@@ -467,6 +492,8 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 	waitingSince := make([]time.Time, len(prepared))
 	aborted := make([]bool, len(prepared))
 	var criticalSince time.Time // When pressure first reached the abort level.
+	admitAt, _ := ParseAdmitAt(batch.memory.AdmitAt)
+	var waitStarted, waitLogged time.Time // The current admission wait, and its last log line.
 	sensitive := false
 	for _, p := range prepared {
 		sensitive = sensitive || p.sensitive
@@ -527,7 +554,7 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 					settled = true
 					continue
 				}
-				if level != PressureNormal {
+				if level > admitAt {
 					if waitingSince[i].IsZero() {
 						waitingSince[i] = now
 					}
@@ -536,6 +563,8 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 						r.Status = "failed"
 						r.AdmissionWaitMillis = now.Sub(waitingSince[i]).Milliseconds()
 						r.Error = fmt.Sprintf("memory admission timed out after %s at %s pressure", limit, level)
+						fmt.Fprintf(writer, "memory admission: %s gave up after %s at %s pressure (admits at %s)\n",
+							r.ID, limit, level, admitAt)
 						settled = true
 						continue
 					}
@@ -544,6 +573,8 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 				}
 				if !waitingSince[i].IsZero() {
 					r.AdmissionWaitMillis = now.Sub(waitingSince[i]).Milliseconds()
+					fmt.Fprintf(writer, "memory admission: %s admitted at %s pressure after %s\n", r.ID, level,
+						now.Sub(waitingSince[i]).Round(time.Second))
 				}
 			}
 			r.Status = "running"
@@ -567,6 +598,27 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 				changed, err := render(stageCtx, root, req, writer, writer)
 				done <- completion{index: i, changed: changed, err: err, elapsed: time.Since(started), process: record}
 			}(i, stageCtx, cancel)
+		}
+		// A wait for memory admission is never silent: say so when it starts
+		// and every AdmissionLogEvery while it lasts.
+		if waiting {
+			if waitStarted.IsZero() {
+				waitStarted = now
+			}
+			if waitLogged.IsZero() || now.Sub(waitLogged) >= AdmissionLogEvery {
+				n := 0
+				for i := range prepared {
+					if result.Stages[i].Status == "pending" && !waitingSince[i].IsZero() {
+						n++
+					}
+				}
+				fmt.Fprintf(writer, "memory admission: %d stage(s) waiting at %s pressure (admits at %s), %s elapsed, gives up at %s\n",
+					n, level, admitAt, now.Sub(waitStarted).Round(time.Second),
+					(time.Duration(batch.memory.AdmissionTimeoutSeconds) * time.Second))
+				waitLogged = now
+			}
+		} else {
+			waitStarted, waitLogged = time.Time{}, time.Time{}
 		}
 		if settled {
 			// A stage decided in this pass may decide one examined earlier
