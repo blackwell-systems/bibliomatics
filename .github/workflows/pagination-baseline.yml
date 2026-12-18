@@ -1043,6 +1043,7 @@ jobs:
             build/ua/*/manifest.json
             build/ua/*/render.log
             build/ua/ws/*.pdf
+            build/ua/*/control/*.pdf
 
   # PL3 units render on the renderer driver (research preview): the edition
   # built from units by `bibliomatics units render` must pass the PL3 gates
