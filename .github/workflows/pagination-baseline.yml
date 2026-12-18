@@ -66,6 +66,11 @@ on:
         type: choice
         options: ['1', '2', '3', '4']
         default: '2'
+      structure_probe:
+        description: Research only (units-driver) - after the cold build, render each unit document this many times per mode and report each render's top structure chain, then stop
+        type: choice
+        options: ['0', '3', '5', '10']
+        default: '0'
       unit_browsers:
         description: Browsers sharing the concurrent tabs in units-driver (at most unit_workers)
         type: choice
@@ -1059,6 +1064,7 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
+      PROBE: ${{ inputs.structure_probe }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -1086,6 +1092,7 @@ jobs:
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
           mkdir build
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
+          CGO_ENABLED=0 go build -trimpath -o build/structprobe ./examples/pagination/structprobe
       - name: Build the edition from units and compare it with a monolithic control
         run: |
           python3 -m unittest discover -s examples/pagination
@@ -1101,6 +1108,14 @@ jobs:
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1
+          if [ "$PROBE" != 0 ]; then
+            # Research: how often does a render of the same unit document carry
+            # an extra top-level grouping, alone, two at a time, and isolated?
+            entries=$(cd build/units/ws && ls .bibliomatics-unit-*.html | paste -sd, -)
+            build/structprobe --browser "$CHROME" --viewer-lib "$viewer" --dir build/units/ws --entries "$entries" \
+              --repeat "$PROBE" --keep build/units/probe --report build/units/probe/structure.json || status=1
+            exit "$status"
+          fi
           accept --control build/units/control/run0 --out build/units/noop || status=1
           bench --out build/units/grow-control --edit grow
           accept --control build/units/grow-control/run0 --out build/units/grow --edit grow || status=1
@@ -1179,6 +1194,7 @@ jobs:
             build/units/*/run0/book.pdf
             build/units/ws/cache/unit-*.pdf
             build/units/ws/.bibliomatics-unit-*.html
+            build/units/probe/*
             build/units/digits.txt
             build/units/rounds.txt
             build/units/*/*.json
