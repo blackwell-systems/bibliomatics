@@ -29,7 +29,8 @@ No database, job manager, remote provider or cloud account is needed for ordinar
 | Inspect existing evidence | Native binary and sealed run with recorded artifacts; no parser/renderer invocation |
 | Ordinary AsciiDoc manuscript checks | Docker and trusted local Asciidoctor image, as in [quickstart](quickstart.md); optional direct Ruby extraction uses Asciidoctor 2.0.23 |
 | Execute examples | Reviewed registry and corresponding runtime/version (Go for quickstart); see [adapters](../adapters.md) |
-| Render publication | Consumer-selected trusted renderer and dependencies; see [rendering](../rendering.md) |
+| Render publication | Consumer-selected trusted renderer and dependencies, run unchanged by `render-cache`; see [rendering](../guides/rendering.md) |
+| Rendering previews (`appearances`, `units`) | Opt-in. A Vivliostyle installation you install yourself (CLI 11.6.1, Viewer and Core 2.47.2) and Poppler. The default `appearances` path also needs Node and a Chromium browser. The renderer driver (`renderer.driver: "driver"` in `appearances`, and `units render`) loads that viewer unmodified in Chrome for Testing (152.0.7977.75 or 159.0.8154.112, the builds it is proved on) and does not run Node to render; `units render` also needs qpdf. Bibliomatics does not bundle Vivliostyle. See [renderer maintenance](../guides/renderer-maintenance.md) |
 | Verify PDF | Installed tools for selected checks, including Poppler and qpdf where needed; see [PDF verification](../pdf-verification.md) |
 | Studio | Native binary, compatible browser, recorded evidence; read-only inspection preview by default |
 | MCP | Separately built optional adapter, explicit workspace binding and compatible client; see [MCP clients](../mcp-clients.md) |

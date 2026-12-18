@@ -138,6 +138,18 @@ Commands execute only with `--run-examples`. Run only trusted manifests in a con
 
 Run [bibliomatics coverage --release](../inventory.md) separately for API references. Rendering, security review and editorial approval remain independent consumer gates.
 
+## Rendering configuration files
+
+Rendering settings are not fields of `bookcheck.json`, which rejects unknown fields. Each rendering command reads its own trusted operator file, passed by path. Plan paths are root-relative; relative paths inside an appearances or units configuration resolve against that file's directory. Unknown fields are rejected in each file. The keys below are specified, with defaults, limits and refusals, in the [rendering guide](../guides/rendering.md).
+
+| File | Passed as | Top-level keys | Specified in |
+| --- | --- | --- | --- |
+| Batch plan | `render-cache --plan PATH`, with `--workers N` and repeated `--class-limit NAME=N` | `schema_version`, `stages` (`id`, `depends_on`, `class`, `inputs`, `optional_inputs`, `output`, `command`, `identity`, `timeout_seconds`), `classes` (`limit`, `memory_sensitive`), `memory` (`admission_timeout_seconds`, `poll_ms`, `abort_after_seconds`, `abort_level`), `ports` (`first`, `last`) | [Trusted batch plans](../guides/rendering.md#trusted-batch-plans-candidate) |
+| Appearances configuration | `appearances check\|render\|verify --config PATH` | `schema_version`, `renderer` (`dir`, `browser`, `node`, `timeout_seconds`, `driver`: `"cli"` by default or `"driver"`), `port`, `primary`, `appearances` (`name`, `entry`, `output`), `lanes`, `derive` (`"roles"`, driver only), `mode`, `cli_args`, `verify` (`preflight_manifest`) | [Several appearances from one layout](../guides/rendering.md#several-appearances-from-one-layout-preview) |
+| Units configuration | `units check\|render\|verify --config PATH` | `schema_version`, `entry`, `split` (`by`, `isolate_index`), `running_strings` (`name`, `from`, `setters`), `page_references`, `local_counters`, `book_counters`, `render` (`viewer_lib`, `browser`, `output`, `cache`, `port`, `workers`, `browsers`, `max_iterations`, `fallback`, `memory_sensitive`, `timeout_seconds`), `appearances` (`derive`, `primary`, `appearances`) | [Incremental layout units](../guides/rendering.md#incremental-layout-units-contract-preview) |
+
+In a units configuration with `appearances`, every appearance names its own output and `render.output` is refused. `render.browsers` defaults to 1 and may not exceed `render.workers`, which defaults to 2 concurrent tabs. Configurations are trusted input: they name executables and browsers that run with your permissions.
+
 ## Parser-backed validation
 
 Both `check` and `dependencies` accept `--parser-image IMAGE` and repeated `--attribute NAME[=VALUE]` flags. Config attributes are passed to Asciidoctor as document attributes; CLI attributes override the corresponding config values. Editorial declarations use `booktool-defines` and `booktool-requires` block attributes instead of comment markers. See [parser-backed validation](../parser-validation.md) for the exact contract. Asciidoctor is the only manuscript parser.

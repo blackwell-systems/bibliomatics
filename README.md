@@ -47,6 +47,9 @@ Bibliomatics grew out of writing technical books and is used to produce a Go sta
 | | Which verified claims still match the content and tests they were verified against? | `claims bind`, `claims status` |
 | | Which recorded reviews still apply after I edit the text? | `reviews fingerprint`, `reviews status`, `reviews dependencies` |
 | | Which sections are ready, and what blocks each one? | `inspect --operation section-readiness` |
+| Rendering | Can I run my renders as one batch that reuses unchanged outputs, respects dependencies and starts heavy renders only when memory allows? | `render-cache --plan` |
+| | Can I render several reading themes from one layout instead of laying the book out once per theme? | `appearances check`, `appearances render`, `appearances verify` |
+| | After an edit, can I lay out only the parts of the book that changed and still get one complete PDF? | `units check`, `units render`, `units verify` |
 | Rendered output | Are PDF pages, fonts, destinations and printed index page numbers correct? | `pdf-verify` |
 | | Does one entry render consistently across reading themes, with clean links and no leaked IDs? | `pdf-review` |
 | | Do editions or rebuilds differ in content or pixels? | `pdf-compare`, `visual` |
@@ -86,8 +89,11 @@ These are real captures, not mockups; [provenance.json](assets/screenshots/book/
 | Manuscript checks | Docker, or a compatible engine such as Colima, plus a local Asciidoctor image (built below) |
 | Example execution | The runtimes your examples use (Go, Python, Node.js, Rust and others) |
 | PDF checks | Poppler; qpdf for internal-link checks |
-| Rendering | Your own renderer; Bibliomatics checks its output and does not replace it |
+| Rendering | Your own renderer command, which `render-cache` runs unchanged; Bibliomatics checks its output and does not replace it |
+| Rendering previews (`appearances`, `units`) | A Vivliostyle installation you install yourself (CLI 11.6.1, Viewer and Core 2.47.2) and Poppler. The default `appearances` path also needs Node and a Chromium browser; the opt-in renderer driver needs Chrome for Testing 152.0.7977.75 or 159.0.8154.112; `units render` also needs qpdf |
 | Studio | A browser and a sealed verification run |
+
+The renderer driver loads your installed Vivliostyle viewer unmodified in Chrome for Testing and does the PDF post-processing in its own Go code. Bibliomatics does not bundle Vivliostyle, and on the driver path it does not modify it. The default `appearances` path instead rewrites part of the Vivliostyle CLI build in memory. A licensing review of both paths is pending; see the licensing section of the [renderer driver design](docs/architecture/renderer-driver-design.md).
 
 Linux is the reference host. macOS works with a local Docker engine, but Docker must be able to see the parser's scratch directory (see [known limits](#known-limits)). See [installation](docs/getting-started/installation.md) for platform details.
 
@@ -216,6 +222,10 @@ All three use the same shared inspection services and report the same evidence.
 - **Large registries:** registry files have no toolkit size limit. GitHub's Contents API returns no inline content above 1 MiB, so remote workflows should fetch registries with the raw media type, the blobs API or `git show`, and verify the Git blob SHA. See [large registries](docs/guides/editorial-records.md#large-registries-and-remote-access).
 - **Fit:** the payoff grows with length and revision churn. For a short piece, the cost of stable identifiers, registries and executable examples may outweigh the benefit.
 - **Optional tools:** individual PDF checks need their tools installed, for example qpdf for internal links.
+- **Renderer driver:** a research preview proved only for Vivliostyle Viewer and Core 2.47.2 with Chrome for Testing 152.0.7977.75 or 159.0.8154.112. In `appearances` it also needs release mode and no `cli_args`; any other combination falls back to separate CLI renders, recorded as `driver_refused`, or fails with `--no-fallback`. Its PDFs match the CLI's in text, anchors and every page's raster, but not byte for byte. See [renderer maintenance](docs/guides/renderer-maintenance.md).
+- **Appearances:** an appearance is derived from the shared layout only when it differs in paint. The default contract maps each primary color to exactly one other color. With the driver, `derive: "roles"` also accepts scoped custom properties, text-stroke and shadow colors, `color-mix()` in sRGB, `@page` and margin-box paint and `color-scheme`, but refuses system colors, `light-dark()`, other color spaces, relative colors, form controls and any difference that is not a paint value. A refused appearance is rendered separately. A role-derived PDF that prints a sentinel color is refused at render and at verify. See [several appearances from one layout](docs/guides/rendering.md#several-appearances-from-one-layout-preview).
+- **Incremental units:** `units render` is a research preview, not accepted for real editions. `units check` refuses part boundaries that are not forced recto breaks, page-label resets and other changes to the page counter, undeclared running strings and counters, running elements, style elements, page-number content in undeclared forms and index anchors that are not section-local. With appearances, any role refusal refuses the whole build. See [incremental layout units](docs/guides/rendering.md#incremental-layout-units-contract-preview).
+- **Render memory:** page layout uses a lot of memory. `render-cache --plan --workers`, `appearances` lanes and `units` browsers each default to 1, and `units render` runs two tabs in that browser unless `workers` says otherwise. Memory-aware admission applies only to stages marked `memory_sensitive` and fails the stage when the host's memory pressure cannot be read. See [batch plans](docs/guides/rendering.md#trusted-batch-plans-candidate).
 - **Linux-only operator features:** controlled parser jobs, and the optional persistence providers they use, are experimental and Linux-only. Normal verification does not need them.
 
 ## Project status
@@ -227,6 +237,7 @@ All three use the same shared inspection services and report the same evidence.
 | Accepted core | Native CLI, semantic checks, example execution, concepts, coverage, indexes, PDF checks, receipts and quality reports; CI-verified on public fixtures |
 | Previews | Studio and the read-only MCP adapter |
 | Experimental | Controlled Linux parser jobs, durable job persistence (SQLite, PostgreSQL, AWS) and internal evidence-bound authoring; not needed for normal use |
+| Experimental: large-publication rendering | `render-cache --plan` scheduling (candidate), `appearances` (preview), the renderer driver and `derive: "roles"` (research previews) and `units render` (research preview, not accepted for real editions); verified only on synthetic fixtures, with a licensing review pending before any release that includes them |
 
 See the [roadmap](ROADMAP.md) for exact scope and outstanding gates, the [release policy](docs/reference/releases.md) and the [security boundaries](docs/architecture/security.md).
 
@@ -240,6 +251,7 @@ See the [roadmap](ROADMAP.md) for exact scope and outstanding gates, the [releas
 | [Evidence](docs/concepts/evidence.md) and [quality reports](docs/guides/quality.md) | Receipts, freshness and summaries |
 | [Editorial records](docs/guides/editorial-records.md) | Claims, findings, review records that stay current, and source lint |
 | [PDF verification](docs/guides/pdf-verification.md) and [print indexes](docs/guides/print-index.md) | Rendered-output checks, including multi-theme review |
+| [Rendering](docs/guides/rendering.md) and [renderer maintenance](docs/guides/renderer-maintenance.md) | Render cache and batch plans, several appearances from one layout, incremental units, and supporting new Vivliostyle and Chrome releases |
 | [Publication engineering](docs/concepts/publication-engineering.md) | Why the toolkit exists, its principles and architecture |
 | [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) | The story behind the toolkit, from the books that shaped it |
 
