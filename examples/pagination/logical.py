@@ -86,7 +86,7 @@ def compare(reference, candidate, edition, scratch):
                              sample=[dict(anchor=a, reference=ref[a], candidate=cand[a]) for a in moved[:10]]))
     # Destination names are expected to differ; every other edition finding counts.
     other = [f for f in edition["findings"] if f["rule"] != "named-destinations"]
-    findings.extend(dict(rule="edition-" + f["rule"], page=f["page"], message=f["message"]) for f in other)
+    findings.extend(dict(rule="edition-" + f["rule"], page=f.get("page"), message=f["message"]) for f in other)
     pages = len(edition["reference"]["pages"])
     # Also every page with no extracted text: blank pages differ only in paint
     # (for example a missing page background), which text comparison cannot see.

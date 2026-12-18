@@ -1187,7 +1187,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		if !strings.HasPrefix(a.method, "reused") {
-			if a.assembly, err = assemble(parts, a.partial, documentURL, work, false, post, outline); err != nil {
+			if a.assembly, err = assemble(parts, a.partial, documentURL, work, false, post, outline, results["toc"].pdf); err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
 			refsMu.Lock()

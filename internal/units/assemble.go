@@ -102,15 +102,19 @@ func runQPDF(args ...string) error {
 // pointing to it, and (when every unit is tagged) one merged structure tree.
 // Every rewrite fails closed.
 func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (*AssemblyReport, error) {
-	return assemble(units, out, documentURL, work, check, nil, nil)
+	return assemble(units, out, documentURL, work, check, nil, nil, "")
 }
 
 // assemble is Assemble with extra qpdf options (for example a folio
 // overlay) applied in the same pass as the rewrite and, when outline is set,
 // a document outline built from it (as the renderer driver builds one from
 // the renderer's table of contents), its entries pointing to the anchors'
-// destinations.
-func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, post []string, outline []OutlineItem) (*AssemblyReport, error) {
+// destinations. With metadata set, the document language (catalog /Lang)
+// and the document information (title, author, subject, keywords) are those
+// of that PDF, a render of the edition in the viewer's book mode, as the
+// monolithic edition has them.
+func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, post []string, outline []OutlineItem,
+	metadata string) (*AssemblyReport, error) {
 	docs := map[string]bool{}
 	for _, u := range units {
 		if docs[u.Document] {
@@ -469,6 +473,35 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 		}
 		put(outRef, dict{"/First": top[0], "/Last": top[len(top)-1], "/Count": count(outline)})
 		root["/Outlines"] = outRef
+	}
+	if metadata != "" {
+		mg, err := loadGraph(metadata)
+		if err != nil {
+			return nil, err
+		}
+		if lang, ok := mg.root()["/Lang"]; ok {
+			root["/Lang"] = mg.get(lang)
+		} else {
+			delete(root, "/Lang")
+		}
+		infoOf := func(g *graph) (string, dict) {
+			trailer, _ := g.objects["trailer"].(dict)
+			value, _ := trailer["value"].(dict)
+			ref, _ := value["/Info"].(string)
+			return ref, g.getDict(ref)
+		}
+		if ref, info := infoOf(merged); ref != "" && info != nil {
+			_, from := infoOf(mg)
+			updated := clone(info).(dict)
+			for _, k := range []string{"/Title", "/Author", "/Subject", "/Keywords"} {
+				if v, ok := from[k]; ok {
+					updated[k] = mg.get(v)
+				} else {
+					delete(updated, k)
+				}
+			}
+			put(ref, updated)
+		}
 	}
 	put(merged.rootRef(), root)
 	update := filepath.Join(work, "assemble.json")

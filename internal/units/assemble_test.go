@@ -369,7 +369,7 @@ func TestAssembleBuildsTheOutline(t *testing.T) {
 	}
 	units := []AssemblyUnit{{PDF: a, Document: "a.html", Pages: 2}, {PDF: b, Document: "b.html", Pages: 2}}
 	out := filepath.Join(dir, "out.pdf")
-	report, err := assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true, nil, outline)
+	report, err := assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true, nil, outline, "")
 	if err != nil || report.OutlineItems != 3 {
 		t.Fatal(report, err)
 	}
@@ -390,12 +390,22 @@ func TestAssembleBuildsTheOutline(t *testing.T) {
 		t.Fatal(first)
 	}
 	twice := []OutlineItem{{Title: "One", Anchor: "a0"}, {Title: "Again", Anchor: "a0"}}
-	if _, err := assemble(units, filepath.Join(dir, "y.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, twice); err == nil {
+	if _, err := assemble(units, filepath.Join(dir, "y.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, twice, ""); err == nil {
 		t.Fatal("assembled two outline entries for one destination")
 	}
 	missing := []OutlineItem{{Title: "Gone", Anchor: "z9"}}
-	if _, err := assemble(units, filepath.Join(dir, "x.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, missing); err == nil {
+	if _, err := assemble(units, filepath.Join(dir, "x.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, missing, ""); err == nil {
 		t.Fatal("assembled an outline entry without a destination")
+	}
+	// The language comes from the book-mode render given as metadata.
+	meta := filepath.Join(dir, "meta.pdf")
+	writePDF(t, meta, []string{"<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> >>"}, 1)
+	if _, err := assemble(units, filepath.Join(dir, "m.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, outline, meta); err != nil {
+		t.Fatal(err)
+	}
+	if mg, err := loadGraph(filepath.Join(dir, "m.pdf")); err != nil || mg.root()["/Lang"] != "u:en-GB" {
+		t.Fatal(err, mg.root())
 	}
 	if items, err := outlineFromTOC(json.RawMessage("null")); err != nil || items != nil {
 		t.Fatal(items, err)
