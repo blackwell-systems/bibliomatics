@@ -388,9 +388,16 @@ separate-render comparisons of the fixture themes that set `color-scheme: dark`.
 
 ### Browser-side transform and residue check
 
-Which form reaches the laid-out DOM for a color function is decided by a D0
-inventory of the pinned viewer (Vivliostyle resolves the cascade itself and
-writes inline styles), and the transform supports both:
+Which form reaches the laid-out DOM for a color function was decided by the
+D0 inventory of the pinned viewer (Core 2.47.2, run 50246882281):
+Vivliostyle resolves `var()` and writes `color-mix(in srgb, rgb(32, 64, 96) 85%, rgb(224, 192, 160))`
+inline, so the browser evaluates the function itself (its computed value is
+`color(srgb 0.238431 0.326275 0.414118)`, not an 8-bit color, so mapping
+computed results would be inexact). `var()` inside `-webkit-text-stroke` and
+scoped custom properties arrive as resolved `rgb()` longhands, and every
+custom property is also copied into each element's inline style, so the
+transform rewrites those declarations too and the residue check covers them.
+The transform supports both forms; only the first occurs on this viewer:
 
 * if the inline value keeps the function with sentinel arguments
   (`color-mix(in srgb, rgb(...) 85%, rgb(...))`), the transform replaces each

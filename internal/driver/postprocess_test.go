@@ -95,9 +95,11 @@ func TestPostProcess(t *testing.T) {
 	box := list[0].dict.vals["MediaBox"].(pdfArray)
 	x1, _ := number(box[2])
 	y0, _ := number(box[1])
-	top, height := 595.2, 595.2755905511812 // Variables: run-time float arithmetic, as in the CLI.
+	// Single-precision reads and writes, double-precision arithmetic, as
+	// mupdf and the CLI do.
+	top, height := float64(float32(595.2)), 595.2755905511812
 	x0, _ := number(box[0])
-	if x0 != 0 || x1 != 419.5275590551181 || y0 != top-height {
+	if x0 != 0 || float32(x1) != float32(419.5275590551181) || float32(y0) != float32(top-height) {
 		t.Fatalf("MediaBox %v", box)
 	}
 	if _, ok := list[2].dict.vals["TrimBox"]; !ok {

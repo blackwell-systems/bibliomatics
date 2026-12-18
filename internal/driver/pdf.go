@@ -398,6 +398,8 @@ func serialize(buf *bytes.Buffer, v any) {
 		buf.WriteString(strconv.Itoa(o))
 	case float64:
 		buf.WriteString(formatReal(o))
+	case real32:
+		buf.WriteString(strconv.FormatFloat(float64(float32(o)), 'f', -1, 32))
 	case pdfReal:
 		buf.WriteString(string(o))
 	case pdfName:
@@ -431,6 +433,10 @@ func serialize(buf *bytes.Buffer, v any) {
 		panic(fmt.Sprintf("cannot serialize %T", v))
 	}
 }
+
+// real32 is a number stored the way mupdf stores PDF reals (single
+// precision), written with the shortest digits that read back to that value.
+type real32 float64
 
 func formatReal(f float64) string {
 	s := strconv.FormatFloat(f, 'f', -1, 64)
