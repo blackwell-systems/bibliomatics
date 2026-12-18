@@ -88,3 +88,14 @@ func sweepOrphans() int {
 	wait(2 * time.Second)
 	return len(seen)
 }
+
+// zombie reports an exited process that has not been reaped.
+func zombie(pid int) bool {
+	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return false
+	}
+	text := string(b)
+	fields := strings.Fields(text[strings.LastIndexByte(text, ')')+1:])
+	return len(fields) > 0 && fields[0] == "Z"
+}

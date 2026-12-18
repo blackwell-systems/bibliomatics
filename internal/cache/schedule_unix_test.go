@@ -23,6 +23,14 @@ func startSleeper(file string, detach bool) error {
 	return os.WriteFile(file, []byte(strconv.Itoa(cmd.Process.Pid)), 0600)
 }
 
+// startIntermediate starts this test binary in a new session as the
+// intermediate of a double fork.
+func startIntermediate(file string) error {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestScheduleHelper$", "--", "intermediate:"+file, "x", "y")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd.Start()
+}
+
 // processAlive reports a running (not zombie) process.
 func processAlive(pid int) bool {
 	if pid <= 0 || syscall.Kill(pid, 0) != nil {

@@ -39,6 +39,12 @@ type processRecord struct {
 	// Orphans counts orphaned descendants (on Linux, including detached
 	// browsers) stopped when this command ended.
 	Orphans int
+	// Descendants counts descendants recorded while the command ran;
+	// DescendantsStopped those still alive (same PID and start time) when it
+	// ended, which were then stopped; Survivors those alive after SIGKILL.
+	Descendants        int
+	DescendantsStopped int
+	Survivors          []int
 }
 
 var (
@@ -161,8 +167,10 @@ func fingerprint(root workspace.Root, req Request) (string, error) {
 }
 
 // runOwned runs a render command and then stops everything it left behind:
-// members of its process group, and on Linux any orphaned descendant
-// reparented to this process (this process is a child subreaper there).
+// members of its process group; every descendant recorded while it ran and
+// still alive with the same start time (this reaches a browser that left the
+// group with setsid and was reparented, on macOS too); and on Linux any
+// orphaned descendant reparented to this process (a child subreaper there).
 func runOwned(cmd *exec.Cmd, record *processRecord) error {
 	subreaperOnce.Do(func() { subreaperActive = enableSubreaper() })
 	spawnMu.Lock()
@@ -175,14 +183,18 @@ func runOwned(cmd *exec.Cmd, record *processRecord) error {
 		return err
 	}
 	pid := cmd.Process.Pid
+	tracker := trackDescendants(pid)
 	err = cmd.Wait()
+	recorded := tracker.finish()
 	spawnMu.Lock()
 	delete(liveChildren, pid)
 	spawnMu.Unlock()
 	stopped := stopGroup(pid)
 	orphans := sweepOrphans()
+	signalled, survivors := stopRecorded(recorded)
 	if record != nil {
 		record.Group, record.GroupStopped, record.Orphans = pid, stopped, orphans
+		record.Descendants, record.DescendantsStopped, record.Survivors = len(recorded), signalled, survivors
 	}
 	return err
 }

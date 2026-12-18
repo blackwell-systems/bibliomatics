@@ -23,7 +23,9 @@ import (
 //   - "child:FILE": start a child in the same process group that writes its
 //     PID to FILE and sleeps, then block;
 //   - "detach:FILE": start a child in a new session (setsid) that writes
-//     its PID to FILE and sleeps, then exit at once, orphaning it.
+//     its PID to FILE and sleeps, then exit at once, orphaning it;
+//   - "doublefork:FILE": start an intermediate in a new session that starts
+//     a sleeper (PID in FILE) and exits a second later; exit after 1.5 s.
 func TestScheduleHelper(t *testing.T) {
 	if os.Getenv("BIBLIOMATICS_SCHEDULE_HELPER") != "1" {
 		return
@@ -45,6 +47,20 @@ func TestScheduleHelper(t *testing.T) {
 	case mode == "sleep":
 		time.Sleep(time.Minute)
 		os.Exit(5)
+	case strings.HasPrefix(mode, "doublefork:"):
+		// Start an intermediate in a new session that starts the sleeper and
+		// exits a second later, orphaning it; then exit shortly after.
+		if err := startIntermediate(strings.TrimPrefix(mode, "doublefork:")); err != nil {
+			os.Exit(6)
+		}
+		time.Sleep(1500 * time.Millisecond)
+		os.Exit(7)
+	case strings.HasPrefix(mode, "intermediate:"):
+		if err := startSleeper(strings.TrimPrefix(mode, "intermediate:"), false); err != nil {
+			os.Exit(6)
+		}
+		time.Sleep(time.Second)
+		os.Exit(0)
 	case strings.HasPrefix(mode, "child:"), strings.HasPrefix(mode, "detach:"):
 		file := mode[strings.IndexByte(mode, ':')+1:]
 		if err := startSleeper(file, strings.HasPrefix(mode, "detach:")); err != nil {
@@ -440,13 +456,91 @@ func TestPlanDetachedChildOwnership(t *testing.T) {
 		}
 		return
 	}
-	// Without a subreaper a child that called setsid escapes; this is the documented limit.
-	if !alive(pid) {
-		t.Fatal("expected the detached child to escape without a subreaper", report)
-	}
+	// Without a subreaper, a child that called setsid is stopped only if a
+	// sample recorded it before its parent exited (it did not live through
+	// one sampling interval here, so it may escape); this is the documented limit.
 	if report.ProcessOwnership != "group" {
 		t.Fatal(report)
+	}
+	if report.Stages[0].DescendantsStopped > 0 {
+		deadline := time.Now().Add(5 * time.Second)
+		for alive(pid) && time.Now().Before(deadline) {
+			time.Sleep(25 * time.Millisecond)
+		}
+		if alive(pid) {
+			t.Fatal("a recorded detached child survived", report)
+		}
 	}
 }
 
 var _ = errors.New
+
+func TestPlanStopsADoubleForkedSetsidDescendant(t *testing.T) {
+	if !groupsSupported {
+		t.Skip("process groups are unavailable")
+	}
+	stopGrace, sampleInterval = 2*time.Second, 100*time.Millisecond
+	t.Cleanup(func() { stopGrace, sampleInterval = 10*time.Second, time.Second })
+	root, cmd := scheduleFixture(t)
+	pidFile := filepath.Join(string(root), "grandchild.pid")
+	plan := BatchPlan{SchemaVersion: 1, Stages: []BatchStage{
+		{ID: "a", Inputs: []string{"source"}, Output: "build/a", Command: cmd("doublefork:"+pidFile, "source"), Identity: "t"},
+	}}
+	report, _ := RunBatch(context.Background(), root, plan, 1, false, io.Discard)
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err, report)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	t.Cleanup(func() { killProcess(pid) })
+	deadline := time.Now().Add(5 * time.Second)
+	for alive(pid) && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	s := report.Stages[0]
+	if alive(pid) || len(s.Survivors) != 0 {
+		t.Fatal("a double-forked setsid descendant survived the stage", report)
+	}
+	// Recorded while it ran, then stopped by PID and start time (or, on Linux, as an orphan).
+	if s.DescendantsRecorded < 2 || s.DescendantsStopped+s.OrphansStopped < 1 {
+		t.Fatal(report)
+	}
+}
+
+func TestPlanAbortLevel(t *testing.T) {
+	root, cmd := scheduleFixture(t)
+	stopGrace = 2 * time.Second
+	t.Cleanup(func() { stopGrace = 10 * time.Second })
+	plan := func(level, mode string) BatchPlan {
+		return BatchPlan{SchemaVersion: 1, Classes: map[string]BatchClass{"heavy": {Limit: 1, MemorySensitive: true}},
+			Memory: &MemoryPolicy{PollMillis: 10, AbortAfterSeconds: 3, AbortLevel: level},
+			Stages: []BatchStage{{ID: "heavy", Class: "heavy", Inputs: []string{"source"}, Output: "build/heavy",
+				Command: cmd(mode, "source"), Identity: "t"}}}
+	}
+	warningAfterAdmission := func() PressureSource {
+		var admitted atomic.Bool
+		return FuncPressure(func() (PressureLevel, error) {
+			if admitted.Swap(true) {
+				return PressureWarning, nil
+			}
+			return PressureNormal, nil
+		})
+	}
+	clock := &fakeClock{now: time.Unix(0, 0), step: time.Second}
+	// Sustained warning aborts when the level is warning.
+	report, err := RunBatchWith(context.Background(), root, plan("warning", "sleep"),
+		BatchOptions{Workers: 1, Pressure: warningAfterAdmission(), Now: clock.Now})
+	if err == nil || report.Stages[0].Status != "aborted" {
+		t.Fatal(report, err)
+	}
+	// The default critical level ignores warning pressure.
+	report, err = RunBatchWith(context.Background(), root, plan("", "copy"),
+		BatchOptions{Workers: 1, Pressure: warningAfterAdmission(), Now: clock.Now})
+	if err != nil || report.Stages[0].Status != "rendered" {
+		t.Fatal(report, err)
+	}
+	if _, err := RunBatch(context.Background(), root, plan("severe", "copy"), 1, true, io.Discard); err == nil ||
+		!strings.Contains(err.Error(), "abort_level") {
+		t.Fatal(err)
+	}
+}

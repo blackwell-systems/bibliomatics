@@ -125,25 +125,37 @@ average reaches 10%, warning when the partial average does), or without it
 15%). Pressure is sampled every `poll_ms` (default 1000). A stage waits at
 most `admission_timeout_seconds` (default 1800) and then fails; its wait is
 recorded as `admission_wait_ms`. An unavailable signal is never taken as
-normal: the stage fails with the reason. With `abort_after_seconds`, critical
-pressure that lasts that long aborts every running memory-sensitive stage
-(status `aborted`, nothing published, no automatic retry); the stage timeout,
-when set, starts when the stage starts, not during its admission wait.
+normal: the stage fails with the reason. With `abort_after_seconds`, pressure
+at or above `abort_level` (`warning` or `critical`, default `critical`) that
+lasts that long aborts every running memory-sensitive stage (status
+`aborted`, nothing published, no automatic retry). On a constrained host,
+sustained warning pressure may already warrant `abort_level: "warning"`. The
+stage timeout, when set, starts when the stage starts, not during its
+admission wait.
 
 **Process ownership.** Every command leads its own process group, recorded
 as `process_group`. Cancellation, a timeout and an abort send SIGTERM to the
 group, so a renderer can close the browser it launched, and SIGKILL after a
 ten-second grace. When a command exits, any group member still running is
 stopped (`group_stopped`). A process that calls setsid leaves the group, and
-browser launchers commonly detach the browser this way. On Linux the batch is
-a child subreaper: such a process is reparented to it when its launcher exits
+browser launchers commonly detach the browser this way. While a stage runs,
+its descendant tree is therefore sampled about once a second (`ps -axo
+pid=,ppid=,lstart=`) and every descendant is recorded with its start time
+(`descendants_recorded`), so a browser that later leaves the group or is
+reparented is still known. When the stage ends, including on cancellation
+or abort, recorded descendants still alive with the same PID and start time
+(so a reused PID is never signalled) get SIGTERM, the grace period and then
+SIGKILL (`descendants_stopped`); any still alive afterwards are listed in
+`survivors`. A descendant that both starts and leaves the tree within one
+sampling interval can escape the record. On Linux the batch is also a child
+subreaper: a detached process is reparented to it when its launcher exits
 and is stopped after the stage ends (`orphans_stopped`); orphans are stopped
 whichever stage started them, so a stage must not leave processes for later
-stages. macOS has no subreaper, so a detached process escapes; give each
-stage's browser its own user-data directory (for example under the stage's
-scratch directory) so that a supervisor can attribute and stop it.
-`process_ownership` in the report names what this host can reach:
-`group+subreaper`, `group` or `command`.
+stages. A per-stage browser user-data directory (for example under the
+stage's scratch directory) additionally lets an outside supervisor attribute
+a browser. `process_ownership` in the report names what this host can reach:
+`group+subreaper` (Linux), `group` (macOS, with descendant records) or
+`command`.
 
 **Stable ports.** A `{port}` placeholder in a command takes a port from the
 inclusive `ports` range, chosen from the output path's FNV-1a hash with

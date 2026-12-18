@@ -40,8 +40,10 @@ type MemoryPolicy struct {
 	// for normal pressure before it fails (default 1800, at most 86400).
 	AdmissionTimeoutSeconds int `json:"admission_timeout_seconds,omitempty"`
 	// AbortAfterSeconds, when positive, aborts running memory-sensitive stages
-	// after critical pressure lasts that long (at most 86400).
+	// after pressure at or above AbortLevel lasts that long (at most 86400).
 	AbortAfterSeconds int `json:"abort_after_seconds,omitempty"`
+	// AbortLevel is "warning" or "critical" (default critical).
+	AbortLevel string `json:"abort_level,omitempty"`
 	// PollMillis is the pressure sampling interval (default 1000, 10 to 60000).
 	PollMillis int `json:"poll_ms,omitempty"`
 }
@@ -79,6 +81,12 @@ type StageResult struct {
 	GroupStopped bool `json:"group_stopped,omitempty"`
 	// OrphansStopped counts orphaned descendants stopped when the stage ended.
 	OrphansStopped int `json:"orphans_stopped,omitempty"`
+	// DescendantsRecorded counts descendants sampled while the stage ran.
+	DescendantsRecorded int `json:"descendants_recorded,omitempty"`
+	// DescendantsStopped counts recorded descendants still alive at the end, then stopped.
+	DescendantsStopped int `json:"descendants_stopped,omitempty"`
+	// Survivors lists recorded descendants still alive after SIGKILL.
+	Survivors []int `json:"survivors,omitempty"`
 }
 
 type BatchResult struct {
@@ -309,7 +317,7 @@ func prepareBatch(root workspace.Root, plan BatchPlan, opts BatchOptions) (prepa
 			return none, fmt.Errorf("class %s is declared but no stage uses it", name)
 		}
 	}
-	memory := MemoryPolicy{AdmissionTimeoutSeconds: 1800, PollMillis: 1000}
+	memory := MemoryPolicy{AdmissionTimeoutSeconds: 1800, PollMillis: 1000, AbortLevel: "critical"}
 	if m := plan.Memory; m != nil {
 		if m.AdmissionTimeoutSeconds < 0 || m.AdmissionTimeoutSeconds > 86400 || m.AbortAfterSeconds < 0 ||
 			m.AbortAfterSeconds > 86400 || (m.PollMillis != 0 && (m.PollMillis < 10 || m.PollMillis > 60000)) {
@@ -322,6 +330,14 @@ func prepareBatch(root workspace.Root, plan BatchPlan, opts BatchOptions) (prepa
 			memory.PollMillis = m.PollMillis
 		}
 		memory.AbortAfterSeconds = m.AbortAfterSeconds
+		switch m.AbortLevel {
+		case "", "critical":
+			memory.AbortLevel = "critical"
+		case "warning":
+			memory.AbortLevel = "warning"
+		default:
+			return none, fmt.Errorf("memory: abort_level must be warning or critical")
+		}
 	}
 	ports, err := allocatePorts(plan)
 	if err != nil {
@@ -390,8 +406,8 @@ func RunBatch(ctx context.Context, root workspace.Root, plan BatchPlan, workers 
 	return RunBatchWith(ctx, root, plan, BatchOptions{Workers: workers, Force: force, Logs: logs})
 }
 
-// errAborted cancels a memory-sensitive stage under sustained critical pressure.
-var errAborted = errors.New("aborted after sustained critical memory pressure")
+// errAborted cancels a memory-sensitive stage under sustained memory pressure.
+var errAborted = errors.New("aborted after sustained memory pressure")
 
 // RunBatchWith executes dependency-ready stages through a bounded worker
 // pool. A stage starts as soon as a worker is free, every dependency has
@@ -447,7 +463,7 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 	cancels := make([]context.CancelFunc, len(prepared))
 	waitingSince := make([]time.Time, len(prepared))
 	aborted := make([]bool, len(prepared))
-	var criticalSince time.Time
+	var criticalSince time.Time // When pressure first reached the abort level.
 	sensitive := false
 	for _, p := range prepared {
 		sensitive = sensitive || p.sensitive
@@ -572,6 +588,7 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 			cancels[c.index] = nil
 			r.ElapsedMillis = c.elapsed.Milliseconds()
 			r.ProcessGroup, r.GroupStopped, r.OrphansStopped = c.process.Group, c.process.GroupStopped, c.process.Orphans
+			r.DescendantsRecorded, r.DescendantsStopped, r.Survivors = c.process.Descendants, c.process.DescendantsStopped, c.process.Survivors
 			switch {
 			case aborted[c.index]:
 				r.Status = "aborted"
@@ -597,7 +614,11 @@ func RunBatchWith(ctx context.Context, root workspace.Root, plan BatchPlan, opts
 				criticalSince = time.Time{}
 				break
 			}
-			if l, err := opts.Pressure.Pressure(); err != nil || l != PressureCritical {
+			threshold := PressureCritical
+			if batch.memory.AbortLevel == "warning" {
+				threshold = PressureWarning
+			}
+			if l, err := opts.Pressure.Pressure(); err != nil || l < threshold {
 				criticalSince = time.Time{}
 				break
 			}
