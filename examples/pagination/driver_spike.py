@@ -125,7 +125,7 @@ MASKS = ("dates", "trailer_id", "node_ids", "stream_encoding", "real_precision")
 def semantic_diff(a_pdf, b_pdf, masks, limit=40):
     """Differences between two PDFs as object graphs reachable from the trailer."""
     A, B = qpdf_graph(a_pdf), qpdf_graph(b_pdf)
-    out, paired = [], {}
+    out, paired, id_trees = [], {}, []
 
     def value(objs, ref):
         entry = objs.get("obj:" + ref)
@@ -178,6 +178,12 @@ def semantic_diff(a_pdf, b_pdf, masks, limit=40):
                     continue
                 if "dates" in masks and k in ("/CreationDate", "/ModDate"):
                     continue
+                if "node_ids" in masks and k == "/IDTree":
+                    # The IDTree's names are sorted by node ID, so with node
+                    # IDs masked its order carries no information. Compare it
+                    # after the structure tree has paired the elements.
+                    id_trees.append((x[k], y[k], f"{path}{k}"))
+                    continue
                 walk(x[k], y[k], f"{path}{k}", k)
             return
         if isinstance(x, list) and isinstance(y, list):
@@ -202,6 +208,36 @@ def semantic_diff(a_pdf, b_pdf, masks, limit=40):
             out.append((f"trailer{k}", "only in " + ("CLI" if k in tx else "driver")))
             continue
         walk(tx[k], ty[k], f"trailer{k}")
+    for x, y, path in id_trees:
+        ta, tb = name_tree_targets(A, x), name_tree_targets(B, y)
+        if len(ta) != len(tb):
+            out.append((path, f"{len(ta)} names against {len(tb)}"))
+            continue
+        unmatched = [t for t in ta if paired.get(t) not in tb]
+        if unmatched:
+            out.append((path, f"{len(unmatched)} entries name elements the other tree does not, first {unmatched[0]}"))
+    return out
+
+
+def name_tree_targets(objs, node):
+    """The set of values (references) of a PDF name tree."""
+    out = set()
+
+    def deref(v):
+        if isinstance(v, str) and REF.match(v):
+            entry = objs.get("obj:" + v, {})
+            return entry.get("value", {})
+        return v
+
+    def walk(n):
+        n = deref(n)
+        if not isinstance(n, dict):
+            return
+        for kid in n.get("/Kids", []):
+            walk(kid)
+        names = n.get("/Names", [])
+        out.update(names[1::2])
+    walk(node)
     return out
 
 

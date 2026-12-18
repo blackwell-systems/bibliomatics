@@ -161,7 +161,14 @@ Masking set (each must be justified when it is used):
 
 * `CreationDate` and `ModDate` written by the browser;
 * the trailer `/ID`;
-* structure element `/ID` strings (`node` numbers from the browser's DOM);
+* structure element `/ID` strings (`node` numbers from the browser's DOM)
+  and, as a consequence, the order of the structure `IDTree`'s names, which
+  are sorted by those IDs. The comparison pairs structure elements through
+  the structure tree and then requires both `IDTree`s to name the same
+  paired elements. The renderer assigns node numbers lazily, so their order
+  can differ between two runs (seen on macOS at 109 pages, run 50269871358:
+  two table header cells numbered first by the driver; the structure trees
+  were otherwise identical);
 * object order, cross-reference layout and file size (the driver's save
   is not byte-identical to mupdf's);
 * the encoding of streams the CLI re-compressed (compare decoded data).
