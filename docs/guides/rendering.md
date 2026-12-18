@@ -304,7 +304,15 @@ output depends on changed since the last passing build (the unit render
 identity and shared inputs, the configuration, the converted edition, the
 output path, the `bibliomatics` executable and qpdf) and the output and every
 recorded unit and folio render are unchanged, the build reuses that output
-and manifest without rendering or assembling (`reused`). Hidden working files (`.bibliomatics-unit*`)
+and manifest without rendering or assembling (`reused`). With an
+`appearances` section (`derive: "roles"`, `primary`, and `appearances` of
+`name`, `entry`, `output`; the primary's entry is the configuration's entry
+and `render.output` is not used), the PL4 role contract runs once on the
+whole editions and every unit is laid out once under the role sentinels and
+printed once per appearance; each appearance is assembled from its own unit
+prints with its own folio sheet (see [units with
+appearances](../architecture/incremental-units-design.md#units-with-appearances-design)).
+Hidden working files (`.bibliomatics-unit*`)
 are written next to the entry and removed afterwards. Not accepted: use the
 monolithic render for real editions until the acceptance on Actions passes.
 
