@@ -461,7 +461,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			r := out[j.id]
 			if r.folios, err = readPageMap(r.pdf); err != nil {
 				missing = append(missing, j)
+				continue
 			}
+			out[j.id] = r
 		}
 		if len(missing) == 0 {
 			return out, nil
