@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"sync"
 )
 
 // The PL4 assembly reuse (ported from examples/pagination/geometry_units.py
@@ -211,32 +210,52 @@ func without(v any, key string) any {
 }
 
 // AssembleLike assembles units, a derived appearance's prints of the layouts
-// a primary assembly in primaryWork used, by concatenating them exactly as
-// the primary's were and applying the primary's recorded rewrite when the
-// two concatenations have the same object graph. It returns the differences
-// that refuse the reuse (the caller then assembles in full), or none.
-func AssembleLike(units []AssemblyUnit, primaryWork, out, work string) ([]string, error) {
+// that earlier full assemblies (their work directories, in preference order)
+// used, by concatenating them exactly as those were and applying the first
+// reference's recorded rewrite whose concatenation has the same object graph
+// where the rewrite relies on it. It returns the reference used, or -1 with
+// the first reference's differences (the caller then assembles in full).
+func AssembleLike(units []AssemblyUnit, refs []string, out, work string) (int, []string, error) {
 	stage := filepath.Join(work, "stage.pdf")
 	args := []string{units[0].PDF, "--pages"}
 	for _, u := range units {
 		args = append(args, u.PDF, fmt.Sprintf("%d-%d", u.Skip+1, u.Skip+u.Pages))
 	}
 	if err := runQPDF(append(args, "--", stage)...); err != nil {
+		return -1, nil, err
+	}
+	candidate, err := loadGraph(stage)
+	if err != nil {
+		return -1, nil, err
+	}
+	var first []string
+	for k, ref := range refs {
+		diff, err := likeReference(candidate, ref)
+		if err != nil {
+			return -1, nil, err
+		}
+		if len(diff) > 0 {
+			if k == 0 {
+				first = diff
+			}
+			continue
+		}
+		if err := runQPDF(stage, "--update-from-json="+filepath.Join(ref, "assemble.json"), out); err != nil {
+			return -1, nil, err
+		}
+		return k, nil, checkPDF(out)
+	}
+	return -1, first, nil
+}
+
+// likeReference compares a candidate concatenation with the one a full
+// assembly in ref made, where that assembly's rewrite relies on it.
+func likeReference(candidate *graph, ref string) ([]string, error) {
+	reference, err := loadGraph(filepath.Join(ref, "stage.pdf"))
+	if err != nil {
 		return nil, err
 	}
-	var reference, candidate *graph
-	var errs [2]error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); reference, errs[0] = loadGraph(filepath.Join(primaryWork, "stage.pdf")) }()
-	go func() { defer wg.Done(); candidate, errs[1] = loadGraph(stage) }()
-	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
-	}
-	rewrite := filepath.Join(primaryWork, "assemble.json")
+	rewrite := filepath.Join(ref, "assemble.json")
 	var update struct {
 		Qpdf []json.RawMessage `json:"qpdf"`
 	}
@@ -245,21 +264,15 @@ func AssembleLike(units []AssemblyUnit, primaryWork, out, work string) ([]string
 		return nil, err
 	}
 	if err := json.Unmarshal(b, &update); err != nil || len(update.Qpdf) != 2 {
-		return nil, fmt.Errorf("unreadable primary rewrite %s", rewrite)
+		return nil, fmt.Errorf("unreadable rewrite %s", rewrite)
 	}
 	var rewritten map[string]any
 	if err := json.Unmarshal(update.Qpdf[1], &rewritten); err != nil {
 		return nil, err
 	}
-	// The rewrite's new objects take numbers after the primary stage's last.
+	// The rewrite's new objects take numbers after the reference's last.
 	if candidate.maxObject() > reference.maxObject() {
 		return []string{fmt.Sprintf("objects: %d and %d", reference.maxObject(), candidate.maxObject())}, nil
 	}
-	if diff := stageDifferences(reference, candidate, rewritten, 10); len(diff) > 0 {
-		return diff, nil
-	}
-	if err := runQPDF(stage, "--update-from-json="+rewrite, out); err != nil {
-		return nil, err
-	}
-	return nil, checkPDF(out)
+	return stageDifferences(reference, candidate, rewritten, 10), nil
 }

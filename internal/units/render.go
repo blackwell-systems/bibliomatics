@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -936,7 +937,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		seconds         map[string]float64
 		failed          error // a gate failure (as opposed to an error)
 	}
-	primaryWork := ""
+	works := make([]string, len(names)) // full assemblies' work directories, by appearance
+	var refsMu sync.Mutex
+	var fullWorks []string // full assemblies to reuse, in preference order
 	assembleOne := func(ai int) (*assembled, error) {
 		name := names[ai]
 		a := &assembled{method: "primary", gates: map[string]string{}, seconds: map[string]float64{}}
@@ -964,22 +967,28 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 		stage := filepath.Join(work, "unfolioed.pdf")
 		if ai > 0 {
-			diff, err := AssembleLike(parts, primaryWork, stage, work)
+			refsMu.Lock()
+			try := append([]string(nil), fullWorks...)
+			refsMu.Unlock()
+			k, diff, err := AssembleLike(parts, try, stage, work)
 			if err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
-			a.method = "reused"
-			if len(diff) > 0 {
+			if k >= 0 {
+				refsMu.Lock()
+				a.method = "reused " + names[slices.Index(works, try[k])]
+				refsMu.Unlock()
+			} else {
 				a.method = "full: " + diff[0]
 			}
 		}
-		if a.method != "reused" {
+		if !strings.HasPrefix(a.method, "reused") {
 			if a.assembly, err = Assemble(parts, stage, documentURL, work, false); err != nil {
 				return nil, fmt.Errorf("assembly %s: %w", name, err)
 			}
-		}
-		if ai == 0 {
-			primaryWork = work
+			refsMu.Lock()
+			works[ai], fullWorks = work, append(fullWorks, work)
+			refsMu.Unlock()
 		}
 		step("assemble")
 		artifacts, err := cachedArtifacts(sheet.pdf, work)
@@ -1009,15 +1018,20 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		step("structure")
 		return a, nil
 	}
-	// The primary first (derived appearances reuse its assembly), then the
-	// others concurrently.
+	// The primary first, then the first derived appearance (its print
+	// sometimes differs from the primary's in object count while the derived
+	// prints agree, so it is a second reference), then the others
+	// concurrently, each reusing the first full assembly it matches.
 	built := make([]*assembled, len(names))
 	errs := make([]error, len(names))
 	built[0], errs[0] = assembleOne(0)
-	if errs[0] == nil {
+	if errs[0] == nil && len(names) > 1 {
+		built[1], errs[1] = assembleOne(1)
+	}
+	if errs[0] == nil && (len(names) < 2 || errs[1] == nil) {
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, max(1, runtime.NumCPU()))
-		for ai := 1; ai < len(names); ai++ {
+		for ai := 2; ai < len(names); ai++ {
 			wg.Add(1)
 			go func(ai int) {
 				defer wg.Done()

@@ -212,9 +212,9 @@ type AppearanceRecord struct {
 	Pages            int               `json:"pages"`
 	FolioSheetSHA256 string            `json:"folio_sheet_sha256"`
 	Gates            map[string]string `json:"gates"`
-	// Assembly is primary, reused (the primary's rewrite applied to this
-	// appearance's concatenated prints) or full with the first difference
-	// that refused the reuse.
+	// Assembly is primary, "reused <appearance>" (that appearance's full
+	// assembly rewrite applied to this appearance's concatenated prints) or
+	// full with the first difference that refused the reuse.
 	Assembly string `json:"assembly"`
 	// Seconds are cumulative step times of this appearance's assembly.
 	Seconds map[string]float64 `json:"seconds,omitempty"`
