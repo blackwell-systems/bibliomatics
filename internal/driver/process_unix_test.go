@@ -4,6 +4,7 @@ package driver
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -37,9 +38,14 @@ func TestCloseKillsTheProcessGroup(t *testing.T) {
 		t.Fatalf("helper group %d, want %d", pgid, b.PID())
 	}
 	b.Close()
-	// The helper is orphaned and reaped by init once killed.
+	// The killed helper is orphaned; it is gone once reaped, or a zombie
+	// where nothing reaps orphans (some containers).
 	for i := 0; i < 100; i++ {
 		if err := syscall.Kill(helper, 0); err == syscall.ESRCH {
+			return
+		}
+		if out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(helper)).Output(); err == nil &&
+			strings.HasPrefix(strings.TrimSpace(string(out)), "Z") {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
