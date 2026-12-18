@@ -129,6 +129,11 @@ new key) and pruned by age and size.
 * **Equivalence:** tests require reports identical to uncached runs for equal
   and differing pages; the acceptance alternates cached and uncached runs.
 
+*As built (ecdd272):* page digests (`visual --reference-cache`) and the
+edition snapshot (`pdf-compare --reference-cache`) are cached. The object
+graph is not, because no command compares object graphs yet, and entries
+are not pruned: delete the cache directory to reclaim space.
+
 ### 4. Parallel raster comparison with memory admission
 
 Split the pages into ranges and give them to a bounded pool; each worker
@@ -149,6 +154,13 @@ platform, configurable (`--workers`).
   identical reports for 1 and N workers, and a fault in one range fails the
   run.
 
+*As built (1a24a9e):* the first range always runs, so the comparison
+progresses without adding memory use; a second or later range starts only
+at or below `--memory-admit-at` (`normal` or `warning`) and never at
+critical pressure, so sustained critical pressure runs ranges one at a time
+instead of failing the run. Without a pressure signal ranges run one at a
+time.
+
 ### 5. Concurrent edition audits with bounded memory
 
 Run the per-appearance gates (preflight, edition comparison, object
@@ -163,6 +175,12 @@ largest measured footprint is `qpdf --json` at about 250 MB on 2,021 pages.
 * **Equivalence:** each gate's report is produced by the same code on the
   same files; only the scheduling changes. The acceptance compares reports
   with those of a sequential run.
+
+*As built (b03486f):* `appearances render` runs its preflight and edition
+gates concurrently (`--gate-workers`, default 2) with the admission of item
+4; it has no object comparison or audit gates. Results are recorded in the
+sequential order once every gate has ended, a failed gate does not stop the
+others, and a render interrupted during its gates publishes nothing.
 
 ### 6. Targeted verification during development
 

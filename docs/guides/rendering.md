@@ -502,8 +502,9 @@ margin-box paint, scoped custom properties, `@import`, background images,
    rendered separately, any refusal reason and every gate result. A gate not
    run is reported as `not-run`, never as passed. A failed gate keeps the
    outputs (the manifest does not pass and `verify` refuses it); a render
-   interrupted while its gates run publishes nothing, removes every output
-   and records each gate that could not start as failed.
+   interrupted while its gates run publishes nothing (it removes the
+   outputs it produced, before they replace any earlier ones) and records
+   each gate that could not start as failed.
 
 `appearances verify --config ... --manifest ...` re-checks a manifest
 without rendering, failing closed: every listed output must exist with its
