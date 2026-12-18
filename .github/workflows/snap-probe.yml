@@ -28,6 +28,11 @@ on:
       targets:
         description: Target fragments to report, comma-separated
         default: '_footnotedef_10,_footnotedef_23'
+      control:
+        description: "Control: 'digits' (the units acceptance's digits control) or 'plain' (the monolithic fixture)"
+        type: choice
+        options: ['digits', 'plain']
+        default: 'digits'
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
       CHROME_VERSION: ${{ inputs.chrome }}
       PROBES: ${{ inputs.probes }}
       TARGETS: ${{ inputs.targets }}
+      CONTROL: ${{ inputs.control }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -69,11 +75,12 @@ jobs:
           mkdir build
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
           CGO_ENABLED=0 go build -trimpath -o build/driverprobe ./examples/pagination/driverprobe
-      - name: Build the digits control as the units acceptance does
+      - name: Build the control as the units acceptance does
         run: |
           mkdir build/units
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" \
             --chapters "$CHAPTERS" --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic "$@"; }
+          if [ "$CONTROL" = plain ]; then bench --out build/units/digits-control; exit 0; fi
           bench --out build/units/x-control --xrefs pages
           target=$(cd examples/pagination && python3 -c "import xrefs; from fixture import SHAPES; print(xrefs.shape($CHAPTERS, SHAPES[$CHAPTERS])[1])")
           page=$(pdfinfo -dests build/units/x-control/run0/book.pdf | awk -v a=":0023unit-$target\"" 'index($0, a) {print $1; exit}')
