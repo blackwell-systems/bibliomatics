@@ -66,6 +66,11 @@ on:
         type: choice
         options: ['1', '2', '3', '4']
         default: '2'
+      measure_targets:
+        description: units experiments - diagnostic, record every destination target's position on its page
+        type: choice
+        options: ['0', '1']
+        default: '0'
       units_profile:
         description: units-driver only - run just the cold, unchanged and grow builds (a timing profile, not the acceptance)
         type: choice
@@ -985,6 +990,7 @@ jobs:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
+      MEASURE: ${{ inputs.measure_targets == '1' && '1' || '' }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -1018,7 +1024,7 @@ jobs:
           viewer=examples/pagination/renderers/11.6.1/node_modules/@vivliostyle/viewer/lib
           accept() { python3 examples/pagination/units_appearances_acceptance.py --browser "$CHROME" --viewer-lib "$viewer" \
             --renderer examples/pagination/renderers/11.6.1/node_modules --workspace build/ua/ws --scale "$SCALE" \
-            --chapters "$CHAPTERS" --workers "$WORKERS" "$@"; }
+            --chapters "$CHAPTERS" --workers "$WORKERS" ${MEASURE:+--measure-targets} "$@"; }
           status=0
           accept --out build/ua/cold || status=1
           accept --out build/ua/grow --edit grow || status=1
@@ -1072,6 +1078,7 @@ jobs:
     env:
       UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested heading-view anchor-break
       PROFILE: ${{ inputs.units_profile }}
+      MEASURE: ${{ inputs.measure_targets == '1' && '1' || '' }}
       BROWSERS: ${{ inputs.unit_browsers }}
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
@@ -1114,7 +1121,7 @@ jobs:
             local s=$?; echo "$(date -u +%T) bench exit $s"; return $s; }
           accept() { echo "$(date -u +%T) accept $*"; python3 examples/pagination/units_acceptance.py --viewer-lib "$viewer" \
             --browser "$CHROME" --workspace build/units/ws --chapters "$CHAPTERS" --workers "$WORKERS" --browsers "$BROWSERS" \
-            --unit-timeout 300 "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
+            --unit-timeout 300 ${MEASURE:+--measure-targets} "$@"; local s=$?; echo "$(date -u +%T) accept exit $s"; return $s; }
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1

@@ -49,6 +49,7 @@ def main():
                         help="the control uses the page-number cross-reference design (declares its page references)")
     parser.add_argument("--units-design", default="", help="the control's PL3 unit designs (comma-separated)")
     parser.add_argument("--max-iterations", type=int, default=4)
+    parser.add_argument("--measure-targets", action="store_true", help="diagnostic: record destination target positions")
     parser.add_argument("--expect-fallback", action="store_true",
                         help="require a recorded monolithic fallback instead of a units build")
     parser.add_argument("--expect-refusal", help="require units render to refuse with this message")
@@ -65,7 +66,8 @@ def main():
                   running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                   render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
                               output="units.pdf", cache="cache", port=args.port,
-                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations))
+                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations,
+                              measure_targets=args.measure_targets))
     if args.xrefs == "pages":
         config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
     config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))

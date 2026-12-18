@@ -59,6 +59,9 @@ type RenderConfig struct {
 	// sensitive render or extra assembly starts: normal (the default) or
 	// warning (critical still waits).
 	MemoryAdmitAt string `json:"memory_admit_at,omitempty"`
+	// MeasureTargets (diagnostic, off by default) records every destination
+	// target's position on its page in the page maps.
+	MeasureTargets bool `json:"measure_targets,omitempty"`
 }
 
 // defaults fills and checks the render settings; with appearances, each
@@ -666,7 +669,13 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// intermediate reconciliation round does not evict a unit's final render.
 	// Each render also records which pages print the folio box (see
 	// pageMap), beside its cache entry; a cache entry without it renders again.
-	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, positionsScript)
+	// The destination-target measurement is a diagnostic, off by default: it
+	// applies the viewer's print rules to page containers before the print.
+	measure := "() => null"
+	if rc.MeasureTargets {
+		measure = positionsScript
+	}
+	inspectFolios := fmt.Sprintf(inspectScript, fmt.Sprintf(folioScript, box), impactScript, measure)
 	var batch func(jobs []job, force bool) (map[string]unitResult, error)
 	// complete reads a cached render's page map and, for a Set render, the
 	// set record and every appearance's PDF; anything missing is an error.
