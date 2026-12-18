@@ -50,12 +50,15 @@ alike, after the cross-reference design and before an edit.
   ``[href^=...]`` rule inside ``#toc:has(...)``) skip or restyle entries that
   link into other units: they must match as in the edition after units
   rewrite cross-unit links.
+* ``href-nested``: the same contents numbering, with the entries to skip
+  chosen by ``:has(> a[href^=...])`` and ``[href$=...]`` selectors nested in
+  ``:is()`` and ``:not()``.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
-           "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule")
+           "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule", "href-nested")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -167,6 +170,13 @@ HREF_RULE_CSS = """
 #toc:has(a[href="#unit-5"]) li:has(> a[href^="#_sector_"]) > a { color: #8a3b12; }
 """
 
+HREF_NESTED_CSS = """
+/* PL3 design: contents rules with href selectors nested in :is() and :not() */
+#toc li { counter-increment: tocentry; }
+#toc li > a::before { content: counter(tocentry) " "; }
+#toc :is(li:has(> a[href^="#unit-6"]), li:not(:has(> a[href*="sector"])):has(> a[href$="-2" s])) { counter-increment: none; }
+"""
+
 
 def lookup_source(chapters, k):
     """A lookup list for chapter ``k``: chapters in other parts and its own."""
@@ -216,6 +226,8 @@ def apply(path, names):
         css += LOOKUP_CSS
     if "href-rule" in names:
         css += HREF_RULE_CSS
+    if "href-nested" in names:
+        css += HREF_NESTED_CSS
     if "long-ids" in names:
         text = text.replace(":toclevels: 1\n", ":toclevels: 1\n:tbk-index-anchors: section\n", 1)
         lines = text.split("\n")
@@ -256,7 +268,7 @@ def config(names):
         out["book_counters"] = ["chapter", "appendix"]
     if "lookup-index" in names:
         out["page_references"] = [".lookup-index .ulist li a::after", "a.ixref::after"]
-    if "href-rule" in names:
+    if "href-rule" in names or "href-nested" in names:
         out["local_counters"] = ["station", "tocentry"]
     return out
 

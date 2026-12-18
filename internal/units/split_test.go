@@ -187,8 +187,11 @@ a.xref::after { content: " (" target-counter(attr(href url), page) ")"; }
 	}
 	edition := strings.Replace(converted, `<p>See <span class="pageref">`,
 		`<div class="lookup"><ul class="list"><li><a href="#unit-1">U1</a></li><li><a href="#unit-0">here</a></li></ul></div><p>See <a class="xref" href="#unit-1">x</a> <span class="pageref">`, 1)
-	if !usesHrefSelectors([]string{css}) || usesHrefSelectors([]string{"a[hreflang] { color: red; }"}) {
-		t.Fatal("href selector detection")
+	if uses, err := usesHrefSelectors([]string{css}); !uses || err != nil {
+		t.Fatal("href selector detection", err)
+	}
+	if uses, err := usesHrefSelectors([]string{"a[hreflang] { color: red; }"}); uses || err != nil {
+		t.Fatal("hreflang taken for href", err)
 	}
 	prepared, err := PrepareEdition(edition, refs, true)
 	if err != nil {
@@ -219,7 +222,68 @@ a.xref::after { content: " (" target-counter(attr(href url), page) ")"; }
 		!strings.Contains(text, `x<span class="tbk-ref-after"> (<span class="tbk-ref-page">7</span>)</span></a>`) {
 		t.Fatal(err, shown, text)
 	}
-	if got := rewriteHrefSelectors(css); !strings.Contains(got, `li:has(> a[data-tbk-href="#unit-1"])`) || strings.Contains(got, "[href") {
-		t.Fatal(got)
+	if got, err := rewriteHrefSelectors(css); err != nil || !strings.Contains(got, `li:has(> a[data-tbk-href="#unit-1"])`) || strings.Contains(got, "[href") {
+		t.Fatal(got, err)
+	}
+}
+
+// The href rewrite walks CSS tokens: only attribute selectors on href in
+// selector preludes change (any operator and flag, nested in :is(),
+// :where(), :not() and :has(), inside @media and @supports); declarations,
+// strings, comments and other at-rules are copied; a selector on href that
+// the units engine cannot evaluate is refused.
+func TestRewriteHrefSheet(t *testing.T) {
+	css := `/* a [href] in a comment */
+@import url("base.css");
+a[href="#x"], a[ href ^= "#pre-" i ] { color: red; content: attr(href); }
+li:has(> a[href$='-end' s]):not([href*="mid"]) > :is(a[href~=word], b[href|=en]):where([HREF]) { color: blue; }
+#toc:has(a[href="#y"]) li:has(> a[href^="#x"]) { counter-increment: none; }
+@media print { @supports (display: grid) { .x a[href]::after { content: " " target-counter(attr(href url), page); } } }
+@page { @top-center { content: "[href]"; } }
+@font-face { font-family: "F[href]"; src: url(f.woff2); }
+a[title="see [href]"], a[hreflang], a[data-href] { color: green; }
+.q::after { content: "a[href=1]"; }
+`
+	got, err := rewriteHrefSelectors(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`a[data-tbk-href="#x"], a[ data-tbk-href ^= "#pre-" i ] { color: red; content: attr(href); }`,
+		`li:has(> a[data-tbk-href$='-end' s]):not([data-tbk-href*="mid"]) > :is(a[data-tbk-href~=word], b[data-tbk-href|=en]):where([data-tbk-href])`,
+		`#toc:has(a[data-tbk-href="#y"]) li:has(> a[data-tbk-href^="#x"]) { counter-increment: none; }`,
+		`.x a[data-tbk-href]::after { content: " " target-counter(attr(href url), page); }`,
+		`@page { @top-center { content: "[href]"; } }`, `font-family: "F[href]"`, `/* a [href] in a comment */`,
+		`a[title="see [href]"], a[hreflang], a[data-href] { color: green; }`, `content: "a[href=1]";`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s in\n%s", want, got)
+		}
+	}
+	// The rewritten selectors are evaluable and keep their meaning.
+	doc := `<html><body><div id="toc"><ul><li><a href="u.html#y" data-tbk-href="#y">Y</a></li><li><a href="u.html#xa" data-tbk-href="#xa">X</a></li></ul></div></body></html>`
+	sel, ok := parseSelector(`#toc:has(a[data-tbk-href="#y"]) li:has(> a[data-tbk-href^="#x"])`)
+	if !ok {
+		t.Fatal("unparsed")
+	}
+	matched := 0
+	for _, sp := range spans(doc) {
+		if sel.matches(sp.chain) {
+			matched++
+		}
+	}
+	if matched != 1 {
+		t.Fatal(matched)
+	}
+	// Unevaluable (a dynamic pseudo-class, a namespace prefix) or broken.
+	for _, bad := range []string{"a[href]:hover { color: red; }", "a[ns|href] { color: red; }", "a[*|href] { color: red; }",
+		"a[href] { color: red;", `a[href="x] { }`} {
+		if _, err := rewriteHrefSelectors(bad); err == nil {
+			t.Fatal("rewrote", bad)
+		}
+	}
+	// A sheet that never names href is not refused for syntax it does not use.
+	if uses, err := usesHrefSelectors([]string{"p { color: red"}); uses || err != nil {
+		t.Fatal(uses, err)
 	}
 }

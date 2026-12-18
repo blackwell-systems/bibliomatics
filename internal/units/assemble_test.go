@@ -389,6 +389,10 @@ func TestAssembleBuildsTheOutline(t *testing.T) {
 	if n, _ := number(first["/Count"]); n != 1 {
 		t.Fatal(first)
 	}
+	twice := []OutlineItem{{Title: "One", Anchor: "a0"}, {Title: "Again", Anchor: "a0"}}
+	if _, err := assemble(units, filepath.Join(dir, "y.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, twice); err == nil {
+		t.Fatal("assembled two outline entries for one destination")
+	}
 	missing := []OutlineItem{{Title: "Gone", Anchor: "z9"}}
 	if _, err := assemble(units, filepath.Join(dir, "x.pdf"), "http://localhost:9/vivliostyle/book.html", dir, true, nil, missing); err == nil {
 		t.Fatal("assembled an outline entry without a destination")

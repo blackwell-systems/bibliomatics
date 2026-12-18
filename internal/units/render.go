@@ -478,7 +478,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	for _, s := range doc.Sheets {
 		sheetTexts = append(sheetTexts, s.Text)
 	}
-	keepHref := usesHrefSelectors(sheetTexts)
+	keepHref, err := usesHrefSelectors(sheetTexts)
+	if err != nil {
+		return nil, err
+	}
 	source, err := PrepareEdition(doc.HTML, refs, keepHref)
 	if err != nil {
 		return nil, err
@@ -488,7 +491,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return nil, err
 	}
 	if keepHref {
-		overrides = rewriteHrefSelectors(overrides)
+		if overrides, err = rewriteHrefSelectors(overrides); err != nil {
+			return nil, fmt.Errorf("unit style sheet: %w", err)
+		}
 		m.Gates["href_selectors"] = "kept"
 	}
 	// Unit stylesheets: the edition's own, then the folio removal and, for
@@ -591,7 +596,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if b, ok := served[key]; ok {
 				text = string(b)
 			}
-			served[key] = []byte(rewriteHrefSelectors(text))
+			rewritten, err := rewriteHrefSelectors(text)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", s.Href, err)
+			}
+			served[key] = []byte(rewritten)
 		}
 		unitOverlay = served
 	}

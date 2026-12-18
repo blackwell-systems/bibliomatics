@@ -250,6 +250,11 @@ func Check(c *Config) (*Report, error) {
 			continue
 		}
 		sheets = append(sheets, sheetRules{href: s.Href, rules: rules})
+		// Rules keyed on href values are served to unit renders rewritten
+		// to the kept original href; each must be rewritten and evaluable.
+		if _, err := usesHrefSelectors([]string{s.Text}); err != nil {
+			refuse("href-selectors", "%s: %v", s.Href, err)
+		}
 	}
 	if strings.Contains(strings.ToLower(doc.HTML), "<style") {
 		refuse("stylesheet", "style elements are not checked; convert with linked stylesheets (linkcss)")

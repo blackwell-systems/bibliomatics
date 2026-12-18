@@ -426,6 +426,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 			}
 			return n
 		}
+		used := map[string]string{} // destination -> the entry that points to it
 		var build func(items []OutlineItem, parent string) ([]string, error)
 		build = func(items []OutlineItem, parent string) ([]string, error) {
 			refs := make([]string, len(items))
@@ -437,6 +438,11 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 				if err != nil {
 					return nil, err
 				}
+				// Entries map one to one onto the edition's destinations.
+				if other, dup := used[dest]; dup {
+					return nil, fmt.Errorf("outline entries %q and %q point to the same destination %s", other, it.Title, it.Anchor)
+				}
+				used[dest] = it.Title
 				d := dict{"/Title": "u:" + it.Title, "/Dest": "/" + dest, "/Parent": parent}
 				if i > 0 {
 					d["/Prev"] = refs[i-1]

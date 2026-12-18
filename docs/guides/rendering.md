@@ -331,7 +331,12 @@ the global page of its target. When the edition's style sheets select on
 every `href` is also kept as `data-tbk-href` and unit renders are served
 those style sheets with the selectors on `data-tbk-href`, so rules match as
 in the edition although cross-unit links are rewritten (`href_selectors`
-in the manifest gates). The document outline is built from the renderer's
+in the manifest gates). The rewrite walks the style sheets as CSS tokens
+and changes only attribute selectors on `href` in selector preludes (any
+operator and flag, nested in `:is()`, `:where()`, `:not()` or `:has()`,
+inside `@media`, `@supports` and similar blocks); declarations such as
+`attr(href)` keep the rewritten `href`. `units check` refuses a style sheet
+whose `href` selectors it cannot evaluate (`href-selectors`). The document outline is built from the renderer's
 own table of contents, read from one extra cached render of the front
 unit's text with its links made local again in the viewer's book mode, and
 points to the edition's destinations. Every output must contain the

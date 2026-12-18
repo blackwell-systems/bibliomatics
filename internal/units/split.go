@@ -489,25 +489,28 @@ func replaceIndexed(re *regexp.Regexp, s string, f func(start int, groups []stri
 	return b.String()
 }
 
-// hrefSelector is an attribute selector on href in style sheet text.
-var hrefSelector = regexp.MustCompile(`\[(\s*)href(\s*(?:[~|^$*]?=|\]))`)
-
-// usesHrefSelectors reports whether any style sheet selects on href values.
-func usesHrefSelectors(sheets []string) bool {
+// usesHrefSelectors reports whether any style sheet selects on href
+// values, and refuses (an error) one whose href selectors cannot be
+// rewritten and evaluated (see rewriteHrefSheet).
+func usesHrefSelectors(sheets []string) (bool, error) {
+	uses := false
 	for _, s := range sheets {
-		if hrefSelector.MatchString(s) {
-			return true
+		rw, err := rewriteHrefSheet(s)
+		if err != nil {
+			if strings.Contains(strings.ToLower(s), "href") {
+				return false, err
+			}
+			continue // Nothing to rewrite in a sheet that never names href.
 		}
+		uses = uses || rw.selectors > 0
 	}
-	return false
+	return uses, nil
 }
 
-// rewriteHrefSelectors makes every attribute selector on href select on
-// data-tbk-href, the original href that PrepareEdition keeps, so rules keep
-// matching what they match in the edition after units rewrite cross-unit
-// links. Rule order and specificity are unchanged.
-func rewriteHrefSelectors(css string) string {
-	return hrefSelector.ReplaceAllString(css, "[${1}data-tbk-href${2}")
+// rewriteHrefSelectors is rewriteHrefSheet's text.
+func rewriteHrefSelectors(css string) (string, error) {
+	rw, err := rewriteHrefSheet(css)
+	return rw.text, err
 }
 
 // PrepareEdition adds what units need to the converted edition before it is

@@ -1023,12 +1023,13 @@ jobs:
           # Declared page reference forms in a middle part, and contents rules keyed on href values.
           accept --out build/ua/d-lookup-index --workspace build/ua/ws-lookup-index --units-design lookup-index || status=1
           accept --out build/ua/d-href-rule --workspace build/ua/ws-href-rule --units-design href-rule || status=1
+          accept --out build/ua/d-href-nested --workspace build/ua/ws-href-nested --units-design href-nested || status=1
           exit "$status"
       - name: Summarize and require every gate
         if: always()
         run: |
           cd build/ua
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule; do
+          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
               assembly: [.manifest.appearances[]? | "\(.name): \(.assembly)"],
@@ -1037,7 +1038,7 @@ jobs:
               failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
           done
           failed=0
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
+          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -1060,7 +1061,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
-      UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule
+      UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested
       BROWSERS: ${{ inputs.unit_browsers }}
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
