@@ -64,6 +64,9 @@ type BatchStage struct {
 	Command        []string `json:"command"`
 	Identity       string   `json:"identity"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty"`
+	// Produce, set only by Go callers, writes the output in-process (see
+	// Request.Produce); Command then only describes the producer.
+	Produce func(ctx context.Context, output string) error `json:"-"`
 }
 
 type StageResult struct {
@@ -359,7 +362,7 @@ func prepareBatch(root workspace.Root, plan BatchPlan, opts BatchOptions) (prepa
 				command[k] = strings.ReplaceAll(command[k], "{port}", strconv.Itoa(p.port))
 			}
 		}
-		p.request = Request{Inputs: append([]string(nil), s.Inputs...), OptionalInputs: append([]string(nil), s.OptionalInputs...), Output: s.Output, Command: command, Identity: s.Identity, Force: opts.Force}
+		p.request = Request{Inputs: append([]string(nil), s.Inputs...), OptionalInputs: append([]string(nil), s.OptionalInputs...), Output: s.Output, Command: command, Identity: s.Identity, Force: opts.Force, Produce: s.Produce}
 		for _, j := range deps[i] {
 			p.request.Inputs = append(p.request.Inputs, plan.Stages[j].Output)
 		}

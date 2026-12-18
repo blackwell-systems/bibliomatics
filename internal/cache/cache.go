@@ -25,6 +25,11 @@ type Request struct {
 	Command        []string
 	Identity       string
 	Force          bool
+	// Produce, when set, writes the output in this process instead of running
+	// Command, which then only describes the producer in the cache key (it
+	// still needs exactly one {output} placeholder). Produce receives the
+	// staged path; the result is published like a command's.
+	Produce func(ctx context.Context, output string) error
 	// process, when set, receives what the command's process ownership did.
 	process *processRecord
 }
@@ -282,17 +287,23 @@ func render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 	}
 	defer os.RemoveAll(stage)
 	staged := filepath.Join(stage, filepath.Base(output))
-	args := make([]string, len(req.Command))
-	for i, s := range req.Command {
-		args[i] = strings.ReplaceAll(s, "{output}", staged)
-	}
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-	configureRenderProcess(cmd)
-	cmd.Dir = string(root)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	if e = runOwned(cmd, req.process); e != nil {
-		return false, e
+	if req.Produce != nil {
+		if e = req.Produce(ctx, staged); e != nil {
+			return false, e
+		}
+	} else {
+		args := make([]string, len(req.Command))
+		for i, s := range req.Command {
+			args[i] = strings.ReplaceAll(s, "{output}", staged)
+		}
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		configureRenderProcess(cmd)
+		cmd.Dir = string(root)
+		cmd.Stdout = stdout
+		cmd.Stderr = stderr
+		if e = runOwned(cmd, req.process); e != nil {
+			return false, e
+		}
 	}
 	if e = ctx.Err(); e != nil {
 		return false, e

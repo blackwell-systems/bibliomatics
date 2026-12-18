@@ -473,8 +473,6 @@ func TestPlanDetachedChildOwnership(t *testing.T) {
 	}
 }
 
-var _ = errors.New
-
 func TestPlanStopsADoubleForkedSetsidDescendant(t *testing.T) {
 	if !groupsSupported {
 		t.Skip("process groups are unavailable")
@@ -542,5 +540,32 @@ func TestPlanAbortLevel(t *testing.T) {
 	if _, err := RunBatch(context.Background(), root, plan("severe", "copy"), 1, true, io.Discard); err == nil ||
 		!strings.Contains(err.Error(), "abort_level") {
 		t.Fatal(err)
+	}
+}
+
+func TestPlanInProcessProducer(t *testing.T) {
+	root, _ := scheduleFixture(t)
+	calls := 0
+	produce := func(ctx context.Context, output string) error {
+		calls++
+		return os.WriteFile(output, []byte("unit"), 0600)
+	}
+	plan := BatchPlan{SchemaVersion: 1, Classes: map[string]BatchClass{"tabs": {Limit: 1}}, Stages: []BatchStage{
+		{ID: "unit", Class: "tabs", Inputs: []string{"source"}, Output: "build/unit.pdf", Identity: "driver=d0",
+			Command: []string{"bibliomatics-driver", "unit", "{output}"}, Produce: produce},
+	}}
+	for i, want := range []string{"rendered", "cache-hit"} {
+		report, err := RunBatch(context.Background(), root, plan, 1, false, io.Discard)
+		if err != nil || report.Stages[0].Status != want || calls != 1 {
+			t.Fatal(i, report, err, calls)
+		}
+	}
+	plan.Stages[0].Produce = func(context.Context, string) error { return errors.New("layout failed") }
+	report, err := RunBatch(context.Background(), root, plan, 1, true, io.Discard)
+	if err == nil || report.Stages[0].Status != "failed" || !strings.Contains(report.Stages[0].Error, "layout failed") {
+		t.Fatal(report, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(string(root), "build/unit.pdf")); string(b) != "unit" {
+		t.Fatal("a failed producer replaced the published output")
 	}
 }
