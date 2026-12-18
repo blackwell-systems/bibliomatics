@@ -60,13 +60,16 @@ alike, after the cross-reference design and before an edit.
   each followed by an empty index anchor, so that some anchor falls exactly
   where a line, and a page, breaks; every occurrence's page in the print
   index must equal the control's.
+* ``trim``: a different page size and margins (170 mm by 240 mm, unequal
+  margins), so that every destination's exact position is checked under a
+  second page geometry.
 """
 
 import edits
 
 DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade", "excluded", "appendix",
            "appendix-inert", "long-ids", "index-link", "lookup-index", "href-rule", "href-nested",
-           "heading-view", "anchor-break")
+           "heading-view", "anchor-break", "trim")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -190,6 +193,11 @@ HEADING_VIEW_CSS = """
 h1 a, h2 a { font-size: 160%; line-height: 1.6; }
 """
 
+TRIM_CSS = """
+/* PL3 design: a second page geometry */
+@page { size: 170mm 240mm; margin: 21mm 17mm 24mm; }
+"""
+
 ANCHOR_BREAK_SENTENCES = 400
 
 
@@ -285,6 +293,8 @@ def apply(path, names):
         css += IMPACT_CSS
     if "after-cascade" in names:
         css += AFTER_CASCADE_CSS
+    if "trim" in names:
+        css += TRIM_CSS
     style.write_text(css)
 
 

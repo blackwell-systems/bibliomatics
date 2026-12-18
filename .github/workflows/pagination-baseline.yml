@@ -1076,7 +1076,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
-      UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested heading-view anchor-break
+      UNIT_DESIGNS: folios first strings counters index-page after-cascade excluded appendix appendix-inert long-ids index-link lookup-index href-rule href-nested heading-view anchor-break trim
       PROFILE: ${{ inputs.units_profile }}
       MEASURE: ${{ inputs.measure_targets == '1' && '1' || '' }}
       BROWSERS: ${{ inputs.unit_browsers }}
