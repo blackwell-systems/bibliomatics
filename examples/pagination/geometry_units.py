@@ -220,6 +220,18 @@ def timing(report, themes, transforms):
         for kind, seconds in geometry.hook_totals(unit["events"]).items():
             hook[kind] = hook.get(kind, 0) + seconds
     units = {t: r["seconds"] for t, r in report["units"].items()}
+    # Marginal cost of re-rendering one changed unit in every appearance:
+    # one PL4 final render against one plain final render per theme.
+    per_unit = []
+    for i, u in enumerate(report["pl4"]["units"]):
+        events = report["pl4"]["hooks"][u["unit"]]["events"]
+        per_unit.append(dict(
+            unit=i, pages=u["length"], pl4_seconds=u["seconds"],
+            pl4_phases=u["render"].get("phase_seconds"),
+            prints={e["name"].split(":", 1)[1]: e["ms"] / 1000 for e in events if e["name"].startswith("print:")},
+            separate_seconds={t: report["units"][t]["units"][i]["seconds"] for t in themes}))
+    for row in per_unit:
+        row["separate_total"] = sum(row["separate_seconds"].values())
     pl4_assembly = sum(a["seconds"] for a in report["pl4"]["assembly"].values())
     return dict(
         monolithic={t: stage(report["controls"][t])["seconds"] for t in themes},
@@ -228,7 +240,10 @@ def timing(report, themes, transforms):
         units_wall={t: r["units_wall_seconds"] for t, r in report["units"].items()},
         pl4_units=report["pl4"]["seconds"] + pl4_assembly, pl4_units_build=report["pl4"]["seconds"],
         pl4_units_wall=report["pl4"]["units_wall_seconds"], pl4_extra_assembly=pl4_assembly,
-        pl4_unit_hook_seconds=hook)
+        pl4_unit_hook_seconds=hook, per_unit=per_unit,
+        changed_unit_mean=dict(pl4=sum(r["pl4_seconds"] for r in per_unit) / len(per_unit),
+                               separate=sum(r["separate_total"] for r in per_unit) / len(per_unit)),
+        assembly_per_appearance={t: a["seconds"] for t, a in report["pl4"]["assembly"].items()})
 
 
 if __name__ == "__main__":

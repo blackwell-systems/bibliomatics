@@ -214,10 +214,11 @@ def raster_diff(reference, candidate, scratch, dpi, batch=50):
 
 
 # Fields that differ between any two renders: timestamps, the trailer file
-# identifier and the browser's DOM node identifiers in the structure tree.
+# identifier and the browser's DOM node identifiers in the structure tree
+# (prefixed per unit in assembled PDFs, see tagging.py).
 VOLATILE = [(re.compile(rb"/(CreationDate|ModDate) \(D:[^)]*\)"), rb"/\1 (D:)"),
             (re.compile(rb"/ID \[<[0-9a-f]+><[0-9a-f]+>\]"), rb"/ID [<>]"),
-            (re.compile(rb"\(node[0-9]+\)"), rb"(node)")]
+            (re.compile(rb"\((?:u[0-9]+-)?node[0-9]+\)"), rb"(node)")]
 
 
 def structure_diff(reference, candidate, scratch):
