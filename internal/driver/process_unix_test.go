@@ -95,3 +95,27 @@ func freePort(t *testing.T) int {
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port
 }
+
+// The layout wait ends only once the viewer's body reports status complete
+// and is not aria-busy, and reports a body that never settles by name.
+func TestRenderWaitsForViewerStatus(t *testing.T) {
+	doc, viewer := t.TempDir(), t.TempDir()
+	entry := filepath.Join(doc, "book.html")
+	if err := os.WriteFile(entry, []byte("<p>x</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := fakeLaunch(t, "viewer-settles")
+	_, err := Render(context.Background(), b, Options{Entry: entry, Port: freePort(t), ViewerLib: viewer, Timeout: time.Minute})
+	b.Close()
+	var ce *CrashError
+	if !errors.As(err, &ce) || ce.Stage != "extract" || !strings.Contains(ce.Output, "after 4 body polls") {
+		t.Fatalf("the layout wait did not end exactly when the body settled: %v", err)
+	}
+	b = fakeLaunch(t, "viewer-stuck")
+	defer b.Close()
+	_, err = Render(context.Background(), b, Options{Entry: entry, Port: freePort(t), ViewerLib: viewer, Timeout: 2 * time.Second})
+	var se *ViewerStatusError
+	if !errors.As(err, &se) || se.Stage != "layout" || se.Status != "loading" || se.Busy != "true" {
+		t.Fatalf("want a ViewerStatusError naming the stuck status, got %v", err)
+	}
+}

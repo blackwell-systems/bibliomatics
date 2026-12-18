@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -51,7 +52,7 @@ func fakeBrowser(mode string) {
 			Method string `json:"method"`
 		}
 		_ = json.Unmarshal(raw[:len(raw)-1], &m)
-		if strings.HasPrefix(mode, "crash") {
+		if strings.HasPrefix(mode, "crash") || strings.HasPrefix(mode, "viewer") {
 			fakeTab(out, mode, raw)
 			continue
 		}
@@ -158,6 +159,10 @@ func fakeTab(out *os.File, mode string, raw []byte) {
 	case "Runtime.evaluate":
 		result = map[string]any{"result": map[string]any{"value": ""}}
 		evaluations++
+		if strings.HasPrefix(mode, "viewer") {
+			fakeViewerStatus(out, mode, raw, m.ID, send)
+			return
+		}
 	}
 	send(map[string]any{"id": m.ID, "result": result})
 	if m.Method == "Browser.close" {
@@ -177,4 +182,35 @@ func fakeTab(out *os.File, mode string, raw []byte) {
 			os.Exit(1)
 		}
 	}
+}
+
+var bodyPolls int
+
+// fakeViewerStatus answers the layout wait for the viewer modes: readyState
+// is "complete" at once; the body reports status loading and aria-busy for
+// three polls and then complete ("viewer-settles", after which the next
+// script crashes the tab so the render ends) or never ("viewer-stuck").
+func fakeViewerStatus(out *os.File, mode string, raw []byte, id int64, send func(any)) {
+	text := string(raw)
+	value := any("")
+	switch {
+	case strings.Contains(text, "data-vivliostyle-viewer-status"):
+		bodyPolls++
+		value = map[string]any{"status": "loading", "busy": "true"}
+		if mode == "viewer-settles" && bodyPolls > 3 {
+			value = map[string]any{"status": "complete", "busy": "null"}
+		}
+	case strings.Contains(text, "coreViewer.readyState"):
+		value = "complete"
+	default:
+		if mode == "viewer-settles" {
+			os.Stderr.WriteString(fmt.Sprintf("[fake:FATAL] Received signal 11 after %d body polls\n", bodyPolls))
+			os.Stdout.Close()
+			os.Stderr.Close()
+			send(map[string]any{"id": id, "result": map[string]any{"result": map[string]any{"value": ""}}})
+			send(map[string]any{"method": "Inspector.targetCrashed", "sessionId": "S1", "params": map[string]any{}})
+			return
+		}
+	}
+	send(map[string]any{"id": id, "result": map[string]any{"result": map[string]any{"value": value}}})
 }

@@ -244,6 +244,17 @@ Chrome's crash line (for example `Received signal 11 SEGV_MAPERR`). The tab
 is closed with a bounded wait; other renders on the same browser continue
 while the browser runs. There are no automatic retries; callers decide.
 
+Layout is complete, and a print may start, only when `coreViewer.readyState`
+is `complete` and the viewer application's `<body>` reports
+`data-vivliostyle-viewer-status="complete"` without `aria-busy="true"`.
+The viewer updates those attributes through an observable that notifies
+100 ms after changes stop, so they can trail `readyState`; a body printed
+while still `aria-busy` is tagged as an extra `/NonStruct` level. The CLI
+polls once a second and so always saw the settled body. The driver waits
+for that condition (polling, on the render's deadline) after layout and
+before every print, the per-appearance prints of a set included, and
+fails with a `*ViewerStatusError` naming the status it was stuck at.
+
 ## Browser and renderer pinning
 
 * The driver drives **Chrome for Testing** at a pinned version. Other

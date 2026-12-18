@@ -374,6 +374,9 @@ func Render(ctx context.Context, b *Browser, o Options) (_ *Result, err error) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+	if err := p.waitViewerSettled("layout"); err != nil {
+		return nil, err
+	}
 	lap("layout")
 	setStage("extract")
 	if e := p.firstError(); e != "" {
@@ -463,6 +466,10 @@ func printPDF(p *page) ([]byte, error) { return printPDFTimed(p, func(string) {}
 // printPDFTimed is printPDF reporting the end of each step (fonts, print,
 // read) to phase.
 func printPDFTimed(p *page, phase func(string)) ([]byte, error) {
+	if err := p.waitViewerSettled("print"); err != nil {
+		return nil, err
+	}
+	phase("settle")
 	if err := p.evaluate(`document.fonts.ready.then(() => true)`, true, nil); err != nil {
 		return nil, err
 	}
@@ -506,4 +513,49 @@ func printPDFTimed(p *page, phase func(string)) ([]byte, error) {
 	}
 	phase("read")
 	return pdf, nil
+}
+
+// viewerStatusScript reads the viewer application's own status from its
+// <body>: the pinned viewer (2.47.2, index.html) binds
+// data-vivliostyle-viewer-status to its state ("loading", "interactive",
+// "complete") and aria-busy to status == "loading" through an observable
+// that only notifies once changes stop for 100 ms. coreViewer.readyState
+// can reach "complete" before the body does, and a printed body that is
+// still aria-busy is tagged as an extra /NonStruct level.
+const viewerStatusScript = `(() => ({ status: document.body ? String(document.body.getAttribute("data-vivliostyle-viewer-status")) : "",
+  busy: document.body ? String(document.body.getAttribute("aria-busy")) : "" }))()`
+
+// ViewerStatusError reports that the viewer's body never showed a settled
+// status (complete, not aria-busy) before the render's deadline.
+type ViewerStatusError struct {
+	Stage  string
+	Status string
+	Busy   string
+}
+
+func (e *ViewerStatusError) Error() string {
+	return fmt.Sprintf("viewer did not settle before %s: body status %q, aria-busy %q", e.Stage, e.Status, e.Busy)
+}
+
+// waitViewerSettled waits, on the render's deadline, until the viewer
+// body reports status "complete" and is not aria-busy. It is a condition,
+// polled every 50 ms, not a delay.
+func (p *page) waitViewerSettled(stage string) error {
+	var last struct {
+		Status string `json:"status"`
+		Busy   string `json:"busy"`
+	}
+	for {
+		if err := p.evaluate(viewerStatusScript, false, &last); err == nil && last.Status == "complete" && last.Busy != "true" {
+			return nil
+		}
+		select {
+		case <-p.ctx.Done():
+			if context.Cause(p.ctx) != nil && !errors.Is(context.Cause(p.ctx), context.DeadlineExceeded) {
+				return context.Cause(p.ctx)
+			}
+			return &ViewerStatusError{Stage: stage, Status: last.Status, Busy: last.Busy}
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }

@@ -37,7 +37,8 @@ type Derived struct {
 	Refused  []string     `json:"refused,omitempty"`
 	Seconds  float64      `json:"seconds"`
 	// Phases times each step of this print in seconds: transform (with
-	// its residue check), fingerprint, fonts, print (the browser's
+	// its residue check), fingerprint, settle (the viewer body's status),
+	// fonts, print (the browser's
 	// printToPDF), read (streaming the PDF out), postprocess, restore and
 	// restore_fingerprint.
 	Phases map[string]float64 `json:"phases"`
