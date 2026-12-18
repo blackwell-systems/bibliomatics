@@ -20,13 +20,43 @@ It can:
 - check rendered PDFs: pages, fonts, links, bookmarks and printed index page numbers, comparing page ranges in parallel and reusing verified results when the inputs are unchanged;
 - bind verified claims and reviews to the exact section content, examples and figures they covered, so an edit makes only what it touched stale;
 - seal the results in a receipt tied to the exact inputs, so you can see when they go stale;
-- (experimental) render a large book faster without trusting the shortcut: print several reading themes from one layout, re-render only the sections an edit changed, and schedule batch renders around available memory. Layout reuse is gated at render time, refuses CSS it cannot prove safe and falls back to a separate render or refuses; on synthetic fixtures it matches separate renders with no page differing.
+- (experimental) render and verify a large book several times faster, with every shortcut proven against an ordinary whole-book render; see [fast, and provably exact](#fast-and-provably-exact).
 
 Authors, CI pipelines and AI agents read the same results through the command line, a local browser workbench (Studio) or an optional read-only MCP adapter. Bibliomatics is a single Go binary with no third-party dependencies, and it runs on your own machine. It works with the editor, Git repository and renderer you already use; nothing moves into a special service. AsciiDoc is the supported manuscript format.
 
 Bibliomatics grew out of writing technical books and is used to produce a Go standard library reference planned at roughly 1,500 to 2,000 pages. [Treating a Technical Book Like a Software System](https://blog.blackwell-systems.com/posts/bibliomatics-publication-engineering/) tells the story behind it.
 
-[Quickstart](#quickstart) · [Adopt an existing book](#adopt-an-existing-book) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
+[Quickstart](#quickstart) · [Fast, and provably exact](#fast-and-provably-exact) · [Adopt an existing book](#adopt-an-existing-book) · [Documentation](docs/README.md) · [Roadmap](ROADMAP.md)
+
+## Fast, and provably exact
+
+A long book in several reading themes takes a long time to render, and longer to check. Bibliomatics cuts both with three techniques (experimental):
+
+- **Incremental units.** The book is laid out in parts. After an edit, only the parts it changed are laid out again, page numbers are reconciled across the whole book, and the parts are assembled into one tagged PDF.
+- **Several themes from one layout.** Themes that differ only in color are laid out once and printed once per theme.
+- **Parallel, reusable and targeted verification.** Page comparisons run in parallel ranges. Verified results are reused when nothing they depend on changed. During development, only the pages an edit could have changed are compared.
+
+**The guarantee.** Each shortcut is proven, with zero tolerance, to produce the book an ordinary whole-book render produces. Themes are compared object by object (only timestamps and internal structure IDs may differ) and on the pixels of every page. Units are compared on text, structure tree, bookmarks, every link destination's page and position, and sampled and blank page rasters. Whatever a shortcut cannot prove safe, such as CSS outside its contract, it refuses, and the book renders the ordinary way. These proofs run on synthetic test books in CI; see the [rendering guide](docs/guides/rendering.md).
+
+On a synthetic 2,021-page test book (GitHub-hosted runners; each row compares runs on one runner):
+
+| Task | Ordinary render | With Bibliomatics |
+| --- | ---: | ---: |
+| Whole book, empty cache, with units ([run](https://github.com/blackwell-systems/bibliomatics/actions/runs/50264300062)) | 160.9 s | 75.6 s |
+| One edit that adds a page: 3 of 14 parts re-rendered (same run) | 165.6 s | 37.3 s |
+| Five reading themes, from one layout ([run](https://github.com/blackwell-systems/bibliomatics/actions/runs/50342045501)) | 884.1 s | 524.9 s |
+| Visual check of every page against a reference (same run) | 216.2 s | 21.1 s |
+
+The units run predates the exact structure and link-destination gates, which now pass at up to 515 pages; the 2,021-page confirmation under them is in progress. The ordinary renders use the same pinned Vivliostyle release, so the gains come from Bibliomatics, not from a renderer upgrade.
+
+**What the checks have caught.** Each of these was caught before it could reach a published PDF, and is now detected or compensated for, with a check that fails if the behavior changes again:
+
+- theme colors leaking into list markers, because the renderer keeps marker colors in its own format (every derived PDF is now scanned for leftover placeholder colors);
+- a viewer status attribute, still set when a short part was printed, becoming an extra level in the PDF structure tree (prints wait until the viewer settles, and structure must match exactly);
+- the browser's page offset, which grows in powers of two along a long document, moving some link destinations by one pixel when a part is printed on its own (assembly applies the browser's rule, checks it on every part, and a separate gate checks it on every reference render);
+- a contents entry that links into an isolated index part, which stopped the build because that page number was unknown (the last part is now measured whenever another part links into it, and a test book covers it).
+
+These rendering features are experimental and verified only on synthetic test books; the licensing review of the renderer integration is pending before any release that includes them.
 
 ## What it answers
 
