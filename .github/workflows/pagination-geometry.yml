@@ -49,10 +49,11 @@ on:
         type: choice
         options: ['1', '2', '3']
         default: '1'
-      inventory:
-        description: Dump the laid-out DOM paint inventory (scale 16 only)
-        type: boolean
-        default: false
+      lanes:
+        description: Tabs that lay out the same publication and share the derived prints
+        type: choice
+        options: ['1', '2', '3']
+        default: '1'
 
 permissions:
   contents: read
@@ -72,7 +73,7 @@ jobs:
       STYLE: ${{ inputs.theme_style }}
       THEMED: ${{ inputs.themed_images }}
       MODE: ${{ inputs.mode }}
-      INVENTORY: ${{ inputs.inventory }}
+      LANES: ${{ inputs.lanes }}
       DPI: ${{ inputs.dpi }}
       SAMPLES: ${{ inputs.samples }}
       TZ: UTC
@@ -109,7 +110,6 @@ jobs:
       - name: Separate renders, one layout with derived prints, and equivalence
         run: |
           flags=()
-          if [ "$INVENTORY" = "true" ]; then flags+=(--inventory); fi
           if [ "$MODE" = "production" ]; then flags+=(--no-probe); fi
           if [ "$MODE" = "profile" ]; then flags+=(--print-profile); fi
           others="sepia,ember,frost"
@@ -118,7 +118,7 @@ jobs:
           if [ -n "$others" ]; then themes="$themes,$others"; fi
           python3 examples/pagination/geometry.py --browser "$CHROME" --out build/geometry \
             --scale "$SCALE" --chapters "$CHAPTERS" --themes "$themes" --theme-style "$STYLE" \
-            --themed-images "$THEMED" --dpi "$DPI" --samples "$SAMPLES" "${flags[@]}"
+            --themed-images "$THEMED" --dpi "$DPI" --samples "$SAMPLES" --lanes "$LANES" "${flags[@]}"
       - name: Summary
         if: always()
         run: |
@@ -126,14 +126,15 @@ jobs:
           jq '{passed, contracts: (.contracts // {} | map_values({accepted, reason})), wide_refused,
                timing: (.timing // {} | {median, refused}),
                profile: (.print_profile // {} | {hook, comparisons: (.comparisons // {} | map_values(.structure.masked_differing_lines))}),
-               derived: [.derived_run.hook.derived[]? | {theme, printed, refused, transform: (.transform | {mapped, set, images, residue, image_errors})}],
+               lanes: .derived_run.hook.lanes,
+               derived: [.derived_run.hook.derived[]? | {theme, lane, printed, refused, transform: (.transform | {mapped, set, images, residue, image_errors})}],
                equivalence: (.equivalence // {} | map_values({passed, edition_exit, logical: .logical.passed,
                  raster_differing: (.raster.differing | length), raster_pages: .raster.pages,
                  structure_masked: .structure.masked_differing_lines}))}' build/geometry/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl4-geometry-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ matrix.primary }}-${{ inputs.themes }}-${{ inputs.theme_style }}-${{ inputs.themed_images }}-${{ inputs.mode }}
+          name: pl4-geometry-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ matrix.primary }}-${{ inputs.themes }}-${{ inputs.theme_style }}-${{ inputs.themed_images }}-${{ inputs.mode }}-l${{ inputs.lanes }}
           if-no-files-found: error
           retention-days: 7
           path: |

@@ -281,11 +281,12 @@ def print_profile(directory, hook):
                 structure=structure_diff(a, b, directory / "qdf"), pages=[pages_of(a), pages_of(b)],
                 raster=raster_diff(a, b, directory / "raster", 40) if same else None)
     record["sizes"] = {f.stem: f.stat().st_size for f in sorted(directory.glob("*.pdf"))}
-    a, b = directory / "fingerprint-primary.txt", directory / "fingerprint-clone.txt"
-    if a.exists() and b.exists():
-        x, y = a.read_text().splitlines(), b.read_text().splitlines()
-        diff = [(i + 1, p, q) for i, (p, q) in enumerate(zip(x, y)) if p != q]
-        record["clone_fingerprint_diff"] = dict(lines=[len(x), len(y)], differing=len(diff), sample=diff[:20])
+    for name in ("clone", "roundtrip"):
+        a, b = directory / "fingerprint-primary.txt", directory / f"fingerprint-{name}.txt"
+        if a.exists() and b.exists():
+            x, y = a.read_text().splitlines(), b.read_text().splitlines()
+            diff = [(i + 1, p, q) for i, (p, q) in enumerate(zip(x, y)) if p != q]
+            record[f"{name}_fingerprint_diff"] = dict(lines=[len(x), len(y)], differing=len(diff), sample=diff[:20])
     return record
 
 
@@ -304,6 +305,8 @@ def main():
                         help="give each theme its own pulse image of equal size")
     parser.add_argument("--no-probe", dest="probe", action="store_false",
                         help="production path: skip the deliberate geometry-change control")
+    parser.add_argument("--lanes", type=int, choices=range(1, 5), default=1,
+                        help="tabs that lay out the same publication and share the derived prints")
     parser.add_argument("--print-profile", action="store_true",
                         help="time and compare extra print variants after the derived prints")
     parser.add_argument("--inventory", action="store_true",
@@ -323,7 +326,7 @@ def main():
     out.mkdir()
     report = dict(schema_version=2, scale=args.scale, chapters=args.chapters, renderer=RENDERER,
                   themes=themes, primary=primary, derived=others, theme_style=args.theme_style,
-                  themed_images=args.themed_images, probe=args.probe, port=args.port,
+                  themed_images=args.themed_images, probe=args.probe, lanes=args.lanes, port=args.port,
                   chunk=CHUNK[0], chunk_sha256=CHUNK[1], dpi=args.dpi, stages=[], passed=False)
     try:
         report["identity"] = benchmark.identity(args.browser)
@@ -371,7 +374,8 @@ def main():
                         inventory=dict(path=str(path / "inventory.json"), html_pages=4) if args.inventory else None,
                         derived=[dict(theme=t, output=str(path / f"{t}.pdf"), transform=transforms[t])
                                  for t in others if t in transforms] + ([PROBE] if args.probe else []),
-                        print_profile=dict(dir=str(path / "print-profile")) if profile else None)
+                        print_profile=dict(dir=str(path / "print-profile")) if profile else None,
+                        lanes=args.lanes, production=not args.probe)
 
         def check_hook(path, hook):
             geometry_pages = (hook["primary"]["geometry"] or {}).get("pages")
