@@ -312,3 +312,33 @@ func TestJoinGroupingKeepsReadingOrderAndParents(t *testing.T) {
 		t.Fatal("joined a grouping with its own content or ID")
 	}
 }
+
+func TestJoinGroupingUnwrapsAPageGroupingHolder(t *testing.T) {
+	// The first unit's body holds page groups and asides directly; a later
+	// unit's body holds them in one more grouping, which is unwrapped.
+	objects := map[string]any{
+		"1 0 R":  dict{"/S": "/NonStruct", "/K": []any{"11 0 R", "12 0 R"}},
+		"11 0 R": dict{"/S": "/NonStruct", "/P": "1 0 R", "/K": []any{}},
+		"12 0 R": dict{"/S": "/Aside", "/P": "1 0 R"},
+		"2 0 R":  dict{"/S": "/NonStruct", "/K": "3 0 R"},
+		"3 0 R":  dict{"/S": "/NonStruct", "/P": "2 0 R", "/K": []any{"31 0 R", "32 0 R"}},
+		"31 0 R": dict{"/S": "/NonStruct", "/P": "3 0 R", "/K": []any{}},
+		"32 0 R": dict{"/S": "/Aside", "/P": "3 0 R"},
+		// A single page group without an aside stays a group.
+		"4 0 R":  dict{"/S": "/NonStruct", "/K": "5 0 R"},
+		"5 0 R":  dict{"/S": "/NonStruct", "/P": "4 0 R", "/K": []any{"51 0 R"}},
+		"51 0 R": dict{"/S": "/H1", "/P": "5 0 R"},
+	}
+	if joinGrouping(objects, "1 0 R", "2 0 R") != "" || joinGrouping(objects, "1 0 R", "4 0 R") != "" {
+		t.Fatal("not joined")
+	}
+	if got := fmt.Sprint(objects["1 0 R"].(dict)["/K"]); got != "[11 0 R 12 0 R 31 0 R 32 0 R 5 0 R]" {
+		t.Fatal(got)
+	}
+	if objects["31 0 R"].(dict)["/P"] != "1 0 R" || objects["5 0 R"].(dict)["/P"] != "1 0 R" {
+		t.Fatal("parents")
+	}
+	if _, ok := objects["3 0 R"]; ok {
+		t.Fatal("holder kept")
+	}
+}

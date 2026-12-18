@@ -731,10 +731,34 @@ func joinGrouping(objects map[string]any, into, ref string) string {
 			return "grouping has a kid that is not an element"
 		}
 	}
+	// A later unit can hold its page groups and running-head asides in one
+	// more plain grouping, where the edition has them directly in the body
+	// grouping: unwrap such a single grouping (one that holds an /Aside,
+	// which a page's own group never does).
+	if len(kids) == 1 {
+		if inner, ok := objects[kids[0].(string)].(dict); ok && inner["/S"] == "/NonStruct" && holdsAside(objects, inner) &&
+			joinGrouping(objects, into, kids[0].(string)) == "" {
+			delete(objects, ref)
+			return ""
+		}
+	}
 	for _, k := range kids {
 		objects[k.(string)].(dict)["/P"] = into
 	}
 	target["/K"] = append(asList(target["/K"]), kids...)
 	delete(objects, ref)
 	return ""
+}
+
+// holdsAside reports whether a grouping has an /Aside among its kids.
+func holdsAside(objects map[string]any, el dict) bool {
+	kids, _ := el["/K"].([]any)
+	for _, k := range kids {
+		if r, ok := k.(string); ok {
+			if d, ok := objects[r].(dict); ok && d["/S"] == "/Aside" {
+				return true
+			}
+		}
+	}
+	return false
 }
