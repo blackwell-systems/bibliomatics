@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 type Request struct {
@@ -23,7 +25,47 @@ type Request struct {
 	Command        []string
 	Identity       string
 	Force          bool
+	// process, when set, receives what the command's process ownership did.
+	process *processRecord
 }
+
+// processRecord describes the processes one render command started.
+type processRecord struct {
+	// Group is the command's process group (its leader's PID on Linux and macOS).
+	Group int
+	// GroupStopped reports that group members were still running after the
+	// leader exited and were stopped.
+	GroupStopped bool
+	// Orphans counts orphaned descendants (on Linux, including detached
+	// browsers) stopped when this command ended.
+	Orphans int
+}
+
+var (
+	// spawnMu orders process starts against orphan sweeps, and liveChildren
+	// holds the render commands this process is still waiting for.
+	spawnMu       sync.Mutex
+	liveChildren  = map[int]bool{}
+	subreaperOnce sync.Once
+	// subreaperActive reports that orphaned descendants are reparented here (Linux).
+	subreaperActive bool
+)
+
+// stopGrace is how long a cancelled or finished entry's process group, and
+// any orphan, has to exit after SIGTERM before it receives SIGKILL.
+var stopGrace = 10 * time.Second
+
+// processOwnership names what cancellation and cleanup can reach on this host.
+func processOwnership() string {
+	switch {
+	case subreaperActive:
+		return "group+subreaper"
+	case groupsSupported:
+		return "group"
+	}
+	return "command"
+}
+
 type record struct {
 	Key          string `json:"key"`
 	OutputSHA256 string `json:"output_sha256"`
@@ -117,6 +159,34 @@ func fingerprint(root workspace.Root, req Request) (string, error) {
 	s := sha256.Sum256(b)
 	return hex.EncodeToString(s[:]), nil
 }
+
+// runOwned runs a render command and then stops everything it left behind:
+// members of its process group, and on Linux any orphaned descendant
+// reparented to this process (this process is a child subreaper there).
+func runOwned(cmd *exec.Cmd, record *processRecord) error {
+	subreaperOnce.Do(func() { subreaperActive = enableSubreaper() })
+	spawnMu.Lock()
+	err := cmd.Start()
+	if err == nil {
+		liveChildren[cmd.Process.Pid] = true
+	}
+	spawnMu.Unlock()
+	if err != nil {
+		return err
+	}
+	pid := cmd.Process.Pid
+	err = cmd.Wait()
+	spawnMu.Lock()
+	delete(liveChildren, pid)
+	spawnMu.Unlock()
+	stopped := stopGroup(pid)
+	orphans := sweepOrphans()
+	if record != nil {
+		record.Group, record.GroupStopped, record.Orphans = pid, stopped, orphans
+	}
+	return err
+}
+
 func Render(ctx context.Context, root workspace.Root, req Request, stdout, stderr io.Writer) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -209,7 +279,7 @@ func render(ctx context.Context, root workspace.Root, req Request, stdout, stder
 	cmd.Dir = string(root)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	if e = cmd.Run(); e != nil {
+	if e = runOwned(cmd, req.process); e != nil {
 		return false, e
 	}
 	if e = ctx.Err(); e != nil {

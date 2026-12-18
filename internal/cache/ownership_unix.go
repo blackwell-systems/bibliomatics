@@ -56,15 +56,44 @@ func lockOutput(root workspace.Root, output string) (func(), error) {
 	return flock(f, syscall.LOCK_EX)
 }
 
+// groupsSupported: commands lead their own process group.
+const groupsSupported = true
+
 func configureRenderProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		// SIGTERM first, so a renderer can close the browser it launched.
+		pgid := cmd.Process.Pid
+		err := syscall.Kill(-pgid, syscall.SIGTERM)
 		if errors.Is(err, syscall.ESRCH) {
 			return os.ErrProcessDone
 		}
+		grace := stopGrace
+		go func() {
+			time.Sleep(grace)
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		}()
 		return err
 	}
-	// Bound inherited stdout/stderr pipes if an exited renderer left a child.
-	cmd.WaitDelay = 5 * time.Second
+	// Bound inherited stdout/stderr pipes if an exited renderer left a child,
+	// and the wait after cancellation (longer than the SIGTERM grace).
+	cmd.WaitDelay = stopGrace + 5*time.Second
+}
+
+// stopGroup ends any member of an entry's process group still running after
+// its leader exited. It reports whether any member remained.
+func stopGroup(pgid int) bool {
+	if pgid <= 0 || syscall.Kill(-pgid, 0) != nil {
+		return false
+	}
+	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	deadline := time.Now().Add(stopGrace)
+	for time.Now().Before(deadline) {
+		if syscall.Kill(-pgid, 0) != nil {
+			return true
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	return true
 }

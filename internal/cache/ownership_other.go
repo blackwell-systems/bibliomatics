@@ -31,3 +31,8 @@ func lockOutput(_ workspace.Root, _ string) (func(), error) {
 func configureRenderProcess(cmd *exec.Cmd) {
 	cmd.WaitDelay = 5 * time.Second
 }
+
+const groupsSupported = false
+
+// Process groups are unavailable; nothing beyond the command itself is stopped.
+func stopGroup(int) bool { return false }
