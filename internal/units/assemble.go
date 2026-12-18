@@ -13,11 +13,16 @@ import (
 )
 
 // AssemblyUnit is one rendered unit: its PDF, the document it renders and
-// how many leading pages to keep (dropping an end sentinel page).
+// which pages to keep: Pages pages after Skip leading pages (dropping an end
+// sentinel page, or a lead page that made the unit start on a verso).
 type AssemblyUnit struct {
 	PDF      string
 	Document string
 	Pages    int
+	Skip     int
+	// FreeStart lets the unit start on either side (a page break, not a
+	// recto break, before it).
+	FreeStart bool
 }
 
 // AssemblyReport records what assembly rewrote.
@@ -37,13 +42,13 @@ var catalogKeys = map[string]bool{"/Type": true, "/Pages": true, "/Dests": true,
 
 // starts are the 1-based physical start pages from kept lengths; every unit
 // starts on a recto, so every start must be odd.
-func starts(lengths []int) ([]int, error) {
+func starts(lengths []int, free []bool) ([]int, error) {
 	out, page := make([]int, 0, len(lengths)), 1
-	for _, n := range lengths {
+	for i, n := range lengths {
 		if n < 1 {
 			return nil, fmt.Errorf("unit without pages")
 		}
-		if page%2 == 0 {
+		if page%2 == 0 && !(i < len(free) && free[i]) {
 			return nil, fmt.Errorf("unit would start on verso page %d", page)
 		}
 		out = append(out, page)
@@ -120,19 +125,19 @@ func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (
 			return nil, err
 		}
 	}
-	lengths := make([]int, len(units))
+	lengths, free := make([]int, len(units)), make([]bool, len(units))
 	for i, u := range units {
-		lengths[i] = u.Pages
+		lengths[i], free[i] = u.Pages, u.FreeStart
 	}
-	first, err := starts(lengths)
+	first, err := starts(lengths, free)
 	if err != nil {
 		return nil, err
 	}
 	tagged := 0
 	for i, u := range units {
 		g := graphs[i]
-		if u.Pages < 1 || u.Pages > len(g.pages) {
-			return nil, fmt.Errorf("%s: cannot keep %d pages", u.Document, u.Pages)
+		if u.Pages < 1 || u.Skip < 0 || u.Skip+u.Pages > len(g.pages) {
+			return nil, fmt.Errorf("%s: cannot keep %d pages after %d", u.Document, u.Pages, u.Skip)
 		}
 		var unknown []string
 		for k := range g.root() {
@@ -181,7 +186,7 @@ func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (
 			if documentOf(source) != u.Document {
 				return nil, fmt.Errorf("%s: destination for another document: %s", u.Document, name)
 			}
-			if d.page >= u.Pages {
+			if d.page < u.Skip || d.page >= u.Skip+u.Pages {
 				return nil, fmt.Errorf("%s: destination %s on a dropped page", u.Document, anchor)
 			}
 			if _, dup := anchors[anchor]; dup {
@@ -189,7 +194,7 @@ func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (
 			}
 			target := encodeDest(documentURL + "#" + anchor)
 			anchors[anchor] = target
-			names[target] = destination{page: first[i] - 1 + d.page, view: d.view}
+			names[target] = destination{page: first[i] - 1 + d.page - u.Skip, view: d.view}
 		}
 	}
 	resolve := func(link string) (string, bool, error) {
@@ -210,7 +215,7 @@ func Assemble(units []AssemblyUnit, out, documentURL, work string, check bool) (
 	stage := filepath.Join(work, "stage.pdf")
 	args := []string{units[0].PDF, "--pages"}
 	for _, u := range units {
-		args = append(args, u.PDF, fmt.Sprintf("1-%d", u.Pages))
+		args = append(args, u.PDF, fmt.Sprintf("%d-%d", u.Skip+1, u.Skip+u.Pages))
 	}
 	if err := runQPDF(append(args, "--", stage)...); err != nil {
 		return nil, err

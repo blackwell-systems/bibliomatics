@@ -972,7 +972,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
-      UNIT_DESIGNS: folios first strings counters
+      UNIT_DESIGNS: folios first strings counters index-page
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
@@ -1041,15 +1041,19 @@ jobs:
           cp -a build/units/ws-x build/units/ws-bounded
           accept --control build/units/x-control/run0 --xrefs pages --workspace build/units/ws-bounded --out build/units/x-bounded \
             --max-iterations 1 "${bounded[@]}" || status=1
-          # PL3 contract designs, each cold and after a grow edit from its cache.
+          # PL3 contract designs, each cold and after edits from its cache (tail flips
+          # the start side of an index after a page break).
           for design in $UNIT_DESIGNS; do
             bench --out "build/units/d-$design-control" --units-design "$design" || { status=1; continue; }
             accept --control "build/units/d-$design-control/run0" --units-design "$design" --workspace "build/units/ws-d-$design" \
               --out "build/units/d-$design" || status=1
-            bench --out "build/units/d-$design-grow-control" --units-design "$design" --edit grow || { status=1; continue; }
-            cp -a "build/units/ws-d-$design" "build/units/ws-d-$design-grow"
-            accept --control "build/units/d-$design-grow-control/run0" --units-design "$design" --workspace "build/units/ws-d-$design-grow" \
-              --out "build/units/d-$design-grow" --edit grow || status=1
+            edits=grow; [ "$design" = index-page ] && edits="grow tail"
+            for edit in $edits; do
+              bench --out "build/units/d-$design-$edit-control" --units-design "$design" --edit "$edit" || { status=1; continue; }
+              cp -a "build/units/ws-d-$design" "build/units/ws-d-$design-$edit"
+              accept --control "build/units/d-$design-$edit-control/run0" --units-design "$design" \
+                --workspace "build/units/ws-d-$design-$edit" --out "build/units/d-$design-$edit" --edit "$edit" || status=1
+            done
           done
           exit "$status"
       - name: Summarize and require every gate
@@ -1057,7 +1061,7 @@ jobs:
         run: |
           cd build/units
           cases="cold noop grow x-cold xref-move digits x-bounded"
-          for design in $UNIT_DESIGNS; do cases="$cases d-$design d-$design-grow"; done
+          for f in d-*/result.json; do test -f "$f" && cases="$cases ${f%/result.json}"; done
           for out in $cases; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused, folio_pages: .manifest.folio_pages,
               iterations: [.manifest.iterations[]? | .changed | length], fallback: .manifest.fallback,

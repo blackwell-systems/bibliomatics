@@ -218,7 +218,11 @@ browser, and refuses anything it cannot verify:
 
 - **Boundaries.** Units start at every part heading (`h1.sect0`), after
   front matter; with `isolate_index` the print index is the last unit. Each
-  boundary element's cascaded `break-before` must be `right` (or `recto`). The
+  boundary element's cascaded `break-before` must be `right` (or `recto`);
+  the print index may instead start after `page`, on either side: the unit
+  before it then ends on a page break, and `units render` renders the index
+  for its actual start side (a verso start behind a lead page that assembly
+  drops), so a change of side renders the index again (`start parity`). The
   cascade is evaluated for type, ID and class selectors joined by descendant or
   child combinators, with specificity, `!important`, order and `@media print`,
   `all` or `screen`; any other selector or at-rule that sets `break-before` is

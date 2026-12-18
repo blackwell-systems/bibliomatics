@@ -1,6 +1,7 @@
 package units
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -132,7 +133,7 @@ func TestAssembleKeepsStructureAndLinks(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	out := filepath.Join(dir, "out.pdf")
-	report, err := Assemble([]AssemblyUnit{{a, "a.html", 2}, {b, "b.html", 2}}, out, "http://localhost:9/vivliostyle/book.html", dir, true)
+	report, err := Assemble([]AssemblyUnit{{PDF: a, Document: "a.html", Pages: 2}, {PDF: b, Document: "b.html", Pages: 2}}, out, "http://localhost:9/vivliostyle/book.html", dir, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,9 +192,9 @@ func TestAssembleFailsClosed(t *testing.T) {
 	unitPDF(t, b, 3, "b.html", 2, 2, "", false)
 	out := filepath.Join(dir, "out.pdf")
 	for _, units := range [][]AssemblyUnit{
-		{{a, "a.html", 1}, {b, "b.html", 2}},
-		{{a, "a.html", 2}, {a, "a.html", 2}},
-		{{a, "b.html", 2}, {b, "a.html", 2}},
+		{{PDF: a, Document: "a.html", Pages: 1}, {PDF: b, Document: "b.html", Pages: 2}},
+		{{PDF: a, Document: "a.html", Pages: 2}, {PDF: a, Document: "a.html", Pages: 2}},
+		{{PDF: a, Document: "b.html", Pages: 2}, {PDF: b, Document: "a.html", Pages: 2}},
 	} {
 		if _, err := Assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true); err == nil {
 			t.Fatal("accepted", units)
@@ -236,5 +237,46 @@ func TestDestinationNames(t *testing.T) {
 	}
 	if _, _, err := decodeDest("unit-0"); err == nil {
 		t.Fatal("decoded a bare name")
+	}
+}
+
+func TestAssembleDropsALeadPage(t *testing.T) {
+	requireQPDF(t)
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	// Unit a keeps 1 page, so b starts on verso page 2: b was rendered behind
+	// a lead page (its first of 3 pages), which assembly drops.
+	unitPDF(t, a, 2, "a.html", 2, 1, "", false)
+	unitPDF(t, b, 3, "b.html", 3, 0, "", false)
+	out := filepath.Join(dir, "out.pdf")
+	units := []AssemblyUnit{{PDF: a, Document: "a.html", Pages: 1}, {PDF: b, Document: "b.html", Pages: 2, Skip: 1}}
+	if _, err := Assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true); err == nil {
+		t.Fatal("accepted a verso start without FreeStart")
+	}
+	units[1].FreeStart = true
+	report, err := Assemble(units, out, "http://localhost:9/vivliostyle/book.html", dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Pages != 3 || fmt.Sprint(report.Starts) != "[1 2]" {
+		t.Fatal(report)
+	}
+	r, err := CheckTags(out)
+	if err != nil || !r.Passed || fmt.Sprint(r.Roles) != "map[/Document:1 /P:3]" {
+		t.Fatal(r, err)
+	}
+	plain := filepath.Join(dir, "plain.pdf")
+	if err := runQPDF("--stream-data=uncompress", "--object-streams=disable", out, plain); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Count(raw, []byte("(p0) Tj")) != 1 || bytes.Count(raw, []byte("(p1) Tj")) != 1 || bytes.Count(raw, []byte("(p2) Tj")) != 1 {
+		t.Fatal("kept pages are not a's first and b's second and third")
+	}
+	if _, err := starts([]int{1, 2}, nil); err == nil {
+		t.Fatal("starts accepted a verso start")
 	}
 }

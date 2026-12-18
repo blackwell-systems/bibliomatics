@@ -118,7 +118,7 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 		pageMap, annotMap, droppedSet := map[string]string{}, map[string]string{}, map[string]bool{}
 		for p, ref := range g.pages {
 			annots := g.getList(g.getDict(ref)["/Annots"])
-			if p >= unit.Pages {
+			if p < unit.Skip || p >= unit.Skip+unit.Pages {
 				droppedSet[ref] = true
 				for _, a := range annots {
 					if s, ok := a.(string); ok {
@@ -127,7 +127,7 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 				}
 				continue
 			}
-			target := merged.pages[first[u]-1+p]
+			target := merged.pages[first[u]-1+p-unit.Skip]
 			pageMap[ref] = target
 			assembled := merged.getList(merged.getDict(target)["/Annots"])
 			if len(annots) != len(assembled) {
@@ -252,7 +252,7 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 		}
 		keys := treeItems(g, tree["/ParentTree"], "/Nums")
 		gone := map[int]bool{}
-		for _, ref := range g.pages[unit.Pages:] {
+		for _, ref := range append(append([]string{}, g.pages[:unit.Skip]...), g.pages[unit.Skip+unit.Pages:]...) {
 			if n, ok := number(g.getDict(ref)["/StructParents"]); ok {
 				gone[n] = true
 			}

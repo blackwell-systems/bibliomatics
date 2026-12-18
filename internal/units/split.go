@@ -25,12 +25,23 @@ var (
 // closing is how the converter ends a body: the content wrapper, then the body.
 const closing = "</div>\n</body>\n</html>\n"
 
-// Hidden target links and the end sentinel that every non-final unit gets.
+// Hidden target links, the end sentinel that every non-final unit gets (a
+// page break instead of a recto break before an index that starts on either
+// side) and the lead page that makes such an index start on a verso.
 const (
 	unitStyle = "<style>.tbk-unit-target { visibility: hidden; }\n" +
-		".tbk-unit-end { break-before: right; height: 1px; }</style>"
-	sentinel = "<div class=\"tbk-unit-end\"></div>\n"
+		".tbk-unit-end { break-before: right; height: 1px; }\n" +
+		".tbk-unit-end-page { break-before: page; height: 1px; }\n" +
+		".tbk-unit-lead { break-after: page; height: 1px; }</style>"
+	sentinel     = "<div class=\"tbk-unit-end\"></div>\n"
+	sentinelPage = "<div class=\"tbk-unit-end-page\"></div>\n"
+	lead         = "<div class=\"tbk-unit-lead\"></div>\n"
 )
+
+// withLead makes a unit start on a verso: a lead page the assembly drops.
+func withLead(text string) string {
+	return strings.Replace(text, "<div id=\"content\">\n", "<div id=\"content\">\n"+lead, 1)
+}
 
 // Document is one unit's prepared HTML before any page numbers are applied.
 type Document struct {
@@ -40,6 +51,9 @@ type Document struct {
 	First  string          // the unit's first anchor
 	Owned  map[string]bool // anchors in this unit
 	Target map[string]bool // anchors in this unit that other units link to
+	// FreeStart is set on an index whose boundary is a page break, not a
+	// recto break: it starts on either side.
+	FreeStart bool
 }
 
 // SplitEdition cuts the converted HTML before each part heading and before the print
@@ -149,6 +163,17 @@ func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Docu
 	if err != nil {
 		return nil, err
 	}
+	if c.Split.IsolateIndex {
+		at := bounds[len(bounds)-2]
+		for _, sp := range spans(source) {
+			if sp.start == at {
+				if b := idx.breakBefore(sp.chain); b == "page" {
+					docs[len(docs)-1].FreeStart = true
+				}
+				break
+			}
+		}
+	}
 	for i := range texts {
 		text, err := expose(withStyle(texts[i]), docs[i].Target)
 		if err != nil {
@@ -158,7 +183,11 @@ func splitEdition(c *Config, source, prefix string, sheets []sheetRules) ([]Docu
 			if !strings.HasSuffix(text, closing) {
 				return nil, fmt.Errorf("unit %d: unexpected end", i)
 			}
-			text = text[:len(text)-len(closing)] + sentinel + closing
+			end := sentinel
+			if i == len(texts)-2 && docs[i+1].FreeStart {
+				end = sentinelPage
+			}
+			text = text[:len(text)-len(closing)] + end + closing
 		}
 		docs[i].HTML = text
 	}

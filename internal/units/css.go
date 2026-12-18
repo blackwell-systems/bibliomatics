@@ -162,7 +162,9 @@ func mediaApplies(context []string) (applies, ok bool) {
 
 // requireRecto requires the cascaded break-before of the element at the end
 // of chain to be a forced right (recto) page break.
-func requireRecto(chain []element, sheets []sheetRules, what string, refuse func(string, string, ...any)) {
+// With allowPage, a forced page break (break-before: page) is accepted too:
+// the unit then starts on either side and renders with its start parity.
+func requireRecto(chain []element, sheets []sheetRules, what string, allowPage bool, refuse func(string, string, ...any)) {
 	type candidate struct {
 		value       string
 		important   bool
@@ -230,6 +232,9 @@ func requireRecto(chain []element, sheets []sheetRules, what string, refuse func
 	name := subject.tag
 	if subject.id != "" {
 		name += "#" + subject.id
+	}
+	if best != nil && allowPage && (best.value == "page" || best.value == "always") {
+		return
 	}
 	if best == nil || (best.value != "right" && best.value != "recto") {
 		got := "none"

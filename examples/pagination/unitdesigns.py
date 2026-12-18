@@ -15,9 +15,11 @@ alike, after the cross-reference design and before an edit.
   left and carried into units that do not set it.
 * ``counters``: book-wide chapter and part counters, reset on the body,
   incremented by chapter and part headings and printed before them.
+* ``index-page``: the print index starts after a page break, not a recto
+  break, so it starts on either side (the ``tail`` edit flips it).
 """
 
-DESIGNS = ("folios", "first", "strings", "counters")
+DESIGNS = ("folios", "first", "strings", "counters", "index-page")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -52,6 +54,11 @@ body { counter-reset: chapter part; }
 #content > h1.sect0::before { content: "Part " counter(part) ": "; }
 """
 
+INDEX_PAGE_CSS = """
+/* PL3 design: the print index starts on the next page, either side */
+div.sect1.tbk-print-index { break-before: page; }
+"""
+
 
 def parse(text):
     """The designs named in a comma-separated list, validated."""
@@ -76,6 +83,8 @@ def apply(path, names):
         css = css.replace(STRINGS_OLD, "") + STRINGS_CSS
     if "counters" in names:
         css += COUNTERS_CSS
+    if "index-page" in names:
+        css += INDEX_PAGE_CSS
     style.write_text(css)
 
 

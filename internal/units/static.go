@@ -26,7 +26,8 @@ type staticRule struct {
 type cascadeIndex map[string][]staticRule
 
 // trackedProps are the properties the static walk evaluates.
-var trackedProps = []string{"string-set", "counter-reset", "counter-increment", "counter-set", "display", "content"}
+var trackedProps = []string{"string-set", "counter-reset", "counter-increment", "counter-set", "display", "content",
+	"break-before", "page-break-before"}
 
 // strictProps refuse a rule whose selector cannot be evaluated; the others
 // (display and content, set by many unrelated rules) skip such a rule.
@@ -555,4 +556,19 @@ func addStyle(text string, at int, decl string) (string, error) {
 		end--
 	}
 	return text[:end] + ` style="` + html.EscapeString(decl) + `"` + text[end:], nil
+}
+
+// breakBefore is the cascaded forced break before the element at the end of
+// chain, with the legacy page-break-before value always read as page.
+func (idx cascadeIndex) breakBefore(chain []element) string {
+	if v, ok := idx.value(chain, "", "break-before"); ok {
+		return strings.ToLower(v)
+	}
+	if v, ok := idx.value(chain, "", "page-break-before"); ok {
+		if v = strings.ToLower(v); v == "always" {
+			return "page"
+		}
+		return v
+	}
+	return ""
 }

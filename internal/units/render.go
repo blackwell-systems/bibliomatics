@@ -138,6 +138,7 @@ type unitResult struct {
 	pdf     string
 	status  string
 	elapsed int64
+	skip    int // leading pages dropped (a lead page for a verso start)
 }
 
 func fileSHA(name string) (string, error) {
@@ -533,7 +534,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return p
 	}
 	// inspect reads a unit PDF's kept length and local anchor pages.
+	leads := map[int]bool{} // units rendered with a lead page, by the last decision
 	inspect := func(i int, r unitResult) (unitResult, error) {
+		if leads[i] {
+			r.skip = 1
+		}
 		g, err := loadGraph(r.pdf)
 		if err != nil {
 			return r, err
@@ -551,12 +556,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return r, err
 			}
-			r.anchors[frag] = d.page + 1
+			if d.page < r.skip {
+				return r, fmt.Errorf("%s: destination %s on the dropped lead page", docs[i].Name, frag)
+			}
+			r.anchors[frag] = d.page + 1 - r.skip
 		}
 		r.length = len(g.pages)
 		if len(r.folios) != r.length {
 			return r, fmt.Errorf("%s: page map has %d pages, the render %d", docs[i].Name, len(r.folios), r.length)
 		}
+		r.folios = r.folios[r.skip:]
+		r.length -= r.skip
 		if i != last {
 			r.length--
 		}
@@ -686,6 +696,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			if err != nil {
 				return nil, err
 			}
+			if docs[i].FreeStart {
+				// The unit's identity includes its start parity: a verso
+				// start renders behind a lead page.
+				start := 1
+				for k := 0; k < i; k++ {
+					start += known[k].length
+				}
+				if leads[i] = start%2 == 0; leads[i] {
+					text = withLead(text)
+				}
+			}
 			printed[i] = withSheet(text, literal(i))
 			jobs = append(jobs, job{id: fmt.Sprintf("unit-%d", i), name: docs[i].Name,
 				html: printed[i], extra: []string{cssRel(literal(i))}})
@@ -758,7 +779,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		lengths[i] = finals[i].length
 		total += lengths[i]
 	}
-	first0, err := starts(lengths)
+	free := make([]bool, count)
+	for i := range free {
+		free[i] = docs[i].FreeStart
+	}
+	first0, err := starts(lengths, free)
 	if err != nil {
 		return nil, err
 	}
@@ -781,7 +806,8 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	var parts []AssemblyUnit
 	var stamped []int // the edition's pages that print their folio
 	for i := 0; i < count; i++ {
-		parts = append(parts, AssemblyUnit{PDF: finals[i].pdf, Document: docs[i].Name, Pages: lengths[i]})
+		parts = append(parts, AssemblyUnit{PDF: finals[i].pdf, Document: docs[i].Name, Pages: lengths[i],
+			Skip: finals[i].skip, FreeStart: docs[i].FreeStart})
 		var unnumbered []int
 		for p := 0; p < lengths[i]; p++ {
 			if finals[i].folios[p] {
@@ -791,7 +817,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		sha, _ := fileSHA(finals[i].pdf)
-		state.Units[docs[i].Name] = unitDigests{Source: textSHA(docs[i].HTML), Printed: textSHA(printed[i])}
+		state.Units[docs[i].Name] = unitDigests{Source: textSHA(docs[i].HTML), Printed: textSHA(printed[i]), Lead: finals[i].skip > 0}
 		var reasons []string
 		if finals[i].status == "rendered" {
 			if reasons = renderReasons(prior, state, docs[i].Name); len(reasons) == 0 {

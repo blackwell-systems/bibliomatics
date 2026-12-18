@@ -93,6 +93,7 @@ func reuse(prior *buildState, key, output string) *Manifest {
 type unitDigests struct {
 	Source  string `json:"source_sha256"`  // the split unit before page numbers
 	Printed string `json:"printed_sha256"` // the document rendered, page numbers included
+	Lead    bool   `json:"lead,omitempty"` // rendered behind a lead page, to start on a verso
 }
 
 func textSHA(s string) string {
@@ -160,9 +161,12 @@ func renderReasons(prior *buildState, current *buildState, name string) []string
 	if prior.Inputs != current.Inputs {
 		reasons = append(reasons, "shared inputs")
 	}
-	if before.Source != now.Source {
+	switch {
+	case before.Source != now.Source:
 		reasons = append(reasons, "content")
-	} else if before.Printed != now.Printed {
+	case before.Lead != now.Lead:
+		reasons = append(reasons, "start parity")
+	case before.Printed != now.Printed:
 		reasons = append(reasons, "page numbers")
 	}
 	return reasons

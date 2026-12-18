@@ -286,7 +286,7 @@ func checkStructure(c *Config, html string, sheets []sheetRules, r *Report, refu
 	r.Units = append(r.Units, Unit{Name: "unit-0", Kind: "front"})
 	for i, chain := range parts {
 		r.Units = append(r.Units, Unit{Name: fmt.Sprintf("unit-%d", i+1), Kind: "part", FirstAnchor: chain[len(chain)-1].id})
-		requireRecto(chain, sheets, "part heading", refuse)
+		requireRecto(chain, sheets, "part heading", false, refuse)
 	}
 	if c.Split.IsolateIndex {
 		switch {
@@ -297,7 +297,7 @@ func checkStructure(c *Config, html string, sheets []sheetRules, r *Report, refu
 		default:
 			r.Units = append(r.Units, Unit{Name: fmt.Sprintf("unit-%d", len(parts)+1), Kind: "index",
 				FirstAnchor: indexes[0][len(indexes[0])-1].id})
-			requireRecto(indexes[0], sheets, "print index", refuse)
+			requireRecto(indexes[0], sheets, "print index", true, refuse)
 		}
 	}
 	// Every fragment link resolves to an element that can hold a hidden link.

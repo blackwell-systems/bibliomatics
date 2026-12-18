@@ -90,7 +90,7 @@ func TestContractRefusals(t *testing.T) {
 	}{
 		{"part not recto", "boundaries", nil, func(s string) string { return s + "#content > h1 { break-before: page; }\n" }, ""},
 		{"recto lost to a more specific rule", "boundaries", nil, func(s string) string { return s + "div#content > h1.sect0 { break-before: page; }\n" }, ""},
-		{"index not recto", "boundaries", nil, func(s string) string { return s + ".sect1.tbk-print-index { break-before: page; }\n" }, ""},
+		{"index not recto", "boundaries", nil, func(s string) string { return s + ".sect1.tbk-print-index { break-before: left; }\n" }, ""},
 		{"unevaluated selector", "boundaries", nil, func(s string) string { return s + "h1:first-child { break-before: page; }\n" }, ""},
 		{"no parts", "boundaries", func(s string) string { return strings.ReplaceAll(s, `class="sect0"`, `class="title"`) }, nil, ""},
 		{"first page rule", "folios", nil, func(s string) string { return s + "@page :first { margin-top: 30mm; }\n" }, ""},
@@ -153,6 +153,15 @@ func TestContractDeclaredFormsPass(t *testing.T) {
 	r := run(t, book, css, `, "page_references": [".pageref a::after"]`)
 	if !r.Passed {
 		t.Fatal(r.Refusals)
+	}
+}
+
+func TestContractIndexPageBreakPasses(t *testing.T) {
+	if r := run(t, book, layout+".sect1.tbk-print-index { break-before: page; }\n", ""); !r.Passed {
+		t.Fatal(r.Refusals)
+	}
+	if r := run(t, book, layout+"#content > h1.sect0 { break-before: page !important; }\n", ""); r.Passed {
+		t.Fatal("accepted a part heading with a page break")
 	}
 }
 

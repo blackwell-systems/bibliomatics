@@ -18,6 +18,9 @@ before and after it. Every text replacement must match exactly once.
   occurrence anchors in document order, so every later occurrence anchor is
   renamed as well.
 * ``style``: a shared stylesheet change, which invalidates every unit.
+* ``tail``: one extra station page in the last chapter. Before an index that
+  starts on a page break (the ``index-page`` unit design), this flips the
+  side the index starts on.
 
 Two PL2 stress cases need the ``--xrefs pages`` design (``xrefs.py``):
 
@@ -33,7 +36,7 @@ import re
 
 from fixture import index_terms
 
-CASES = ("length", "grow", "parity", "anchor", "index", "style", "xref-move", "digits")
+CASES = ("length", "grow", "parity", "anchor", "index", "style", "xref-move", "digits", "tail")
 DIGITS_CHAPTER, DIGITS_PAGES = 1, 10
 STYLE = "\n/* PL3 shared style edit */\nth { font-style: italic; }\n"
 
@@ -112,6 +115,11 @@ def manuscript(text, case, chapters, digit_pages=DIGITS_PAGES):
             at = end - 1 if lines[end - 1] == "--" else end
             text = "\n".join(lines[:at] + ["", f"{anchor}Calibration checked.", ""] + lines[at:])
         return text
+    if case == "tail":
+        lines = text.split("\n")
+        at = after_first_station(lines, chapters - 1)
+        extra = station(f"{chapters - 1:02}-T0")
+        return "\n".join(lines[:at] + extra + lines[at:])
     if case == "digits":
         lines = text.split("\n")
         at = after_first_station(lines, DIGITS_CHAPTER)
