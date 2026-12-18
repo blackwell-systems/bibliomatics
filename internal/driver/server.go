@@ -34,10 +34,21 @@ type server struct {
 	ln  net.Listener
 }
 
-func serveFile(w http.ResponseWriter, r *http.Request, root, rel string) {
+func serveFile(w http.ResponseWriter, r *http.Request, root, rel string, overlay map[string][]byte) {
 	clean := path.Clean("/" + rel)
 	if strings.Contains(clean, "..") {
 		http.NotFound(w, r)
+		return
+	}
+	if data, ok := overlay[strings.TrimPrefix(clean, "/")]; ok {
+		if t, ok := contentTypes[strings.ToLower(path.Ext(clean))]; ok {
+			w.Header().Set("Content-Type", t)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(data)
+		}
 		return
 	}
 	name := filepath.Join(root, filepath.FromSlash(clean))
@@ -69,13 +80,13 @@ func serveFile(w http.ResponseWriter, r *http.Request, root, rel string) {
 }
 
 // startServer listens on localhost:port.
-func startServer(port int, documentDir, viewerLib string) (*server, error) {
+func startServer(port int, documentDir, viewerLib string, overlay map[string][]byte) (*server, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(DocumentBase+"/", func(w http.ResponseWriter, r *http.Request) {
-		serveFile(w, r, documentDir, strings.TrimPrefix(r.URL.Path, DocumentBase))
+		serveFile(w, r, documentDir, strings.TrimPrefix(r.URL.Path, DocumentBase), overlay)
 	})
 	mux.HandleFunc(ViewerBase+"/", func(w http.ResponseWriter, r *http.Request) {
-		serveFile(w, r, viewerLib, strings.TrimPrefix(r.URL.Path, ViewerBase))
+		serveFile(w, r, viewerLib, strings.TrimPrefix(r.URL.Path, ViewerBase), nil)
 	})
 	ln, err := net.Listen("tcp", fmt.Sprintf("localhost:%d", port))
 	if err != nil {

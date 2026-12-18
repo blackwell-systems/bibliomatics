@@ -20,6 +20,7 @@ const (
 
 	EngineCLI    = "cli"
 	EngineDriver = "driver"
+	DeriveRoles  = "roles"
 )
 
 // Config is trusted operator input describing one edition's appearances.
@@ -31,7 +32,10 @@ type Config struct {
 	Primary       string       `json:"primary"`
 	Appearances   []Spec       `json:"appearances"`
 	Lanes         int          `json:"lanes,omitempty"`
-	Mode          string       `json:"mode,omitempty"`
+	// Derive "roles" (renderer driver only) lays out once with a sentinel
+	// palette and derives every appearance by paint role.
+	Derive string `json:"derive,omitempty"`
+	Mode   string `json:"mode,omitempty"`
 	// CLIArgs are passed to every build, derived or separate, before -o.
 	CLIArgs []string     `json:"cli_args,omitempty"`
 	Verify  VerifyConfig `json:"verify,omitempty"`
@@ -116,6 +120,12 @@ func (c *Config) validate() error {
 	}
 	if c.Renderer.Driver != EngineCLI && c.Renderer.Driver != EngineDriver {
 		return fmt.Errorf("renderer.driver must be %q or %q", EngineCLI, EngineDriver)
+	}
+	if c.Derive != "" && c.Derive != DeriveRoles {
+		return fmt.Errorf("derive must be %q or empty", DeriveRoles)
+	}
+	if c.Derive == DeriveRoles && c.Renderer.Driver != EngineDriver {
+		return fmt.Errorf("derive %q needs renderer.driver %q", DeriveRoles, EngineDriver)
 	}
 	if c.Renderer.Node == "" {
 		c.Renderer.Node = "node"

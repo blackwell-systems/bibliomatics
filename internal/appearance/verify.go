@@ -51,7 +51,7 @@ func Verify(c *Config, manifestPath string, release bool) (*VerifyReport, error)
 	if m.ConfigSHA256 != c.digest {
 		add("the manifest was written for another configuration (config_sha256 %s, current %s)", m.ConfigSHA256, c.digest)
 	}
-	if m.Mode != c.Mode || m.Lanes != c.Lanes || m.Port != c.Port {
+	if m.Mode != c.Mode || m.Lanes != c.Lanes || m.Port != c.Port || m.Derive != c.Derive {
 		add("mode, lanes or port differ from the configuration")
 	}
 	switch m.Engine {
@@ -88,7 +88,7 @@ func Verify(c *Config, manifestPath string, release bool) (*VerifyReport, error)
 			derivedAny = true
 		}
 	}
-	if derivedAny {
+	if derivedAny && m.Engine == EngineCLI {
 		inst, err := Resolve(c.Path(c.Renderer.Dir))
 		var refusal *Refusal
 		switch {

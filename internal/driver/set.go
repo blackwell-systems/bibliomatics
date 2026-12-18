@@ -1,0 +1,153 @@
+package driver
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"time"
+)
+
+// Set lists the appearances to print from one layout. The layout is of the
+// sentinel stylesheets (Options.Overlay); every appearance, the primary
+// included, replaces each sentinel with its own value.
+type Set struct {
+	Sentinels   []string
+	Appearances []Appearance
+}
+
+// Appearance is one appearance's replacements.
+type Appearance struct {
+	Name string
+	// Replace lists sentinel-to-value pairs, applied in order to every
+	// inline style value of the laid-out pages.
+	Replace [][2]string
+	// Images maps an image source as written in the HTML to its
+	// replacement URL (a data URL).
+	Images map[string]string
+	// ImageCount is how many images must be replaced.
+	ImageCount int
+}
+
+// Derived is one printed appearance and what its checks found.
+type Derived struct {
+	PDF      []byte       `json:"-"`
+	Checks   *Checks      `json:"checks"`
+	Geometry *Fingerprint `json:"geometry"`
+	Refused  []string     `json:"refused,omitempty"`
+	Seconds  float64      `json:"seconds"`
+}
+
+// Checks is what the in-page transform reports.
+type Checks struct {
+	Replaced     int      `json:"replaced"`
+	Images       int      `json:"images"`
+	ImageErrors  []string `json:"image_errors"`
+	Residue      []string `json:"residue"`
+	ResidueCount int      `json:"residue_count"`
+}
+
+// Fingerprint identifies the laid-out geometry.
+type Fingerprint struct {
+	Pages             int    `json:"pages"`
+	Elements          int    `json:"elements"`
+	Texts             int    `json:"texts"`
+	Images            int    `json:"images"`
+	EmptyPages        int    `json:"empty_pages"`
+	AllPageContainers int    `json:"all_page_containers"`
+	SHA256            string `json:"sha256"`
+}
+
+const pageSelector = "#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]"
+
+func (p *page) fingerprint() (*Fingerprint, error) {
+	if err := p.call("Emulation.setEmulatedMedia", map[string]any{"media": "print"}, nil); err != nil {
+		return nil, err
+	}
+	defer func() { _ = p.call("Emulation.setEmulatedMedia", map[string]any{"media": ""}, nil) }()
+	var r struct {
+		Fingerprint
+		Text string `json:"text"`
+	}
+	if err := p.evaluate(fingerprintScript+"("+quote(pageSelector)+")", false, &r); err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(r.Text))
+	f := r.Fingerprint
+	f.SHA256 = hex.EncodeToString(sum[:])
+	return &f, nil
+}
+
+func quote(s string) string {
+	b := []byte{'"'}
+	for _, c := range []byte(s) {
+		if c == '"' || c == '\\' {
+			b = append(b, '\\')
+		}
+		b = append(b, c)
+	}
+	return string(append(b, '"'))
+}
+
+// renderSet prints every appearance of o.Set from the current layout.
+func renderSet(p *page, o Options, res *Result, lap func(string)) error {
+	base, err := p.fingerprint()
+	if err != nil {
+		return err
+	}
+	if base.Pages == 0 || base.EmptyPages > 0 || base.Texts == 0 || base.Pages != base.AllPageContainers {
+		return fmt.Errorf("the layout has no usable geometry fingerprint")
+	}
+	res.Geometry = base
+	res.Appearances = map[string]*Derived{}
+	lap("fingerprint")
+	for _, a := range o.Set.Appearances {
+		began := time.Now()
+		d := &Derived{Checks: &Checks{}}
+		res.Appearances[a.Name] = d
+		arg := map[string]any{"selector": pageSelector, "replace": a.Replace, "images": a.Images,
+			"sentinels": o.Set.Sentinels}
+		if err := p.evaluate(callScript(transformScript, arg), true, d.Checks); err != nil {
+			return fmt.Errorf("%s: transform: %w", a.Name, err)
+		}
+		if d.Checks.ResidueCount > 0 {
+			d.Refused = append(d.Refused, "sentinel values remain")
+		}
+		if len(d.Checks.ImageErrors) > 0 {
+			d.Refused = append(d.Refused, "theme image failed to load")
+		}
+		if d.Checks.Images != a.ImageCount {
+			d.Refused = append(d.Refused, fmt.Sprintf("replaced %d of %d theme images", d.Checks.Images, a.ImageCount))
+		}
+		if d.Geometry, err = p.fingerprint(); err != nil {
+			return err
+		}
+		if d.Geometry.SHA256 != base.SHA256 {
+			d.Refused = append(d.Refused, "geometry changed")
+		}
+		if len(d.Refused) == 0 {
+			raw, err := printPDF(p)
+			if err != nil {
+				return fmt.Errorf("%s: print: %w", a.Name, err)
+			}
+			if d.PDF, err = PostProcess(raw, res); err != nil {
+				return fmt.Errorf("%s: post-process: %w", a.Name, err)
+			}
+		}
+		if err := p.evaluate(restoreScript, true, nil); err != nil {
+			return fmt.Errorf("%s: restore: %w", a.Name, err)
+		}
+		restored, err := p.fingerprint()
+		if err != nil {
+			return err
+		}
+		if restored.SHA256 != base.SHA256 {
+			return fmt.Errorf("%s: restoring the sentinel layout changed its geometry", a.Name)
+		}
+		if e := p.firstError(); e != "" {
+			return fmt.Errorf("%s: %s", a.Name, e)
+		}
+		d.Seconds = time.Since(began).Seconds()
+	}
+	lap("appearances")
+	return nil
+}

@@ -511,12 +511,33 @@ func fakeViewer(t *testing.T, nodeModules string, supported bool) {
 	t.Cleanup(func() { driver.SupportedViewers = saved })
 }
 
-type fakeSession struct{ rendered []string }
+type fakeSession struct {
+	rendered []string
+	sets     []*driver.Set
+	overlays []map[string][]byte
+	refuse   map[string]string
+}
 
 func (f *fakeSession) Render(_ context.Context, entry string) ([]byte, error) {
 	f.rendered = append(f.rendered, entry)
 	return []byte("%PDF-driver " + entry), nil
 }
+func (f *fakeSession) RenderSet(_ context.Context, entry string, overlay map[string][]byte, set *driver.Set) (*driver.Result, error) {
+	f.sets = append(f.sets, set)
+	f.overlays = append(f.overlays, overlay)
+	r := &driver.Result{Appearances: map[string]*driver.Derived{}, Geometry: &driver.Fingerprint{Pages: 1}}
+	for _, a := range set.Appearances {
+		d := &driver.Derived{Checks: &driver.Checks{}}
+		if why, ok := f.refuse[a.Name]; ok {
+			d.Refused = []string{why}
+		} else {
+			d.PDF = []byte("%PDF-derived " + a.Name)
+		}
+		r.Appearances[a.Name] = d
+	}
+	return r, nil
+}
+
 func (f *fakeSession) Close() {}
 
 func TestDriverRendersEveryAppearanceSeparately(t *testing.T) {
@@ -581,4 +602,107 @@ func TestDriverRefusalFallsBackToTheCLI(t *testing.T) {
 	if !strings.Contains(m.DriverRefused, "cli_args") {
 		t.Fatalf("%+v", m)
 	}
+}
+
+func rolesProject(t *testing.T, r string, themes []string, mutate func(*Config)) *Config {
+	t.Helper()
+	root := t.TempDir()
+	c := Config{SchemaVersion: 1, Renderer: RendererSpec{Dir: r, Browser: "/bin/chrome", Driver: EngineDriver}, Port: 14571,
+		Primary: themes[0], Derive: DeriveRoles}
+	for _, th := range themes {
+		d := roleDir(t, th, nil)
+		if err := os.CopyFS(filepath.Join(root, th), os.DirFS(d.Dir)); err != nil {
+			t.Fatal(err)
+		}
+		c.Appearances = append(c.Appearances, Spec{Name: th, Entry: th + "/book.html", Output: "out/" + th + ".pdf"})
+	}
+	if mutate != nil {
+		mutate(&c)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "out"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(c)
+	name := filepath.Join(root, "c.json")
+	if err := os.WriteFile(name, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ReadConfig(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestDeriveRoles(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	fakeViewer(t, r, true)
+	themes := []string{"roles-light", "roles-dark", "roles-collide"}
+	c := rolesProject(t, r, themes, nil)
+	session := &fakeSession{refuse: map[string]string{"roles-collide": "geometry changed"}}
+	o := Options{Runner: &fakeRunner{}, NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) {
+		return session, nil
+	}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed || m.Derive != DeriveRoles || m.Roles == nil {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if len(session.sets) != 1 || len(session.sets[0].Appearances) != 3 || session.sets[0].Appearances[0].Name != "roles-light" {
+		t.Fatalf("%+v", session.sets)
+	}
+	if !strings.Contains(string(session.overlays[0]["theme.css"]), m.Roles.Roles[0].Sentinel) {
+		t.Fatal("the sentinel stylesheet was not served")
+	}
+	got := map[string]string{}
+	for _, a := range m.Appearances {
+		got[a.Name] = a.Method
+	}
+	// The refused appearance is rendered separately by the driver.
+	if got["roles-light"] != "primary" || got["roles-dark"] != "derived" || got["roles-collide"] != "separate" ||
+		len(session.rendered) != 1 {
+		t.Fatalf("%v %v", got, session.rendered)
+	}
+	if g := method(m, "roles-dark").Gates["edition"]; g.Status != "passed" {
+		t.Fatal(g)
+	}
+	// Without fallback the refusal fails and nothing is rendered separately.
+	c = rolesProject(t, r, themes, nil)
+	session = &fakeSession{refuse: map[string]string{"roles-collide": "geometry changed"}}
+	o.NoFallback = true
+	m, err = Render(context.Background(), c, o)
+	if err != nil || m.Passed || len(session.rendered) != 0 {
+		t.Fatalf("%+v %v", m, err)
+	}
+}
+
+func TestDeriveRolesRefusalFallsBack(t *testing.T) {
+	r := fakeRenderer(t, "0.0.0-test")
+	fakeViewer(t, r, true)
+	// The fixture's light and dark themes differ in structure (dark adds @page paint).
+	c := project(t, r, func(c *Config) { c.Renderer.Driver = EngineDriver; c.Derive = DeriveRoles })
+	session := &fakeSession{}
+	o := Options{Runner: &fakeRunner{}, NewDriver: func(context.Context, *Config, driver.Installation) (DriverSession, error) {
+		return session, nil
+	}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed || m.RolesRefused == "" || len(session.sets) != 0 || len(session.rendered) != 2 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if _, err := ReadConfig(writeConfig(t, Config{SchemaVersion: 1, Renderer: RendererSpec{Dir: r, Browser: "/bin/chrome"},
+		Port: 14571, Primary: "a", Derive: DeriveRoles, Appearances: []Spec{
+			{Name: "a", Entry: "a.html", Output: "a.pdf"}, {Name: "b", Entry: "b.html", Output: "b.pdf"}}})); err == nil {
+		t.Fatal("derive roles accepted without the driver")
+	}
+}
+
+func writeConfig(t *testing.T, c Config) string {
+	t.Helper()
+	b, _ := json.Marshal(c)
+	name := filepath.Join(t.TempDir(), "c.json")
+	if err := os.WriteFile(name, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return name
 }

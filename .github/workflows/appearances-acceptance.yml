@@ -78,7 +78,7 @@ jobs:
           test -f build/appearances/report.json || exit 0
           jq '{passed, checks, render_seconds, lanes_render_seconds, separate_total_seconds, wide_reason, unsupported_reason,
                lanes, lanes_equivalence, draft_equivalence, driver_render_seconds, driver_equivalence,
-               driver_unsupported_reason,
+               driver_unsupported_reason, roles_render_seconds, roles_separate_seconds, roles_equivalence,
                appearances: [.appearances[]? | {name, method, refused, gates}],
                equivalence: (.equivalence // {} | map_values({passed, edition_exit, logical: .logical.passed,
                  raster_differing: (.raster.differing | length), raster_pages: .raster.pages,
@@ -98,4 +98,6 @@ jobs:
             build/appearances/lanes-out/*.pdf
             build/appearances/draft-out/*.pdf
             build/appearances/driver-out/*.pdf
+            build/appearances/roles-out/*.pdf
+            build/appearances/roles-separate/*.pdf
             build/appearances/compare*/

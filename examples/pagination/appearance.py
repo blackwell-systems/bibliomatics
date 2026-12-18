@@ -447,3 +447,49 @@ def pulse_png(stroke):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 180, 40, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
+
+
+# Role-based themes (renderer driver, derive "roles"): every theme has the
+# same rules and only paint values differ. Together they reproduce the five
+# patterns the value contract refuses: custom properties scoped to
+# admonition blocks, a color inside -webkit-text-stroke, color-mix(),
+# color-scheme with a numeric custom property consumed by a diagram, and
+# colors that coincide in one theme ("frost") where the others keep them apart.
+ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --link: {link}; --code: {code}; --heading-stroke: {stroke};
+  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; }}
+html, body {{ color: var(--text); background: var(--canvas); }}
+a {{ color: var(--link); }}
+pre {{ background: var(--code); box-shadow: 0 1px 2px #33445566; }}
+h1 {{ -webkit-text-stroke: 0.4px var(--heading-stroke); }}
+tr:nth-child(even) td {{ background: color-mix(in srgb, var(--canvas) 85%, var(--text)); }}
+.admonitionblock {{ --box-bg: {box_bg}; --box-rule: {box_rule}; background: var(--box-bg); border-left: 2pt solid var(--box-rule); }}
+.diagram path {{ stroke: var(--diagram-ink); stroke-width: var(--diagram-weight); }}
+"""
+ROLE_PALETTES = {
+    "light": dict(text="#17212b", canvas="#ffffff", link="#075c85", code="#eef2f5", stroke="#0b3d5c",
+                  ink="#1f5fbf", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#9aa7b3"),
+    "dark": dict(text="#eef2f5", canvas="#18212a", link="#9bdaf7", code="#24313c", stroke="#9bdaf7",
+                 ink="#f0c050", weight="1.5", scheme="dark", box_bg="#24313c", box_rule="#4b5a68"),
+    "sepia": dict(text="#3b2f22", canvas="#f4ecd8", link="#8a4b08", code="#e9dcc0", stroke="#5a4632",
+                  ink="#8a4b08", weight="2", scheme="light", box_bg="#efe3c8", box_rule="#b9a27c"),
+    "ember": dict(text="#f2e2c9", canvas="#2a1f1a", link="#f0a35e", code="#3a2b23", stroke="#f0a35e",
+                  ink="#f0a35e", weight="1.25", scheme="dark", box_bg="#3a2b23", box_rule="#6b5444"),
+    # Collisions: one value for roles the other themes keep apart.
+    "frost": dict(text="#1d2b3a", canvas="#eef3f8", link="#1d2b3a", code="#eef3f8", stroke="#1d2b3a",
+                  ink="#1d2b3a", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#1d2b3a"),
+}
+ROLE_ADOC = """
+[NOTE]
+====
+Calibrate the channel before every session.
+====
+
+++++
+<svg class="diagram" xmlns="http://www.w3.org/2000/svg" width="120" height="30" viewBox="0 0 120 30"><path d="M0 25H40V5H80V25H120" fill="none"/></svg>
+++++
+"""
+
+
+def role_theme(theme):
+    """The role-based stylesheet of one theme (wide uses light's palette)."""
+    return ROLE_RULES.format(**ROLE_PALETTES["light" if theme == "wide" else theme])

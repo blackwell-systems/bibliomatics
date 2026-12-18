@@ -94,7 +94,7 @@ class Contract(unittest.TestCase):
     def test_five_themes_both_styles(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for style in geometry.STYLES:
+            for style in ("fixture", "custom"):  # The roles style is for the role contract only.
                 dirs = {t: theme_dir(root, t, style=style) for t in geometry.THEMES}
                 for primary in ("light", "dark"):
                     for theme in geometry.THEMES:

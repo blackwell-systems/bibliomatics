@@ -21,7 +21,8 @@ import shutil
 import statistics
 import subprocess
 
-from appearance import EXTRA_THEMES, PAINT_PATTERN, THEME_STROKE, Refused, contract, custom_theme, pulse_png
+from appearance import (EXTRA_THEMES, PAINT_PATTERN, ROLE_ADOC, THEME_STROKE, Refused, contract, custom_theme,
+                        pulse_png, role_theme)
 import benchmark
 import designs
 from fixture import ACCEPTANCE, HERE, SCALES, SHAPES, generate
@@ -32,7 +33,7 @@ RENDERER = "11.6.1"
 # The CLI 11.6.1 build chunk rewritten in memory by geometry_loader.mjs.
 CHUNK = ("build-DWlNHY1h.js", "a4f86995784c3e0ff0262ab7cbe493d7f3a80a20eea27a094e09b47f935034bb")
 THEMES = ("light", "dark", *EXTRA_THEMES)
-STYLES = ("fixture", "custom")
+STYLES = ("fixture", "custom", "roles")
 IMAGES = ("none", "svg", "png")
 # Negative control for the in-browser gate: a transform that moves text must be
 # refused as a geometry change and never printed. On by default for research
@@ -70,7 +71,15 @@ def sources(path, assets, scale, theme, chapters, style="fixture"):
         light = (ACCEPTANCE / "light.css").read_text()
         if css.count(light) != 1:
             raise ValueError("cannot locate the light theme stylesheet")
-        replacement = custom_theme("light" if theme == "wide" else theme) if style == "custom" else EXTRA_THEMES[theme]
+        if style == "roles":
+            replacement = role_theme(theme)
+            # Admonitions and an inline diagram for the scoped and numeric roles.
+            with (path / "book.adoc").open("a") as f:
+                f.write(ROLE_ADOC)
+        elif style == "custom":
+            replacement = custom_theme("light" if theme == "wide" else theme)
+        else:
+            replacement = EXTRA_THEMES[theme]
         (path / "layout.css").write_text(css.replace(light, replacement))
 
 

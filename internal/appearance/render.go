@@ -83,12 +83,17 @@ type Manifest struct {
 	Engine        string               `json:"engine"`
 	Driver        *driver.Installation `json:"driver,omitempty"`
 	DriverRefused string               `json:"driver_refused,omitempty"`
-	Assets        map[string]string    `json:"assets"`
-	Layout        *Layout              `json:"layout,omitempty"`
-	Appearances   []Result             `json:"appearances"`
-	Seconds       float64              `json:"seconds"`
-	Failures      []string             `json:"failures"`
-	Passed        bool                 `json:"passed"`
+	// Derive is "roles" when appearances were derived by paint role.
+	Derive       string              `json:"derive,omitempty"`
+	RolesRefused string              `json:"roles_refused,omitempty"`
+	Roles        *RoleSet            `json:"roles,omitempty"`
+	Geometry     *driver.Fingerprint `json:"geometry,omitempty"`
+	Assets       map[string]string   `json:"assets"`
+	Layout       *Layout             `json:"layout,omitempty"`
+	Appearances  []Result            `json:"appearances"`
+	Seconds      float64             `json:"seconds"`
+	Failures     []string            `json:"failures"`
+	Passed       bool                `json:"passed"`
 }
 
 // Layout records the one shared layout render.
@@ -116,7 +121,14 @@ type CheckReport struct {
 	Renderer        *Installation `json:"renderer,omitempty"`
 	RendererRefused string        `json:"renderer_refused,omitempty"`
 	Appearances     []CheckResult `json:"appearances"`
-	Passed          bool          `json:"passed"`
+	// With renderer.driver "driver": whether the driver can be used and,
+	// with derive "roles", the role contract.
+	Engine        string               `json:"engine"`
+	Driver        *driver.Installation `json:"driver,omitempty"`
+	DriverRefused string               `json:"driver_refused,omitempty"`
+	Roles         *RoleSet             `json:"roles,omitempty"`
+	RolesRefused  string               `json:"roles_refused,omitempty"`
+	Passed        bool                 `json:"passed"`
 }
 
 // Check runs the static contract (and the renderer table) for every
@@ -161,6 +173,48 @@ func Check(c *Config) (*CheckReport, error) {
 			r.Passed = false
 		}
 		r.Appearances = append(r.Appearances, res)
+	}
+	r.Engine = c.Renderer.Driver
+	if c.Renderer.Driver != EngineDriver {
+		return r, nil
+	}
+	// The driver renders without the CLI hook, so its own checks decide.
+	r.Passed = true
+	viewer, err := driver.ResolveViewer(c.Path(c.Renderer.Dir))
+	var dr *driver.Refusal
+	switch {
+	case errors.As(err, &dr):
+		r.DriverRefused, r.Passed = dr.Reason, false
+	case err != nil:
+		return nil, err
+	default:
+		r.Driver = &viewer
+	}
+	if c.Derive == DeriveRoles {
+		docs := []*Document{primary}
+		names := []string{c.Primary}
+		for _, a := range c.Appearances {
+			if a.Name == c.Primary {
+				continue
+			}
+			d, err := Load(c.Path(a.Entry))
+			if err != nil {
+				return nil, err
+			}
+			docs, names = append(docs, d), append(names, a.Name)
+		}
+		set, err := CheckRoles(docs, names)
+		switch {
+		case errors.As(err, &refusal):
+			r.RolesRefused, r.Passed = refusal.Reason, false
+		case err != nil:
+			return nil, err
+		default:
+			r.Roles = set
+		}
+	} else {
+		// Without derive "roles" the driver renders every appearance separately.
+		r.Passed = false
 	}
 	return r, nil
 }

@@ -23,6 +23,12 @@ type Options struct {
 	// Inspect, if set, is a JavaScript expression evaluated in the page
 	// after layout (before the TOC is shown); its JSON value is returned.
 	Inspect string
+	// Overlay serves these bytes instead of the files at the given paths
+	// (relative to the entry's directory), for example sentinel stylesheets.
+	Overlay map[string][]byte
+	// Set, if given, prints every listed appearance from the one layout
+	// instead of printing the document once.
+	Set *Set
 }
 
 // Result is a render: the post-processed PDF and what was read from the viewer.
@@ -37,6 +43,10 @@ type Result struct {
 	BrowserVersion string          `json:"browser_version"`
 	Inspect        json.RawMessage `json:"inspect,omitempty"`
 	Seconds        map[string]float64
+	// Appearances holds each derived appearance of a Set render.
+	Appearances map[string]*Derived `json:"appearances,omitempty"`
+	// Geometry is the layout's fingerprint in a Set render.
+	Geometry *Fingerprint `json:"geometry,omitempty"`
 }
 
 // PageSize is one page container's size data, as the CLI reads it.
@@ -120,7 +130,7 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv, err := startServer(o.Port, filepath.Dir(abs), o.ViewerLib)
+	srv, err := startServer(o.Port, filepath.Dir(abs), o.ViewerLib, o.Overlay)
 	if err != nil {
 		return nil, err
 	}
@@ -264,6 +274,56 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 		return nil, err
 	}
 	lap("extract")
+	if o.Set != nil {
+		if err := renderSet(p, o, res, lap); err != nil {
+			return nil, err
+		}
+		return res, nil
+	}
+	pdf, err := printPDF(p)
+	if err != nil {
+		return nil, err
+	}
+	lap("print")
+	if e := p.firstError(); e != "" {
+		return nil, fmt.Errorf("print: %s", e)
+	}
+	res.RawPDF = pdf
+	res.PDF, err = PostProcess(pdf, res)
+	if err != nil {
+		return nil, fmt.Errorf("post-process: %w", err)
+	}
+	lap("postprocess")
+	return res, nil
+}
+
+func (p *page) add(e string) {
+	p.mu.Lock()
+	p.errors = append(p.errors, e)
+	p.mu.Unlock()
+}
+
+func (p *page) firstError() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.errors) == 0 {
+		return ""
+	}
+	return p.errors[0]
+}
+
+// WriteFile writes a PDF atomically next to its destination.
+func WriteFile(name string, data []byte) error {
+	tmp := name + ".partial"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, name)
+}
+
+// printPDF waits for fonts and prints with puppeteer's page.pdf parameters
+// as the CLI calls it.
+func printPDF(p *page) ([]byte, error) {
 	if err := p.evaluate(`document.fonts.ready.then(() => true)`, true, nil); err != nil {
 		return nil, err
 	}
@@ -303,39 +363,5 @@ func Render(ctx context.Context, b *Browser, o Options) (*Result, error) {
 			break
 		}
 	}
-	lap("print")
-	if e := p.firstError(); e != "" {
-		return nil, fmt.Errorf("print: %s", e)
-	}
-	res.RawPDF = pdf
-	res.PDF, err = PostProcess(pdf, res)
-	if err != nil {
-		return nil, fmt.Errorf("post-process: %w", err)
-	}
-	lap("postprocess")
-	return res, nil
-}
-
-func (p *page) add(e string) {
-	p.mu.Lock()
-	p.errors = append(p.errors, e)
-	p.mu.Unlock()
-}
-
-func (p *page) firstError() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.errors) == 0 {
-		return ""
-	}
-	return p.errors[0]
-}
-
-// WriteFile writes a PDF atomically next to its destination.
-func WriteFile(name string, data []byte) error {
-	tmp := name + ".partial"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, name)
+	return pdf, nil
 }

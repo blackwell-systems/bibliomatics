@@ -39,7 +39,7 @@ def run(argv, expect, log):
 
 
 def config(path, renderer, browser, port, appearances, out, preflight=None, lanes=1, mode="release", suffix=".pdf",
-           engine="cli"):
+           engine="cli", derive=None):
     out.mkdir(exist_ok=True)
     data = dict(schema_version=1, renderer=dict(dir=str(renderer), browser=str(browser), node="node", driver=engine),
                 port=port, primary=appearances[0][0], lanes=lanes, mode=mode,
@@ -47,6 +47,8 @@ def config(path, renderer, browser, port, appearances, out, preflight=None, lane
                              for n, e in appearances])
     if preflight:
         data["verify"] = dict(preflight_manifest=str(preflight))
+    if derive:
+        data["derive"] = derive
     path.write_text(json.dumps(data, indent=2) + "\n")
     return path
 
@@ -225,6 +227,44 @@ def main():
         report["driver_unsupported_reason"] = manifest.get("driver_refused")
         report["checks"]["driver_unsupported"] = (manifest["engine"] == "cli" and bool(manifest.get("driver_refused"))
                                                   and all(a["method"] == "separate" for a in manifest["appearances"]))
+
+        # Role-based derivation on the driver: five themes in the roles style
+        # (scoped properties, text-stroke, color-mix, color-scheme with a numeric
+        # diagram property, colliding colors), laid out once with sentinels;
+        # each must match the CLI's separate render of that theme.
+        roles_out, roles_sep = out / "roles-out", out / "roles-separate"
+        roles_sep.mkdir()
+        report["roles_separate_seconds"] = {}
+        for theme in THEMES:
+            record = report["prepare"].setdefault(f"roles-{theme}", dict(stages=[]))
+            geometry.prepare(out / f"roles-{theme}", assets, args.scale, theme, args.chapters, record, "none", "roles")
+            report["roles_separate_seconds"][theme] = separate(out / f"roles-{theme}", renderer, args,
+                                                               roles_sep / f"book-{theme}.pdf")
+        roles = config(out / "roles.json", renderer, args.browser, args.port,
+                       [(t, out / f"roles-{t}") for t in THEMES], roles_out, engine="driver", derive="roles")
+        check, _ = run([tool, "appearances", "check", "--config", roles], 0, log)
+        report["roles"] = [{k: r[k] for k in ("property", "kind", "values")} for r in check["roles"]["roles"]]
+        manifest, seconds = run([tool, "appearances", "render", "--config", roles, "--manifest",
+                                 out / "roles-manifest.json"], 0, log)
+        report["roles_render_seconds"] = seconds
+        report["roles_geometry"] = manifest.get("geometry")
+        run([tool, "appearances", "verify", "--config", roles, "--manifest", out / "roles-manifest.json",
+             "--release"], 0, log)
+        report["roles_equivalence"] = {}
+        for theme in THEMES:
+            e = geometry.equivalence(roles_sep / f"book-{theme}.pdf", roles_out / f"book-{theme}.pdf",
+                                     out / "compare-roles" / theme, args.dpi)
+            unexplained = driver_spike.semantic_diff(roles_sep / f"book-{theme}.pdf", roles_out / f"book-{theme}.pdf",
+                                                     set(driver_spike.MASKS))
+            report["roles_equivalence"][theme] = dict(
+                method=method(manifest, theme)["method"], edition_exit=e["edition_exit"],
+                logical=e["logical"]["passed"], raster_differing=len(e["raster"]["differing"]),
+                raster_sample=e["raster"]["differing"][:3], raster_pages=e["raster"]["pages"],
+                unexplained=[list(d) for d in unexplained[:10]])
+            benchmark.save(out / "report.json", report)
+        report["checks"]["roles"] = (manifest["passed"] and manifest.get("derive") == "roles" and all(
+            d["method"] in ("primary", "derived") and d["edition_exit"] == 0 and d["logical"]
+            and d["raster_differing"] == 0 and not d["unexplained"] for d in report["roles_equivalence"].values()))
 
         # 2. A page-size change is refused and rendered separately, or fails without fallback.
         wide = config(out / "wide.json", renderer, args.browser, args.port,
