@@ -155,14 +155,23 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
     tags.update(tagging.compare(tags, tagging.check(control), len(text) if folios is None else folios))
     gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
     # Every structure role, /NonStruct groupings included (unless nonstruct
-    # is False), must equal the control's, with one /Aside fewer per page
-    # whose folio is an overlaid artifact.
+    # is False), must equal the control's, except that each overlaid folio is
+    # an artifact: exactly the control's folio /Aside subtree is absent on
+    # every page whose folio is overlaid (identified by its marked content
+    # showing the page number), and the number of such pages must be the
+    # number of overlaid folios.
     got = dict(tags.get("roles", {}))
     want = dict(tagging.check(control).get("roles", {}))
-    want["/Aside"] = want.get("/Aside", 0) - (len(text) if folios is None else folios)
+    folio_trees = tagging.folio_asides(control) if folios != 0 else {}
+    overlaid = len(text) if folios is None else folios
+    for roles in folio_trees.values():
+        for role, n in roles.items():
+            want[role] = want.get(role, 0) - n
     differ = {r: [got.get(r, 0), want.get(r, 0)] for r in sorted(set(got) | set(want))
               if got.get(r, 0) != want.get(r, 0) and (nonstruct or r != "/NonStruct")}
-    gate("roles-all", not differ, differences=differ, nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
+    gate("roles-all", not differ and len(folio_trees) == overlaid, differences=differ,
+         folio_subtrees=len(folio_trees), overlaid_folios=overlaid,
+         nonstruct=[got.get("/NonStruct", 0), want.get("/NonStruct", 0)])
     return gates
 
 

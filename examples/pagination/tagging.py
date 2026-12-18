@@ -379,3 +379,109 @@ def compare(candidate, reference, artifact_folios=0):
     differ = {role: [a.get(role, 0), expected.get(role, 0)] for role in SEMANTIC
               if a.get(role, 0) != expected.get(role, 0)}
     return dict(roles_match=not differ, role_differences=differ, control_roles=b, artifact_folios=artifact_folios)
+
+
+def _unicode_map(text):
+    """A ToUnicode CMap's code to text mapping (bfchar and bfrange)."""
+    out = {}
+    for block in re.findall(r"beginbfchar(.*?)endbfchar", text, re.S):
+        for src, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", block):
+            out[int(src, 16)] = bytes.fromhex(dst).decode("utf-16-be", "replace")
+    for block in re.findall(r"beginbfrange(.*?)endbfrange", text, re.S):
+        for lo, hi, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", block):
+            base = int(dst, 16)
+            for k, code in enumerate(range(int(lo, 16), int(hi, 16) + 1)):
+                out[code] = chr(base + k)
+    return out
+
+
+def folio_asides(pdf):
+    """The structure subtrees of the folios a monolithic render tags.
+
+    A folio is an /Aside whose marked content shows exactly its page's
+    number (decoded through the fonts' ToUnicode maps). Returns, per
+    1-based page, the role counts of that page's folio subtree.
+    """
+    data = json.loads(subprocess.check_output(["qpdf", "--json=2", "--json-key=qpdf", "--json-key=pages",
+                                               "--json-stream-data=inline", "--decode-level=generalized",
+                                               str(pdf)]))
+    objects = data["qpdf"][1]
+
+    def get(value):
+        while is_ref(value):
+            entry = objects["obj:" + value]
+            value = entry["value"] if "value" in entry else entry["stream"]["dict"]
+        return value
+
+    def stream(ref):
+        return base64.b64decode(objects["obj:" + ref]["stream"].get("data", "")).decode("latin-1")
+    page_index = {p["object"]: i for i, p in enumerate(data["pages"], 1)}
+    texts = {}  # (page, mcid) -> text
+    for page_ref, index in page_index.items():
+        page = get(page_ref)
+        fonts = get(get(page.get("/Resources", {})).get("/Font", {}))
+        cmaps = {}
+        for name, ref in fonts.items():
+            font = get(ref)
+            cmaps[name] = _unicode_map(stream(font["/ToUnicode"])) if is_ref(font.get("/ToUnicode")) else {}
+        contents = page.get("/Contents", [])
+        contents = contents if isinstance(contents, list) else [contents]
+        font, stack = None, []
+        for token in re.finditer(r"/([A-Za-z0-9_.+-]+)\s+[0-9.]+\s+Tf|<<\s*/MCID\s+([0-9]+)\s*>>\s*BDC|\bBDC\b|\bBMC\b|\bEMC\b|"
+                                 r"<([0-9A-Fa-f]*)>\s*Tj|\[([^\]]*)\]\s*TJ", "".join(stream(c) for c in contents)):
+            if token.group(1):
+                font = "/" + token.group(1)
+            elif token.group(2):
+                stack.append(int(token.group(2)))
+            elif token.group(0) in ("BDC", "BMC"):
+                stack.append(None)
+            elif token.group(0) == "EMC":
+                if stack:
+                    stack.pop()
+            else:
+                hexes = [token.group(3)] if token.group(3) is not None else re.findall(r"<([0-9A-Fa-f]*)>", token.group(4))
+                mcid = next((m for m in reversed(stack) if m is not None), None)
+                if mcid is None:
+                    continue
+                cmap = cmaps.get(font, {})
+                for h in hexes:
+                    codes = [int(h[k:k + 4], 16) for k in range(0, len(h), 4)]
+                    texts[(index, mcid)] = texts.get((index, mcid), "") + "".join(cmap.get(c, "") for c in codes)
+    root = get(objects["trailer"]["value"]["/Root"])
+    tree = get(root["/StructTreeRoot"])
+    out = {}
+
+    def subtree(ref, page):
+        element = get(ref)
+        page = page_index.get(element.get("/Pg"), page)
+        roles, text = {element.get("/S"): 1}, ""
+        for item in kids(objects, element):
+            if is_ref(item) and is_element(objects, item):
+                r, t = subtree(item, page)
+                text += t
+                for k, v in r.items():
+                    roles[k] = roles.get(k, 0) + v
+            else:
+                value = get(item)
+                if isinstance(value, int):
+                    text += texts.get((page, value), "")
+                elif isinstance(value, dict) and "/MCID" in value:
+                    text += texts.get((page_index.get(value.get("/Pg"), page), value["/MCID"]), "")
+        return roles, text
+
+    def walk(ref, page):
+        if not (is_ref(ref) and is_element(objects, ref)):
+            return
+        element = get(ref)
+        page = page_index.get(element.get("/Pg"), page)
+        if element.get("/S") == "/Aside":
+            roles, text = subtree(ref, page)
+            if text.strip().isdigit() and int(text.strip()) in page_index.values():
+                out[int(text.strip())] = roles
+            return
+        for item in kids(objects, element):
+            walk(item, page)
+    top = tree["/K"]
+    for item in (top if isinstance(top, list) else [top]):
+        walk(item, 0)
+    return out

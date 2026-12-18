@@ -132,11 +132,8 @@ def main():
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
         for theme in THEMES:
             pdf = ws / f"{theme}.pdf"
-            # /NonStruct is reported, not required, until the first print of
-            # a Set layout matches the later ones (design: structure observations).
             g = units_acceptance.output_gates(tool, pdf, out / "control" / f"{theme}.pdf", ws / theme / "targets.json",
-                                              args.chapters, args.edit, args.port, out / "gates" / theme, folios,
-                                              nonstruct=False)
+                                              args.chapters, args.edit, args.port, out / "gates" / theme, folios)
             result["appearances"][theme] = g
             for name, v in g.items():
                 gate(f"{theme}:{name}", v["passed"], **{k: x for k, x in v.items() if k != "passed"})

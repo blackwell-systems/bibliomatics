@@ -18,6 +18,9 @@ type MergeReport struct {
 	DroppedMarkedContent int `json:"dropped_marked_content"`
 	ParentTreeKeys       int `json:"parent_tree_keys"`
 	Units                int `json:"units"`
+	// JoinedWrappers counts units whose top-level grouping was joined into
+	// the first unit's, as one document has one.
+	JoinedWrappers int `json:"joined_wrappers"`
 }
 
 var structRootKeys = map[string]bool{"/Type": true, "/K": true, "/ParentTree": true, "/ParentTreeNextKey": true,
@@ -92,6 +95,7 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 	objects := map[string]any{}
 	rootRef, docRef := alloc(), alloc()
 	var top []string
+	firstGroup := "" // the first unit's single top-level /NonStruct grouping, if any
 	var nums [][2]any
 	var ids [][2]any
 	var roles map[string]any
@@ -221,6 +225,7 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 		if u == 0 {
 			lang = document["/Lang"]
 		}
+		before := len(top)
 		for _, kid := range unitKids {
 			if !isElement(g.objects, kid) {
 				if !contains(top, holder) {
@@ -249,6 +254,20 @@ func mergeStructure(units []AssemblyUnit, graphs []*graph, merged *graph, first 
 			el := objects[ref].(dict)
 			el["/P"] = docRef
 			top = append(top, ref)
+		}
+		// Each unit document wraps its content in one top-level grouping
+		// (its body), where the whole edition has one: join every later
+		// unit's into the first unit's when they are plain groupings whose
+		// kids are all elements.
+		if added := top[before:]; len(added) == 1 {
+			if u == 0 {
+				if el, ok := objects[added[0]].(dict); ok && el["/S"] == "/NonStruct" {
+					firstGroup = added[0]
+				}
+			} else if firstGroup != "" && joinGrouping(objects, firstGroup, added[0]) {
+				top = top[:before]
+				report.JoinedWrappers++
+			}
 		}
 		keys := treeItems(g, tree["/ParentTree"], "/Nums")
 		gone := map[int]bool{}
@@ -660,4 +679,48 @@ func overlayArgs(sheet string, pages []int) []string {
 	}
 	ranges := pageRanges(pages)
 	return []string{"--overlay", sheet, "--to=" + ranges, "--from=" + ranges, "--"}
+}
+
+// joinGrouping moves the kids of the plain /NonStruct grouping ref into the
+// grouping into, and removes ref, when ref has no attributes, IDs or marked
+// content of its own; it reports whether it did.
+func joinGrouping(objects map[string]any, into, ref string) bool {
+	el, ok := objects[ref].(dict)
+	target, ok2 := objects[into].(dict)
+	if !ok || !ok2 || el["/S"] != "/NonStruct" {
+		return false
+	}
+	for k := range el {
+		switch k {
+		case "/Type", "/S", "/P", "/K", "/Pg":
+		default:
+			return false
+		}
+	}
+	asList := func(v any) []any {
+		switch t := v.(type) {
+		case nil:
+			return nil
+		case []any:
+			return t
+		default:
+			return []any{t}
+		}
+	}
+	kids := asList(el["/K"])
+	for _, k := range kids {
+		r, ok := k.(string)
+		if !ok || !isRef(r) {
+			return false
+		}
+		if _, ok := objects[r].(dict); !ok {
+			return false
+		}
+	}
+	for _, k := range kids {
+		objects[k.(string)].(dict)["/P"] = into
+	}
+	target["/K"] = append(asList(target["/K"]), kids...)
+	delete(objects, ref)
+	return true
 }

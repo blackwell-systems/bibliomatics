@@ -531,6 +531,17 @@ masked:
 3. Then the acceptance requires `/NonStruct` equality, with no exemption, for
    units with and without appearances (without appearances it already does).
 
+Measured on the five-theme fixture after step 1 (controls uploaded): every
+role equals the control's except two differences, both now handled. Each
+overlaid folio is an artifact where the monolithic render tags the folio
+margin box as an `/Aside` with one `/NonStruct` (31 pages, 31 of each): this
+is the documented exception, applied exactly, by identifying each control
+folio subtree from its marked content showing the page number and requiring
+one per overlaid folio. And each unit document wrapped its content in its own
+top-level grouping where the edition has one: assembly now joins every later
+unit's plain top-level grouping into the first unit's (`joined_wrappers`).
+The first-print grouping no longer appears on the current head.
+
 **Expected cost.** An edit lays out each changed unit once and prints it
 once per appearance (about a fifth of a layout each, by the PL4
 measurements), then runs assembly once per appearance. Assembly does not
