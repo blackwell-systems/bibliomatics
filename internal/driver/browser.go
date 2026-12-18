@@ -34,25 +34,49 @@ var cliDisabled = []string{"AcceptCHFrame", "AvoidUnnecessaryBeforeUnloadCheckSy
 	"DialMediaRouteProvider", "GlobalMediaControls", "HttpsUpgrades", "LensOverlay", "MediaRouter", "PaintHolding",
 	"ThirdPartyStoragePartitioning", "Translate", "AutoDeElevate", "RenderDocument"}
 
-// Arguments returns the browser arguments for a headless build.
-func Arguments(userDataDir string) []string {
+// Arguments returns the browser arguments for a headless build: puppeteer's
+// defaults, then the arguments the CLI passes. As puppeteer-core 25.10.0's
+// ChromeLauncher.defaultArgs does, about:blank is added between them only
+// when every CLI argument starts with "-". On darwin the CLI passes
+// "-AppleLanguages" "(en)", so there is no about:blank; adding one there
+// gives the headless browser two initial targets, which it refuses.
+func Arguments(userDataDir string) []string { return argumentsFor(runtime.GOOS, userDataDir) }
+
+func argumentsFor(goos, userDataDir string) []string {
 	args := append([]string{}, puppeteerDefaults...)
 	args = append(args, "--disable-features="+strings.Join(append(append([]string{}, puppeteerDisabled...), cliDisabled...), ","),
 		"--enable-features=PdfOopif,CDPScreenshotNewSurface",
-		"--headless=new", "--hide-scrollbars", "--mute-audio", "--disable-extensions", "about:blank",
-		"--disable-field-trial-config", "--disable-back-forward-cache", "--disable-component-update",
+		"--headless=new", "--hide-scrollbars", "--mute-audio", "--disable-extensions")
+	cli := cliArguments(goos)
+	every := true
+	for _, a := range cli {
+		if !strings.HasPrefix(a, "-") {
+			every = false
+		}
+	}
+	if every {
+		args = append(args, "about:blank")
+	}
+	args = append(args, cli...)
+	return append(args, "--remote-debugging-pipe", "--user-data-dir="+userDataDir)
+}
+
+// cliArguments are the browser arguments the Vivliostyle CLI 11.6.1 passes
+// to puppeteer on goos.
+func cliArguments(goos string) []string {
+	args := []string{"--disable-field-trial-config", "--disable-back-forward-cache", "--disable-component-update",
 		"--no-default-browser-check", "--no-service-autorun", "--unsafely-disable-devtools-self-xss-warnings",
-		"--edge-skip-compat-layer-relaunch")
-	if runtime.GOOS == "darwin" {
+		"--edge-skip-compat-layer-relaunch"}
+	if goos == "darwin" {
 		args = append(args, "--enable-unsafe-swiftshader")
 	}
 	args = append(args, "--no-sandbox", "--hide-scrollbars", "--mute-audio",
 		"--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
 		"--disable-web-security", "--force-device-scale-factor=1", "--lang=en")
-	if runtime.GOOS == "darwin" {
+	if goos == "darwin" {
 		args = append(args, "-AppleLanguages", "(en)")
 	}
-	return append(args, "--no-startup-window", "--remote-debugging-pipe", "--user-data-dir="+userDataDir)
+	return append(args, "--no-startup-window")
 }
 
 // closeTimeout is how long Close waits for the browser to exit.
