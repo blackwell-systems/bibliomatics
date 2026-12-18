@@ -505,10 +505,29 @@ unit's title heading. That extra element is also why a derived theme's
 concatenated prints have one object fewer than the primary's, so assembly
 reuse falls back to the first derived theme's full assembly. The acceptance
 requires every role but `/NonStruct` to equal the control's and reports the
-groupings. Materializing contents and index page numbers in the renderer's
-own shape (a wrapper for the `::after` text with a span for the number,
-checked in the browser for selector impact) removes the first difference;
-the first-print grouping is still under investigation.
+groupings.
+
+**Structure parity plan (planned, partly implemented).** The goal is exact
+structure equality with a separate render, `/NonStruct` included, since a
+consumer's adoption gate compares whole structure trees with only node IDs
+masked:
+
+1. Materialized page references take the renderer's own element shape: for
+   every page-reference form (contents, print index, declared `.X a::after`
+   forms) the generated `::after` becomes a wrapper with its literal text
+   and a span for the number at the end of the link, the original rule gets
+   `content: none`, and every `::after` rule of the edition is carried to the
+   wrapper in source order and inside its enclosing at-rules, so the cascade
+   result is the pseudo-element's. Each unit render checks in the browser
+   that the inserted markup changes no selector match (rules matched with and
+   without the markup on each affected link and its descendants; only the
+   generated rules, or rules written for `::after`, may match the markup);
+   otherwise the unit is refused. Implemented.
+2. The first print of a unit layout's extra grouping is traced to its cause
+   and fixed there, so every print of a layout has the separate render's
+   structure. Planned.
+3. Then the acceptance requires `/NonStruct` equality, with no exemption, for
+   units with and without appearances (without appearances it already does).
 
 **Expected cost.** An edit lays out each changed unit once and prints it
 once per appearance (about a fifth of a layout each, by the PL4

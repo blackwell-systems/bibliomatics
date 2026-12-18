@@ -177,32 +177,16 @@ func fileSHA(name string) (string, error) {
 
 var cssLink = regexp.MustCompile(`(?i)<link\b[^>]*rel="stylesheet"[^>]*>`)
 
-// references derives the materialized page-reference forms from the
-// declared page references: a ".CLASS a::after" rule whose content prints
-// text after the number. The renderer lays such content out with the
-// number in its own span, so units carry the same structure as elements.
+// references derives the materialized page-reference forms: the contents,
+// the print index and declared ".CLASS a::after" forms. The renderer lays
+// target-counter content out as the ::after text with the number in its own
+// span, so units carry the same structure as elements, styled by every
+// ::after rule (mirrorAfter).
 func references(c *Config, sheets []sheetRules) ([]Reference, string) {
 	var refs []Reference
 	var overrides strings.Builder
 	selector := regexp.MustCompile(`^\.([A-Za-z_][A-Za-z0-9_-]*) a::after$`)
 	seen := map[string]bool{}
-	// The other declarations of a materialized ::after apply to its markup.
-	rest := func(sel string) string {
-		var b strings.Builder
-		for _, sh := range sheets {
-			for _, rule := range sh.rules {
-				if len(rule.Context) != 1 || strings.TrimSpace(rule.Context[0]) != sel {
-					continue
-				}
-				for _, d := range rule.Decls {
-					if strings.ToLower(d.Property) != "content" {
-						fmt.Fprintf(&b, " %s: %s;", d.Property, d.Value)
-					}
-				}
-			}
-		}
-		return b.String()
-	}
 	for _, sh := range sheets {
 		for _, rule := range sh.rules {
 			if len(rule.Context) != 1 {
@@ -233,13 +217,55 @@ func references(c *Config, sheets []sheetRules) ([]Reference, string) {
 				seen[sel] = true
 				refs = append(refs, ref)
 				fmt.Fprintf(&overrides, "%s { content: none; }\n", sel)
-				if decls := rest(sel); decls != "" {
-					fmt.Fprintf(&overrides, "%s > .tbk-ref-after {%s }\n", strings.TrimSuffix(sel, "::after"), decls)
-				}
 			}
 		}
 	}
+	if len(refs) > 0 {
+		overrides.WriteString(mirrorAfter(sheets))
+	}
 	return refs, overrides.String()
+}
+
+// mirrorAfter carries every ::after rule of the edition, in source order and
+// inside its enclosing at-rules, to the materialized markup: each selector
+// item ending in ::after becomes "BASE > .tbk-ref-after", with the rule's
+// declarations but content (!important kept). Every generated selector
+// differs from its original by the same specificity step, so the cascade
+// among them, and so the result on each link, is the pseudo-element's.
+func mirrorAfter(sheets []sheetRules) string {
+	var b strings.Builder
+	for _, sh := range sheets {
+		for _, rule := range sh.rules {
+			if len(rule.Context) == 0 || strings.HasPrefix(rule.Context[len(rule.Context)-1], "@") {
+				continue
+			}
+			var items []string
+			for _, item := range strings.Split(rule.Context[len(rule.Context)-1], ",") {
+				item = strings.TrimSpace(item)
+				for _, suffix := range []string{"::after", ":after"} {
+					if strings.HasSuffix(item, suffix) {
+						items = append(items, strings.TrimSpace(strings.TrimSuffix(item, suffix))+" > .tbk-ref-after")
+						break
+					}
+				}
+			}
+			var decls strings.Builder
+			for _, d := range rule.Decls {
+				if strings.ToLower(d.Property) != "content" {
+					fmt.Fprintf(&decls, " %s: %s;", d.Property, d.Value)
+				}
+			}
+			if len(items) == 0 || decls.Len() == 0 {
+				continue
+			}
+			text := strings.Join(items, ", ") + " {" + decls.String() + " }"
+			for k := len(rule.Context) - 2; k >= 0; k-- {
+				text = rule.Context[k] + " { " + text + " }"
+			}
+			b.WriteString(text + "\n")
+		}
+	}
+	return b.String()
 }
 
 // unquote joins the CSS string tokens of a content fragment.

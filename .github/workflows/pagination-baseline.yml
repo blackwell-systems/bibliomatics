@@ -1054,7 +1054,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
-      UNIT_DESIGNS: folios first strings counters index-page
+      UNIT_DESIGNS: folios first strings counters index-page after-cascade
       BROWSERS: ${{ inputs.unit_browsers }}
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}

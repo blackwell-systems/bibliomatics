@@ -20,9 +20,11 @@ alike, after the cross-reference design and before an edit.
 * ``impact``: a rule whose match the materialized contents page numbers
   would change (the last child of a contents link); units render must
   refuse it.
+* ``after-cascade``: a base and a more specific print-only override rule
+  for the contents page number's ::after, differing in spacing and colour.
 """
 
-DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact")
+DESIGNS = ("folios", "first", "strings", "counters", "index-page", "impact", "after-cascade")
 
 FOLIOS_CSS = """
 /* PL3 design: no folio on blank pages and on named cover and opener pages */
@@ -67,6 +69,12 @@ IMPACT_CSS = """
 #toc li a > :last-child { font-style: italic; }
 """
 
+AFTER_CASCADE_CSS = """
+/* PL3 design: several rules style the contents page number's ::after */
+#toc a::after { letter-spacing: 0.05em; }
+@media print { #toc li a::after { letter-spacing: 0.2em; color: #8a3b12; } }
+"""
+
 
 def parse(text):
     """The designs named in a comma-separated list, validated."""
@@ -95,6 +103,8 @@ def apply(path, names):
         css += INDEX_PAGE_CSS
     if "impact" in names:
         css += IMPACT_CSS
+    if "after-cascade" in names:
+        css += AFTER_CASCADE_CSS
     style.write_text(css)
 
 

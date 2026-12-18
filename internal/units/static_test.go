@@ -117,3 +117,20 @@ func TestParseStringSetAndCounters(t *testing.T) {
 		t.Fatal(ops, err)
 	}
 }
+
+func TestMirrorAfterKeepsEveryAfterRuleInOrder(t *testing.T) {
+	css := `#toc a::after { content: " " target-counter(attr(href url), page); letter-spacing: 0.05em; }
+.note::before { color: blue; }
+@media print { #toc li a::after, .x:after { letter-spacing: 0.2em !important; color: #a33; } }
+`
+	rules, err := appearance.ParseCSS(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mirrorAfter([]sheetRules{{href: "a.css", rules: rules}})
+	want := "#toc a > .tbk-ref-after { letter-spacing: 0.05em; }\n" +
+		"@media print { #toc li a > .tbk-ref-after, .x > .tbk-ref-after { letter-spacing: 0.2em !important; color: #a33; } }\n"
+	if got != want {
+		t.Fatalf("%q\n%q", got, want)
+	}
+}
