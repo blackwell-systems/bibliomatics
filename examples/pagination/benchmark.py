@@ -21,6 +21,7 @@ import edits
 import incremental
 import logical
 import partition
+import stableids
 from profile_run import measure
 import unitplan
 
@@ -33,6 +34,7 @@ RENDERERS = {
     "11.6.1": (HERE / "renderers/11.6.1", dict(cli="11.6.1", core="2.47.2", viewer="2.47.2")),
 }
 RENDERER = HERE
+BROWSER_PORT = 400  # Offset of the shared browser's DevTools port above --port.
 CLI = HERE / "node_modules/.bin/vivliostyle"
 
 
@@ -285,7 +287,9 @@ def edited(path, args, reused):
     names = list(items)
     unit = owner[f"unit-{edits.chapter(args.chapters)}"]
     upstream = names[1:names.index(unit)]
-    return dict(edited_unit=unit, upstream=upstream, upstream_reused=set(upstream) <= set(reused))
+    downstream = names[names.index(unit) + 1:-1]
+    return dict(edited_unit=unit, upstream=upstream, upstream_reused=set(upstream) <= set(reused),
+                downstream=downstream, downstream_reused=set(downstream) <= set(reused))
 
 
 def units(path, record, args):
@@ -345,6 +349,9 @@ def run(path, record, args):
             "-a", "webfonts!", "book.adoc"], env)
     if args.page_labels != "decimal" and designs.element_page_resets((path/"layout.css").read_text()):
         raise ValueError("element page-counter resets print a nested scope on every page; use @page")
+    if args.stable_index_ids:
+        # Applied once to the converted HTML and its targets, for the control and every layout.
+        record["stable_index_ids"] = stableids.rewrite(path)
     if args.footnotes == "paged":
         # Applied once to the converted HTML, so the control and every layout share it.
         html, notes = designs.paged_footnotes((path/"book.html").read_text())
@@ -358,16 +365,27 @@ def run(path, record, args):
     # The pinned CLI rejects zero after layout. Use its longest safe timer interval.
     fallback = False
     if args.layout == "units-assembled" and args.unit_cache:
-        cache = incremental.UnitCache(args.unit_cache, TOOL, CLI, args.browser,
-                                      incremental.toolchain(args.toolchain, RENDERER))
+        browser, launcher, target = None, None, args.browser
+        if args.unit_browser == "shared":
+            launcher = HERE/"browser_server.mjs"
+            browser = incremental.SharedBrowser(RENDERER, args.browser, args.port + BROWSER_PORT, path/"browser.log")
+            target = browser.start()
+        cache = incremental.UnitCache(args.unit_cache, TOOL, CLI, target,
+                                      incremental.toolchain(args.toolchain, RENDERER, launcher))
         try:
-            unitplan.build(path, record, args, CLI, cache)  # Writes book.pdf; verified below.
-            record["incremental"].update(edited(path, args, record["incremental"]["reused_finals"]))
+            build = unitplan.build_overlay if args.unit_folios == "overlay" else unitplan.build
+            build(path, record, args, CLI, cache, browser)  # Writes book.pdf; verified below.
+            record["incremental"].update(edited(path, args, record["incremental"]["reused_finals"]),
+                                         unit_folios=args.unit_folios, unit_browser=args.unit_browser,
+                                         browser_launches=browser.launches if browser else None)
         except unitplan.Unconverged as e:
             # Bounds exceeded: refuse the units and render the sequential edition instead.
             record["incremental"] = dict(cache=str(cache.root), fallback=str(e))
             fallback = True
             source = ["book.html"]
+        finally:
+            if browser is not None:
+                browser.stop()
     elif args.layout == "units-assembled":
         unitplan.build(path, record, args, CLI)  # Writes book.pdf; verified below.
     elif args.layout == "monolithic":
@@ -508,6 +526,12 @@ def main():
                         help="deterministic fixture edit (control and candidate alike, PL3)")
     parser.add_argument("--unit-cache", type=Path,
                         help="persistent render-cache root for incremental units-assembled renders (PL3)")
+    parser.add_argument("--unit-folios", choices=("inline", "overlay"), default="inline",
+                        help="overlay: start-independent units and one folio overlay (needs --unit-cache)")
+    parser.add_argument("--unit-browser", choices=("launch", "shared"), default="launch",
+                        help="shared: unit builds attach to one long-lived browser (renderer 11.6.1, --unit-cache)")
+    parser.add_argument("--stable-index-ids", action="store_true",
+                        help="section-local index occurrence anchors (control and candidate alike)")
     parser.add_argument("--reference", type=Path,
                         help="independent monolithic PDF from the same host, port and theme")
     args = parser.parse_args()
@@ -523,6 +547,12 @@ def main():
         parser.error("reconciliation finds inserted blanks by their missing folio; use spine-strings")
     if args.unit_cache and args.layout != "units-assembled":
         parser.error("--unit-cache applies to --layout units-assembled")
+    if (args.unit_folios != "inline" or args.unit_browser != "launch") and not args.unit_cache:
+        parser.error("--unit-folios and --unit-browser need --unit-cache")
+    if args.unit_browser == "shared" and args.renderer == "11.3.3":
+        parser.error("--unit-browser shared needs a renderer with --browser-url (11.6.1)")
+    if args.unit_folios == "overlay" and unitplan.refuse_overlay(args):
+        parser.error(unitplan.refuse_overlay(args))
     if args.layout == "units" and args.reference:
         parser.error("independent units are not assembled; compare them only after reconciliation")
     if args.port + 1 + 8 > 65535:
@@ -532,7 +562,8 @@ def main():
     report = dict(schema_version=1, nominal_scale=args.scale, theme=args.theme, port=args.port,
                   layout=args.layout, split=args.split, chapters=args.chapters, schedule=args.schedule,
                   blank_folios=args.blank_folios, page_labels=args.page_labels, footnotes=args.footnotes,
-                  renderer=args.renderer, edit=args.edit,
+                  renderer=args.renderer, edit=args.edit, unit_folios=args.unit_folios,
+                  unit_browser=args.unit_browser, stable_index_ids=args.stable_index_ids,
                   cache=str(args.unit_cache.resolve()) if args.unit_cache else "disabled",
                   runs=[], passed=False)
     try:

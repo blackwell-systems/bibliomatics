@@ -325,7 +325,91 @@ def printed(pages, labels):
     return out
 
 
-def build(path, record, args, cli, cache=None):
+def renderer(path, args, cli, cache, browser, names, base, targets, content, events):
+    """Return (inspect, render) for unit PDFs of one build.
+
+    ``render(i, kind, text, style, state, port)`` renders unit ``i`` directly,
+    or through ``cache`` when given (on ``port``, which is part of the key).
+    ``browser`` is a shared ``incremental.SharedBrowser`` or None.
+    """
+    last = len(names) - 1
+    ports, lock, attempts = itertools.count(args.port + 1), threading.Lock(), {}
+    svg = (path / "pulse.svg").read_bytes()
+
+    def inspect(i, pdf, where):
+        """Kept length and local anchors of a unit PDF, checked against the contract."""
+        info = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
+        pages = int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
+        anchors, _ = logical.logical(logical.destinations(pdf))
+        anchors.pop(logical.START, None)
+        kept = pages if i == last else pages - 1
+        if kept < 1 or any(p > kept for p in anchors.values()):
+            raise RuntimeError(f"{where}: destination on the dropped sentinel page")
+        missing = targets[names[i]] - anchors.keys()
+        if missing:
+            raise RuntimeError(f"{where}: no destination for exposed targets {sorted(missing)[:5]}")
+        return dict(length=kept, anchors=anchors, pages=pages, pdf=pdf)
+
+    def render(i, kind, text, style, state=None, port=None):
+        with lock:
+            counted = next(ports)
+            n = attempts[(i, kind)] = attempts.get((i, kind), 0) + 1
+        unit = path / f"unit{i}-{kind}{n}"
+        unit.mkdir()
+        files = {names[i]: text, "layout.css": style, "pulse.svg": svg,
+                 "vivliostyle.config.json": json.dumps(dict(title="Field instruments", entry=[names[i]],
+                                                            workspaceDir="."))}
+        stages, extra = dict(stages=[]), {}
+        if cache is None:
+            port = counted
+            for name, data in files.items():
+                unit.joinpath(name).write_bytes(data if isinstance(data, bytes) else data.encode())
+            measured(unit, stages, "render", [cli, "build", "-c", "vivliostyle.config.json", "--port", str(port),
+                     "--executable-browser", args.browser, "--timeout", "2147483", "-o", "unit.pdf"])
+            pdf = unit / "unit.pdf"
+        else:
+            job = cache.begin(names[i], kind, files, port, incremental.digest(base[names[i]]), state)
+            try:
+                if browser is not None:
+                    browser.ensure()
+                measured(unit, stages, "unit-render", job["argv"], progress=True)
+            except RuntimeError:
+                if browser is None or browser.alive():
+                    raise
+                # The shared browser exited: relaunch it and render this unit once more.
+                browser.ensure()
+                stages = dict(stages=[])
+                (unit / "unit-render.log").rename(unit / "unit-render.failed.log")
+                measured(unit, stages, "unit-render", job["argv"], progress=True)
+            status = incremental.outcome(unit / "unit-render.log")
+            reasons, unexplained, pdf = cache.finish(job, status, content[i])
+            extra = dict(status=status, entry=job["entry"], reasons=reasons)
+            with lock:
+                events.append(dict(unit=i, document=names[i], kind=kind, attempt=n, status=status,
+                                   entry=job["entry"], reasons=reasons, unexplained=unexplained,
+                                   seconds=stages["stages"][0]["seconds"],
+                                   phases=stages["stages"][0].get("phase_seconds")))
+        result = inspect(i, pdf, unit)
+        return dict(result, port=port, unit=unit.name, seconds=stages["stages"][0]["seconds"],
+                    render=stages["stages"][0], **extra)
+    return inspect, render
+
+
+def incremental_record(cache, names, events, seed=()):
+    final_renders = {e["document"] for e in events if e["kind"] == "final" and e["status"] == "rendered"}
+    return dict(
+        cache=str(cache.root), schema=incremental.SCHEMA, seeded=sorted(names[i] for i in seed),
+        rendered=sorted({e["document"] for e in events if e["status"] == "rendered"}),
+        rendered_finals=sorted(final_renders),
+        reused_finals=sorted(n for n in names if n not in final_renders),
+        measures_rendered=sorted(e["document"] for e in events
+                                 if e["kind"] == "measure" and e["status"] == "rendered"),
+        renders=sum(e["status"] == "rendered" for e in events), reuses=sum(e["status"] == "reused" for e in events),
+        render_seconds=sum(e["seconds"] for e in events if e["status"] == "rendered"),
+        unexplained=[e for e in events if e["unexplained"]], events=events, fallback=None)
+
+
+def build(path, record, args, cli, cache=None, browser=None):
     """Render every unit independently and assemble ``book.pdf``.
 
     With ``cache`` (an ``incremental.UnitCache``) every unit render goes
@@ -347,58 +431,17 @@ def build(path, record, args, cli, cache=None):
     literal = literal_css(css)
     if args.port + 1 + 3 * count > 65535:
         raise ValueError("not enough ports above --port for every unit render")
-    ports, lock, attempts, events = itertools.count(args.port + 1), threading.Lock(), {}, []
+    events, content = [], None
     svg = (path / "pulse.svg").read_bytes()
     if cache is not None:
         styles = [incremental.digest(css), incremental.digest(literal)]
         content = [incremental.content_id(n, incremental.digest(base[n]), styles, incremental.digest(svg),
                                           cache.toolchain) for n in names]
-
-    def inspect(i, pdf, where):
-        """Kept length and local anchors of a unit PDF, checked against the contract."""
-        info = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
-        pages = int(next(line.split()[-1] for line in info.splitlines() if line.startswith("Pages:")))
-        anchors, _ = logical.logical(logical.destinations(pdf))
-        anchors.pop(logical.START, None)
-        kept = pages if i == last else pages - 1
-        if kept < 1 or any(p > kept for p in anchors.values()):
-            raise RuntimeError(f"{where}: destination on the dropped sentinel page")
-        missing = targets[names[i]] - anchors.keys()
-        if missing:
-            raise RuntimeError(f"{where}: no destination for exposed targets {sorted(missing)[:5]}")
-        return dict(length=kept, anchors=anchors, pages=pages, pdf=pdf)
+    inspect, direct = renderer(path, args, cli, cache, browser, names, base, targets, content, events)
 
     def render(i, kind, text, style, state=None):
-        with lock:
-            port = next(ports)
-            n = attempts[(i, kind)] = attempts.get((i, kind), 0) + 1
-        unit = path / f"unit{i}-{kind}{n}"
-        unit.mkdir()
-        files = {names[i]: text, "layout.css": style, "pulse.svg": svg,
-                 "vivliostyle.config.json": json.dumps(dict(title="Field instruments", entry=[names[i]],
-                                                            workspaceDir="."))}
-        stages, extra = dict(stages=[]), {}
-        if cache is None:
-            for name, data in files.items():
-                unit.joinpath(name).write_bytes(data if isinstance(data, bytes) else data.encode())
-            measured(unit, stages, "render", [cli, "build", "-c", "vivliostyle.config.json", "--port", str(port),
-                     "--executable-browser", args.browser, "--timeout", "2147483", "-o", "unit.pdf"])
-            pdf = unit / "unit.pdf"
-        else:
-            # A fixed port per unit and kind: the port is part of the cache key.
-            port = args.port + 1 + 2 * i + (kind == "final")
-            job = cache.begin(names[i], kind, files, port, incremental.digest(base[names[i]]), state)
-            measured(unit, stages, "unit-render", job["argv"])
-            status = incremental.outcome(unit / "unit-render.log")
-            reasons, unexplained, pdf = cache.finish(job, status, content[i])
-            extra = dict(status=status, entry=job["entry"], reasons=reasons)
-            with lock:
-                events.append(dict(unit=i, document=names[i], kind=kind, attempt=n, status=status,
-                                   entry=job["entry"], reasons=reasons, unexplained=unexplained,
-                                   seconds=stages["stages"][0]["seconds"]))
-        result = inspect(i, pdf, unit)
-        return dict(result, port=port, unit=unit.name, seconds=stages["stages"][0]["seconds"],
-                    render=stages["stages"][0], **extra)
+        # A fixed port per unit and kind: the port is part of the cache key.
+        return direct(i, kind, text, style, state, args.port + 1 + 2 * i + (kind == "final"))
 
     def measure_unit(i):
         return render(i, "measure", base[names[i]], css)
@@ -449,13 +492,170 @@ def build(path, record, args, cli, cache=None):
         assembly=dict(report, seconds=done - rendered),
         units_wall_seconds=rendered - begin, assembled=True)
     if cache is not None:
-        final_renders = {e["document"] for e in events if e["kind"] == "final" and e["status"] == "rendered"}
-        record["incremental"] = dict(
-            cache=str(cache.root), schema=incremental.SCHEMA, seeded=sorted(names[i] for i in seed),
-            rendered=sorted({e["document"] for e in events if e["status"] == "rendered"}),
-            rendered_finals=sorted(final_renders),
-            reused_finals=sorted(n for n in names if n not in final_renders),
-            measures_rendered=sorted(e["document"] for e in events
-                                     if e["kind"] == "measure" and e["status"] == "rendered"),
-            renders=sum(e["status"] == "rendered" for e in events), reuses=sum(e["status"] == "reused" for e in events),
-            unexplained=[e for e in events if e["unexplained"]], events=events, fallback=None)
+        record["incremental"] = incremental_record(cache, names, events, seed)
+
+
+# Page-number decoupling (PL3). Body units are rendered without folios, so a
+# body unit's PDF does not depend on where it starts; folios are drawn once
+# for the whole book from a sheet of folio-only pages and overlaid by qpdf.
+FOLIO_OFF = "\n/* PL3: folios are overlaid after assembly */\n@page { @bottom-center { content: none; } }\n"
+SHEET_STYLE = ("\n/* PL3 folio sheet: folios only, nothing else painted */\n"
+               "@page { background: transparent; @top-center { content: none; } }\n"
+               "html, body { background: transparent !important; }\n"
+               ".tbk-folio-page { break-before: page; height: 1px; }\n"
+               ".tbk-folio-page:first-child { break-before: auto; }\n")
+SHEET_MIN = 64
+
+
+def sheet_size(pages):
+    """Pages in the folio sheet: the next power of two, so small edits reuse it."""
+    size = SHEET_MIN
+    while size < pages:
+        size *= 2
+    return size
+
+
+def sheet(head, css, pages):
+    """(html, css) of a document whose page ``n`` prints only folio ``n``.
+
+    ``head`` is the converted document's head (language, title, stylesheet
+    link) so the page context matches the book.
+    """
+    found = re.search(r"(?s)\A(.*?<body)[^>]*>", head)
+    if not found:
+        raise ValueError("cannot reuse the document head")
+    body = "".join('<div class="tbk-folio-page"></div>\n' for _ in range(pages))
+    return found.group(1) + ">\n" + body + "</body>\n</html>\n", css + SHEET_STYLE
+
+
+def overlay(stage, folios, pages, out):
+    """Draw page ``n`` of ``folios`` over page ``n`` of ``stage``."""
+    subprocess.run(["qpdf", str(stage), "--overlay", str(folios), f"--to=1-{pages}", f"--from=1-{pages}", "--",
+                    str(out)], check=True)
+    subprocess.run(["qpdf", "--check", str(out)], check=True, stdout=subprocess.DEVNULL)
+
+
+def refuse_overlay(args):
+    """Why the folio overlay cannot honour the fixture design, or None."""
+    if getattr(args, "page_labels", "decimal") != "decimal":
+        return "folio overlay supports continuous decimal folios only"
+    if getattr(args, "blank_folios", "numbered") != "numbered":
+        return "folio overlay requires a folio on every page, including blanks"
+    return None
+
+
+def build_overlay(path, record, args, cli, cache, browser=None):
+    """Assemble ``book.pdf`` from start-independent units and one folio overlay.
+
+    Every body unit is rendered once, all at the same time, with no folio
+    and no page-counter reset: its PDF depends only on its own content, so it
+    is reused after edits that only move it. The contents and index print
+    global pages and are rendered after the body lengths are known; the
+    contents length feeds every start, so both are rendered again until the
+    contents keeps the length assumed (at most ``ATTEMPTS`` times). A
+    folio sheet, sized to the next power of two, supplies every folio.
+    """
+    reason = refuse_overlay(args)
+    if reason:
+        raise ValueError(reason)
+    html = (path / "book.html").read_text()
+    items, _, crossing = partition.split(html, args.split, index=True)
+    items, carried = partition.carry(items, "instrument", "h2")
+    names = list(items)
+    count, last = len(names), len(names) - 1
+    if consumers(items) != [0, last] or count < 3:
+        raise ValueError("folio overlay needs the contents first and the index last")
+    targets = incoming(items)
+    base = prepare(items, targets)
+    css = (path / "layout.css").read_text() + FOLIO_OFF
+    literal = literal_css(css)
+    if args.port + 2 + count > 65535:
+        raise ValueError("not enough ports above --port for every unit render")
+    svg = (path / "pulse.svg").read_bytes()
+    styles = [incremental.digest(css), incremental.digest(literal)]
+    content = [incremental.content_id(n, incremental.digest(base[n]), styles, incremental.digest(svg),
+                                      cache.toolchain) for n in names]
+    events = []
+    inspect, direct = renderer(path, args, cli, cache, browser, names, base, targets, content, events)
+
+    def render(i, text, style, state=None):
+        return direct(i, "final", text, style, state, args.port + 1 + i)
+
+    def consumer(i, known):
+        """Contents or index with the global page of every link target."""
+        lengths = [known[j]["length"] for j in range(last)]
+        pages = global_pages({j: known[j] for j in range(last)}, lengths)
+        text = number(base[names[i]], pages)
+        linked = {m[2] for m in LINK.findall(text)}
+        state = dict(printed={a: p for a, p in pages.items() if a in linked})
+        return render(i, text, literal, state)
+
+    begin = time.monotonic()
+    timeline = []
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        def timed(kind, i, fn, *a):
+            started = time.monotonic() - begin
+            result = fn(*a)
+            timeline.append(dict(kind=kind, unit=i, start=started, end=time.monotonic() - begin))
+            return result
+        middle = list(range(1, last))
+        known = dict(zip(middle, pool.map(lambda i: timed("body", i, render, i, base[names[i]], css), middle)))
+        # The contents length is assumed from its cached PDF when there is one.
+        latest = cache.latest(names[0], "final")
+        known[0] = (dict(inspect(0, latest, latest), unit="cached contents") if latest
+                    else dict(length=2, anchors={}, unit="assumed"))
+        assumed, attempts = known[0], 0
+        for attempts in range(1, ATTEMPTS + 1):
+            front, index = pool.map(lambda i: timed("consumer", i, consumer, i, known), (0, last))
+            if (front["length"], front["anchors"]) == (known[0]["length"], known[0]["anchors"]):
+                break
+            known[0] = front
+        else:
+            raise Unconverged("contents length did not converge; use the sequential render")
+        finals = {**known, 0: front, last: index}
+        lengths = [finals[i]["length"] for i in range(count)]
+        total = sum(lengths)
+        size = sheet_size(total)
+        sheet_html, sheet_css = sheet(html[:html.index("<body")] + "<body>", css.replace(FOLIO_OFF, ""), size)
+        sheet_dir = path / "folio-sheet"
+        sheet_dir.mkdir()
+        job = cache.begin("folios.html", "sheet", {"folios.html": sheet_html, "layout.css": sheet_css,
+                          "pulse.svg": svg, "vivliostyle.config.json": json.dumps(dict(
+                              title="Field instruments", entry=["folios.html"], workspaceDir="."))},
+                          args.port + 1 + count, incremental.digest(sheet_html), dict(pages=size))
+        stages = dict(stages=[])
+        if browser is not None:
+            browser.ensure()
+        started = time.monotonic() - begin
+        measured(sheet_dir, stages, "unit-render", job["argv"], progress=True)
+        timeline.append(dict(kind="sheet", unit=count, start=started, end=time.monotonic() - begin))
+        status = incremental.outcome(sheet_dir / "unit-render.log")
+        reasons, unexplained, folios_pdf = cache.finish(job, status, incremental.digest(sheet_html))
+        events.append(dict(unit=count, document="folios.html", kind="sheet", attempt=1, status=status,
+                           entry=job["entry"], reasons=reasons, unexplained=unexplained,
+                           seconds=stages["stages"][0]["seconds"], phases=stages["stages"][0].get("phase_seconds")))
+    rendered = time.monotonic()
+    units = [dict(pdf=finals[i]["pdf"], document=names[i], pages=lengths[i]) for i in range(count)]
+    stage = path / "unfolioed.pdf"
+    report = assemble.assemble(units, stage, f"http://localhost:{args.port}/vivliostyle/book.html", path)
+    partial = path / "book.pdf.partial"
+    overlaid = time.monotonic()
+    overlay(stage, folios_pdf, total, partial)
+    report["overlay_seconds"] = time.monotonic() - overlaid
+    folios(partial, 1, total)
+    partial.replace(path / "book.pdf")  # Published only after assembly, overlay and checks.
+    done = time.monotonic()
+    first = starts(lengths)
+    keep = ("unit", "length", "pages", "port", "seconds", "render", "status", "reasons")
+    record.update(
+        partition=dict(items=names, cross_item_links=crossing, incoming_strings=carried,
+                       exposed_targets={k: len(v) for k, v in targets.items()}, consumers=[0, last]),
+        schedule=dict(policy="overlay", workers=args.workers, convergence_rerenders=attempts - 1,
+                      contents_assumed=assumed["length"], timeline=sorted(timeline, key=lambda t: t["start"]),
+                      renders=len(timeline)),
+        units=[dict({k: finals[i][k] for k in keep if k in finals[i]}, start=first[i], label=str(first[i]))
+               for i in range(count)],
+        folio_sheet=dict(pages=size, status=status, seconds=stages["stages"][0]["seconds"]),
+        assembly=dict(report, seconds=done - rendered),
+        units_wall_seconds=rendered - begin, assembled=True)
+    record["incremental"] = incremental_record(cache, names, events)

@@ -93,7 +93,13 @@ class Progress:
         os.close(stream)
 
 
-def measure(path, report, stage, argv, env=None, on_marker=None):
+def measure(path, report, stage, argv, env=None, on_marker=None, progress=False):
+    """Run and measure one command; ``progress`` times renderer markers when present.
+
+    A stage named ``render*`` requires every marker. With ``progress`` the
+    markers are optional (a cache hit prints none); phases are recorded only
+    when all of them arrived in order.
+    """
     start = time.monotonic()
     linux = PROC.is_dir()
     record = {"stage": stage, "samples": 0, "peak_tree_rss_kib": 0, "peak_work_bytes": 0,
@@ -104,7 +110,8 @@ def measure(path, report, stage, argv, env=None, on_marker=None):
     p = subprocess.Popen(argv, cwd=path, stdout=write, stderr=write, env=env, start_new_session=True)
     os.close(write)
     render = stage.startswith("render")
-    progress = Progress(read, path / (stage + ".log"), start, render, on_marker)
+    optional = progress and not render
+    progress = Progress(read, path / (stage + ".log"), start, render or optional, on_marker)
     ticks, done, exited = {}, threading.Event(), {}
 
     def wait():
@@ -149,8 +156,13 @@ def measure(path, report, stage, argv, env=None, on_marker=None):
     print(stage, round(elapsed, 2), "seconds", flush=True)
     if p.returncode:
         raise RuntimeError(f"{stage} failed, see {stage}.log")
+    marks = record["progress_seconds"]
+    if optional and set(marks) == {key for _, key in MARKERS}:
+        keys = ["startup", *[key for _, key in MARKERS]]
+        times = [0, *[marks[key] for key in keys[1:]], elapsed]
+        if times == sorted(times):
+            record["phase_seconds"] = {k: times[i+1] - times[i] for i, k in enumerate(keys)}
     if render:
-        marks = record["progress_seconds"]
         if set(marks) != {key for _, key in MARKERS}:
             raise RuntimeError("missing pinned renderer progress markers")
         keys = ["startup", *[key for _, key in MARKERS]]

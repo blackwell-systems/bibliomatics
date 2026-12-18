@@ -18,6 +18,7 @@ import unittest
 import edits
 from fixture import HERE, index_terms, manuscript
 import incremental
+import stableids
 import unitplan
 from test_assembly import pdf as small_pdf
 
@@ -325,3 +326,84 @@ class RenderCache(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StableIDs(unittest.TestCase):
+    HTML = ('<h1 id="_sector_1" class="sect0">S</h1><h2 id="unit-0">U0</h2>'
+            '<p><span id="tbk-index-occurrence-1"></span>a<span id="tbk-index-occurrence-2"></span></p>'
+            '<h2 id="unit-1">U1</h2><p><span id="tbk-index-occurrence-3"></span></p>'
+            '<div><a class="tbk-index-page" href="#tbk-index-occurrence-1"></a>'
+            '<a class="tbk-index-page" href="#tbk-index-occurrence-3"></a></div>')
+    TARGETS = dict(schema_version=1, entries=[dict(term="A", destinations=["tbk-index-occurrence-1"]),
+                                              dict(term="B", destinations=["tbk-index-occurrence-3"])])
+
+    def test_section_local_names(self):
+        html, targets = stableids.apply(self.HTML, self.TARGETS)
+        self.assertIn('id="tbk-ix-unit-0-1"', html)
+        self.assertIn('id="tbk-ix-unit-0-2"', html)
+        self.assertIn('href="#tbk-ix-unit-1-1"', html)
+        self.assertEqual(targets["entries"][1]["destinations"], ["tbk-ix-unit-1-1"])
+        self.assertNotIn("tbk-index-occurrence", html)
+
+    def test_added_occurrence_renames_only_its_section(self):
+        before, _ = stableids.apply(self.HTML, self.TARGETS)
+        edited = self.HTML.replace("a<span", '<span id="tbk-index-occurrence-9"></span>a<span')
+        edited = edited.replace("occurrence-3", "occurrence-4")
+        after, _ = stableids.apply(edited, dict(self.TARGETS, entries=[
+            self.TARGETS["entries"][0], dict(term="B", destinations=["tbk-index-occurrence-4"])]))
+        cut = '<h2 id="unit-1">'
+        self.assertEqual(before[before.index(cut):], after[after.index(cut):])
+        self.assertNotEqual(before[:before.index(cut)], after[:after.index(cut)])
+
+    def test_refuses_unknown_destination(self):
+        with self.assertRaises(ValueError):
+            stableids.apply(self.HTML, dict(entries=[dict(term="C", destinations=["tbk-index-occurrence-7"])]))
+
+
+class FolioOverlay(unittest.TestCase):
+    def test_sheet(self):
+        self.assertEqual([unitplan.sheet_size(n) for n in (1, 64, 65, 515, 2021)], [64, 64, 128, 1024, 2048])
+        html, css = unitplan.sheet('<html><head><link rel="stylesheet" href="layout.css"></head><body class="b">',
+                                   "@page { size: A5; }", 3)
+        self.assertEqual(html.count('class="tbk-folio-page"'), 3)
+        self.assertTrue(html.startswith('<html><head><link rel="stylesheet" href="layout.css"></head><body>'))
+        self.assertTrue(css.startswith("@page { size: A5; }"))
+        self.assertIn("background: transparent", css)
+
+    def test_refusals(self):
+        class Args:
+            page_labels, blank_folios = "decimal", "numbered"
+        self.assertIsNone(unitplan.refuse_overlay(Args))
+        Args.page_labels = "front-roman"
+        self.assertIn("decimal", unitplan.refuse_overlay(Args))
+        Args.page_labels, Args.blank_folios = "decimal", "none"
+        self.assertIn("blanks", unitplan.refuse_overlay(Args))
+
+    @unittest.skipUnless(shutil.which("qpdf"), "qpdf is required")
+    def test_overlay_keeps_destinations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            small_pdf(tmp / "book.pdf", 3, {"a": 1}, {0: [("dest", "a")]})
+            small_pdf(tmp / "sheet.pdf", 4, {}, {})
+            unitplan.overlay(tmp / "book.pdf", tmp / "sheet.pdf", 3, tmp / "out.pdf")
+            info = subprocess.check_output(["pdfinfo", "-dests", str(tmp / "out.pdf")], text=True)
+            self.assertIn('"a"', info)
+            pages = subprocess.check_output(["qpdf", "--show-npages", str(tmp / "out.pdf")], text=True)
+            self.assertEqual(pages.strip(), "3")
+
+
+class SharedBrowserLaunch(unittest.TestCase):
+    CLI = HERE / "renderers/11.6.1/node_modules/@vivliostyle/cli/dist"
+
+    @unittest.skipUnless(CLI.is_dir(), "renderer 11.6.1 is not installed")
+    def test_arguments_match_the_cli(self):
+        source = "".join(p.read_text() for p in self.CLI.glob("server-*.js"))
+        launcher = (HERE / "browser_server.mjs").read_text()
+        block = launcher[launcher.index("CLI_ARGS = [") + len("CLI_ARGS = ["):launcher.index("];")]
+        for arg in json.loads("[" + block.strip().rstrip(",") + "]"):
+            self.assertIn(json.dumps(arg), source)
+        for arg in ("--no-sandbox", "--hide-scrollbars", "--mute-audio", "--disable-web-security",
+                    "--force-device-scale-factor=1", "--lang=en", "--no-startup-window",
+                    "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"):
+            self.assertIn(json.dumps(arg), source)
+            self.assertIn(json.dumps(arg), launcher)

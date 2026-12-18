@@ -33,16 +33,21 @@ import os
 from pathlib import Path
 import subprocess
 
-SCHEMA = 1  # Unit identity and boundary contract version.
+SCHEMA = 2  # Unit identity and boundary contract version.
 WRAPPER = """#!/usr/bin/env bash
 # Render one prepared unit (PL3). Runs from the render-cache root.
 set -euo pipefail
 cli=$1; browser=$2; port=$3; input=$4; output=$5
+# A DevTools URL attaches to a running browser (CLI 11.6.1 --browser-url).
+case "$browser" in
+  http://*) launch=(--browser-url "$browser") ;;
+  *) launch=(--executable-browser "$browser") ;;
+esac
 mkdir -p scratch
 tmp=$(mktemp -d "$PWD/scratch/unit.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cp -R "$input/." "$tmp/"
-(cd "$tmp" && "$cli" build -c vivliostyle.config.json --port "$port" --executable-browser "$browser" \\
+(cd "$tmp" && "$cli" build -c vivliostyle.config.json --port "$port" "${launch[@]}" \\
   --timeout 2147483 -o unit.pdf)
 # Exit status 3 means warnings only; anything else rejects the PDF.
 qpdf --check "$tmp/unit.pdf" > /dev/null || [ $? -eq 3 ]
@@ -50,7 +55,7 @@ mv "$tmp/unit.pdf" "$output"
 """
 # Toolchain identity keys that affect unit output (not the harness revision).
 TOOLCHAIN = ("renderer", "viewer_sha256", "lock_sha256", "renderer_lock_sha256", "browser", "browser_sha256",
-             "fonts", "node")
+             "fonts", "node", "launcher_sha256")
 
 
 def digest(data):
@@ -178,6 +183,14 @@ class UnitCache:
             return None
         return self.root / self.slot(document, "final")
 
+    def latest(self, document, kind):
+        """The intact cached PDF for a slot whatever its identity, or None.
+
+        Used only for a provisional value that the build then verifies.
+        """
+        entry, _ = self.inspect(self.slot(document, kind))
+        return self.root / self.slot(document, kind) if entry in ("intact", "foreign") else None
+
     def prepare(self, document, kind, files):
         """Write the exact renderer inputs; return the input directory and file digests."""
         folder = self.root / "inputs" / f"{document.rsplit('.', 1)[0]}-{kind}"
@@ -260,9 +273,60 @@ def outcome(log):
     raise RuntimeError(f"unrecognized render-cache result in {log}")
 
 
-def toolchain(identity, renderer_dir):
-    """Toolchain identity of the selected renderer installation."""
+class SharedBrowser:
+    """One long-lived Chromium that unit builds attach to (``--browser-url``).
+
+    Launched with the pinned CLI's own headless build arguments by
+    ``browser_server.mjs``. Each build opens and closes its own browser
+    context, so units share the process but not pages, storage or cookies.
+    If the browser exits, ``ensure`` launches a new one on the same port.
+    """
+
+    def __init__(self, renderer_dir, executable, port, log):
+        self.args = ["node", str(Path(__file__).with_name("browser_server.mjs")), str(renderer_dir),
+                     str(executable), str(port)]
+        self.log, self.proc, self.url, self.launches = Path(log), None, None, 0
+
+    def start(self):
+        out = self.log.open("a")
+        self.proc = subprocess.Popen(self.args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=out,
+                                     text=True, start_new_session=True)
+        line = self.proc.stdout.readline().strip()
+        if not line.startswith("READY "):
+            self.stop()
+            raise RuntimeError(f"shared browser did not start, see {self.log}")
+        self.url, self.launches = line.split(" ", 1)[1], self.launches + 1
+        return self.url
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def ensure(self):
+        if not self.alive():
+            self.stop()
+            self.start()
+        return self.url
+
+    def stop(self):
+        if self.proc is None:
+            return
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            os.killpg(self.proc.pid, 9)
+            self.proc.wait()
+        self.proc = None
+
+
+def toolchain(identity, renderer_dir, launcher=None):
+    """Toolchain identity of the selected renderer installation.
+
+    ``launcher`` is the shared-browser launcher script, or None when every
+    build launches its own browser.
+    """
     out = {k: identity.get(k) for k in TOOLCHAIN}
+    out["launcher_sha256"] = file_digest(launcher) if launcher else None
     lock = Path(renderer_dir) / "package-lock.json"
     out["renderer_lock_sha256"] = file_digest(lock) if lock.is_file() else None
     return out
