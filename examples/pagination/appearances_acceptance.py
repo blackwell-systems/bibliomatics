@@ -33,11 +33,13 @@ def run(argv, expect, log):
     return json.loads(p.stdout), time.monotonic() - begin
 
 
-def config(path, renderer, browser, port, appearances, out):
+def config(path, renderer, browser, port, appearances, out, preflight=None):
     data = dict(schema_version=1, renderer=dict(dir=str(renderer), browser=str(browser), node="node"),
                 port=port, primary=appearances[0][0],
                 appearances=[dict(name=n, entry=str(e / "book.html"), output=str(out / f"book-{n}.pdf"))
                              for n, e in appearances])
+    if preflight:
+        data["verify"] = dict(preflight_manifest=str(preflight))
     path.write_text(json.dumps(data, indent=2) + "\n")
     return path
 
@@ -89,9 +91,19 @@ def main():
         derived_out.mkdir()
         separate_out.mkdir()
 
-        # 1. Five appearances: check, render, separate renders, equivalence.
+        # 1. Five appearances: separate renders, then check, render and equivalence.
+        report["separate_seconds"] = {}
+        for theme in THEMES:
+            report["separate_seconds"][theme] = separate(out / theme, renderer, args,
+                                                         separate_out / f"book-{theme}.pdf")
+        # The preflight manifest the command applies to every output, built
+        # from the separate primary render as the benchmark builds it.
+        text = subprocess.check_output(["pdftotext", "-layout", str(separate_out / "book-light.pdf"), "-"], text=True)
+        pages = text.split("\f")[:-1]
+        targets = json.loads((out / "light" / "targets.json").read_text())
+        benchmark.save(out / "preflight.json", benchmark.expectations(pages, targets, args.port, None, args.chapters))
         five = config(out / "five.json", renderer, args.browser, args.port,
-                      [(t, out / t) for t in THEMES], derived_out)
+                      [(t, out / t) for t in THEMES], derived_out, out / "preflight.json")
         check, _ = run([tool, "appearances", "check", "--config", five], 0, log)
         report["checks"]["five_check"] = all(a["derivable"] for a in check["appearances"])
         manifest, seconds = run([tool, "appearances", "render", "--config", five, "--manifest",
@@ -102,10 +114,8 @@ def main():
                                  for a in manifest["appearances"]]
         report["checks"]["five_methods"] = (method(manifest, "light")["method"] == "primary" and all(
             method(manifest, t)["method"] == "derived" for t in THEMES[1:]))
-        report["separate_seconds"] = {}
-        for theme in THEMES:
-            report["separate_seconds"][theme] = separate(out / theme, renderer, args,
-                                                         separate_out / f"book-{theme}.pdf")
+        report["checks"]["five_gates"] = all(
+            g["status"] == "passed" for a in manifest["appearances"] for g in a["gates"].values())
         report["equivalence"] = {}
         for theme in THEMES:
             e = geometry.equivalence(separate_out / f"book-{theme}.pdf", derived_out / f"book-{theme}.pdf",
