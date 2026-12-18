@@ -47,6 +47,11 @@ type RoleSet struct {
 	Images map[string]map[string]string `json:"images"`
 	// Mixes lists every color-mix() with its sentinel and appearance values.
 	Mixes []Mix `json:"mixes,omitempty"`
+	// Ignored lists inert custom properties left out of the comparison.
+	Ignored []IgnoredProperty `json:"ignored,omitempty"`
+	// Materialized lists page background rules added with their initial
+	// value to the appearances that lack them.
+	Materialized []MaterializedRule `json:"materialized,omitempty"`
 }
 
 // Replacements returns the sentinel-to-value pairs of one appearance,
@@ -95,6 +100,7 @@ var varUse = regexp.MustCompile(`var\(\s*(--[A-Za-z0-9_-]+)`)
 type declSpan struct {
 	property   string
 	start, end int // value byte offsets in the sheet text
+	nameStart  int // where the declaration's statement begins
 }
 
 // declarations lists every declaration's property and value span, skipping
@@ -119,7 +125,7 @@ func declarationSpans(text string) ([]declSpan, error) {
 		if !strings.HasPrefix(name, "--") {
 			name = strings.ToLower(name)
 		}
-		out = append(out, declSpan{property: name, start: segStart + colon + 1, end: end})
+		out = append(out, declSpan{property: name, start: segStart + colon + 1, end: end, nameStart: segStart})
 	}
 	for i := 0; i < len(text); i++ {
 		c := text[i]
@@ -268,7 +274,7 @@ func colorTokens(text string, d declSpan) ([]token, error) {
 			if m[1] < len(mv) && mv[m[1]] == '(' {
 				continue
 			}
-			if _, ok := named[strings.ToLower(mv[m[0]:m[1]])]; ok {
+			if _, ok := named[strings.ToLower(mv[m[0]:m[1]])]; ok || strings.EqualFold(mv[m[0]:m[1]], "transparent") {
 				out = append(out, token{d.start + m[0], d.start + m[1]})
 			}
 		}
@@ -355,7 +361,7 @@ func scanSheet(text string, numeric map[string]bool) (*sheetRoles, error) {
 		at = t.end
 	}
 	b.WriteString(text[at:])
-	s.skeleton = normalize(stripCSSComments(b.String()))
+	s.skeleton = cssSkeleton(stripCSSComments(b.String()))
 	return s, nil
 }
 
@@ -438,6 +444,12 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 	if hasFormControls(primary.HTML) {
 		return nil, refuse("form controls are not supported by the role contract")
 	}
+	docs, ignored, materialized, err := prepareRoleSheets(docs, names)
+	if err != nil {
+		return nil, err
+	}
+	primary = docs[0]
+	set.Ignored, set.Materialized = ignored, materialized
 	forbidden := map[string]bool{}
 	for _, c := range []string{"#000", "#fff", "transparent", "rgb(0, 0, 238)", "rgb(85, 26, 139)", "rgb(255, 0, 0)"} {
 		k, _ := Canonical(c)
@@ -496,7 +508,8 @@ func CheckRoles(docs []*Document, names []string) (*RoleSet, error) {
 		}
 		for di := 1; di < len(scans); di++ {
 			if scans[di].skeleton != scans[0].skeleton || len(scans[di].tokens) != len(scans[0].tokens) {
-				return nil, refuse("%s: %s differs from %s beyond paint roles", primary.Sheets[si].Href, names[di], names[0])
+				return nil, refuse("%s: %s differs from %s beyond paint roles: %s", primary.Sheets[si].Href, names[di], names[0],
+					skeletonDifference(scans[0].skeleton, scans[di].skeleton, names[0], names[di]))
 			}
 			for i := range scans[0].kinds {
 				if scans[di].kinds[i] != scans[0].kinds[i] {

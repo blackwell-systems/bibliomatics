@@ -460,10 +460,14 @@ def pulse_png(stroke):
 # while each theme stylesheet defines the roles, @page and margin-box paint
 # (through var() and as a literal), and (from appearances_acceptance.py)
 # theme images whose sources start with "./" and a listing whose text looks
-# like attributes.
+# like attributes. Contract reconciliations: sepia is written without
+# insignificant whitespace, every theme declares an unconsumed
+# --scheme-hint (dark themes also an unconsumed --dark-note), and only the
+# dark themes declare an @page background-color rule.
 ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --hyperlink: {hyperlink}; --code: {code}; --heading-stroke: {stroke};
-  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted}; }}
-@page {{ background: var(--canvas);
+  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted};
+  --scheme-hint: {scheme}; {inert}}}
+@page {{
   @top-left {{ content: "Synthetic roles"; font: 8pt sans-serif; color: var(--text-muted); }}
   @bottom-center {{ color: {folio}; }}
   @bottom-right {{ content: "R"; font: 8pt sans-serif; color: var(--hyperlink); }} }}
@@ -474,7 +478,7 @@ h1 {{ -webkit-text-stroke: 0.4px var(--heading-stroke); }}
 tr:nth-child(even) td {{ background: color-mix(in srgb, var(--canvas) 85%, var(--text)); }}
 .admonitionblock {{ --box-bg: {box_bg}; --box-rule: {box_rule}; background: var(--box-bg); border-left: 2pt solid var(--box-rule); }}
 .diagram path {{ stroke: var(--diagram-ink); stroke-width: var(--diagram-weight); }}
-"""
+{page_rule}"""
 # The shared base stylesheet of the roles style, identical in every theme
 # and linked before the theme's own stylesheet.
 ROLE_BASE = """:root { --rule-line: color-mix(in srgb, var(--text-muted) 38%, var(--canvas));
@@ -485,20 +489,25 @@ th { background: var(--rule-fill); }
 ROLE_PALETTES = {
     "light": dict(text="#17212b", canvas="#ffffff", hyperlink="#075c85", code="#eef2f5", stroke="#0b3d5c",
                   ink="#1f5fbf", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#9aa7b3",
-                  text_muted="#5b6b7a", folio="#33414f"),
+                  text_muted="#5b6b7a", folio="#33414f",
+                  inert="", page_rule=""),
     "dark": dict(text="#eef2f5", canvas="#18212a", hyperlink="#9bdaf7", code="#24313c", stroke="#9bdaf7",
                  ink="#f0c050", weight="1.5", scheme="dark", box_bg="#24313c", box_rule="#4b5a68",
-                 text_muted="#a9b6c2", folio="#c8d3dc"),
+                 text_muted="#a9b6c2", folio="#c8d3dc",
+                 inert="--dark-note: #123456; ", page_rule="@page { background-color: #18212a; }\n"),
     "sepia": dict(text="#3b2f22", canvas="#f4ecd8", hyperlink="#8a4b08", code="#e9dcc0", stroke="#5a4632",
                   ink="#8a4b08", weight="2", scheme="light", box_bg="#efe3c8", box_rule="#b9a27c",
-                  text_muted="#7a6650", folio="#5a4632"),
+                  text_muted="#7a6650", folio="#5a4632",
+                  inert="", page_rule=""),
     "ember": dict(text="#f2e2c9", canvas="#2a1f1a", hyperlink="#f0a35e", code="#3a2b23", stroke="#f0a35e",
                   ink="#f0a35e", weight="1.25", scheme="dark", box_bg="#3a2b23", box_rule="#6b5444",
-                  text_muted="#c9b39a", folio="#f0a35e"),
+                  text_muted="#c9b39a", folio="#f0a35e",
+                  inert="--dark-note: #123456; ", page_rule="@page { background-color: #2a1f1a; }\n"),
     # Collisions: one value for roles the other themes keep apart.
     "frost": dict(text="#1d2b3a", canvas="#eef3f8", hyperlink="#1d2b3a", code="#eef3f8", stroke="#1d2b3a",
                   ink="#1d2b3a", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#1d2b3a",
-                  text_muted="#1d2b3a", folio="#1d2b3a"),
+                  text_muted="#1d2b3a", folio="#1d2b3a",
+                  inert="", page_rule=""),
 }
 ROLE_ADOC = """
 [NOTE]
@@ -520,5 +529,12 @@ probe := `data="ok\\n"`
 
 
 def role_theme(theme):
-    """The role-based stylesheet of one theme (wide uses light's palette)."""
-    return ROLE_RULES.format(**ROLE_PALETTES["light" if theme == "wide" else theme])
+    """The role-based stylesheet of one theme (wide uses light's palette).
+
+    Sepia is written without insignificant whitespace, which the role
+    contract must not count as a structural difference.
+    """
+    css = ROLE_RULES.format(**ROLE_PALETTES["light" if theme == "wide" else theme])
+    if theme == "sepia":
+        css = re.sub(r"\s*([{};:,>])\s*", r"\1", css)
+    return css

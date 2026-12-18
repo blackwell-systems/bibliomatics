@@ -465,7 +465,16 @@ sentinels are replaced; the static check also evaluates it in Go with the
 sentinels and with every appearance's values (reported as `mixes`) and
 refuses a mix outside `srgb` or `srgb-linear`, of a color it cannot
 evaluate, or whose sentinel value cannot be told from a sentinel or a
-content color. It refuses system colors,
+content color. Stylesheets are compared by CSS tokens, so whitespace CSS
+ignores never counts. A custom property that nothing references (no
+`var()` or other mention in any stylesheet or the HTML) is left out of the
+comparison, whatever its value and wherever it is declared, and reported as
+`ignored`. A page background rule, `@page { background-color: <color> }`,
+present in some appearances only is added to the others with its initial
+value `transparent` (reported as `materialized`), unless they paint the
+page background in another `@page` rule or the value is not a color
+literal; then the refusal asks for the same rule in every appearance. Any
+other difference names the first statement without a counterpart. It refuses system colors,
 `light-dark()`, color spaces other than sRGB, relative colors, `var()` inside
 `rgb()` or `hsl()`, form controls and any difference that is not a paint
 value; each print needs no sentinel left, every theme image swapped and

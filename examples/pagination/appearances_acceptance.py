@@ -248,6 +248,8 @@ def main():
         check, _ = run([tool, "appearances", "check", "--config", roles], 0, log)
         report["roles"] = [{k: r[k] for k in ("property", "kind", "values")} for r in check["roles"]["roles"]]
         report["roles_mixes"] = check["roles"].get("mixes", [])
+        report["roles_ignored"] = check["roles"].get("ignored", [])
+        report["roles_materialized"] = check["roles"].get("materialized", [])
         manifest, seconds = run([tool, "appearances", "render", "--config", roles, "--manifest",
                                  out / "roles-manifest.json"], 0, log)
         report["roles_render_seconds"] = seconds
@@ -269,7 +271,13 @@ def main():
         # The shared base stylesheet's two mixes are evaluated statically for
         # every theme.
         base_mixes = [m for m in report["roles_mixes"] if m["sheet"] == "base.css"]
-        report["checks"]["roles"] = (len(base_mixes) == 2 and all(len(m["values"]) == len(THEMES) for m in base_mixes)
+        # Unconsumed custom properties are ignored and the dark themes' page
+        # background rule is added with its initial value to the others.
+        ignored = {i["property"] for i in report["roles_ignored"]}
+        added = [m["added_to"] for m in report["roles_materialized"]]
+        report["checks"]["roles"] = ({"--scheme-hint", "--dark-note"} <= ignored
+                                     and added == [["light", "sepia", "frost"]]
+                                     and len(base_mixes) == 2 and all(len(m["values"]) == len(THEMES) for m in base_mixes)
                                      and manifest["passed"] and manifest.get("derive") == "roles" and all(
             d["method"] in ("primary", "derived") and d["edition_exit"] == 0 and d["logical"]
             and d["raster_differing"] == 0 and not d["unexplained"] for d in report["roles_equivalence"].values()))
