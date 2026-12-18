@@ -370,3 +370,113 @@ func extractTestAssets(t *testing.T) string {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	return dir
 }
+
+func TestVerifyManifest(t *testing.T) {
+	c := project(t, fakeRenderer(t, "0.0.0-test"), nil)
+	o := Options{Runner: &fakeRunner{}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed {
+		t.Fatalf("%+v %v", m, err)
+	}
+	dir := t.TempDir()
+	write := func(m *Manifest) string {
+		b, _ := json.Marshal(m)
+		name := filepath.Join(dir, "manifest.json")
+		if err := os.WriteFile(name, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	check := func(m *Manifest, release bool, want string) {
+		t.Helper()
+		r, err := Verify(c, write(m), release)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" {
+			if !r.Passed {
+				t.Fatalf("verification failed: %v", r.Findings)
+			}
+			return
+		}
+		if r.Passed || !strings.Contains(strings.Join(r.Findings, "\n"), want) {
+			t.Fatalf("want a finding containing %q, got %v", want, r.Findings)
+		}
+	}
+	check(m, false, "")
+	check(m, true, "")
+	clone := func() *Manifest {
+		var copy Manifest
+		b, _ := json.Marshal(m)
+		_ = json.Unmarshal(b, &copy)
+		return &copy
+	}
+	x := clone()
+	x.Appearances[1].Gates["edition"] = Gate{Status: "failed", Detail: "page-text"}
+	check(x, false, "edition gate failed")
+	x = clone()
+	delete(x.Appearances[1].Gates, "edition")
+	check(x, false, "without a passed edition comparison")
+	x = clone()
+	x.Passed = false
+	check(x, false, "did not pass")
+	x = clone()
+	x.Appearances = x.Appearances[:1]
+	check(x, false, "not in the manifest")
+	x = clone()
+	x.Assets["hook.mjs"] = strings.Repeat("0", 64)
+	check(x, false, "another hook.mjs")
+	x = clone()
+	x.ConfigSHA256 = strings.Repeat("1", 64)
+	check(x, false, "another configuration")
+	x = clone()
+	x.Renderer.SHA256 = strings.Repeat("2", 64)
+	check(x, false, "another renderer")
+	x = clone()
+	x.Appearances[0].Method = "none"
+	check(x, false, "no output was produced")
+	// A changed or missing output fails.
+	if err := os.WriteFile(m.Appearances[1].Output, []byte("%PDF-changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check(m, false, "changed since the render")
+	if err := os.Remove(m.Appearances[1].Output); err != nil {
+		t.Fatal(err)
+	}
+	check(m, false, "no such file")
+	// A manifest that is not a manifest fails closed.
+	name := filepath.Join(dir, "other.json")
+	if err := os.WriteFile(name, []byte(`{"schema_version": 1, "surprise": true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Verify(c, name, false)
+	if err != nil || r.Passed {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+func TestVerifyDraftManifest(t *testing.T) {
+	c := project(t, fakeRenderer(t, "0.0.0-test"), func(c *Config) {
+		c.Mode = ModeDraftUntagged
+		c.Appearances[0].Output = "out/book-light-draft.pdf"
+		c.Appearances[1].Output = "out/book-dark-draft.pdf"
+	})
+	o := Options{Runner: &fakeRunner{}}
+	passingGates(&o)
+	m, err := Render(context.Background(), c, o)
+	if err != nil || !m.Passed {
+		t.Fatalf("%+v %v", m, err)
+	}
+	name := filepath.Join(t.TempDir(), "manifest.json")
+	b, _ := json.Marshal(m)
+	if err := os.WriteFile(name, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := Verify(c, name, false); err != nil || !r.Passed {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if r, err := Verify(c, name, true); err != nil || r.Passed {
+		t.Fatalf("release accepted a draft manifest: %+v %v", r, err)
+	}
+}

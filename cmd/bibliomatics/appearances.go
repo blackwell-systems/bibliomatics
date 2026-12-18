@@ -13,7 +13,8 @@ import (
 )
 
 const appearancesUsage = `Usage: bibliomatics appearances check --config PATH [--report PATH]
-       bibliomatics appearances render --config PATH --manifest PATH [--no-fallback] [--release]`
+       bibliomatics appearances render --config PATH --manifest PATH [--no-fallback] [--release]
+       bibliomatics appearances verify --config PATH --manifest PATH [--report PATH] [--release]`
 
 func appearancesCommand(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -24,8 +25,8 @@ func appearancesCommand(args []string, out, errOut io.Writer) int {
 		return 0
 	}
 	action := args[0]
-	if action != "check" && action != "render" {
-		fmt.Fprintln(errOut, "appearances: expected check or render")
+	if action != "check" && action != "render" && action != "verify" {
+		fmt.Fprintln(errOut, "appearances: expected check, render or verify")
 		return 2
 	}
 	f := flag.NewFlagSet("appearances "+action, flag.ContinueOnError)
@@ -37,8 +38,8 @@ func appearancesCommand(args []string, out, errOut io.Writer) int {
 		}
 		return 2
 	}
-	if *opts.config == "" || f.NArg() != 0 || (action == "render" && *opts.manifest == "") {
-		fmt.Fprintln(errOut, "appearances: --config required (and --manifest for render)")
+	if *opts.config == "" || f.NArg() != 0 || (action != "check" && *opts.manifest == "") {
+		fmt.Fprintln(errOut, "appearances: --config required (and --manifest for render and verify)")
 		return 2
 	}
 	config, err := appearance.ReadConfig(*opts.config)
@@ -48,6 +49,26 @@ func appearancesCommand(args []string, out, errOut io.Writer) int {
 	}
 	if action == "check" {
 		report, err := appearance.Check(config)
+		if err != nil {
+			fmt.Fprintf(errOut, "appearances: %v\n", err)
+			return 2
+		}
+		if *opts.report != "" {
+			if err := writeJSON(*opts.report, report); err != nil {
+				fmt.Fprintf(errOut, "appearances: %v\n", err)
+				return 2
+			}
+		}
+		if code := encodeIndented(out, errOut, report); code != 0 {
+			return code
+		}
+		if !report.Passed {
+			return 1
+		}
+		return 0
+	}
+	if action == "verify" {
+		report, err := appearance.Verify(config, *opts.manifest, *opts.release)
 		if err != nil {
 			fmt.Fprintf(errOut, "appearances: %v\n", err)
 			return 2
@@ -109,6 +130,12 @@ func bindAppearancesFlags(f *flag.FlagSet, action string) cliAppearancesOptions 
 	o := cliAppearancesOptions{config: f.String("config", "", "trusted appearances configuration (JSON)")}
 	if action == "check" {
 		o.report = f.String("report", "", "also write the contract report to this file")
+		return o
+	}
+	if action == "verify" {
+		o.manifest = f.String("manifest", "", "render manifest to re-check")
+		o.report = f.String("report", "", "also write the verification report to this file")
+		o.release = f.Bool("release", false, "release profile: refuse a draft-untagged manifest")
 		return o
 	}
 	o.manifest = f.String("manifest", "", "write the render manifest to this file")

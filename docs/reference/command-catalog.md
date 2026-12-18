@@ -44,6 +44,7 @@ Descriptions are conservative effect categories, not grants of authority. See th
 | `appearances` | rendering | trusted-execution | derive several appearances of one edition from one layout, with verification |
 | `appearances check` | rendering | local-read-write | check which appearances share the primary layout (no browser) |
 | `appearances render` | rendering | trusted-execution | lay out once, print every derivable appearance, render the rest separately |
+| `appearances verify` | rendering | local-read-write | re-check a render manifest's outputs, gates and identity |
 | `pdf-verify` | rendering | trusted-toolchain | preflight PDF pages, text, fonts and named destinations |
 | `pdf-review` | rendering | trusted-toolchain | review one entry rendered in several themes: parity, links, raw IDs, expected text and index pages |
 | `pdf-compare` | rendering | trusted-toolchain | compare edition content or exact PDF bytes |

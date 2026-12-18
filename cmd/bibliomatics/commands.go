@@ -92,6 +92,7 @@ func commandRegistry() []commandEntry {
 		{description: commandDescription{Name: "appearances", Summary: "derive several appearances of one edition from one layout, with verification", Group: "rendering", Authority: "trusted-execution", Children: []commandDescription{
 			{Name: "check", Summary: "check which appearances share the primary layout (no browser)", Group: "rendering", Authority: "local-read-write"},
 			{Name: "render", Summary: "lay out once, print every derivable appearance, render the rest separately", Group: "rendering", Authority: "trusted-execution"},
+			{Name: "verify", Summary: "re-check a render manifest's outputs, gates and identity", Group: "rendering", Authority: "local-read-write"},
 		}}, run: appearancesCommand, bind: func(f *flag.FlagSet, action string) {
 			if action != "" {
 				bindAppearancesFlags(f, action)

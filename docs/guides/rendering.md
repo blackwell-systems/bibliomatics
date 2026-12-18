@@ -255,6 +255,16 @@ margin-box paint, scoped custom properties, `@import`, background images,
    reason and every gate result. A gate not run is reported as `not-run`,
    never as passed.
 
+`appearances verify --config ... --manifest ...` re-checks a manifest
+without rendering, failing closed: every listed output must exist with its
+recorded SHA-256 and size, every gate must have passed (a `not-run`
+preflight is accepted only when no preflight manifest is configured), every
+derived output needs a passed edition comparison against the primary, and
+the manifest must name the current configuration (by digest), renderer
+table entry and embedded hook and loader. Run it after a render-cache hit,
+where the cache output is the manifest, and before publishing; `--release`
+refuses a draft manifest.
+
 The in-browser and edition gates prove shared geometry and text, not that
 every color is right. Periodically (for example on release builds) render
 one appearance separately and compare it with its derived output in full
@@ -273,4 +283,5 @@ and `--release` refuses the mode. Never distribute draft output.
 Limits: the in-memory rewrite of the Vivliostyle CLI (AGPL-3.0) must be
 reviewed for licensing before any release that includes this command. Only
 the monolithic path is supported; incremental units and cache integration
-beyond running the command under `render-cache` are research.
+beyond running the command under `render-cache` (with the manifest as the
+cached output, re-checked by `verify`) are research.
