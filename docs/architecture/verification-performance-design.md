@@ -202,6 +202,69 @@ gates require `scope: "full"` and refuse a targeted report.
   full report's entry for that page; the acceptance runs both on the same
   build and compares the covered pages.
 
+#### Item 6 detailed design (for review)
+
+**What is targeted.** Only the visual comparison. It is the one check whose
+cost grows with the page raster (about 21 s at 2,021 pages with two
+workers and a cold reference). The edition comparison (about 6 s with a
+cached reference snapshot) and preflight (about 1.5 s) stay full in every
+run: they also check document-wide properties (page count, destinations,
+outline, catalog) that a page list cannot cover.
+
+**Which pages.** A page's raster in a units build is determined by the
+unit page printed there, by the folio sheet page overlaid on it and by
+whether its folio is suppressed. So page N's identity is: the SHA-256 of the
+unit PDF holding it and its page index in that unit (with appearances, the
+SHA-256 of that appearance's print of the unit), the folio sheet PDF's
+SHA-256, and whether N is unnumbered. The targeted set of a build against a
+previous build is every page N whose identity differs between the two
+manifests, plus every page beyond the shorter build. With no previous
+manifest, or if the folio sheet differs, every page is targeted. When a
+page count changes, every following page holds different unit pages, so the
+set grows to match. Assembly-only changes (destinations, outline, link
+annotations, structure tree) do not change rasters. The edition comparison
+and the units gates cover them, and they are never targeted. Command:
+
+    bibliomatics units pages --manifest build/units.json --previous last-full/units.json \
+      [--appearance NAME] --out build/targeted-pages.json
+
+It writes `{schema_version, scope: "targeted", pages: [...], ranges:
+[{first, last, reason}], total_pages, manifest_sha256,
+previous_manifest_sha256}`, with each range's reason (unit rendered or
+changed, page moved, beyond the previous build, folio sheet changed, no
+previous build).
+
+**Running it.** `visual --pages FILE` (the JSON above, or a list such as
+`5-12,40`) rasterizes and compares only those pages, with the same ranges,
+workers, admission and reference cache. The report keeps today's fields.
+`pages` holds an entry for every checked page, identical to that page's
+entry in a full report. It adds `scope: "targeted"`, `checked_pages` and
+`unchecked_pages` (a count). `passed` means every checked page passed and
+the page counts are equal. A full run writes `scope: "full"`. A report
+without `scope` (written before this change) is full. The receipt key
+includes the page list, so a targeted receipt never answers a full run.
+
+**Refusals.** Every consumer that treats a visual report as evidence refuses
+a targeted one, with a reason, rather than counting it as passed. In
+bibliomatics that is the quality summary (`internal/quality`, the light and
+dark visual baselines). `--pages` is refused together with the release
+profile wherever a command has one. Consumers outside bibliomatics must
+check `scope` the same way. This guide and the CLI reference say so.
+
+**Equivalence.** A unit test generates PDFs and requires each targeted
+page's entry to equal the full report's entry byte for byte (identical
+pages, changed pages, size changes, an extra page, ranges crossing range
+boundaries, 1 and 2 workers, with and without the reference cache).
+`units pages` is unit-tested on synthetic manifest pairs: no change, one
+re-rendered unit, a unit growing by a page (every later page targeted), a
+changed folio sheet, a suppressed folio, appearances and no previous
+manifest. The appearances acceptance runs `visual` full and with `--pages`
+(a fixed list spread over the edition) and requires equal entries. The
+units acceptance runs `units pages` on an edit build against its cold
+build. The targeted set must contain every page whose full-report entry
+differs between the two builds' comparisons with the control, and the
+targeted entries must equal the full ones.
+
 ## Order of work
 
 1, then 2 and 3 (independent of each other), then 4, 5 and 6. Items 1 to 3
