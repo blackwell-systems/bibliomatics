@@ -24,6 +24,11 @@ on:
         type: choice
         options: ['8', '48']
         default: '8'
+      chrome:
+        description: Chrome for Testing version for the driver and the CLI reference
+        type: choice
+        options: ['152.0.7977.75', '159.0.8154.112']
+        default: '152.0.7977.75'
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
     env:
       SCALE: ${{ inputs.scale || '16' }}
       CHAPTERS: ${{ inputs.chapters || '8' }}
+      CHROME_VERSION: ${{ inputs.chrome || '152.0.7977.75' }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -55,9 +61,9 @@ jobs:
           echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
           npm --prefix examples/pagination/renderers/11.6.1 ci --ignore-scripts --no-audit --no-fund
           npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
-          examples/pagination/renderers/11.6.1/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
-          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
-          "$chrome" --version | grep -F '152.0.7977.75'
+          examples/pagination/renderers/11.6.1/node_modules/.bin/browsers install "chrome@$CHROME_VERSION" --path "$RUNNER_TEMP/pl0"
+          chrome="$RUNNER_TEMP/pl0/chrome/linux-$CHROME_VERSION/chrome-linux64/chrome"
+          "$chrome" --version | grep -F "$CHROME_VERSION"
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
           mkdir build
           CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
@@ -86,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: appearances-acceptance-${{ env.SCALE }}-${{ env.CHAPTERS }}
+          name: appearances-acceptance-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.CHROME_VERSION }}
           if-no-files-found: error
           retention-days: 7
           path: |
