@@ -4,7 +4,7 @@ import "strings"
 
 // A small scanner for the converted HTML: it finds real start tags and
 // their attributes, so text that merely looks like markup (a code listing
-// with `data="ready"` or `src="x.png"`, which HTML does not require to be
+// with `data="ok"` or `src="x.png"`, which HTML does not require to be
 // escaped) is never taken for an attribute. Comments, CDATA sections,
 // doctypes, processing instructions, end tags and the contents of raw text
 // and escapable raw text elements are skipped.

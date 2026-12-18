@@ -146,16 +146,16 @@ func TestSentinelsAvoidContentColors(t *testing.T) {
 // and as literals, theme images written with a leading "./" and a listing
 // whose text looks like attributes.
 func TestRolesRealThemePatterns(t *testing.T) {
-	theme := func(soft, canvas, link, folio string) string {
-		return `:root { --ink-soft: ` + soft + `; --canvas: ` + canvas + `; --link: ` + link + `;
-  --table-hair: color-mix(in srgb, var(--ink-soft) 30%, var(--canvas)); }
+	theme := func(muted, canvas, link, folio string) string {
+		return `:root { --text-muted: ` + muted + `; --canvas: ` + canvas + `; --link: ` + link + `;
+  --rule-line: color-mix(in srgb, var(--text-muted) 30%, var(--canvas)); }
 @page { background: var(--canvas);
-  @top-left { content: "T"; color: var(--ink-soft); }
+  @top-left { content: "T"; color: var(--text-muted); }
   @bottom-center { color: ` + folio + `; }
   @bottom-right { content: "R"; color: var(--link); } }
 @page :left { @bottom-left { content: counter(page); color: var(--link); border-top: 0.5pt solid ` + folio + `; } }
-html, body { color: var(--ink-soft); background: var(--canvas); }
-td { border-bottom: 0.5pt solid var(--table-hair); }
+html, body { color: var(--text-muted); background: var(--canvas); }
+td { border-bottom: 0.5pt solid var(--rule-line); }
 `
 	}
 	themes := map[string]string{
@@ -166,8 +166,8 @@ td { border-bottom: 0.5pt solid var(--table-hair); }
 	html := func(name string) string {
 		return `<!DOCTYPE html><html><head><link rel="stylesheet" href="./theme.css"></head><body>
 <table><tr><td>a</td></tr></table><img src="./img/pulse-` + name + `.svg" width="140">
-<pre><code>fmt.Printf("data=%q\n", state)
-probe := ` + "`" + `data="ready\n"` + "`" + `
+<pre><code>fmt.Printf("payload data=%v\n", state)
+probe := ` + "`" + `data="ok\n"` + "`" + `
 // &lt;img src="unshipped.png" srcset="unshipped.png 2x"&gt;</code></pre></body></html>
 `
 	}

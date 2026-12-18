@@ -334,7 +334,7 @@ only when:
   differs under the same name is refused. Sources are compared as cleaned
   paths, so `./images/a.svg` is `images/a.svg`; one image may not be a theme
   image in one place and unchanged in another. Only real tags count: text
-  that looks like an attribute, such as `data="ready"` in a code listing, is
+  that looks like an attribute, such as `data="ok"` in a code listing, is
   text;
 * every primary color maps to exactly one derived color and is not also used
   by paint that stays the same, by an inline `style` attribute or by a color

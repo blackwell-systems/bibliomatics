@@ -460,13 +460,13 @@ def pulse_png(stroke):
 # and as a literal), and (from appearances_acceptance.py) theme images whose
 # sources start with "./" and a listing whose text looks like attributes.
 ROLE_RULES = """:root {{ --text: {text}; --canvas: {canvas}; --link: {link}; --code: {code}; --heading-stroke: {stroke};
-  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --ink-soft: {ink_soft};
-  --table-hair: color-mix(in srgb, var(--ink-soft) 30%, var(--canvas)); }}
+  --diagram-ink: {ink}; --diagram-weight: {weight}; color-scheme: {scheme}; --text-muted: {text_muted};
+  --rule-line: color-mix(in srgb, var(--text-muted) 30%, var(--canvas)); }}
 @page {{ background: var(--canvas);
-  @top-left {{ content: "Synthetic roles"; font: 8pt sans-serif; color: var(--ink-soft); }}
+  @top-left {{ content: "Synthetic roles"; font: 8pt sans-serif; color: var(--text-muted); }}
   @bottom-center {{ color: {folio}; }}
   @bottom-right {{ content: "R"; font: 8pt sans-serif; color: var(--link); }} }}
-td {{ border-bottom: 0.5pt solid var(--table-hair); }}
+td {{ border-bottom: 0.5pt solid var(--rule-line); }}
 html, body {{ color: var(--text); background: var(--canvas); }}
 a {{ color: var(--link); }}
 pre {{ background: var(--code); box-shadow: 0 1px 2px #33445566; }}
@@ -478,20 +478,20 @@ tr:nth-child(even) td {{ background: color-mix(in srgb, var(--canvas) 85%, var(-
 ROLE_PALETTES = {
     "light": dict(text="#17212b", canvas="#ffffff", link="#075c85", code="#eef2f5", stroke="#0b3d5c",
                   ink="#1f5fbf", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#9aa7b3",
-                  ink_soft="#5b6b7a", folio="#33414f"),
+                  text_muted="#5b6b7a", folio="#33414f"),
     "dark": dict(text="#eef2f5", canvas="#18212a", link="#9bdaf7", code="#24313c", stroke="#9bdaf7",
                  ink="#f0c050", weight="1.5", scheme="dark", box_bg="#24313c", box_rule="#4b5a68",
-                 ink_soft="#a9b6c2", folio="#c8d3dc"),
+                 text_muted="#a9b6c2", folio="#c8d3dc"),
     "sepia": dict(text="#3b2f22", canvas="#f4ecd8", link="#8a4b08", code="#e9dcc0", stroke="#5a4632",
                   ink="#8a4b08", weight="2", scheme="light", box_bg="#efe3c8", box_rule="#b9a27c",
-                  ink_soft="#7a6650", folio="#5a4632"),
+                  text_muted="#7a6650", folio="#5a4632"),
     "ember": dict(text="#f2e2c9", canvas="#2a1f1a", link="#f0a35e", code="#3a2b23", stroke="#f0a35e",
                   ink="#f0a35e", weight="1.25", scheme="dark", box_bg="#3a2b23", box_rule="#6b5444",
-                  ink_soft="#c9b39a", folio="#f0a35e"),
+                  text_muted="#c9b39a", folio="#f0a35e"),
     # Collisions: one value for roles the other themes keep apart.
     "frost": dict(text="#1d2b3a", canvas="#eef3f8", link="#1d2b3a", code="#eef3f8", stroke="#1d2b3a",
                   ink="#1d2b3a", weight="1.5", scheme="light", box_bg="#eef3f8", box_rule="#1d2b3a",
-                  ink_soft="#1d2b3a", folio="#1d2b3a"),
+                  text_muted="#1d2b3a", folio="#1d2b3a"),
 }
 ROLE_ADOC = """
 [NOTE]
@@ -501,8 +501,8 @@ Calibrate the channel before every session.
 
 [source,go]
 ----
-fmt.Printf("data=%q\\n", state)
-probe := `data="ready\\n"`
+fmt.Printf("payload data=%v\\n", state)
+probe := `data="ok\\n"`
 // <img src="unshipped.png" srcset="unshipped.png 2x" poster="p.png">
 ----
 

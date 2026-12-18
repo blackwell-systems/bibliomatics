@@ -10,8 +10,8 @@ func TestScanTagsReadsRealAttributesOnly(t *testing.T) {
 <style>p::after { content: '<img src="s.png">'; }</style>
 <script>let x = '<object data="o.bin">';</script></head>
 <body><!-- <img src="c.png" srcset="c2.png 2x"> -->
-<p>Listing:</p><pre><code>fmt.Printf("data=%q\n", v)
-data="ready\n"
+<p>Listing:</p><pre><code>fmt.Printf("payload data=%v\n", v)
+data="ok\n"
 img src="text.png" poster="p.png"
 x < y && y > z</code></pre>
 <img alt='a > b' src='single.png'><IMG SRC=bare.png width=10/>
@@ -58,7 +58,7 @@ x < y && y > z</code></pre>
 func TestListingTextIsNotMarkup(t *testing.T) {
 	listing := func(theme string) files {
 		return files{"book.html": strings.Replace(strings.ReplaceAll(page, "THEME", theme), "</body>",
-			"<pre><code>fmt.Printf(\"data=%q\\n\", v)\ndata=\"ready\\n\"\n&lt;img src=\"nowhere.png\"&gt;</code></pre></body>", 1)}
+			"<pre><code>fmt.Printf(\"payload data=%v\\n\", v)\ndata=\"ok\\n\"\n&lt;img src=\"nowhere.png\"&gt;</code></pre></body>", 1)}
 	}
 	tr, err := CheckDocuments(appearanceDir(t, "light", listing("light")), appearanceDir(t, "dark", listing("dark")))
 	if err != nil {
