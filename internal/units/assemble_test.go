@@ -218,7 +218,7 @@ func TestArtifactsAndOverlay(t *testing.T) {
 		t.Fatal(err)
 	}
 	unitPDF(t, book, 2, "b.html", 2, 2, "", false)
-	if err := Overlay(book, art, 2, out); err != nil {
+	if err := Overlay(book, art, []int{1, 2}, out); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := CheckTags(out); err != nil || !r.Passed {

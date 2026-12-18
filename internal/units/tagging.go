@@ -642,8 +642,12 @@ func Artifacts(source, out, work string) (int, error) {
 }
 
 // Overlay draws page n of sheet over page n of stage for the first pages pages.
-func Overlay(stage, sheet string, pages int, out string) error {
-	if err := runQPDF(stage, "--overlay", sheet, fmt.Sprintf("--to=1-%d", pages), fmt.Sprintf("--from=1-%d", pages), "--", out); err != nil {
+func Overlay(stage, sheet string, pages []int, out string) error {
+	if len(pages) == 0 {
+		return os.Rename(stage, out)
+	}
+	ranges := pageRanges(pages)
+	if err := runQPDF(stage, "--overlay", sheet, "--to="+ranges, "--from="+ranges, "--", out); err != nil {
 		return err
 	}
 	return checkPDF(out)

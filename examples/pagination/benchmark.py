@@ -28,6 +28,7 @@ import stableids
 import tagging
 from profile_run import measure
 import unitplan
+import unitdesigns
 import xrefs
 
 ROOT = HERE.parents[1]
@@ -344,6 +345,7 @@ def run(path, record, args):
     generate(path, path.parent/"assets", args.scale, args.theme, args.chapters, args.blank_folios,
              args.page_labels, args.footnotes)
     xrefs.apply(path, args.xrefs, args.chapters, SHAPES[args.chapters], args.scale)  # Design first, then the edit.
+    unitdesigns.apply(path, unitdesigns.parse(args.units_design))
     edits.apply(path, args.edit, args.chapters, args.digit_pages)  # Control and candidates alike; None is unchanged.
     record["generation_seconds"] = time.monotonic()-start
     record["image_sha256"] = sha(path/"pulse.svg")
@@ -547,6 +549,8 @@ def main():
                         help="overlay: start-independent units and one folio overlay (needs --unit-cache)")
     parser.add_argument("--unit-browser", choices=("launch", "shared"), default="launch",
                         help="shared: unit builds attach to one long-lived browser (renderer 11.6.1, --unit-cache)")
+    parser.add_argument("--units-design", default="",
+                        help="comma-separated PL3 unit contract designs: " + ", ".join(unitdesigns.DESIGNS))
     parser.add_argument("--xrefs", choices=xrefs.XREFS, default="none",
                         help="pages: body cross-references and digit probes that print target pages (PL2 stress)")
     parser.add_argument("--digit-pages", type=int, default=edits.DIGITS_PAGES,

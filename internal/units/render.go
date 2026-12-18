@@ -86,6 +86,9 @@ type UnitRecord struct {
 	Seconds   int64  `json:"elapsed_ms"`
 	// Reasons explains a rendered unit against the previous passing build.
 	Reasons []string `json:"reasons,omitempty"`
+	// Unnumbered lists the unit's pages (1-based) whose folio the edition
+	// suppresses, as the renderer laid them out.
+	Unnumbered []int `json:"unnumbered,omitempty"`
 }
 
 // Iteration is one reconciliation round.
@@ -113,6 +116,8 @@ type Manifest struct {
 	// Unexplained lists rendered units that nothing in the previous passing
 	// build's record explains.
 	Unexplained []string `json:"unexplained,omitempty"`
+	// FolioPages counts the pages that print their folio.
+	FolioPages int `json:"folio_pages,omitempty"`
 	// Reused is set when nothing the output depends on changed since the
 	// previous passing build, whose output and manifest are reused.
 	Reused bool `json:"reused,omitempty"`
@@ -129,6 +134,7 @@ type Manifest struct {
 type unitResult struct {
 	length  int
 	anchors map[string]int // local page (1-based) of every anchor
+	folios  []bool         // whether each page of the render prints the folio
 	pdf     string
 	status  string
 	elapsed int64
@@ -186,9 +192,18 @@ func unquote(s string) string {
 	return out.String()
 }
 
-// folioOff removes the folio margin box from unit renders; the folios are
-// drawn once for the whole book from the folio sheet.
-const folioOff = "@page { @%s { content: none; } }\n"
+// folioOff hides the folio margin box in unit renders; the folios are drawn
+// once for the whole book from the folio sheet. The box keeps its content,
+// so the renderer still generates it on exactly the pages whose cascade
+// gives it content, which folioScript records.
+const folioOff = "@page { @%s { visibility: hidden; } }\n"
+
+// folioScript returns, for every page of a render in order, whether the
+// folio margin box was generated (the renderer generates no box whose
+// content is none, as on a :blank or named page that suppresses the folio).
+const folioScript = `Array.from(document.querySelectorAll(
+  "#vivliostyle-viewer-viewport > div > div > div[data-vivliostyle-page-container]")).map(
+  (p) => p.querySelector('[data-vivliostyle-page-margin-box="%s"]') !== null)`
 
 var marginBoxes = []string{"top-left-corner", "top-left", "top-center", "top-right", "top-right-corner",
 	"bottom-left-corner", "bottom-left", "bottom-center", "bottom-right", "bottom-right-corner",
@@ -419,13 +434,46 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// run renders a batch of jobs through the render cache in-process. Each
 	// document has its own cache entry, named by its digest, so an
 	// intermediate reconciliation round does not evict a unit's final render.
+	// Each render also records which pages print the folio box (see
+	// pageMap), beside its cache entry; a cache entry without it renders again.
+	inspectFolios := fmt.Sprintf(folioScript, box)
+	var batch func(jobs []job, force bool) (map[string]unitResult, error)
 	run := func(jobs []job) (map[string]unitResult, error) {
+		out, err := batch(jobs, false)
+		if err != nil {
+			return nil, err
+		}
+		var missing []job
+		for _, j := range jobs {
+			r := out[j.id]
+			if r.folios, err = readPageMap(r.pdf); err != nil {
+				missing = append(missing, j)
+			}
+		}
+		if len(missing) == 0 {
+			return out, nil
+		}
+		again, err := batch(missing, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, j := range missing {
+			r := again[j.id]
+			if r.folios, err = readPageMap(r.pdf); err != nil {
+				return nil, fmt.Errorf("%s: %w", j.id, err)
+			}
+			out[j.id] = r
+		}
+		return out, nil
+	}
+	batch = func(jobs []job, force bool) (map[string]unitResult, error) {
 		plan := cache.BatchPlan{SchemaVersion: 1, Classes: map[string]cache.BatchClass{
 			"tabs": {Limit: rc.Workers, MemorySensitive: rc.MemorySensitive}}}
 		names := make([]string, len(jobs))
 		for k, j := range jobs {
 			names[k] = j.id + "-" + textSHA(j.html)[:16] + ".pdf"
 			used[names[k]] = true
+			final := filepath.Join(cacheDir, names[k])
 			path, err := writeHidden(j.name, j.html)
 			if err != nil {
 				return nil, err
@@ -443,15 +491,19 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 						return err
 					}
 					done := session.enter()
-					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Server: srv, Timeout: timeout, SingleDocument: true})
+					res, err := driver.Render(ctx, b, driver.Options{Entry: path, Server: srv, Timeout: timeout, SingleDocument: true,
+						Inspect: inspectFolios})
 					done()
 					if err != nil {
+						return err
+					}
+					if err := writePageMap(final, res.Inspect); err != nil {
 						return err
 					}
 					return os.WriteFile(output, res.PDF, 0o644)
 				}})
 		}
-		result, err := cache.RunBatchWith(ctx, root, plan, cache.BatchOptions{Workers: rc.Workers, Logs: logs})
+		result, err := cache.RunBatchWith(ctx, root, plan, cache.BatchOptions{Workers: rc.Workers, Force: force, Logs: logs})
 		if err != nil {
 			return nil, fmt.Errorf("%w: %+v", err, result.Stages)
 		}
@@ -487,6 +539,9 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			r.anchors[frag] = d.page + 1
 		}
 		r.length = len(g.pages)
+		if len(r.folios) != r.length {
+			return r, fmt.Errorf("%s: page map has %d pages, the render %d", docs[i].Name, len(r.folios), r.length)
+		}
 		if i != last {
 			r.length--
 		}
@@ -704,8 +759,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	}
 	defer os.RemoveAll(work)
 	var parts []AssemblyUnit
+	var stamped []int // the edition's pages that print their folio
 	for i := 0; i < count; i++ {
 		parts = append(parts, AssemblyUnit{PDF: finals[i].pdf, Document: docs[i].Name, Pages: lengths[i]})
+		var unnumbered []int
+		for p := 0; p < lengths[i]; p++ {
+			if finals[i].folios[p] {
+				stamped = append(stamped, first0[i]+p)
+			} else {
+				unnumbered = append(unnumbered, p+1)
+			}
+		}
 		sha, _ := fileSHA(finals[i].pdf)
 		state.Units[docs[i].Name] = unitDigests{Source: textSHA(docs[i].HTML), Printed: textSHA(printed[i])}
 		var reasons []string
@@ -715,8 +779,10 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		m.Units = append(m.Units, UnitRecord{Name: docs[i].Name, Kind: docs[i].Kind, Pages: lengths[i], Start: first0[i],
-			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed, Reasons: reasons})
+			Status: finals[i].status, PDF: finals[i].pdf, PDFSHA256: sha, Seconds: finals[i].elapsed, Reasons: reasons,
+			Unnumbered: unnumbered})
 	}
+	m.FolioPages = len(stamped)
 	sheetSHA, _ := fileSHA(sheet.pdf)
 	m.FolioSheet = &UnitRecord{Name: "folios", Kind: "sheet", Pages: len(sheetJobs) * chunk, Status: sheet.status, PDF: sheet.pdf, PDFSHA256: sheetSHA}
 	stage := filepath.Join(work, "unfolioed.pdf")
@@ -728,11 +794,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return nil, err
 	}
 	partial := output + ".partial"
-	if err := Overlay(stage, artifacts, total, partial); err != nil {
+	if err := Overlay(stage, artifacts, stamped, partial); err != nil {
 		return nil, err
 	}
 	lap("assemble")
-	if err := checkPrintedFolios(partial, total); err != nil {
+	if err := checkPrintedFolios(partial, total, stamped); err != nil {
 		m.Gates["folios"] = "failed: " + err.Error()
 		return m, finish(err)
 	}
@@ -817,8 +883,9 @@ func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entr
 	return m, writeManifest(manifestPath, m, nil)
 }
 
-// checkPrintedFolios requires the last line of every page with text to be its physical page number.
-func checkPrintedFolios(pdf string, pages int) error {
+// checkPrintedFolios requires the last word of every stamped page to be its
+// physical page number; pages whose folio the edition suppresses are skipped.
+func checkPrintedFolios(pdf string, pages int, stamped []int) error {
 	out, err := exec.Command("pdftotext", "-layout", "-l", strconv.Itoa(pages), pdf, "-").Output()
 	if err != nil {
 		return fmt.Errorf("pdftotext: %w", err)
@@ -827,7 +894,8 @@ func checkPrintedFolios(pdf string, pages int) error {
 	if len(texts) < pages {
 		return fmt.Errorf("extracted %d pages, expected %d", len(texts), pages)
 	}
-	for i := 0; i < pages; i++ {
+	for _, page := range stamped {
+		i := page - 1
 		var last string
 		for _, line := range strings.Split(texts[i], "\n") {
 			if f := strings.Fields(line); len(f) > 0 {

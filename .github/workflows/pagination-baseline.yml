@@ -972,6 +972,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'units-driver'
     runs-on: ubuntu-24.04
     env:
+      UNIT_DESIGNS: folios
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
       WORKERS: ${{ inputs.unit_workers }}
@@ -1040,18 +1041,29 @@ jobs:
           cp -a build/units/ws-x build/units/ws-bounded
           accept --control build/units/x-control/run0 --xrefs pages --workspace build/units/ws-bounded --out build/units/x-bounded \
             --max-iterations 1 "${bounded[@]}" || status=1
+          # PL3 contract designs, each cold and after a grow edit from its cache.
+          for design in $UNIT_DESIGNS; do
+            bench --out "build/units/d-$design-control" --units-design "$design" || { status=1; continue; }
+            accept --control "build/units/d-$design-control/run0" --units-design "$design" --workspace "build/units/ws-d-$design" \
+              --out "build/units/d-$design" || status=1
+            bench --out "build/units/d-$design-grow-control" --units-design "$design" --edit grow || { status=1; continue; }
+            cp -a "build/units/ws-d-$design" "build/units/ws-d-$design-grow"
+            accept --control "build/units/d-$design-grow-control/run0" --units-design "$design" --workspace "build/units/ws-d-$design-grow" \
+              --out "build/units/d-$design-grow" --edit grow || status=1
+          done
           exit "$status"
       - name: Summarize and require every gate
         if: always()
         run: |
           cd build/units
           cases="cold noop grow x-cold xref-move digits x-bounded"
+          for design in $UNIT_DESIGNS; do cases="$cases d-$design d-$design-grow"; done
           for out in $cases; do
-            test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused,
+            test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused, folio_pages: .manifest.folio_pages,
               iterations: [.manifest.iterations[]? | .changed | length], fallback: .manifest.fallback,
               gates: (.gates | map_values(.passed)), failed: [.gates | to_entries[] | select(.value.passed | not) | .value]}' "$out/result.json"
           done
-          for c in control grow-control x-control xref-move-control digits-control; do
+          for c in control grow-control x-control xref-move-control digits-control d-*-control; do
             test -f "$c/report.json" && jq -c --arg c "$c" '{control: $c, pages: .runs[0].pages, render: [.runs[0].stages[] | select(.stage == "render") | .seconds]}' "$c/report.json"
           done
           failed=0

@@ -225,10 +225,14 @@ browser, and refuses anything it cannot verify:
   `page_references` selector. `target-counters`, `target-text` and
   `counter(page)` outside a margin box are refused.
 - **Folios.** One margin box of the base `@page` rule prints exactly
-  `counter(page)`; no page selector (for example `:blank`) may change it.
-  `@page :first` rules and any `counter-reset`, `counter-increment` or
-  `counter-set` of the page counter are refused, so page-label resets and
-  unnumbered blanks are not supported.
+  `counter(page)`. A page selector may only suppress it (`content: none`),
+  for example on `:blank` pages or on named pages such as a cover or a part
+  opener; those pages still advance the page counter. `units render` lets the
+  renderer evaluate that cascade in every unit, records which pages carry the
+  folio box and stamps folios on exactly those pages. Any other folio value
+  on a page selector, `:nth()` selectors that suppress it, `@page :first`
+  rules and any `counter-reset`, `counter-increment` or `counter-set` of the
+  page counter are refused, so page-label resets are not supported.
 - **Cross-unit state.** Every named string (`string-set`, `string()`) must be
   declared in `running_strings` and set only by its declared element; margin
   boxes may print no counter but the folio; body counters must be declared in

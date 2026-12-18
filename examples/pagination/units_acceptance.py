@@ -29,6 +29,7 @@ import benchmark
 import edits
 import logical
 import tagging
+import unitdesigns
 
 
 def main():
@@ -44,6 +45,7 @@ def main():
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--xrefs", choices=("none", "pages"), default="none",
                         help="the control uses the page-number cross-reference design (declares its page references)")
+    parser.add_argument("--units-design", default="", help="the control's PL3 unit designs (comma-separated)")
     parser.add_argument("--max-iterations", type=int, default=4)
     parser.add_argument("--expect-fallback", action="store_true",
                         help="require a recorded monolithic fallback instead of a units build")
@@ -63,6 +65,7 @@ def main():
                               workers=args.workers, max_iterations=args.max_iterations))
     if args.xrefs == "pages":
         config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
+    config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
     config_path = ws / "units.json"
     config_path.write_text(json.dumps(config, indent=2) + "\n")
     result = dict(schema_version=1, control=str(run), edit=args.edit, gates={}, passed=False)
@@ -83,7 +86,7 @@ def main():
         if render.returncode != 0:
             return result
         manifest = json.loads((out / "manifest.json").read_text())
-        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds", "browser", "reused")}
+        result["manifest"] = {k: manifest.get(k) for k in ("pages", "iterations", "fallback", "gates", "seconds", "browser", "reused", "folio_pages")}
         result["units"] = [{k: u[k] for k in ("name", "kind", "pages", "start", "status", "elapsed_ms")} for u in manifest["units"]]
         result["rendered"] = sorted(u["name"] for u in manifest["units"] if u["status"] == "rendered")
         result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
@@ -118,7 +121,7 @@ def main():
         gate("logical", compared["passed"], findings=[f["rule"] for f in compared["findings"]])
         tags = tagging.check(pdf)
         # Overlaid folios are artifacts; a monolithic fallback keeps the renderer's tagged folios.
-        folios = 0 if manifest.get("fallback") else len(text)
+        folios = 0 if manifest.get("fallback") else manifest.get("folio_pages") or len(text)
         tags.update(tagging.compare(tags, tagging.check(control), folios))
         gate("tagging", tags["passed"] and tags["roles_match"], differences=tags["role_differences"])
         result["passed"] = all(g["passed"] for g in result["gates"].values())

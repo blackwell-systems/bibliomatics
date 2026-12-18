@@ -328,7 +328,8 @@ func allSelectorsAllowed(list string, refs []string) bool {
 }
 
 // checkFolios requires one continuous decimal folio, in one margin box of
-// the base @page rule, that no page selector (for example :blank) removes.
+// the base @page rule, that page selectors (for example :blank or a named
+// page) may only suppress.
 func checkFolios(sheets []sheetRules, refuse func(string, string, ...any)) {
 	box := ""
 	type pageRule struct {
@@ -374,9 +375,16 @@ func checkFolios(sheets []sheetRules, refuse func(string, string, ...any)) {
 		refuse("folios", "no folio: declare counter(page) in one margin box of the base @page rule")
 		return
 	}
+	// A page selector may suppress the folio (content: none), for example on
+	// blank or named opener pages: the renderer then generates no folio box
+	// there, units render records those pages and the folio overlay skips
+	// them while numbering continues.
 	for _, o := range others {
-		if o.box == box {
-			refuse("folios", "%s: @page %s sets the folio box %s to %q; every page, blanks included, must carry its folio",
+		switch {
+		case o.box != box:
+		case o.value == "none" && !strings.Contains(o.page, ":nth("):
+		default:
+			refuse("folios", "%s: @page %s sets the folio box %s to %q; a page selector may only suppress it (content: none)",
 				o.href, o.page, box, o.value)
 		}
 	}

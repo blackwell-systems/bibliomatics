@@ -92,7 +92,8 @@ func TestContractRefusals(t *testing.T) {
 		{"unevaluated selector", "boundaries", nil, func(s string) string { return s + "h1:first-child { break-before: page; }\n" }, ""},
 		{"no parts", "boundaries", func(s string) string { return strings.ReplaceAll(s, `class="sect0"`, `class="title"`) }, nil, ""},
 		{"first page rule", "folios", nil, func(s string) string { return s + "@page :first { margin-top: 30mm; }\n" }, ""},
-		{"unnumbered blanks", "folios", nil, func(s string) string { return s + "@page :blank { @bottom-center { content: none; } }\n" }, ""},
+		{"blank folio replaced", "folios", nil, func(s string) string { return s + "@page :blank { @bottom-center { content: \"-\"; } }\n" }, ""},
+		{"nth page folio suppressed", "folios", nil, func(s string) string { return s + "@page :nth(3) { @bottom-center { content: none; } }\n" }, ""},
 		{"label reset", "folios", nil, func(s string) string { return s + ".sect0 { counter-reset: page 1; }\n" }, ""},
 		{"roman folio", "folios", nil, func(s string) string {
 			return strings.Replace(s, "content: counter(page);", "content: counter(page, lower-roman);", 1)
@@ -149,6 +150,14 @@ func TestContractDeclaredFormsPass(t *testing.T) {
 		"h1.sect0 { break-before: page; }\n#content > h1.sect0 { break-before: right !important; }\n"
 	r := run(t, book, css, `, "page_references": [".pageref a::after"]`)
 	if !r.Passed {
+		t.Fatal(r.Refusals)
+	}
+}
+
+func TestContractSuppressedFoliosPass(t *testing.T) {
+	css := layout + "@page :blank { @bottom-center { content: none; } }\n" +
+		"h1.sect0 { page: opener; }\n@page opener { @bottom-center { content: none; } @top-center { content: none; } }\n"
+	if r := run(t, book, css, ""); !r.Passed {
 		t.Fatal(r.Refusals)
 	}
 }
