@@ -480,7 +480,8 @@ def run(path, record, args):
     begin = time.monotonic()
     record["tagging"] = tagging.check(pdf)
     if args.reference:
-        folios = len(pages) if args.layout == "units-assembled" and args.unit_folios == "overlay" else 0
+        overlaid = args.layout == "units-assembled" and args.unit_folios == "overlay" and not fallback
+        folios = len(pages) if overlaid else 0
         record["tagging"].update(tagging.compare(record["tagging"], tagging.check(args.reference), folios))
     record["tagging"]["seconds"] = time.monotonic() - begin
     measure(path, record, "verify", [TOOL, "pdf-verify", "--input", pdf, "--manifest",
