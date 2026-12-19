@@ -43,6 +43,14 @@ on:
         type: choice
         options: ['digits', 'plain']
         default: 'digits'
+      design:
+        description: "Units design applied to the fixture (a page geometry: trim, trim-inch, trim-tall, trim-trade; empty for A5)"
+        type: choice
+        options: ['', 'trim', 'trim-inch', 'trim-tall', 'trim-trade']
+        default: ''
+      digit_pages:
+        description: "With control digits: station pages the digits edit adds (empty: as the units acceptance computes); more pages reach larger page origins"
+        default: ''
       check:
         description: "Fail unless the offsets and destinations agree with driver.DestinationOffset (as on a push)"
         type: choice
@@ -113,6 +121,8 @@ jobs:
       TARGETS: ${{ inputs.targets }}
       CONTROL: ${{ inputs.control || 'plain' }}
       CHECK: ${{ (github.event_name == 'push' || inputs.check == '1') && '1' || '' }}
+      DESIGN: ${{ inputs.design }}
+      DIGIT_PAGES: ${{ inputs.digit_pages }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -145,8 +155,13 @@ jobs:
         run: |
           mkdir build/units
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" \
-            --chapters "$CHAPTERS" --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic "$@"; }
+            --chapters "$CHAPTERS" --theme light --repetitions 1 --renderer 11.6.1 --stable-index-ids --layout monolithic \
+            ${DESIGN:+--units-design "$DESIGN"} "$@"; }
           if [ "$CONTROL" = plain ]; then bench --out build/units/digits-control; exit 0; fi
+          if [ -n "$DIGIT_PAGES" ]; then
+            echo "the digits edit adds $DIGIT_PAGES pages (requested)" | tee build/units/digits.txt
+            bench --out build/units/digits-control --xrefs pages --edit digits --digit-pages "$DIGIT_PAGES"; exit 0
+          fi
           bench --out build/units/x-control --xrefs pages
           target=$(cd examples/pagination && python3 -c "import xrefs; from fixture import SHAPES; print(xrefs.shape($CHAPTERS, SHAPES[$CHAPTERS])[1])")
           page=$(pdfinfo -dests build/units/x-control/run0/book.pdf | awk -v a=":0023unit-$target\"" 'index($0, a) {print $1; exit}')
