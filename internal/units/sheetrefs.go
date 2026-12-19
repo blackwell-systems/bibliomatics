@@ -31,6 +31,37 @@ type sheetResources struct {
 
 var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 
+// localReference resolves a resource reference made by the document or
+// sheet at base (a file path) to a local file: follow is false for a
+// reference to nothing loadable (empty, a fragment of the same document, a
+// data: URI) and for one not followed, which record reports (another
+// scheme, a root-relative path or one outside the book root). A query or
+// fragment is not part of the file name, and percent escapes are decoded.
+func localReference(root workspace.Root, base, ref string) (abs, rel string, follow, record bool) {
+	if ref == "" || strings.HasPrefix(ref, "#") || strings.HasPrefix(strings.ToLower(ref), "data:") {
+		return "", "", false, false
+	}
+	if urlScheme.MatchString(ref) || strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, `\`) {
+		return "", "", false, true
+	}
+	p := ref
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	if p == "" {
+		return "", "", false, false // only a query or fragment: the document itself
+	}
+	if u, err := url.PathUnescape(p); err == nil {
+		p = u
+	}
+	abs = filepath.Join(filepath.Dir(base), filepath.FromSlash(path.Clean(p)))
+	rel, err := root.Relative(abs)
+	if err != nil {
+		return "", "", false, true
+	}
+	return abs, rel, true, false
+}
+
 // readSheetResources follows every resource reference of the linked sheets
 // (paths are absolute) and of the sheets they import. A path already among
 // the required inputs is not repeated as optional.
@@ -59,24 +90,11 @@ func readSheetResources(root workspace.Root, sheets []string, required []string)
 			return fmt.Errorf("%s: %w", sheetRel, err)
 		}
 		resolve := func(ref string) (string, bool) {
-			if ref == "" || strings.HasPrefix(ref, "#") || strings.HasPrefix(strings.ToLower(ref), "data:") {
-				return "", false
-			}
-			if urlScheme.MatchString(ref) || strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, `\`) {
+			abs, rel, follow, record := localReference(root, sheet, ref)
+			if record {
 				unresolved[sheetRel+": "+ref] = true
-				return "", false
 			}
-			p := ref
-			if i := strings.IndexAny(p, "?#"); i >= 0 {
-				p = p[:i]
-			}
-			if u, err := url.PathUnescape(p); err == nil {
-				p = u
-			}
-			abs := filepath.Join(filepath.Dir(sheet), filepath.FromSlash(path.Clean(p)))
-			rel, err := root.Relative(abs)
-			if err != nil {
-				unresolved[sheetRel+": "+ref] = true
+			if !follow {
 				return "", false
 			}
 			if !skip[rel] {

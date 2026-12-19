@@ -129,3 +129,27 @@ func TestUnresolvedSheetReferencesAreRecorded(t *testing.T) {
 		t.Fatalf("plain edition: identity %q, optional %q", k.identity, k.sheetRes.optional)
 	}
 }
+
+func TestHTMLSourcesResolveLikeSheetReferences(t *testing.T) {
+	f := newEarlyFixture(t, false)
+	f.write("book.html", strings.Replace(earlyPage, `<img src="%s" alt="figure">`,
+		`<img src="fig.svg?v=2#view" alt="a"><img src="img/my%20pic.svg" alt="b"><img src="https://example.invalid/r.png" alt="c">`+
+			`<img src="/abs.png" alt="d"><img src="#self" alt="e"><img src="data:image/png;base64,AAAA" alt="f">`, 1))
+	f.write("img/my pic.svg", earlySVG("#333333"))
+	key, k := f.key()
+	if want := []string{"fig.svg", "img/my pic.svg", "style.css"}; !reflect.DeepEqual(k.common, want) {
+		t.Fatalf("shared inputs %q, want %q", k.common, want)
+	}
+	if want := []string{"book.html: /abs.png", "book.html: https://example.invalid/r.png"}; !reflect.DeepEqual(k.sheetRes.unresolved, want) {
+		t.Fatalf("unresolved %q, want %q", k.sheetRes.unresolved, want)
+	}
+	if !strings.Contains(k.identity, "example.invalid") {
+		t.Fatalf("identity %q does not record the remote source", k.identity)
+	}
+	// A source with a query is the file without it: changing that file
+	// changes the key.
+	f.write("fig.svg", earlySVG("#242424"))
+	if again, _ := f.key(); again == key {
+		t.Error("changing a source given with a query did not change the key")
+	}
+}

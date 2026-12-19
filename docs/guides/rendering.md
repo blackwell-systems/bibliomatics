@@ -435,9 +435,10 @@ are the linked style sheets, the local sources of the edition's start tags
 and every local resource the sheets reference (`url()` in any rule,
 `@font-face` sources, `image-set()` and `@import`ed sheets, recursively,
 each resolved against its sheet; `data:` URIs skipped); a missing resource
-counts as absent, so adding it later is a change. A reference that is not
-followed (another scheme, a root-relative path or one outside the book root)
-is recorded in the manifest's `unresolved_resources` and in every unit
+counts as absent, so adding it later is a change. A source or reference
+names its file without any query or fragment. One that is not followed
+(another scheme, a root-relative path or one outside the book root), in a
+sheet or a start tag's `src`, is recorded in the manifest's `unresolved_resources` and in every unit
 render's identity. This decision is
 taken first, before the unit contract check and the split, from the inputs
 alone; the manifest then records `seconds.reuse_early`. When any input cannot

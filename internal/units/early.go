@@ -2,7 +2,6 @@ package units
 
 import (
 	"fmt"
-	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -59,7 +58,6 @@ func (e rolesError) Unwrap() error { return e.err }
 
 func readKeyInputs(c *Config, rc *RenderConfig, src *editionSource) (*keyInputs, error) {
 	doc, root := src.doc, src.root
-	dir := filepath.Dir(src.entry)
 	// Inputs every unit depends on besides its own HTML.
 	common := []string{}
 	for _, s := range doc.Sheets {
@@ -70,14 +68,20 @@ func readKeyInputs(c *Config, rc *RenderConfig, src *editionSource) (*keyInputs,
 		common = append(common, rel)
 	}
 	// Local sources of real start tags, read with the appearances contract's
-	// HTML scanner (escaped markup in listings and raw text load nothing).
-	assets := map[string]bool{}
+	// HTML scanner (escaped markup in listings and raw text load nothing),
+	// resolved like style sheet references; those not followed are recorded.
+	entryRel, err := root.Relative(src.entry)
+	if err != nil {
+		return nil, err
+	}
+	assets, htmlUnresolved := map[string]bool{}, []string{}
 	for _, s := range appearance.SrcValues(doc.HTML) {
-		if s == "" || strings.ContainsAny(s, "#?:") {
-			continue
+		_, rel, follow, record := localReference(root, src.entry, s)
+		if record {
+			htmlUnresolved = append(htmlUnresolved, entryRel+": "+s)
 		}
-		if p, err := root.Relative(filepath.Join(dir, filepath.FromSlash(path.Clean(s)))); err == nil {
-			assets[p] = true
+		if follow {
+			assets[rel] = true
 		}
 	}
 	for a := range assets {
@@ -91,6 +95,17 @@ func readKeyInputs(c *Config, rc *RenderConfig, src *editionSource) (*keyInputs,
 	res, err := readSheetResources(root, sheetPaths, common)
 	if err != nil {
 		return nil, fmt.Errorf("style sheet resources: %w", err)
+	}
+	if len(htmlUnresolved) > 0 {
+		seen := map[string]bool{}
+		for _, u := range append(res.unresolved, htmlUnresolved...) {
+			seen[u] = true
+		}
+		res.unresolved = res.unresolved[:0]
+		for u := range seen {
+			res.unresolved = append(res.unresolved, u)
+		}
+		sort.Strings(res.unresolved)
 	}
 	k := &keyInputs{common: common, sheetRes: res}
 	if k.viewerSHA, err = fileSHA(filepath.Join(rc.ViewerLib, "js", "vivliostyle-viewer.js")); err != nil {
