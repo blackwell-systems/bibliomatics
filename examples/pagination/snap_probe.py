@@ -48,11 +48,16 @@ def document_top(dests):
 
 
 def destination_offset(page, paper_height_pt):
-    """driver.DestinationOffset: Chrome's per-page offset in CSS px."""
-    origin = page * paper_height_pt * 4 / 3
+    """driver.DestinationOffset: Chrome's per-page offset in CSS px, or None
+    from the page whose end reaches 2^21 px (not a per-page constant there)."""
+    pitch = math.ceil(paper_height_pt * 4 / 3 - 1e-9)
+    origin = page * pitch
+    if origin + pitch > 2 ** 21:
+        return None
     if origin < 4096:
         return 0.0
-    return 2.0 ** (math.floor(math.log2(origin)) - 21)
+    e = math.floor(math.log2(origin))
+    return 255 / 512 if e == 20 else 2.0 ** (e - 21)
 
 
 def offsets(dests, sets, top):
@@ -164,12 +169,15 @@ def main():
             m = re.search(r"size:\s*([\d.]+)pt\s+([\d.]+)pt", rule)
             if m:
                 paper = float(m.group(2))
-        law = dict(paper_height_pt=paper, checked=0, matched=0, sample=[])
+        law = dict(paper_height_pt=paper, checked=0, matched=0, outside_range=0, sample=[])
         for name, d in dests["cli"].items():
             t = sc.get(suffix(name))
             if t is None or paper is None or not name.lstrip("/").startswith("viv-id-"):
                 continue
             k, top = t[1], t[2]
+            if destination_offset(k, paper) is None:
+                law["outside_range"] += 1  # units refuse these destinations
+                continue
             predicted = tops["cli"] - 0.75 * math.floor(top + destination_offset(k, paper))
             law["checked"] += 1
             if abs(predicted - d[3]) < 1e-3 and d[0] == k:
@@ -213,6 +221,8 @@ def verdict(report):
         failures.append("no probe offsets measured")
     for o in intervals:
         want = destination_offset(o["page"], paper or 0)
+        if want is None:
+            continue  # outside the law's range: units refuse it; reported, not checked
         if not (o["lo"] <= want < o["hi"]) or o["hi"] - o["lo"] > 1 / 512:
             failures.append(f"page {o['page']} set {o['set']}: offset in [{o['lo_512']}, {o['hi_512']})/512, law {want * 512}/512")
     if not report["offsets_equal"]:
@@ -227,7 +237,9 @@ def verdict(report):
         failures.append(f"tops: {tops}")
     if not report["exported_script_equal"]:
         failures.append("driver.TargetTopsScript differs from the probe's measurement")
-    return dict(passed=not failures, probed_pages=len({o["page"] for o in intervals}), failures=failures[:20])
+    checked = {o["page"] for o in intervals if destination_offset(o["page"], paper or 0) is not None}
+    return dict(passed=not failures, probed_pages=len(checked), outside_range_pages=len({o["page"] for o in intervals}) - len(checked),
+                failures=failures[:20])
 
 
 if __name__ == "__main__":

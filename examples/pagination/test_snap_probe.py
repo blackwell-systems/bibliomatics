@@ -20,7 +20,7 @@ class CheckTest(unittest.TestCase):
     def test_law_holds(self):
         # A5 on 596 pt paper: 0 up to page 5, 1/512 px at 6 to 10, 2/512 at 11 to 20.
         r = report([interval(5, 0), interval(6, 1), interval(10, 1), interval(11, 2), interval(20, 2)])
-        self.assertEqual(snap_probe.verdict(r), dict(passed=True, probed_pages=5, failures=[]))
+        self.assertEqual(snap_probe.verdict(r), dict(passed=True, probed_pages=5, outside_range_pages=0, failures=[]))
 
     def test_moved_step_fails(self):
         r = report([interval(5, 1)])
@@ -39,3 +39,22 @@ class CheckTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RangeTest(unittest.TestCase):
+    def test_steps_on_the_rounded_pitch(self):
+        # A5 on 596 pt paper: 794.67 px, rounded up to 795.
+        self.assertEqual(snap_probe.destination_offset(1318, 596) * 512, 128)
+        self.assertEqual(snap_probe.destination_offset(1319, 596) * 512, 255)
+        self.assertEqual(snap_probe.destination_offset(2636, 596) * 512, 255)
+        self.assertIsNone(snap_probe.destination_offset(2637, 596))  # its end reaches 2^21 px
+        self.assertEqual(snap_probe.destination_offset(1213, 648) * 512, 128)
+        self.assertEqual(snap_probe.destination_offset(1214, 648) * 512, 255)
+        self.assertIsNone(snap_probe.destination_offset(2427, 648))
+
+    def test_pages_outside_the_range_are_reported_not_checked(self):
+        r = report([interval(2636, 255), dict(page=2637, set=0, lo=-1, hi=-1 + 1 / 512, lo_512=-512, hi_512=-511)])
+        r["law"]["paper_height_pt"] = 596
+        v = snap_probe.verdict(r)
+        self.assertTrue(v["passed"], v)
+        self.assertEqual((v["probed_pages"], v["outside_range_pages"]), (1, 1))

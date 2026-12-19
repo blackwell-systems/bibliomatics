@@ -18,43 +18,29 @@ import (
 // where t is the target's top below its page container's top in CSS px, k
 // the page's 0-based index in the printed document, B the top of the
 // render's own document destination (the empty name, t = 0 on page 0), and
-// o(k) a per-page offset that is a power of two:
+// o(k) a per-page offset, driver.DestinationOffset: a step function of the
+// page origin k*ceil(P) (P the paper height in CSS px, rounded up to a
+// whole px; the viewer prints on @page {size: ...} with the largest page
+// size rounded up to whole points), 2^(floor(log2(x)) - 21) px below 2^20
+// px and just under 1/2 px (255/512) up to 2^21 px. The law was measured
+// directly in Chrome (the snap probe; the CLI and the driver agree on every
+// page) and reproduced every destination of the synthetic acceptance below
+// 2^21 px, unit renders and monolithic controls, at four page geometries.
+// From 2^21 px the snap is not a per-page constant, and assembly refuses a
+// destination there. A unit render prints the edition's page K as its own
+// page k < K, so its offset can be smaller and its top one CSS px higher;
+// assembly rewrites every destination's top to the edition's value from the
+// target's measured top (pageMap.Targets) and the edition page index.
 //
-//	o(k) = 2^(floor(log2(k*P)) - 21) px  when k*P >= 4096, else below 1/512 px
-//
-// with P the paper height in CSS px: the viewer prints on @page {size: ...}
-// with the largest page size rounded up to whole points
-// (driver.DestinationOffset). The law was measured directly in Chrome (the
-// driver's snap probe; the CLI and the driver agree on every page) and
-// reproduced every destination of the synthetic acceptance, unit renders
-// and monolithic controls, at four page geometries. A unit
-// render prints the edition's page K as its own page k < K, so its offset
-// can be smaller and its top one CSS px higher; assembly rewrites every
-// destination's top to the edition's value from the target's measured top
-// (pageMap.Targets) and the edition page index.
-//
-// Measured tops are whole multiples of 1/512 px and every o(k) at or above
-// 1/512 px is a power-of-two multiple of it, so the floor is exact in
-// integer arithmetic; an offset below 1/512 px never moves the floor of a
-// lattice value. Assembly fails instead of guessing when a top is off the
-// lattice, a destination has no measured target or one on another page,
+// Measured tops are whole multiples of 1/512 px and every o(k) is a whole
+// multiple of it or below it, and the measured offsets lie in [o, o+1/512),
+// so the floor is exact in integer arithmetic. Assembly fails instead of
+// guessing when a top is off the lattice, a page lies beyond the measured
+// range, a destination has no measured target or one on another page,
 // units disagree on B, or the law does not reproduce a unit render's own
 // top for the destination at its own page index (a check on every build
 // that the measurement and the law still hold for the renderer in use).
 const viewLattice = 512 // measured tops are whole multiples of 1/512 px
-
-// The law's measured range. A snap probe on a 2,684-page A5 edition found
-// the offset just under the law's 1/2 px (in [255, 256)/512 px) on pages
-// 2,600 to 2,637 (origins between 2^20 and 2^21 px) and no offset at all
-// from page 2,638, whose origin is still 821 px below 2^21. Until that
-// region is mapped, assembly refuses a destination on a page whose origin
-// is within two pages of 2^21 px or beyond, and, from 2^20 px, one whose
-// measured top lies exactly on a half pixel: the only top for which an
-// offset just under 1/2 px and exactly 1/2 px floor differently.
-const (
-	maxLawOrigin    = 1 << 21 // on k*ceil(P): no destination at or beyond
-	halfPixelOrigin = 1 << 20 // from here, no destination on a half pixel
-)
 
 // TargetPosition is where a destination's target element lies in a unit
 // render: its page (0-based) and its top below the page container's top,
@@ -76,7 +62,7 @@ type ViewReport struct {
 	Adjusted int `json:"adjusted"`
 }
 
-const viewRule = "top = B - 0.75*floor(t + o(k)), o(k) = 2^(floor(log2(k*P)) - 21) px for k*P >= 4096, P the paper height"
+const viewRule = "top = B - 0.75*floor(t + o(k)), o(k) = driver.DestinationOffset on k*ceil(P_px), refused from 2^21 px"
 
 // parseTargets reads a page map's target rows ([id, page, top, ...]) into
 // destination name -> position.
@@ -104,10 +90,11 @@ func parseTargets(raw json.RawMessage) (map[string]TargetPosition, error) {
 	return out, nil
 }
 
-// pageOffset is o(k) in 1/512 px units (0 below 1/512 px), for paper
-// paperPt points tall.
-func pageOffset(k int, paperPt float64) int64 {
-	return int64(driver.DestinationOffset(k, paperPt) * viewLattice)
+// pageOffset is o(k) in 1/512 px units, for paper paperPt points tall;
+// false beyond the law's measured range.
+func pageOffset(k int, paperPt float64) (int64, bool) {
+	o, ok := driver.DestinationOffset(k, paperPt)
+	return int64(o * viewLattice), ok
 }
 
 // snapStep is floor(t + o(k)) for a target at top t (CSS px) on page k.
@@ -115,7 +102,13 @@ func snapStep(t float64, k int, paperPt float64) (int64, error) {
 	if t*viewLattice != math.Trunc(t*viewLattice) || math.Abs(t) > 1<<30 {
 		return 0, fmt.Errorf("measured top %v is not a multiple of 1/%d px", t, viewLattice)
 	}
-	v := int64(t*viewLattice) + pageOffset(k, paperPt)
+	o, ok := pageOffset(k, paperPt)
+	if !ok {
+		origin := float64(k) * math.Ceil(paperPt*4/3-1e-9)
+		return 0, fmt.Errorf("page %d (starting %.0f px into the printed document) reaches 2^21 px or lies beyond, "+
+			"where the destination offset is not a per-page constant; units cannot reproduce its destination views", k+1, origin)
+	}
+	v := int64(t*viewLattice) + o
 	m := v / viewLattice
 	if v%viewLattice != 0 && v < 0 {
 		m--
@@ -125,27 +118,9 @@ func snapStep(t float64, k int, paperPt float64) (int64, error) {
 
 // viewTop is the /XYZ top text for a target at top t on page k, with base B.
 func viewTop(t float64, k int, base float32, paperPt float64) (string, error) {
-	// Chrome places the offset's steps on the page origin measured with the
-	// pitch rounded up to a whole px (k*ceil(P)), not k*P; this interim guard
-	// computes the limits on k*ceil(P) and refuses the pages where the two
-	// give different steps, where the law (on k*P) is wrong.
-	pitch := math.Ceil(paperPt*4/3 - 1e-9)
-	origin := float64(k) * pitch
-	if origin >= maxLawOrigin {
-		return "", fmt.Errorf("page %d starts %.0f px into the printed document, at or beyond the 2^21 px "+
-			"the destination offset law is measured to; units cannot reproduce its destination views", k+1, origin)
-	}
-	if stepOf(float64(k)*paperPt*4/3) != stepOf(origin) {
-		return "", fmt.Errorf("page %d starts within a page of a destination offset step (%.0f px into the printed document), "+
-			"where the law's step is not where Chrome puts it; units cannot reproduce its destination views", k+1, origin)
-	}
 	m, err := snapStep(t, k, paperPt)
 	if err != nil {
 		return "", err
-	}
-	if v := int64(t * viewLattice); origin >= halfPixelOrigin && (v%viewLattice+viewLattice)%viewLattice == viewLattice/2 {
-		return "", fmt.Errorf("the target's top %v px on page %d (which starts %.0f px into the printed document, at or beyond 2^20 px) "+
-			"lies exactly on a half pixel, where the measured offset may floor differently from the law; units cannot decide its view", t, k+1, origin)
 	}
 	return driver.FormatReal(base - float32(0.75*float64(m))), nil
 }
@@ -242,14 +217,4 @@ func monolithicView(u AssemblyUnit, name string, d destination, page int, base f
 		view[2] = json.Number(top)
 	}
 	return view, nil
-}
-
-// stepOf is the destination offset's step for a page origin: the exponent
-// floor(log2(origin)), or 0 below 4096 px.
-func stepOf(origin float64) int {
-	if origin < 4096 {
-		return 0
-	}
-	_, exp := math.Frexp(origin)
-	return exp - 1
 }

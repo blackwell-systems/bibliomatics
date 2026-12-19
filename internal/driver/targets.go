@@ -49,22 +49,36 @@ const TargetTopsScript = `(() => {
 // DestinationOffset is the offset o Chrome adds to a target's top on page
 // index page (0-based, in the printed document) before flooring it to a
 // whole CSS px, for paper paperHeightPt points tall (the viewer prints on
-// @page {size: ...} with the largest page size rounded up to whole points).
-// Measured with injected probes (examples/pagination/snap_probe.py) on
-// Chrome for Testing 152.0.7977.75 and 159.0.8154.112: with P the paper
-// height in CSS px, o = 2^(floor(log2(page*P)) - 21) px once page*P reaches
-// 4096 px, independent of the target's height on the page, and below the
-// probe's 1/512 px resolution before that, where 0 is returned. A step, not
-// a drift: 1/512 px from 4096 px, doubling at every power of two.
+// @page {size: ...} with the largest page size rounded up to whole points),
+// and whether the offset is known there. Measured with injected probes
+// (examples/pagination/snap_probe.py) on Chrome for Testing 152.0.7977.75
+// and 159.0.8154.112, at four page heights: the steps fall on the page
+// origin x = page * ceil(P), with P the paper height in CSS px rounded up
+// to a whole px, and
+//
+//	o = 0                         for x < 4096 px (below 1/512 px)
+//	o = 2^(floor(log2(x)) - 21)   for 4096 <= x < 2^20 px
+//	o = 255/512 px                for 2^20 <= x < 2^21 px (just under 1/2)
+//
+// independent of the target's height on the page. From 2^21 px the snap is
+// not a per-page constant, and on the page whose end reaches 2^21 px it
+// can differ (one px less on a 6 x 9 in page), so ok is false for a page
+// with (page+1) * ceil(P) > 2^21 px.
 //
 // Each measured offset lies in [o, o + 1/512) px, so for a top t on the
 // viewer's layout grid (a multiple of 1/512 px inside its 8x zoomed pages)
 // floor(t + o) is the whole px Chrome prints. TargetTopsScript measures t.
-func DestinationOffset(page int, paperHeightPt float64) float64 {
-	origin := float64(page) * paperHeightPt * 4 / 3
-	if origin < 4096 {
-		return 0
+func DestinationOffset(page int, paperHeightPt float64) (o float64, ok bool) {
+	pitch := math.Ceil(paperHeightPt*4/3 - 1e-9)
+	origin := float64(page) * pitch
+	switch {
+	case origin+pitch > 1<<21:
+		return 0, false
+	case origin < 4096:
+		return 0, true
+	case origin < 1<<20:
+		_, exp := math.Frexp(origin) // origin = frac * 2^exp, frac in [0.5, 1)
+		return math.Ldexp(1, exp-1-21), true
 	}
-	_, exp := math.Frexp(origin) // origin = frac * 2^exp, frac in [0.5, 1)
-	return math.Ldexp(1, exp-1-21)
+	return 255.0 / 512, true
 }

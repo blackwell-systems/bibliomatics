@@ -270,18 +270,22 @@ def output_gates(tool, pdf, control, targets_path, chapters, edit, port, out, fo
         measured = viewlaw.unit_targets(manifest)
         base = theirs_d[""][1][2]
         paper = viewlaw.paper(page_heights(control))
-        missing, wrong, checked = [], [], 0
+        missing, wrong, checked, outside = [], [], 0, 0
         for anchor, (page, view) in sorted(theirs_d.items()):
             if anchor == "" or view[0] != "/XYZ":
                 continue
             if anchor not in measured:
                 missing.append(anchor)
                 continue
-            checked += 1
             want = viewlaw.top(float(base), measured[anchor], page - 1, paper)
+            if want is None:
+                outside += 1  # beyond the law's range: units render refuses the build
+                continue
+            checked += 1
             if want != view[2]:
                 wrong.append([anchor, page, view[2], want])
-        gate("view-law", not missing and not wrong, checked=checked, missing=missing[:5], wrong=len(wrong), sample=wrong[:5])
+        gate("view-law", not missing and not wrong and not outside, checked=checked, outside_range=outside, missing=missing[:5],
+             wrong=len(wrong), sample=wrong[:5])
     return gates
 
 

@@ -1027,8 +1027,18 @@ jobs:
           for edit in xref-move digits; do
             bench --out "build/units/$edit-control" --xrefs pages --edit "$edit" --digit-pages "$digits" || { status=1; continue; }
             cp -a build/units/ws-x "build/units/ws-$edit"
+            # An edition whose last page reaches 2^21 px of page origin (on the
+            # rounded-up pitch) has destinations where the destination offset is
+            # not a per-page constant: units render must refuse it.
+            refusal=(--previous-manifest build/units/x-cold/manifest.json)
+            if python3 -c "import math, subprocess, sys; o = subprocess.check_output(['pdfinfo', sys.argv[1]], text=True); \
+                pages = int(o.split('Pages:')[1].split()[0]); h = float(o.split('Page size:')[1].split('x')[1].split()[0]); \
+                p = math.ceil(math.ceil(h - 1e-4) * 4 / 3 - 1e-9); sys.exit(0 if pages * p > 2 ** 21 else 1)" \
+                "build/units/$edit-control/run0/book.pdf"; then
+              refusal=(--expect-refusal "not a per-page constant")
+            fi
             accept --control "build/units/$edit-control/run0" --xrefs pages --workspace "build/units/ws-$edit" --out "build/units/$edit" \
-              --edit "$edit" --previous-manifest build/units/x-cold/manifest.json || status=1
+              --edit "$edit" "${refusal[@]}" || status=1
           done
           # With one round allowed, a fixture whose first round changes a unit cannot be settled:
           # the units render must fall back to the monolithic render (from the warm cache too).

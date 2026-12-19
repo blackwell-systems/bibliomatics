@@ -87,19 +87,20 @@ func TestViewTopReproducesObservedControls(t *testing.T) {
 
 func TestPageOffsetStaircase(t *testing.T) {
 	// o(k) in 1/512 px for an A5 page on the viewer's 596 pt paper, as
-	// measured by the snap probe.
+	// measured by the snap probe (steps on k*795 px).
 	for _, c := range []struct {
 		first, last int
 		units       int64
-	}{{0, 5, 0}, {6, 10, 1}, {11, 20, 2}, {21, 41, 4}, {42, 82, 8}, {83, 154, 16}} {
+	}{{0, 5, 0}, {6, 10, 1}, {11, 20, 2}, {21, 41, 4}, {42, 82, 8}, {83, 164, 16}, {165, 329, 32},
+		{330, 659, 64}, {660, 1318, 128}, {1319, 2636, 255}} {
 		for k := c.first; k <= c.last; k++ {
-			if got := pageOffset(k, 596); got != c.units {
-				t.Errorf("page %d: offset %d/512, want %d/512", k, got, c.units)
+			if got, ok := pageOffset(k, 596); !ok || got != c.units {
+				t.Errorf("page %d: offset %d/512 (%v), want %d/512", k, got, ok, c.units)
 			}
 		}
 	}
-	if got := pageOffset(2015, 596); got != 256 { // 2^(20-21) px
-		t.Errorf("page 2015: offset %d/512", got)
+	if _, ok := pageOffset(2637, 596); ok {
+		t.Error("page index 2637, whose end reaches 2^21 px, has a known offset")
 	}
 }
 
@@ -121,35 +122,32 @@ func TestTargetTopsScriptIsInvoked(t *testing.T) {
 	}
 }
 
-// Pages within two pages of 2^21 px or beyond are outside the law's
-// measured range; from 2^20 px, tops exactly on a half pixel are refused.
+// From the page whose end reaches 2^21 px of origin (on the rounded-up
+// pitch), destinations are refused; below it every top is reproduced,
+// including tops on a half pixel. Three page heights: A5 (596 pt paper,
+// 795 px), 189 x 246 mm (698 pt, 931 px) and 6 x 9 in (648 pt, 864 px).
 func TestViewTopMeasuredRange(t *testing.T) {
-	base := float32(595.92) // A5 on 596 pt paper: a page is 794.67 px
 	for _, c := range []struct {
+		paper   float64
 		top     float64
 		page    int // 0-based
-		refusal string
+		refused bool
 	}{
-		{100, 2637, ""},       // 2637*795 = 2,096,415 px: below 2^21
-		{100, 2638, "beyond"}, // 2638*795 = 2,097,210 px
-		{100, 2700, "beyond"},
-		{100.5, 1318, ""},             // 1318*795 below 2^20
-		{100.25, 1319, "offset step"}, // 1319*795 >= 2^20 > 1319*794.67: the law's step is a page late
-		{100.5, 1320, "half pixel"},
-		{-0.5, 1320, "half pixel"},
-		{100.25, 1320, ""},
-		{100.751953125, 2000, ""},
-		{100.5, 2637, "half pixel"},
-		{100, 659, ""}, // 659*795 < 2^19
-		{100, 660, ""}, // both pitches past 2^19
-		{100, 165, ""},
+		{596, 100, 2636, false}, {596, 100, 2637, true}, {596, 100, 2638, true}, {596, 100, 2700, true},
+		{596, 100.5, 1318, false}, {596, 100.5, 1319, false}, {596, 100.5, 2636, false}, {596, -0.5, 1320, false},
+		{698, 100, 2251, false}, {698, 100, 2252, true}, {698, 100.5, 1126, false}, {698, 100.5, 1127, false},
+		{648, 100, 2426, false}, {648, 100, 2427, true}, {648, 100.5, 1213, false}, {648, 100.5, 1214, false},
 	} {
-		_, err := viewTop(c.top, c.page, base, 596)
+		_, err := viewTop(c.top, c.page, float32(c.paper), c.paper)
 		switch {
-		case c.refusal == "" && err != nil:
-			t.Errorf("top %v page %d refused: %v", c.top, c.page+1, err)
-		case c.refusal != "" && (err == nil || !strings.Contains(err.Error(), c.refusal)):
-			t.Errorf("top %v page %d: %v, want a %q refusal", c.top, c.page+1, err, c.refusal)
+		case !c.refused && err != nil:
+			t.Errorf("paper %v top %v page %d refused: %v", c.paper, c.top, c.page+1, err)
+		case c.refused && (err == nil || !strings.Contains(err.Error(), "beyond")):
+			t.Errorf("paper %v top %v page %d: %v, want a refusal", c.paper, c.top, c.page+1, err)
 		}
+	}
+	// Half-pixel tops floor as the measured offset (255/512) gives, not 1/2.
+	if top, err := viewTop(100.5, 1320, 595.92, 596); err != nil || top != driver.FormatReal(float32(595.92)-float32(0.75*100)) {
+		t.Errorf("half-pixel top on page 1321: %s %v", top, err)
 	}
 }

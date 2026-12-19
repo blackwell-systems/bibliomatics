@@ -3,10 +3,13 @@
 The pinned Chrome writes a named destination's top as
 ``B - 0.75 * floor(t + o(k))`` points, where t is the target's top on its
 page container (CSS px), k the 0-based page index in the printed document,
-B the top of the document destination (the empty name) and
-``o(k) = 2^(floor(log2(k * P)) - 21)`` px for ``k * P >= 4096`` (below
-1/512 px otherwise), P the paper height in CSS px (the tallest page rounded
-up to whole points). The text is the CLI's real format
+B the top of the document destination (the empty name) and o(k) the
+per-page offset of ``driver.DestinationOffset``: on the page origin
+``x = k * ceil(P)`` (P the paper height in CSS px, the tallest page rounded
+up to whole points, rounded up to a whole px), 0 below 4096 px,
+``2^(floor(log2(x)) - 21)`` px below 2^20 px and 255/512 px up to the page
+whose end reaches 2^21 px; from that page on it is not a per-page constant
+and ``units render`` refuses the destination. The text is the CLI's real format
 (single precision, the shortest prefix of the upper rounding boundary;
 ``driver.FormatReal``). ``units render`` applies the same law in assembly
 (internal/units/views.go); this independent copy checks it against every
@@ -51,10 +54,16 @@ def real(v):
         k += 1
 
 
-def offset(k, pitch):
-    """o(k) in px (0 below 1/512 px, which never moves a lattice floor)."""
+def offset(k, paper_pt):
+    """o(k) in px (0 below 1/512 px), or None from the page whose end reaches 2^21 px."""
+    pitch = math.ceil(paper_pt * 4 / 3 - 1e-9)
     x = k * pitch
-    return Fraction(0) if x < 4096 else Fraction(2) ** (math.floor(math.log2(x)) - 21)
+    if x + pitch > 2 ** 21:
+        return None
+    if x < 4096:
+        return Fraction(0)
+    e = math.floor(math.log2(x))
+    return Fraction(255, 512) if e == 20 else Fraction(2) ** (e - 21)
 
 
 def paper(heights):
@@ -63,8 +72,11 @@ def paper(heights):
 
 
 def top(base, t, k, paper_pt):
-    """The view top for a target at top t (CSS px) on page k."""
-    m = math.floor(Fraction(t) + offset(k, paper_pt * 4 / 3))
+    """The view top for a target at top t (CSS px) on page k; None where units refuse."""
+    o = offset(k, paper_pt)
+    if o is None:
+        return None
+    m = math.floor(Fraction(t) + o)
     return real(f32(f32(base) - f32(0.75 * m)))
 
 

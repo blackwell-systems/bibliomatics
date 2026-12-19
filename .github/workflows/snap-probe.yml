@@ -84,7 +84,7 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ]; then
             echo "list=[\"$DISPATCHED\"]" >> "$GITHUB_OUTPUT"; echo "sizes=[\"$SCALE\"]" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          echo 'sizes=["16","500"]' >> "$GITHUB_OUTPUT"
+          echo 'sizes=["16","500","2000"]' >> "$GITHUB_OUTPUT"
           pins() { git grep -hoE 'chrome@[0-9][0-9.]*|Chrome/[0-9][0-9.]*|linux-[0-9]+\.[0-9.]+' "$1" -- .github/workflows internal/driver/viewer.go \
             | sed -E 's/^(chrome@|Chrome\/|linux-)//' | sort -u; }
           changed=0
@@ -110,16 +110,21 @@ jobs:
         chrome: ${{ fromJSON(needs.browsers.outputs.list) }}
         size: ${{ fromJSON(needs.browsers.outputs.sizes) }}
     env:
-      # A push runs the guard on the plain fixture, checked against the law:
+      # A push runs the guard, checked against the law: on the plain fixture
       # at 16 pages with probes on every page at three heights, and at 500
       # pages (48 chapters) on the pages either side of every power-of-two
-      # page origin up to 2^18 px (A5: pages 5/6 to 330/331) and page 500.
+      # page origin up to 2^18 px (A5: pages 5/6 to 330/331) and page 500;
+      # and on the digits control at 2,000 pages (about 2,689 pages) on the
+      # pages either side of 2^19 and 2^20 px on the rounded-up pitch (A5:
+      # 659/660, 1318/1319) and the last pages below 2^21 px (2635, 2636),
+      # with the page whose end reaches 2^21 px (2637) and the next probed
+      # and reported but outside the checked range.
       SCALE: ${{ matrix.size }}
       CHAPTERS: ${{ inputs.chapters || (matrix.size == '16' && '8' || '48') }}
       CHROME_VERSION: ${{ matrix.chrome }}
-      PROBES: ${{ inputs.probes || (matrix.size == '16' && 'all@300:512;all@60:512;all@700:512' || '0,1,5,6,10,11,20,21,41,42,82,83,164,165,166,329,330,331,500@300:512;5,6,41,42,164,165,166,329,330,331@60:512;5,6,41,42,164,165,166,329,330,331@700:512') }}
+      PROBES: ${{ inputs.probes || (matrix.size == '16' && 'all@300:512;all@60:512;all@700:512' || (matrix.size == '500' && '0,1,5,6,10,11,20,21,41,42,82,83,164,165,166,329,330,331,500@300:512;5,6,41,42,164,165,166,329,330,331@60:512;5,6,41,42,164,165,166,329,330,331@700:512' || '659,660,1318,1319,1320,2635,2636,2637,2638@300:512;659,660,1318,1319,2636,2637@60:512;659,660,1318,1319,2636,2637@700:512')) }}
       TARGETS: ${{ inputs.targets }}
-      CONTROL: ${{ inputs.control || 'plain' }}
+      CONTROL: ${{ inputs.control || (matrix.size == '2000' && 'digits' || 'plain') }}
       CHECK: ${{ (github.event_name == 'push' || inputs.check == '1') && '1' || '' }}
       DESIGN: ${{ inputs.design }}
       DIGIT_PAGES: ${{ inputs.digit_pages }}

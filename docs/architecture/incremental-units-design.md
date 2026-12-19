@@ -679,26 +679,18 @@ the law misses a unit's own top. The manifest's assembly report records
 the rule, B, the paper height, the destinations checked and those
 adjusted.
 
-**Measured range.** The law was measured to 2^20 px of page origin and
-matches every destination of the acceptance's 2,021-page editions. A snap
-probe on a 2,684-page A5 edition (the `digits` edit at 2,000 pages) found
-the offset just under the law's 1/2 px, in [255, 256)/512 px, on pages
-2,600 to 2,637 (origins between 2^20 and 2^21 px), and no offset at all
-from page index 2,638, whose origin is still 821 px below 2^21. Until that
-region is mapped, assembly refuses (the build fails; there is no automatic
-monolithic fallback), with page origins taken as k * ceil(P) (the paper
-height in px rounded up to a whole px, where a second probe placed every
-step):
-
-* a destination on a page whose origin is at or beyond 2^21 px (A5: page
-  index 2,638 on); beyond 2^21 px the snap is not a per-page constant;
-* a destination on a page where k * P and k * ceil(P) fall on different
-  sides of a step (A5: page index 1,319), where the law on k * P is wrong;
-* from 2^20 px of origin (A5: page index 1,320 on), a destination whose
-  measured top is exactly on a half pixel (t * 512 = 256 modulo 512), the
-  only top for which an offset just under 1/2 px and exactly 1/2 px floor
-  differently. No such destination occurs in the acceptance's 2,000-page
-  fixtures (0 of 5,697 destinations past 2^20 px in 47 cases).
+**Measured range.** Probes on Chrome 152 and 159 at three page heights
+place every step of the offset on k * ceil(P) (the paper height in px
+rounded up to a whole px), with the offset just under 1/2 px (255/512) from
+2^20 px; the law in that form reproduced every destination of the
+acceptance's editions below 2^21 px (for example 12,731 of 12,731 in the
+47 cases at 2,000 pages). From the page whose end reaches 2^21 px the snap
+is not a per-page constant (one px less on a 6 x 9 in page that crosses
+2^21 px; past it, real targets on one page snapped by different amounts),
+so assembly refuses a destination there; the build fails (there is no
+automatic monolithic fallback). The units acceptance expects that refusal
+for an edition that long (the `digits` edit at 2,000 pages, about 2,689
+A5 pages).
 
 **Fidelity gate.** The units acceptance applies an independent copy of the
 law (`examples/pagination/viewlaw.py`) to every destination of each

@@ -509,19 +509,25 @@ a per-page offset. Measured with injected probes (below) on Chrome for
 Testing 152.0.7977.75 and 159.0.8154.112 with the viewer 2.47.2, identical
 in the CLI 11.6.1 and the driver:
 
-    o_K = 2^(floor(log2(K * P)) - 21) px   once K * P >= 4096 px
+    x   = K * ceil(P)                       (the page origin)
+    o_K = 0                                  for x < 4096 px
+    o_K = 2^(floor(log2(x)) - 21) px         for 4096 <= x < 2^20 px
+    o_K = 255/512 px (just under 1/2)        for 2^20 <= x, (K+1) * ceil(P) <= 2^21 px
 
-with P the paper height in CSS px: the viewer prints on
-`@page {size: ...}` with the largest page height rounded up to whole points
-(A5 prints on 596 pt, P = 794.67 px), not the page container's height
-(793.70 px for A5; the two first disagree at K = 165, and the paper height
-fits). Below 4096 px the offset is under the probe's resolution of 1/512 px.
-So it is a staircase: 1/512 px from K * P = 4096, doubling at every power
-of two (1/32 px at 65,536 px, about page 83 of an A5 edition; 1/16 px from
-page 165; 1/8 px from page 330). It does not depend on the target's height
-on its page (the same at t of about 60, 300 and 700 px), only on the page's
-origin. t lies on the viewer's layout grid (1/512 px inside its 8x zoomed
-pages) and each measured offset is in [o_K, o_K + 1/512), so
+with P the paper height in CSS px, rounded up to a whole px: the viewer
+prints on `@page {size: ...}` with the largest page height rounded up to
+whole points (A5 prints on 596 pt, P = 794.67 px, ceil(P) = 795), not the
+page container's height (793.70 px for A5). Every observed step falls on
+K * ceil(P) (A5: pages 165, 330, 660, 1319; 189 x 246 mm: 564, 1127; 6 x 9 in,
+864 px: 607, 1214), at heights of about 60, 300 and 700 px on the page. So
+it is a staircase: 1/512 px from 4096 px of origin, doubling at every power
+of two to 1/4 px, then just under 1/2 px from 2^20 px (about page 1,319 of
+an A5 edition). From the page whose end reaches 2^21 px it is not a
+per-page constant: on a 6 x 9 in page whose end crosses 2^21 px the offset
+was one px less, and past 2^21 px real targets snapped by different amounts
+on the same page, so `driver.DestinationOffset` reports it unknown there.
+t lies on the viewer's layout grid (1/512 px inside its 8x zoomed pages)
+and each measured offset is in [o_K, o_K + 1/512), so
 floor(t + o_K) is exact. `driver.DestinationOffset` returns o_K and
 `driver.TargetTopsScript` measures t.
 

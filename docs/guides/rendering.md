@@ -392,13 +392,11 @@ document, so a unit printed alone can snap a target one CSS px higher),
 after checking that the same rule reproduces the unit render's own top,
 and fails closed on a destination without a measured target (see
 [destination views](../architecture/incremental-units-design.md#destination-views-the-renderers-page-offset)).
-**Limits:** page origins here are measured as k times the paper height in
-CSS px rounded up to a whole px (Chrome places the offset's steps there).
-`units render` refuses a named destination on a page that starts 2^21 px or
-later into the printed document (A5: page index 2,638 on) or within a page
-of an offset step where the rounded and unrounded origins disagree (A5:
-page index 1,319), and, from 2^20 px (A5: page index 1,320 on), a
-destination whose target's top lies exactly on a half pixel. The build
+**Limit:** `units render` refuses a named destination on the page whose
+end reaches 2^21 CSS px into the printed document, or any later page, with
+page origins measured on the paper height in px rounded up to a whole px
+(an A5 edition: page index 2,637 on, about the 2,638th page), because the
+renderer's destination offset is not a per-page constant there. The build
 fails with the reason (no automatic monolithic fallback); render such an
 edition as one document.
 The manifest's assembly report records the destinations checked and
