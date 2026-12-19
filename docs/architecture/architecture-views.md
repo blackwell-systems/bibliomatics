@@ -20,6 +20,8 @@ flowchart LR
 
 Bibliomatics works alongside Git, editors and existing renderers. It does not own the manuscript or release decision.
 
+For how a prepared edition becomes verified PDFs (render-cache scheduling, `units`, `appearances`, the renderer driver, PDF checks and receipts), and where each shortcut is checked against an independent render, see the [rendering and verification pipeline](architecture.md#rendering-and-verification-pipeline).
+
 ## Component architecture
 
 ```mermaid

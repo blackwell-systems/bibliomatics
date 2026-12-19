@@ -6,6 +6,7 @@ Maintainer contracts and implementation details; advanced execution and persiste
 - [Package dependency audit](dependency-audit.md)
 - [Initial product scope and complexity budget](product-scope.md)
 - [Architecture diagrams](architecture-views.md)
+- [Rendering and verification pipeline diagrams](architecture.md#rendering-and-verification-pipeline)
 - [Parser-backed validation](parser-validation.md)
 - [Shared inspection services](shared-services.md)
 - [Service compatibility entry](services.md)
