@@ -5,7 +5,7 @@ Status: desk survey only. No candidate code was built or executed, no dependency
 ## Method
 
 - **Date checked:** 2026-12-17.
-- **Bibliomatics revision read:** `66c6bb7` (main, 2026-12-17).
+- **Bibliomatics revision read:** `1dbef44` (main, 2026-12-17).
 - **How:** each candidate was shallow-cloned into its own scratch directory and read statically (README, changelog, manifests, source, tests, fixtures). Repository metadata came from the GitHub API, crate metadata from crates.io, the `@asciidoctor/core` versions from npm and the Asciidoctor versions from RubyGems. Web search was used to find candidates I did not already know about.
 - **Not done:** no candidate was compiled, run or benchmarked.
 - **Issue counts:** GitHub's `open_issues_count` includes open pull requests, so the "open" figures below count issues plus PRs.

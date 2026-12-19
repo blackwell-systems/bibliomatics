@@ -3,12 +3,18 @@ name: Sentinel leak proof
 # marker fix (so its derived prints paint markers in the role sentinel) and
 # requires the current `appearances verify` to report the printed sentinel
 # colors. Manual only.
+#
+# The recorded proof is run 50282119825 (2026-12-18), which built the
+# pre-fix revision before the history was rewritten (see
+# docs/history/rewrite-2026-12-18.tsv). In the published history that
+# revision's driver is a placeholder that cannot render, so old_ref has no
+# default: supply a revision whose driver renders and predates the fix.
 on:
   workflow_dispatch:
     inputs:
       old_ref:
-        description: Commit of the build before the marker fix
-        default: 'b357b07'
+        description: Commit of a renderable build from before the marker fix (none exists in the published history)
+        required: true
       chrome:
         description: Chrome for Testing version
         type: choice

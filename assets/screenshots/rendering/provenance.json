@@ -5,7 +5,8 @@
   "workflow": "Appearances acceptance (.github/workflows/appearances-acceptance.yml)",
   "run_id": 50280957963,
   "run_url": "https://github.com/blackwell-systems/bibliomatics/actions/runs/50280957963",
-  "commit": "a97cf701217ee9830854ed287c2dea6e36f4d612",
+  "commit": "92c047579318dbddff677470bd0d65cc721c1d6f",
+  "rewritten_as": "a97cf701217ee9830854ed287c2dea6e36f4d612",
   "inputs": "scale 16, 8 chapters (29 pages); Chrome for Testing 159.0.8154.112; Vivliostyle CLI 11.6.1 reference; renderer driver with derive roles",
   "artifact": {
     "name": "appearances-acceptance-16-8-159.0.8154.112",
