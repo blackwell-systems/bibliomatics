@@ -396,7 +396,10 @@ and fails closed on a destination without a measured target (see
 end reaches 2^21 CSS px into the printed document, or any later page, with
 page origins measured on the paper height in px rounded up to a whole px
 (an A5 edition: page index 2,637 on, about the 2,638th page), because the
-renderer's destination offset is not a per-page constant there. The build
+renderer's destination offset is not a per-page constant there. It also
+refuses a destination from 2^20 px (A5: page index 1,319 on) whose top lies
+exactly on a half pixel, because the renderer rounds some up and some down.
+The build
 fails with the reason (no automatic monolithic fallback); render such an
 edition as one document.
 The manifest's assembly report records the destinations checked and

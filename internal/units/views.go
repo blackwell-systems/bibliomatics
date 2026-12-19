@@ -25,7 +25,9 @@ import (
 // px and just under 1/2 px (255/512) up to 2^21 px. The law was measured
 // directly in Chrome (the snap probe; the CLI and the driver agree on every
 // page) and reproduced every destination of the synthetic acceptance below
-// 2^21 px, unit renders and monolithic controls, at four page geometries.
+// 2^21 px, unit renders and monolithic controls, at four page geometries,
+// except tops exactly on a half pixel from 2^20 px: Chrome rounded 405.5 px up
+// on 7.5 x 9.25 in pages and the probed tops down, so assembly refuses those.
 // From 2^21 px the snap is not a per-page constant, and assembly refuses a
 // destination there. A unit render prints the edition's page K as its own
 // page k < K, so its offset can be smaller and its top one CSS px higher;
@@ -62,7 +64,7 @@ type ViewReport struct {
 	Adjusted int `json:"adjusted"`
 }
 
-const viewRule = "top = B - 0.75*floor(t + o(k)), o(k) = driver.DestinationOffset on k*ceil(P_px), refused from 2^21 px"
+const viewRule = "top = B - 0.75*floor(t + o(k)), o(k) = driver.DestinationOffset on k*ceil(P_px), refused from 2^21 px and on half pixels from 2^20 px"
 
 // parseTargets reads a page map's target rows ([id, page, top, ...]) into
 // destination name -> position.
@@ -107,6 +109,10 @@ func snapStep(t float64, k int, paperPt float64) (int64, error) {
 		origin := float64(k) * math.Ceil(paperPt*4/3-1e-9)
 		return 0, fmt.Errorf("page %d (starting %.0f px into the printed document) reaches 2^21 px or lies beyond, "+
 			"where the destination offset is not a per-page constant; units cannot reproduce its destination views", k+1, origin)
+	}
+	if u := int64(t * viewLattice); o == viewLattice/2-1 && (u%viewLattice+viewLattice)%viewLattice == viewLattice/2 {
+		return 0, fmt.Errorf("top %v px on page %d lies exactly on a half pixel, 2^20 px or more into the printed document, "+
+			"where Chrome rounds some of these tops up and others down; units cannot decide its destination view", t, k+1)
 	}
 	v := int64(t*viewLattice) + o
 	m := v / viewLattice

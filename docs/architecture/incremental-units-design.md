@@ -684,7 +684,13 @@ place every step of the offset on k * ceil(P) (the paper height in px
 rounded up to a whole px), with the offset just under 1/2 px (255/512) from
 2^20 px; the law in that form reproduced every destination of the
 acceptance's editions below 2^21 px (for example 12,731 of 12,731 in the
-47 cases at 2,000 pages). From the page whose end reaches 2^21 px the snap
+47 cases at 2,000 pages). The exception is a top exactly on a half pixel
+from 2^20 px: on 7.5 x 9.25 in pages a footnote at 405.5 px printed at 406,
+where the law gives 405 (run 50431414582, `trim-trade`, the only exact half
+pixel among 1,728 recorded destinations in that range; it appears in two
+editions). Every probe so far had an even whole-pixel height and rounded
+down. Assembly therefore refuses such a top until odd heights are probed.
+From the page whose end reaches 2^21 px the snap
 is not a per-page constant (one px less on a 6 x 9 in page that crosses
 2^21 px; past it, real targets on one page snapped by different amounts),
 so assembly refuses a destination there; the build fails (there is no

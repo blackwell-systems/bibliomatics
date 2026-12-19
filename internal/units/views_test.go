@@ -124,7 +124,7 @@ func TestTargetTopsScriptIsInvoked(t *testing.T) {
 
 // From the page whose end reaches 2^21 px of origin (on the rounded-up
 // pitch), destinations are refused; below it every top is reproduced,
-// including tops on a half pixel. Three page heights: A5 (596 pt paper,
+// except tops on a half pixel. Three page heights: A5 (596 pt paper,
 // 795 px), 189 x 246 mm (698 pt, 931 px) and 6 x 9 in (648 pt, 864 px).
 func TestViewTopMeasuredRange(t *testing.T) {
 	for _, c := range []struct {
@@ -134,9 +134,9 @@ func TestViewTopMeasuredRange(t *testing.T) {
 		refused bool
 	}{
 		{596, 100, 2636, false}, {596, 100, 2637, true}, {596, 100, 2638, true}, {596, 100, 2700, true},
-		{596, 100.5, 1318, false}, {596, 100.5, 1319, false}, {596, 100.5, 2636, false}, {596, -0.5, 1320, false},
-		{698, 100, 2251, false}, {698, 100, 2252, true}, {698, 100.5, 1126, false}, {698, 100.5, 1127, false},
-		{648, 100, 2426, false}, {648, 100, 2427, true}, {648, 100.5, 1213, false}, {648, 100.5, 1214, false},
+		{596, 100.5, 1318, false},
+		{698, 100, 2251, false}, {698, 100, 2252, true}, {698, 100.5, 1126, false},
+		{648, 100, 2426, false}, {648, 100, 2427, true}, {648, 100.5, 1213, false},
 	} {
 		_, err := viewTop(c.top, c.page, float32(c.paper), c.paper)
 		switch {
@@ -146,8 +146,21 @@ func TestViewTopMeasuredRange(t *testing.T) {
 			t.Errorf("paper %v top %v page %d: %v, want a refusal", c.paper, c.top, c.page+1, err)
 		}
 	}
-	// Half-pixel tops floor as the measured offset (255/512) gives, not 1/2.
-	if top, err := viewTop(100.5, 1320, 595.92, 596); err != nil || top != driver.FormatReal(float32(595.92)-float32(0.75*100)) {
-		t.Errorf("half-pixel top on page 1321: %s %v", top, err)
+	// Exact half pixels are refused from 2^20 px and only there. 405.5 px on
+	// page index 2016 of a 7.5 x 9.25 in edition is the observed case.
+	for _, c := range []struct {
+		paper   float64
+		top     float64
+		page    int
+		refused bool
+	}{
+		{666, 405.5, 2016, true}, {666, 405.5, 1181, true}, {666, 405.5, 1180, false},
+		{596, 100.5, 1318, false}, {596, 100.5, 1319, true}, {596, 100.5, 2636, true}, {596, -0.5, 1320, true},
+		{666, 405.5 - 1.0/512, 2016, false}, {666, 405.5 + 1.0/512, 2016, false}, {666, 405, 2016, false},
+	} {
+		_, err := viewTop(c.top, c.page, float32(c.paper), c.paper)
+		if c.refused != (err != nil && strings.Contains(err.Error(), "half pixel")) || (!c.refused && err != nil) {
+			t.Errorf("paper %v top %v page %d: %v, refused want %v", c.paper, c.top, c.page+1, err, c.refused)
+		}
 	}
 }

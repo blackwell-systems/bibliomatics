@@ -528,7 +528,9 @@ was one px less, and past 2^21 px real targets snapped by different amounts
 on the same page, so `driver.DestinationOffset` reports it unknown there.
 t lies on the viewer's layout grid (1/512 px inside its 8x zoomed pages)
 and each measured offset is in [o_K, o_K + 1/512), so
-floor(t + o_K) is exact. `driver.DestinationOffset` returns o_K and
+floor(t + o_K) is exact, except for a top exactly on a half pixel from
+2^20 px: one at 405.5 px printed one px lower on the page than this gives,
+so units assembly refuses those tops. `driver.DestinationOffset` returns o_K and
 `driver.TargetTopsScript` measures t.
 
 Consequences: the same page content printed at a different index can snap
