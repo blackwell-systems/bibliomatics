@@ -1110,8 +1110,13 @@ jobs:
         if: always()
         run: |
           cd build/units
-          cases="cold noop grow grow-draft grow-draft-both x-cold xref-move digits x-bounded impact"
-          for f in d-*/result.json; do test -f "$f" && cases="$cases ${f%/result.json}"; done
+          # A full run requires every case; a profile (units_profile=1) stops after
+          # the timing cases and requires exactly those (units_cases.py).
+          cases=$(python3 ../../examples/pagination/units_cases.py --profile "$PROFILE")
+          if [ "$PROFILE" = 1 ]; then
+            msg="timing-only profile: requires $cases; not an acceptance run"
+            echo "::notice::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
           for out in $cases; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused, folio_pages: .manifest.folio_pages,
               iterations: [.manifest.iterations[]? | .changed | length], fallback: .manifest.fallback,
