@@ -191,10 +191,15 @@ blocks adopting the browser for units renders until the law is updated.
 **By hand, at 2,000 pages.** The guard covers page origins up to 2^18 px
 (about page 330 for A5). For larger editions, after a browser upgrade also
 dispatch `snap-probe.yml` with `control` `plain`, `scale` 2000, `chapters`
-48, `check` 1 and probes either side of the later boundaries (for A5:
-`659,660,1319,1320,2000@300:512;659,660,1319,1320@60:512;659,660,1319,1320@700:512`).
-Its `check` must pass. If it or the guard fails, record the new law in the
-design and in `DestinationOffset` before adopting the browser.
+48, `check` 1 and probes either side of the 2^19 px boundary (for A5:
+`659,660@300:512;659,660@60:512;659,660@700:512`). Its `check` must pass.
+Do not probe page origins from 2^20 px (for A5, page index 1,320 on) with
+`check`: there the measured offset is just under the law's 1/2 px and the
+check fails on every browser, which is why units assembly refuses
+half-pixel tops from 2^20 px and every destination from 2^21 px. Probe that range report-only (without `check`), optionally with a
+units page-geometry `design` and more `digit_pages`, to map it. If the
+check or the guard fails, record the new law in the design and in
+`DestinationOffset` before adopting the browser.
 
 ## When equivalence fails
 
