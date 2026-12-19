@@ -1,6 +1,6 @@
 # PostProcess outputs for the synthetic corpus in postprocess_golden_test.go:
 # case name, then the first 16 hex digits of the output's SHA-256, or "error".
-# Generated once from the driver at c10eb06; regenerate only for an intended change.
+# Generated from the driver's earlier post-processing output; regenerate only for an intended change.
 boxref_d-1_bleed_full_deep_ltr_true a040d5eb30199422
 boxref_d-1_bleed_full_deep_rtl_true 423b562d021620e1
 boxref_d-1_bleed_none_none_ltr_true a7dae25aad756047

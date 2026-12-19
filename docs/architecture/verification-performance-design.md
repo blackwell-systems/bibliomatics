@@ -129,7 +129,7 @@ new key) and pruned by age and size.
 * **Equivalence:** tests require reports identical to uncached runs for equal
   and differing pages; the acceptance alternates cached and uncached runs.
 
-*As built (ecdd272):* page digests (`visual --reference-cache`) and the
+*As built (38dcc27):* page digests (`visual --reference-cache`) and the
 edition snapshot (`pdf-compare --reference-cache`) are cached. The object
 graph is not, because no command compares object graphs yet, and entries
 are not pruned: delete the cache directory to reclaim space.
@@ -154,7 +154,7 @@ platform, configurable (`--workers`).
   identical reports for 1 and N workers, and a fault in one range fails the
   run.
 
-*As built (1a24a9e):* the first range always runs, so the comparison
+*As built (cf4b1bc):* the first range always runs, so the comparison
 progresses without adding memory use; a second or later range starts only
 at or below `--memory-admit-at` (`normal` or `warning`) and never at
 critical pressure, so sustained critical pressure runs ranges one at a time
@@ -176,7 +176,7 @@ largest measured footprint is `qpdf --json` at about 250 MB on 2,021 pages.
   same files; only the scheduling changes. The acceptance compares reports
   with those of a sequential run.
 
-*As built (b03486f):* `appearances render` runs its preflight and edition
+*As built (b018b44):* `appearances render` runs its preflight and edition
 gates concurrently (`--gate-workers`, default 2) with the admission of item
 4; it has no object comparison or audit gates. Results are recorded in the
 sequential order once every gate has ended, a failed gate does not stop the
@@ -272,7 +272,7 @@ build. The targeted set must contain every page whose full-report entry
 differs between the two builds' comparisons with the control, and the
 targeted entries must equal the full ones.
 
-*As built (be0d881, e55e86a, bbac494):* as designed above. A page no unit
+*As built (ce052a7, fb1b078, ea6d9e6):* as designed above. A page no unit
 holds is always targeted (units leave no gaps, so it does not occur). The
 folio sheet is compared as a whole: when a build's growth makes the sheet
 itself change (as in the trim designs, whose sheets changed when two pages

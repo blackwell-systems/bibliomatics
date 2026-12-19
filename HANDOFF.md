@@ -14,19 +14,19 @@ For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/
 - **Upstream fix.** The same cost is fixed upstream in Core 2.46.0 (CLI 11.5.0 and later). At 2,021 pages on one runner CLI 11.6.1 renders in 116 s against 814 s for 11.3.3, and its spliced spine and assembled units are equivalent ([run 50201503807](https://github.com/blackwell-systems/bibliomatics/actions/runs/50201503807)). Upgrading replaces the patch; output differs slightly from 11.3.3, so consumers re-prove.
 - **PL3.** Incremental unit reuse is equivalent through 2,021 pages; there a same-length edit re-renders one unit in 6.4 s against 139 s monolithic ([run 50215333318](https://github.com/blackwell-systems/bibliomatics/actions/runs/50215333318)). With folio overlay, stable index anchors, tagged assembly and two workers, every edit at 2,021 pages takes 8 to 12 s against about 150 s monolithic, and an empty cache and a shared style change also win ([run 50224504873](https://github.com/blackwell-systems/bibliomatics/actions/runs/50224504873)).
 - **PL4.** One layout printed per appearance is equivalent per theme through 2,021 pages, 30% faster for two themes ([run 50212215638](https://github.com/blackwell-systems/bibliomatics/actions/runs/50212215638)). With five appearances at 2,021 pages it saves 64% (726.7 s to 264.3 s, [run 50227158079](https://github.com/blackwell-systems/bibliomatics/actions/runs/50227158079)); the [productization design](docs/architecture/geometry-reuse-design.md) is next.
-- **PL4 v1 shipped on main:** `bibliomatics appearances check|render` (f749605 to fd61189), acceptance passing through 515 pages ([run 50242632848](https://github.com/blackwell-systems/bibliomatics/actions/runs/50242632848)); AGPL review of the hook before any release.
-- **#49 plan scheduling on main:** `render-cache --plan` dependencies, resource classes, memory-aware admission, process-group ownership and stable ports (befb016, 66d1ceb); descendant tracking that stops detached browsers on Linux and macOS, and a configurable abort level (90d139c); native CI green.
+- **PL4 v1 shipped on main:** `bibliomatics appearances check|render` (b361bca to 4aa53a1), acceptance passing through 515 pages ([run 50242632848](https://github.com/blackwell-systems/bibliomatics/actions/runs/50242632848)); AGPL review of the hook before any release.
+- **#49 plan scheduling on main:** `render-cache --plan` dependencies, resource classes, memory-aware admission, process-group ownership and stable ports (18b9fdd, 24d1b9e); descendant tracking that stops detached browsers on Linux and macOS, and a configurable abort level (ebc4739); native CI green.
 - **Decisions (maintainer):** the PL3 [units design](docs/architecture/incremental-units-design.md) is approved; an own renderer driver around the unmodified Vivliostyle viewer is designed first, then `units` is built on it.
 - **Open:** the renderer driver (design approved; equivalent to CLI 11.6.1 at 29, 109 and 515 pages on Linux with Chrome for Testing 152 and 159 and on macOS with 159, masking only dates and structure node IDs; crashes fail fast with no retries; full-scale equivalence and the licensing review remain); role-derived appearances (pass at 2,021 pages; the 2,021-page time with the narrowed residue check is still to measure); `units` (research preview on the driver: exact structure parity and exact destination views at 29, 109 and 515 pages with and without appearances; the 2,021-page confirmation is running; targeted verification for development only), then PL3 as a supported mode; the AGPL review before any release that includes `appearances`.
 - **Evidence:** [#51 updates](https://github.com/blackwell-systems/bibliomatics/issues/51#issuecomment-7806573480).
-- **Main commits:** the main commits carrying this work run from d168203 through a01d705, plus this documentation update. No release or production pin change.
+- **Main commits:** the main commits carrying this work run from d168203 through d6e023f, plus this documentation update. No release or production pin change.
 
 [#52](https://github.com/blackwell-systems/bibliomatics/issues/52) NP0 is measured: the [parser profile](examples/parsing/README.md) on the same fixture through 2,000 pages, [run 50047915455](https://github.com/blackwell-systems/bibliomatics/actions/runs/50047915455).
 - **Scaling.** Parsing grows about linearly, 2.43 s at 68,000 words, under 0.5% of a monolithic render.
 - **Includes** add about 1 ms each.
 - **Re-parsing.** `dependencies` and `check` each parse again; parse-once reuse under #49 addresses this. The NP1 [desk survey](examples/parsing/np1-survey.md) shortlists acdc, asciidoc-parser and Asciidoctor.js 4.x for measurement (nothing built or run yet); no maintained standard-library-only Go parser exists.
 
-[#49](https://github.com/blackwell-systems/bibliomatics/issues/49): the first increment is merged as [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) at 86083ca (batch render scheduling).
+[#49](https://github.com/blackwell-systems/bibliomatics/issues/49): the first increment is merged as [PR #50](https://github.com/blackwell-systems/bibliomatics/pull/50) at 2b010e5 (batch render scheduling).
 - **Batch scheduling.** `render-cache --plan` runs with a bounded continuous worker pool, ownership and cancellation.
 - **Benchmarks.** The public six-PDF benchmark and the multi-theme pagination batch both run (`examples/render-batch`).
 - **Results.** At 2,021 pages, three themes, patched renderer:
@@ -35,7 +35,7 @@ For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/
   - three workers 151 s;
   - a single-theme edit re-renders only that theme;
   - an interrupted build resumes with identical output.
-- **Parse reuse.** Opt-in reuse of parse snapshots, bound to their exact inputs, is on main (cae03d8, 89e8d5c). Release and baseline checks always parse fresh.
+- **Parse reuse.** Opt-in reuse of parse snapshots, bound to their exact inputs, is on main (bf6fd77, 5926cce). Release and baseline checks always parse fresh.
 - **Open:** many-entry fixtures, diagram and tool stages, host-wide admission, detached descendants, and consumer Makefile integration.
 
 [#53](https://github.com/blackwell-systems/bibliomatics/issues/53) proposes a "potentially affected" revalidation state propagated along declared concept edges, with impact provenance; it needs a scope decision.

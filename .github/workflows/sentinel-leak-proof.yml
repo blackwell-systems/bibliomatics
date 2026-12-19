@@ -8,7 +8,7 @@ on:
     inputs:
       old_ref:
         description: Commit of the build before the marker fix
-        default: '2642ff6'
+        default: 'b357b07'
       chrome:
         description: Chrome for Testing version
         type: choice
