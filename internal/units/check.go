@@ -387,14 +387,15 @@ var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 // a block a converter extension appended to the whole output) would be lost
 // or misplaced. Whitespace and comments are allowed.
 func trailingContent(html string) string {
-	lower := strings.ToLower(html)
-	body := strings.LastIndex(lower, "</body>")
+	// Search the original bytes (ASCII case folding only): offsets in a
+	// strings.ToLower copy can differ from the original's.
+	body := appearance.LastIndexFoldASCII(html, "</body>")
 	if body < 0 {
 		return "the edition has no </body> end tag (standalone HTML output is required)"
 	}
 	rest := htmlComment.ReplaceAllString(html[body+len("</body>"):], "")
 	rest = strings.TrimSpace(rest)
-	if strings.HasPrefix(strings.ToLower(rest), "</html>") {
+	if appearance.HasPrefixFoldASCII(rest, "</html>") {
 		rest = strings.TrimSpace(rest[len("</html>"):])
 	}
 	if rest != "" {

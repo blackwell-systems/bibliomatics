@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- `units check` `document-end` and the appearance colour-mix scan located tags and keywords in a `strings.ToLower` copy and sliced the original at those offsets; a rune whose lower case has another byte length (U+0130, U+212A KELVIN SIGN) before them shifted the offset, so valid editions were refused with "content after the document body" and a mix was cut wrongly. Both now search the original bytes with ASCII-only case folding.
 - #51 units render: assembly refuses a named destination on a page that starts 2^21 CSS px or more into the printed document (an A5 edition's page 2,640 onwards), where the destination offset law was found not to hold, instead of writing a view that may differ.
 - Print index: in standalone HTML converted with `nofooter`, the index section was appended after `</html>` (the extension tested a legacy option name for standalone output); it now goes inside the content container just before it closes, with or without a footer, and is appended only to embedded output. `units check` refuses an edition with content after `</body>` or `</html>` (rule `document-end`), which units could not split.
 - Research tooling removed: the `offset-walk` renderer patch and its test, the PL4 research hook, loader and units runner (and the `pagination-geometry` workflow), and the PL3 shared-browser launcher (`--unit-browser shared`; the overlay and stress experiments now launch a browser per unit). The origin and snap probes use the appearances hook path's loader (`internal/appearance/assets/loader.mjs`).

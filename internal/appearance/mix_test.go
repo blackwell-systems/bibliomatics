@@ -160,3 +160,21 @@ func sentinelMix(t *testing.T, value string) (string, mixColor) {
 	q := func(v float64) int { return int(math.Round(v * 255)) }
 	return fmt.Sprintf("rgb(%d, %d, %d)", q(c.r), q(c.g), q(c.b)), c
 }
+
+// Offsets come from the value itself: runes whose lower case has another
+// byte length (U+0130, the Kelvin sign) before a mix must not shift it, and
+// the keywords match in any ASCII case.
+func TestColorMixExpressionsAfterLengthChangingRunes(t *testing.T) {
+	value := `"İK" COLOR-MIX(in srgb, #000, #fff) 1px Color-Mix(in srgb, red, blue)`
+	got := mixExpressions(value)
+	want := []string{"COLOR-MIX(in srgb, #000, #fff)", "Color-Mix(in srgb, red, blue)"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("mixExpressions = %q, want %q", got, want)
+	}
+	scope := mixScope{"--a": {"#000"}}
+	for _, expr := range []string{"VAR(--a)", "Color-Mix(in srgb, Var(--a), #fff)"} {
+		if _, err := scope.evalColor(expr, 0); err != nil {
+			t.Errorf("%s: %v", expr, err)
+		}
+	}
+}

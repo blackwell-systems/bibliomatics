@@ -170,6 +170,33 @@ func TestContractRefusals(t *testing.T) {
 	}
 }
 
+// The end tags are found in the original bytes: runes whose lower case has
+// another byte length (U+0130, the Kelvin sign) and upper-case tags do not
+// shift them.
+func TestTrailingContentOffsets(t *testing.T) {
+	for _, html := range []string{
+		"<html><body><p>İ</p></body></html>",
+		"<html><body><p>\u212a\u212aİ</p></body></html>\n",
+		"<HTML><BODY><P>İ</P></BODY></HTML>",
+		"<html><body><p>\u212a</p></BODY>\n<!-- c -->\n</Html>",
+	} {
+		if msg := trailingContent(html); msg != "" {
+			t.Errorf("%q refused: %s", html, msg)
+		}
+	}
+	for _, html := range []string{
+		"<html><body><p>İ</p></body></html><p>late</p>",
+		"<HTML><BODY><P>\u212a</P></BODY><DIV>stray</DIV></HTML>",
+	} {
+		if msg := trailingContent(html); msg == "" {
+			t.Errorf("%q accepted", html)
+		}
+	}
+	if r := run(t, strings.Replace(book, "Part one", "Part İ\u212a one", 1), layout, ""); !r.Passed {
+		t.Fatal(r.Refusals)
+	}
+}
+
 // Whitespace and comments after the document end are allowed.
 func TestContractDocumentEndAllowsComments(t *testing.T) {
 	if r := run(t, book+"<!-- generated -->\n\n", layout, ""); !r.Passed {

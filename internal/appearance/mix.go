@@ -75,9 +75,8 @@ func (s mixScope) evalColor(expr string, depth int) ([]mixColor, error) {
 	if depth > 16 {
 		return nil, fmt.Errorf("custom property references nest too deeply in %q", expr)
 	}
-	lower := strings.ToLower(expr)
 	switch {
-	case strings.HasPrefix(lower, "var(") && strings.HasSuffix(expr, ")"):
+	case HasPrefixFoldASCII(expr, "var(") && strings.HasSuffix(expr, ")"):
 		inner := expr[4 : len(expr)-1]
 		name, fallback, hasFallback := strings.Cut(inner, ",")
 		name = strings.TrimSpace(name)
@@ -97,7 +96,7 @@ func (s mixScope) evalColor(expr string, depth int) ([]mixColor, error) {
 			out = append(out, cs...)
 		}
 		return dedupeColors(out), nil
-	case strings.HasPrefix(lower, "color-mix(") && strings.HasSuffix(expr, ")"):
+	case HasPrefixFoldASCII(expr, "color-mix(") && strings.HasSuffix(expr, ")"):
 		return s.evalMix(expr[len("color-mix("):len(expr)-1], depth)
 	}
 	c, ok := literalMixColor(expr)
@@ -253,9 +252,8 @@ func dedupeColors(cs []mixColor) []mixColor {
 // mixExpressions finds the outermost color-mix() expressions in a value.
 func mixExpressions(value string) []string {
 	var out []string
-	lower := strings.ToLower(value)
 	for i := 0; i < len(value); {
-		j := strings.Index(lower[i:], "color-mix(")
+		j := IndexFoldASCII(value[i:], "color-mix(")
 		if j < 0 {
 			break
 		}
