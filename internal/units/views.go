@@ -43,6 +43,12 @@ import (
 // that the measurement and the law still hold for the renderer in use).
 const viewLattice = 512 // measured tops are whole multiples of 1/512 px
 
+// maxLawOrigin bounds the page origins (k*P) the law holds for: it was
+// measured to 2^20 px and found not to hold from 2^21 px (a 2,684-page A5
+// edition: no offset where the law gives 1 px), so assembly refuses a
+// destination on a page that starts at or beyond 2^21 px.
+const maxLawOrigin = 1 << 21
+
 // TargetPosition is where a destination's target element lies in a unit
 // render: its page (0-based) and its top below the page container's top,
 // in CSS px.
@@ -112,6 +118,10 @@ func snapStep(t float64, k int, paperPt float64) (int64, error) {
 
 // viewTop is the /XYZ top text for a target at top t on page k, with base B.
 func viewTop(t float64, k int, base float32, paperPt float64) (string, error) {
+	if origin := float64(k) * paperPt * 4 / 3; origin >= maxLawOrigin {
+		return "", fmt.Errorf("page %d starts %.0f px into the printed document, beyond the %d px the destination offset law was measured to; "+
+			"units cannot reproduce its destination views", k+1, origin, int(maxLawOrigin))
+	}
 	m, err := snapStep(t, k, paperPt)
 	if err != nil {
 		return "", err

@@ -392,6 +392,12 @@ document, so a unit printed alone can snap a target one CSS px higher),
 after checking that the same rule reproduces the unit render's own top,
 and fails closed on a destination without a measured target (see
 [destination views](../architecture/incremental-units-design.md#destination-views-the-renderers-page-offset)).
+**Limit:** the rule is measured for pages that start less than 2^21 CSS px
+into the printed document (an A5 edition's first 2,639 pages, about 2,360
+pages of 9.25 in); `units render` refuses an edition with a named
+destination on a later page ("beyond the ... px the destination offset law
+was measured to") instead of writing a view that may differ, and such an
+edition is rendered monolithically.
 The manifest's assembly report records the destinations checked and
 adjusted. Beside each unit
 render, a facts record (`.facts.json`: page count and named-destination

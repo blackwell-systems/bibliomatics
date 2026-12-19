@@ -120,3 +120,15 @@ func TestTargetTopsScriptIsInvoked(t *testing.T) {
 		t.Fatal("driver.TargetTopsScript is no longer an immediately invoked arrow function")
 	}
 }
+
+// Pages starting at or beyond 2^21 px are outside the law's measured range.
+func TestViewTopRefusesPagesBeyondTheLaw(t *testing.T) {
+	base := float32(595.92)
+	last := 2639 // the last A5 page index (596 pt paper) whose origin is below 2^21 px
+	if _, err := viewTop(100, last, base, 596); err != nil {
+		t.Fatalf("page %d refused: %v", last+1, err)
+	}
+	if _, err := viewTop(100, last+1, base, 596); err == nil || !strings.Contains(err.Error(), "beyond") {
+		t.Fatalf("page %d accepted: %v", last+2, err)
+	}
+}
