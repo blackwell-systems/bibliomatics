@@ -512,7 +512,8 @@ in the CLI 11.6.1 and the driver:
     x   = K * ceil(P)                       (the page origin)
     o_K = 0                                  for x < 4096 px
     o_K = 2^(floor(log2(x)) - 21) px         for 4096 <= x < 2^20 px
-    o_K = 255/512 px (just under 1/2)        for 2^20 <= x, (K+1) * ceil(P) <= 2^21 px
+    o_K = 255/512 or 256/512 px              for 2^20 <= x, (K+1) * ceil(P) <= 2^21 px
+          256/512 when floor(t) + K * (ceil(P) + 1) is odd, 255/512 otherwise
 
 with P the paper height in CSS px, rounded up to a whole px: the viewer
 prints on `@page {size: ...}` with the largest page height rounded up to
@@ -521,16 +522,16 @@ page container's height (793.70 px for A5). Every observed step falls on
 K * ceil(P) (A5: pages 165, 330, 660, 1319; 189 x 246 mm: 564, 1127; 6 x 9 in,
 864 px: 607, 1214), at heights of about 60, 300 and 700 px on the page. So
 it is a staircase: 1/512 px from 4096 px of origin, doubling at every power
-of two to 1/4 px, then just under 1/2 px from 2^20 px (about page 1,319 of
+of two to 1/4 px, then about 1/2 px from 2^20 px (about page 1,319 of
 an A5 edition). From the page whose end reaches 2^21 px it is not a
 per-page constant: on a 6 x 9 in page whose end crosses 2^21 px the offset
 was one px less, and past 2^21 px real targets snapped by different amounts
 on the same page, so `driver.DestinationOffset` reports it unknown there.
 t lies on the viewer's layout grid (1/512 px inside its 8x zoomed pages)
 and each measured offset is in [o_K, o_K + 1/512), so
-floor(t + o_K) is exact, except for a top exactly on a half pixel from
-2^20 px: one at 405.5 px printed one px lower on the page than this gives,
-so units assembly refuses those tops. `driver.DestinationOffset` returns o_K and
+floor(t + o_K) is exact. The last step depends on t only for a top exactly
+on a half pixel; its parity rule is empirical (74 of 74 probed intervals at
+795, 864, 888 and 931 px, 36 predicted before measuring). `driver.DestinationOffset` returns o_K and
 `driver.TargetTopsScript` measures t.
 
 Consequences: the same page content printed at a different index can snap

@@ -7,7 +7,8 @@ B the top of the document destination (the empty name) and o(k) the
 per-page offset of ``driver.DestinationOffset``: on the page origin
 ``x = k * ceil(P)`` (P the paper height in CSS px, the tallest page rounded
 up to whole points, rounded up to a whole px), 0 below 4096 px,
-``2^(floor(log2(x)) - 21)`` px below 2^20 px and 255/512 px up to the page
+``2^(floor(log2(x)) - 21)`` px below 2^20 px and 255/512 or 256/512 px (by
+the parity of ``floor(t) + k * (ceil(P) + 1)``) up to the page
 whose end reaches 2^21 px; from that page on it is not a per-page constant
 and ``units render`` refuses the destination. The text is the CLI's real format
 (single precision, the shortest prefix of the upper rounding boundary;
@@ -54,8 +55,8 @@ def real(v):
         k += 1
 
 
-def offset(k, paper_pt):
-    """o(k) in px (0 below 1/512 px), or None from the page whose end reaches 2^21 px."""
+def offset(k, paper_pt, t):
+    """o(k) in px for a target at top t (0 below 1/512 px), or None from the page whose end reaches 2^21 px."""
     pitch = math.ceil(paper_pt * 4 / 3 - 1e-9)
     x = k * pitch
     if x + pitch > 2 ** 21:
@@ -63,7 +64,9 @@ def offset(k, paper_pt):
     if x < 4096:
         return Fraction(0)
     e = math.floor(math.log2(x))
-    return Fraction(255, 512) if e == 20 else Fraction(2) ** (e - 21)
+    if e == 20:  # nearest whole px; an exact half goes up when this sum is odd
+        return Fraction(255 + (math.floor(t) + k * (pitch + 1)) % 2, 512)
+    return Fraction(2) ** (e - 21)
 
 
 def paper(heights):
@@ -73,7 +76,7 @@ def paper(heights):
 
 def top(base, t, k, paper_pt):
     """The view top for a target at top t (CSS px) on page k; None where units refuse."""
-    o = offset(k, paper_pt)
+    o = offset(k, paper_pt, t)
     if o is None:
         return None
     m = math.floor(Fraction(t) + o)

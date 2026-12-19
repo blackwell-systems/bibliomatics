@@ -94,12 +94,12 @@ func TestPageOffsetStaircase(t *testing.T) {
 	}{{0, 5, 0}, {6, 10, 1}, {11, 20, 2}, {21, 41, 4}, {42, 82, 8}, {83, 164, 16}, {165, 329, 32},
 		{330, 659, 64}, {660, 1318, 128}, {1319, 2636, 255}} {
 		for k := c.first; k <= c.last; k++ {
-			if got, ok := pageOffset(k, 596); !ok || got != c.units {
+			if got, ok := pageOffset(k, 596, 100); !ok || got != c.units {
 				t.Errorf("page %d: offset %d/512 (%v), want %d/512", k, got, ok, c.units)
 			}
 		}
 	}
-	if _, ok := pageOffset(2637, 596); ok {
+	if _, ok := pageOffset(2637, 596, 100); ok {
 		t.Error("page index 2637, whose end reaches 2^21 px, has a known offset")
 	}
 }
@@ -124,7 +124,7 @@ func TestTargetTopsScriptIsInvoked(t *testing.T) {
 
 // From the page whose end reaches 2^21 px of origin (on the rounded-up
 // pitch), destinations are refused; below it every top is reproduced,
-// except tops on a half pixel. Three page heights: A5 (596 pt paper,
+// including tops on a half pixel. Three page heights: A5 (596 pt paper,
 // 795 px), 189 x 246 mm (698 pt, 931 px) and 6 x 9 in (648 pt, 864 px).
 func TestViewTopMeasuredRange(t *testing.T) {
 	for _, c := range []struct {
@@ -146,21 +146,22 @@ func TestViewTopMeasuredRange(t *testing.T) {
 			t.Errorf("paper %v top %v page %d: %v, want a refusal", c.paper, c.top, c.page+1, err)
 		}
 	}
-	// Exact half pixels are refused from 2^20 px and only there. 405.5 px on
-	// page index 2016 of a 7.5 x 9.25 in edition is the observed case.
+	// An exact half pixel rounds down or up by parity from 2^20 px.
+	// 405.5 px on page index 2016 of a 7.5 x 9.25 in edition printed at 406.
 	for _, c := range []struct {
-		paper   float64
-		top     float64
-		page    int
-		refused bool
+		paper float64
+		top   float64
+		page  int
+		want  int64
 	}{
-		{666, 405.5, 2016, true}, {666, 405.5, 1181, true}, {666, 405.5, 1180, false},
-		{596, 100.5, 1318, false}, {596, 100.5, 1319, true}, {596, 100.5, 2636, true}, {596, -0.5, 1320, true},
-		{666, 405.5 - 1.0/512, 2016, false}, {666, 405.5 + 1.0/512, 2016, false}, {666, 405, 2016, false},
+		{666, 405.5, 2016, 406}, {666, 404.5, 2016, 404}, {666, 405.5, 1181, 405}, {666, 404.5, 1181, 405},
+		{666, 405.5, 1182, 406}, {666, 405.5, 1180, 405}, {666, 404.5, 1180, 404},
+		{596, 60.5, 1319, 60}, {596, 61.5, 1319, 62}, {596, 60.5, 1320, 60}, {596, 61.5, 1320, 62}, {596, 100.5, 1318, 100},
+		{648, 60.5, 1214, 60}, {648, 60.5, 1215, 61}, {698, 60.5, 1127, 60}, {698, 61.5, 1128, 62},
+		{666, 405.5 - 1.0/512, 2016, 405}, {666, 404.5 + 1.0/512, 2016, 405}, {596, -0.5, 1320, 0}, {596, -1.5, 1320, -2},
 	} {
-		_, err := viewTop(c.top, c.page, float32(c.paper), c.paper)
-		if c.refused != (err != nil && strings.Contains(err.Error(), "half pixel")) || (!c.refused && err != nil) {
-			t.Errorf("paper %v top %v page %d: %v, refused want %v", c.paper, c.top, c.page+1, err, c.refused)
+		if got, err := snapStep(c.top, c.page, c.paper); err != nil || got != c.want {
+			t.Errorf("paper %v top %v page %d: %d %v, want %d", c.paper, c.top, c.page, got, err, c.want)
 		}
 	}
 }

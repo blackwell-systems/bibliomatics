@@ -47,8 +47,8 @@ def document_top(dests):
     return None
 
 
-def destination_offset(page, paper_height_pt):
-    """driver.DestinationOffset: Chrome's per-page offset in CSS px, or None
+def destination_offset(page, paper_height_pt, top=0):
+    """driver.DestinationOffset: Chrome's offset in CSS px for a target at top, or None
     from the page whose end reaches 2^21 px (not a per-page constant there)."""
     pitch = math.ceil(paper_height_pt * 4 / 3 - 1e-9)
     origin = page * pitch
@@ -57,7 +57,9 @@ def destination_offset(page, paper_height_pt):
     if origin < 4096:
         return 0.0
     e = math.floor(math.log2(origin))
-    return 255 / 512 if e == 20 else 2.0 ** (e - 21)
+    if e == 20:  # nearest whole px; an exact half goes up when this sum is odd
+        return (255 + (math.floor(top) + page * (pitch + 1)) % 2) / 512
+    return 2.0 ** (e - 21)
 
 
 def offsets(dests, sets, top):
@@ -178,7 +180,7 @@ def main():
             if destination_offset(k, paper) is None:
                 law["outside_range"] += 1  # units refuse these destinations
                 continue
-            predicted = tops["cli"] - 0.75 * math.floor(top + destination_offset(k, paper))
+            predicted = tops["cli"] - 0.75 * math.floor(top + destination_offset(k, paper, top))
             law["checked"] += 1
             if abs(predicted - d[3]) < 1e-3 and d[0] == k:
                 law["matched"] += 1
@@ -220,7 +222,7 @@ def verdict(report):
     if not intervals:
         failures.append("no probe offsets measured")
     for o in intervals:
-        want = destination_offset(o["page"], paper or 0)
+        want = destination_offset(o["page"], paper or 0, o.get("base", 0))
         if want is None:
             continue  # outside the law's range: units refuse it; reported, not checked
         if not (o["lo"] <= want < o["hi"]) or o["hi"] - o["lo"] > 1 / 512:

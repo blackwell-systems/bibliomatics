@@ -58,9 +58,14 @@ const TargetTopsScript = `(() => {
 //
 //	o = 0                         for x < 4096 px (below 1/512 px)
 //	o = 2^(floor(log2(x)) - 21)   for 4096 <= x < 2^20 px
-//	o = 255/512 px                for 2^20 <= x < 2^21 px (just under 1/2)
+//	o = 255/512 or 256/512 px     for 2^20 <= x < 2^21 px
 //
-// independent of the target's height on the page. From 2^21 px the snap is
+// The last step rounds the top to the nearest whole px. An exact half rounds
+// up (256/512) when floor(top) + page*(ceil(P)+1) is odd and down otherwise:
+// so at 888 px the direction alternates with the page, and at 795 px it does
+// not. This matched 74 probed intervals at 795, 864, 888 and 931 px, 36 of
+// them predicted before measuring; why the pitch enters that way is not known.
+// Below 2^20 px o does not depend on the target's height on the page. From 2^21 px the snap is
 // not a per-page constant, and on the page whose end reaches 2^21 px it
 // can differ (one px less on a 6 x 9 in page), so ok is false for a page
 // with (page+1) * ceil(P) > 2^21 px.
@@ -68,7 +73,7 @@ const TargetTopsScript = `(() => {
 // Each measured offset lies in [o, o + 1/512) px, so for a top t on the
 // viewer's layout grid (a multiple of 1/512 px inside its 8x zoomed pages)
 // floor(t + o) is the whole px Chrome prints. TargetTopsScript measures t.
-func DestinationOffset(page int, paperHeightPt float64) (o float64, ok bool) {
+func DestinationOffset(page int, paperHeightPt, top float64) (o float64, ok bool) {
 	pitch := math.Ceil(paperHeightPt*4/3 - 1e-9)
 	origin := float64(page) * pitch
 	switch {
@@ -79,6 +84,9 @@ func DestinationOffset(page int, paperHeightPt float64) (o float64, ok bool) {
 	case origin < 1<<20:
 		_, exp := math.Frexp(origin) // origin = frac * 2^exp, frac in [0.5, 1)
 		return math.Ldexp(1, exp-1-21), true
+	}
+	if (int64(math.Floor(top))+int64(page)*(int64(pitch)+1))&1 != 0 {
+		return 256.0 / 512, true
 	}
 	return 255.0 / 512, true
 }

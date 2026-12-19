@@ -14,14 +14,14 @@ func TestDestinationOffset(t *testing.T) {
 		{82, 8}, {83, 16}, {154, 16}, {164, 16}, {165, 32}, {170, 32}, {329, 32}, {330, 64}, {335, 64},
 		{659, 64}, {660, 128}, {1318, 128}, {1319, 255}, {1320, 255}, {2000, 255}, {2636, 255},
 	} {
-		got, ok := DestinationOffset(c.page, 596)
+		got, ok := DestinationOffset(c.page, 596, 100)
 		if !ok || got*512 != float64(c.units) {
 			t.Errorf("page %d: %v/512 (%v), want %d/512", c.page, got*512, ok, c.units)
 		}
 	}
 	// The page whose end reaches 2^21 px (2637) and every later page.
 	for _, page := range []int{2637, 2638, 2683, 5000} {
-		if _, ok := DestinationOffset(page, 596); ok {
+		if _, ok := DestinationOffset(page, 596, 100); ok {
 			t.Errorf("page %d: offset reported known at or beyond 2^21 px", page)
 		}
 	}
@@ -39,7 +39,7 @@ func TestDestinationOffset(t *testing.T) {
 		{648, 606, 64, true}, {648, 607, 128, true}, {648, 1213, 128, true}, {648, 1214, 255, true},
 		{648, 2426, 255, true}, {648, 2427, 0, false}, {648, 2428, 0, false},
 	} {
-		got, ok := DestinationOffset(c.page, c.paper)
+		got, ok := DestinationOffset(c.page, c.paper, 100)
 		if ok != c.ok || (ok && got*512 != float64(c.units)) {
 			t.Errorf("paper %v page %d: %v/512 (%v), want %d/512 (%v)", c.paper, c.page, got*512, ok, c.units, c.ok)
 		}

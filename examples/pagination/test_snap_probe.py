@@ -3,6 +3,7 @@
 import unittest
 
 import snap_probe
+import viewlaw
 
 
 def report(intervals, matched=44, checked=44):
@@ -51,6 +52,13 @@ class RangeTest(unittest.TestCase):
         self.assertEqual(snap_probe.destination_offset(1213, 648) * 512, 128)
         self.assertEqual(snap_probe.destination_offset(1214, 648) * 512, 255)
         self.assertIsNone(snap_probe.destination_offset(2427, 648))
+
+    def test_halves_by_parity(self):
+        for paper, page, base, want in ((666, 2016, 405, 256), (666, 2016, 404, 255), (666, 1181, 405, 255),
+                                        (666, 1181, 404, 256), (666, 1180, 405, 128), (596, 1319, 60, 255),
+                                        (596, 1319, 61, 256), (596, 1320, 60, 255), (648, 1215, 60, 256), (698, 1127, 60, 255)):
+            self.assertEqual(snap_probe.destination_offset(page, paper, base) * 512, want, (paper, page, base))
+            self.assertEqual(viewlaw.offset(page, paper, base) * 512, want, (paper, page, base))
 
     def test_pages_outside_the_range_are_reported_not_checked(self):
         r = report([interval(2636, 255), dict(page=2637, set=0, lo=-1, hi=-1 + 1 / 512, lo_512=-512, hi_512=-511)])
