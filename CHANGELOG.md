@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- #51 units render: the destination offset range guard now refuses from two pages before 2^21 px of page origin (a probe found no offset already 821 px below 2^21), and from 2^20 px refuses a destination whose target's top is exactly on a half pixel, where the measured offset (just under 1/2 px) and the law (1/2 px) floor differently.
 - `units check` `document-end` and the appearance colour-mix scan located tags and keywords in a `strings.ToLower` copy and sliced the original at those offsets; a rune whose lower case has another byte length (U+0130, U+212A KELVIN SIGN) before them shifted the offset, so valid editions were refused with "content after the document body" and a mix was cut wrongly. Both now search the original bytes with ASCII-only case folding.
 - #51 units render: assembly refuses a named destination on a page that starts 2^21 CSS px or more into the printed document (an A5 edition's page 2,640 onwards), where the destination offset law was found not to hold, instead of writing a view that may differ.
 - Print index: in standalone HTML converted with `nofooter`, the index section was appended after `</html>` (the extension tested a legacy option name for standalone output); it now goes inside the content container just before it closes, with or without a footer, and is appended only to embedded output. `units check` refuses an edition with content after `</body>` or `</html>` (rule `document-end`), which units could not split.

@@ -121,14 +121,31 @@ func TestTargetTopsScriptIsInvoked(t *testing.T) {
 	}
 }
 
-// Pages starting at or beyond 2^21 px are outside the law's measured range.
-func TestViewTopRefusesPagesBeyondTheLaw(t *testing.T) {
-	base := float32(595.92)
-	last := 2639 // the last A5 page index (596 pt paper) whose origin is below 2^21 px
-	if _, err := viewTop(100, last, base, 596); err != nil {
-		t.Fatalf("page %d refused: %v", last+1, err)
-	}
-	if _, err := viewTop(100, last+1, base, 596); err == nil || !strings.Contains(err.Error(), "beyond") {
-		t.Fatalf("page %d accepted: %v", last+2, err)
+// Pages within two pages of 2^21 px or beyond are outside the law's
+// measured range; from 2^20 px, tops exactly on a half pixel are refused.
+func TestViewTopMeasuredRange(t *testing.T) {
+	base := float32(595.92) // A5 on 596 pt paper: a page is 794.67 px
+	for _, c := range []struct {
+		top     float64
+		page    int // 0-based
+		refusal string
+	}{
+		{100, 2637, ""},       // origin 2,095,536 px: just under 2^21 less two pages
+		{100, 2638, "beyond"}, // 2,096,331 px
+		{100, 2700, "beyond"},
+		{100.5, 1319, ""},           // origin 1,048,185 px: below 2^20
+		{100.5, 1320, "half pixel"}, // 1,048,960 px
+		{-0.5, 1320, "half pixel"},
+		{100.25, 1320, ""},
+		{100.751953125, 2000, ""},
+		{100.5, 2637, "half pixel"},
+	} {
+		_, err := viewTop(c.top, c.page, base, 596)
+		switch {
+		case c.refusal == "" && err != nil:
+			t.Errorf("top %v page %d refused: %v", c.top, c.page+1, err)
+		case c.refusal != "" && (err == nil || !strings.Contains(err.Error(), c.refusal)):
+			t.Errorf("top %v page %d: %v, want a %q refusal", c.top, c.page+1, err, c.refusal)
+		}
 	}
 }

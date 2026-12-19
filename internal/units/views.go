@@ -43,11 +43,18 @@ import (
 // that the measurement and the law still hold for the renderer in use).
 const viewLattice = 512 // measured tops are whole multiples of 1/512 px
 
-// maxLawOrigin bounds the page origins (k*P) the law holds for: it was
-// measured to 2^20 px and found not to hold from 2^21 px (a 2,684-page A5
-// edition: no offset where the law gives 1 px), so assembly refuses a
-// destination on a page that starts at or beyond 2^21 px.
-const maxLawOrigin = 1 << 21
+// The law's measured range. A snap probe on a 2,684-page A5 edition found
+// the offset just under the law's 1/2 px (in [255, 256)/512 px) on pages
+// 2,600 to 2,637 (origins between 2^20 and 2^21 px) and no offset at all
+// from page 2,638, whose origin is still 821 px below 2^21. Until that
+// region is mapped, assembly refuses a destination on a page whose origin
+// is within two pages of 2^21 px or beyond, and, from 2^20 px, one whose
+// measured top lies exactly on a half pixel: the only top for which an
+// offset just under 1/2 px and exactly 1/2 px floor differently.
+const (
+	maxLawOrigin    = 1 << 21 // less two pages: no destination at or beyond
+	halfPixelOrigin = 1 << 20 // from here, no destination on a half pixel
+)
 
 // TargetPosition is where a destination's target element lies in a unit
 // render: its page (0-based) and its top below the page container's top,
@@ -118,13 +125,19 @@ func snapStep(t float64, k int, paperPt float64) (int64, error) {
 
 // viewTop is the /XYZ top text for a target at top t on page k, with base B.
 func viewTop(t float64, k int, base float32, paperPt float64) (string, error) {
-	if origin := float64(k) * paperPt * 4 / 3; origin >= maxLawOrigin {
-		return "", fmt.Errorf("page %d starts %.0f px into the printed document, beyond the %d px the destination offset law was measured to; "+
-			"units cannot reproduce its destination views", k+1, origin, int(maxLawOrigin))
+	pitch := paperPt * 4 / 3
+	origin := float64(k) * pitch
+	if limit := maxLawOrigin - 2*pitch; origin >= limit {
+		return "", fmt.Errorf("page %d starts %.0f px into the printed document, at or beyond the %.0f px (2^21 px less two pages) "+
+			"the destination offset law is measured to; units cannot reproduce its destination views", k+1, origin, limit)
 	}
 	m, err := snapStep(t, k, paperPt)
 	if err != nil {
 		return "", err
+	}
+	if v := int64(t * viewLattice); origin >= halfPixelOrigin && (v%viewLattice+viewLattice)%viewLattice == viewLattice/2 {
+		return "", fmt.Errorf("the target's top %v px on page %d (which starts %.0f px into the printed document, at or beyond 2^20 px) "+
+			"lies exactly on a half pixel, where the measured offset may floor differently from the law; units cannot decide its view", t, k+1, origin)
 	}
 	return driver.FormatReal(base - float32(0.75*float64(m))), nil
 }

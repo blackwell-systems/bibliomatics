@@ -679,13 +679,22 @@ the law misses a unit's own top. The manifest's assembly report records
 the rule, B, the paper height, the destinations checked and those
 adjusted.
 
-**Measured range.** The law is measured for page origins below 2^20 px and
-does not hold from 2^21 px: in a 2,684-page A5 edition (the `digits` edit
-at 2,000 pages), Chrome added no offset on pages past 2^21 px where the
-law gives 1 px. Assembly therefore refuses a destination on a page whose
-origin k * P is at or beyond 2^21 px; the build fails (there is no
-automatic monolithic fallback for it), and such an edition is rendered as
-one document until the offset is measured there.
+**Measured range.** The law was measured to 2^20 px of page origin and
+matches every destination of the acceptance's 2,021-page editions. A snap
+probe on a 2,684-page A5 edition (the `digits` edit at 2,000 pages) found
+the offset just under the law's 1/2 px, in [255, 256)/512 px, on pages
+2,600 to 2,637 (origins between 2^20 and 2^21 px), and no offset at all
+from page index 2,638, whose origin is still 821 px below 2^21. Until that
+region is mapped, assembly refuses (the build fails; there is no automatic
+monolithic fallback):
+
+* a destination on a page whose origin is at or beyond 2^21 px less two
+  pages (A5: page index 2,638 on);
+* from 2^20 px of origin (A5: page index 1,320 on), a destination whose
+  measured top is exactly on a half pixel (t * 512 = 256 modulo 512), the
+  only top for which an offset just under 1/2 px and exactly 1/2 px floor
+  differently. No such destination occurs in the acceptance's 2,000-page
+  fixtures (0 of 5,697 destinations past 2^20 px in 47 cases).
 
 **Fidelity gate.** The units acceptance applies an independent copy of the
 law (`examples/pagination/viewlaw.py`) to every destination of each
