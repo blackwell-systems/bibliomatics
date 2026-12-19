@@ -52,7 +52,7 @@ const viewLattice = 512 // measured tops are whole multiples of 1/512 px
 // measured top lies exactly on a half pixel: the only top for which an
 // offset just under 1/2 px and exactly 1/2 px floor differently.
 const (
-	maxLawOrigin    = 1 << 21 // less two pages: no destination at or beyond
+	maxLawOrigin    = 1 << 21 // on k*ceil(P): no destination at or beyond
 	halfPixelOrigin = 1 << 20 // from here, no destination on a half pixel
 )
 
@@ -125,11 +125,19 @@ func snapStep(t float64, k int, paperPt float64) (int64, error) {
 
 // viewTop is the /XYZ top text for a target at top t on page k, with base B.
 func viewTop(t float64, k int, base float32, paperPt float64) (string, error) {
-	pitch := paperPt * 4 / 3
+	// Chrome places the offset's steps on the page origin measured with the
+	// pitch rounded up to a whole px (k*ceil(P)), not k*P; this interim guard
+	// computes the limits on k*ceil(P) and refuses the pages where the two
+	// give different steps, where the law (on k*P) is wrong.
+	pitch := math.Ceil(paperPt*4/3 - 1e-9)
 	origin := float64(k) * pitch
-	if limit := maxLawOrigin - 2*pitch; origin >= limit {
-		return "", fmt.Errorf("page %d starts %.0f px into the printed document, at or beyond the %.0f px (2^21 px less two pages) "+
-			"the destination offset law is measured to; units cannot reproduce its destination views", k+1, origin, limit)
+	if origin >= maxLawOrigin {
+		return "", fmt.Errorf("page %d starts %.0f px into the printed document, at or beyond the 2^21 px "+
+			"the destination offset law is measured to; units cannot reproduce its destination views", k+1, origin)
+	}
+	if stepOf(float64(k)*paperPt*4/3) != stepOf(origin) {
+		return "", fmt.Errorf("page %d starts within a page of a destination offset step (%.0f px into the printed document), "+
+			"where the law's step is not where Chrome puts it; units cannot reproduce its destination views", k+1, origin)
 	}
 	m, err := snapStep(t, k, paperPt)
 	if err != nil {
@@ -234,4 +242,14 @@ func monolithicView(u AssemblyUnit, name string, d destination, page int, base f
 		view[2] = json.Number(top)
 	}
 	return view, nil
+}
+
+// stepOf is the destination offset's step for a page origin: the exponent
+// floor(log2(origin)), or 0 below 4096 px.
+func stepOf(origin float64) int {
+	if origin < 4096 {
+		return 0
+	}
+	_, exp := math.Frexp(origin)
+	return exp - 1
 }

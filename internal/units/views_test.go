@@ -130,15 +130,19 @@ func TestViewTopMeasuredRange(t *testing.T) {
 		page    int // 0-based
 		refusal string
 	}{
-		{100, 2637, ""},       // origin 2,095,536 px: just under 2^21 less two pages
-		{100, 2638, "beyond"}, // 2,096,331 px
+		{100, 2637, ""},       // 2637*795 = 2,096,415 px: below 2^21
+		{100, 2638, "beyond"}, // 2638*795 = 2,097,210 px
 		{100, 2700, "beyond"},
-		{100.5, 1319, ""},           // origin 1,048,185 px: below 2^20
-		{100.5, 1320, "half pixel"}, // 1,048,960 px
+		{100.5, 1318, ""},             // 1318*795 below 2^20
+		{100.25, 1319, "offset step"}, // 1319*795 >= 2^20 > 1319*794.67: the law's step is a page late
+		{100.5, 1320, "half pixel"},
 		{-0.5, 1320, "half pixel"},
 		{100.25, 1320, ""},
 		{100.751953125, 2000, ""},
 		{100.5, 2637, "half pixel"},
+		{100, 659, ""}, // 659*795 < 2^19
+		{100, 660, ""}, // both pitches past 2^19
+		{100, 165, ""},
 	} {
 		_, err := viewTop(c.top, c.page, base, 596)
 		switch {

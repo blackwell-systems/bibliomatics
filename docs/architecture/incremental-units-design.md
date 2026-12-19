@@ -686,10 +686,14 @@ the offset just under the law's 1/2 px, in [255, 256)/512 px, on pages
 2,600 to 2,637 (origins between 2^20 and 2^21 px), and no offset at all
 from page index 2,638, whose origin is still 821 px below 2^21. Until that
 region is mapped, assembly refuses (the build fails; there is no automatic
-monolithic fallback):
+monolithic fallback), with page origins taken as k * ceil(P) (the paper
+height in px rounded up to a whole px, where a second probe placed every
+step):
 
-* a destination on a page whose origin is at or beyond 2^21 px less two
-  pages (A5: page index 2,638 on);
+* a destination on a page whose origin is at or beyond 2^21 px (A5: page
+  index 2,638 on); beyond 2^21 px the snap is not a per-page constant;
+* a destination on a page where k * P and k * ceil(P) fall on different
+  sides of a step (A5: page index 1,319), where the law on k * P is wrong;
 * from 2^20 px of origin (A5: page index 1,320 on), a destination whose
   measured top is exactly on a half pixel (t * 512 = 256 modulo 512), the
   only top for which an offset just under 1/2 px and exactly 1/2 px floor
