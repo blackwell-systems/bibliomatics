@@ -496,8 +496,19 @@ var mcidPattern = regexp.MustCompile(`/MCID\s+([0-9]+)`)
 // CheckTags requires a marked catalog, every page's marked-content IDs and
 // every annotation key to resolve through the parent tree to a reachable
 // element, and every element's parent to link back.
-func CheckTags(pdf string) (*TagReport, error) {
-	b, err := qpdfJSON(pdf, "--json-stream-data=inline", "--decode-level=generalized")
+func CheckTags(pdf string) (*TagReport, error) { return checkTags(pdf, nil) }
+
+// checkTags is CheckTags with the marked-content check limited to the pages
+// (0-based) in pages when pages is not nil: the catalog, the whole
+// structure tree, the parent tree and every page's annotations are still
+// checked, but only the selected pages' content streams are decoded and
+// their marked-content IDs resolved (a draft build's changed pages).
+func checkTags(pdf string, pages map[int]bool) (*TagReport, error) {
+	args := []string{"--json-stream-data=inline", "--decode-level=generalized"}
+	if pages != nil {
+		args = []string{"--json-stream-data=none"}
+	}
+	b, err := qpdfJSON(pdf, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -568,11 +579,50 @@ func CheckTags(pdf string) (*TagReport, error) {
 			}
 		}
 	}
+	streams := g.objects
+	if pages != nil {
+		var objs []string
+		for i, pg := range data.Pages {
+			if pages[i] {
+				for _, ref := range pg.Contents {
+					var n, gen int
+					if _, err := fmt.Sscanf(ref, "%d %d R", &n, &gen); err != nil {
+						return nil, fmt.Errorf("content stream reference %q", ref)
+					}
+					objs = append(objs, fmt.Sprintf("--json-object=%d,%d", n, gen))
+				}
+			}
+		}
+		streams = map[string]any{}
+		if len(objs) > 0 {
+			sb, err := qpdfJSON(pdf, append([]string{"--json-stream-data=inline", "--decode-level=generalized"}, objs...)...)
+			if err != nil {
+				return nil, err
+			}
+			sg, err := parseGraph(sb)
+			if err != nil {
+				return nil, err
+			}
+			streams = sg.objects
+		}
+	}
 	for i, pg := range data.Pages {
 		page := g.getDict(pg.Object)
+		if pages != nil && !pages[i] {
+			// Not a selected page: its annotations only.
+			for _, a := range g.getList(page["/Annots"]) {
+				annot := g.getDict(a)
+				if k, ok := number(annot["/StructParent"]); ok {
+					if s, ok := parent[k].(string); !ok || !seen[s] {
+						add("page %d: annotation without element", i+1)
+					}
+				}
+			}
+			continue
+		}
 		var text strings.Builder
 		for _, ref := range pg.Contents {
-			entry, _ := g.objects["obj:"+ref].(dict)
+			entry, _ := streams["obj:"+ref].(dict)
 			stream, _ := entry["stream"].(dict)
 			raw, _ := stream["data"].(string)
 			decoded, err := base64.StdEncoding.DecodeString(raw)

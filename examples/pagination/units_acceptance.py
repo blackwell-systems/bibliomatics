@@ -58,6 +58,9 @@ def main():
     parser.add_argument("--previous-manifest", type=Path,
                         help="the manifest of an earlier passing build of the same workspace (its units.pdf beside it): "
                              "check targeted verification (#54 item 6) of this build against it")
+    parser.add_argument("--check-scope", choices=["full", "changed", "both"], default="full",
+                        help="render.check_scope: changed checks only what differs from the previous build (draft; "
+                             "units verify must refuse it), both also runs the full checks and requires agreement")
     parser.add_argument("--expect-targeted", type=int,
                         help="with --previous-manifest: require exactly this many targeted pages (0 for an unchanged rebuild)")
     args = parser.parse_args()
@@ -71,7 +74,8 @@ def main():
                   running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                   render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
                               output="units.pdf", cache="cache", port=args.port,
-                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations))
+                              workers=args.workers, timeout_seconds=args.unit_timeout, browsers=args.browsers, max_iterations=args.max_iterations,
+                              check_scope=args.check_scope))
     if args.xrefs == "pages":
         config["page_references"] = [".pageref a::after", ".tbk-digit-box a::after"]
     config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
@@ -115,7 +119,18 @@ def main():
                  changed_rounds=changed, fallback=manifest.get("fallback"))
         verify = subprocess.run([tool, "units", "verify", "--config", str(config_path), "--manifest", str(out / "manifest.json")],
                                 capture_output=True, text=True)
-        gate("verify", verify.returncode == 0, exit=verify.returncode)
+        if args.check_scope == "changed":
+            # A draft's scoped checks: verify must refuse the manifest.
+            gate("verify", verify.returncode != 0 and "scoped" in verify.stdout + verify.stderr, exit=verify.returncode)
+        else:
+            gate("verify", verify.returncode == 0, exit=verify.returncode)
+        if args.check_scope != "full":
+            scopes = manifest.get("check_scopes") or []
+            changed = [r for r in scopes if r.get("scope") == "changed"]
+            ok = manifest.get("check_scope") == args.check_scope and len(changed) == len(scopes) > 0
+            if args.check_scope == "both":
+                ok = ok and all(r.get("agreed") is True for r in scopes)
+            gate("check-scope", ok, scopes=[{k: r.get(k) for k in ("appearance", "scope", "reason", "pages", "agreed")} for r in scopes])
         pdf, control = ws / "units.pdf", run / "book.pdf"
         (out / "units.pdf").write_bytes(pdf.read_bytes())
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")

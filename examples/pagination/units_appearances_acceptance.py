@@ -83,6 +83,8 @@ def main():
     parser.add_argument("--previous-manifest", type=Path,
                         help="manifest of an earlier passing build in this workspace (its outputs copied beside it): "
                              "check targeted verification (#54 item 6) of every appearance against it")
+    parser.add_argument("--check-scope", choices=["full", "changed", "both"], default="full",
+                        help="render.check_scope (see units_acceptance.py)")
     parser.add_argument("--expect-targeted", type=int,
                         help="with --previous-manifest: require exactly this many targeted pages in every appearance")
     args = parser.parse_args()
@@ -114,7 +116,8 @@ def main():
         config = dict(schema_version=1, entry=f"{THEMES[0]}/book.html", split=dict(by="part", isolate_index=True),
                       running_strings=[dict(name="instrument", **{"from": "h2"})], local_counters=["station"],
                       render=dict(viewer_lib=str(args.viewer_lib.resolve()), browser=str(args.browser.resolve()),
-                                  cache="cache", port=args.port, workers=args.workers, timeout_seconds=args.unit_timeout),
+                                  cache="cache", port=args.port, workers=args.workers, timeout_seconds=args.unit_timeout,
+                                  check_scope=args.check_scope),
                       appearances=dict(derive="roles", primary=THEMES[0], appearances=[
                           dict(name=t, entry=f"{t}/book.html", output=f"{t}.pdf") for t in THEMES]))
         config.update(unitdesigns.config(unitdesigns.parse(args.units_design)))
@@ -138,7 +141,17 @@ def main():
         result["reasons"] = {u["name"]: u.get("reasons", []) for u in manifest["units"] if u["status"] == "rendered"}
         verify = subprocess.run([tool, "units", "verify", "--config", str(config_path), "--manifest", str(out / "manifest.json")],
                                 capture_output=True, text=True)
-        gate("verify", verify.returncode == 0, exit=verify.returncode)
+        if args.check_scope == "changed":
+            gate("verify", verify.returncode != 0 and "scoped" in verify.stdout + verify.stderr, exit=verify.returncode)
+        else:
+            gate("verify", verify.returncode == 0, exit=verify.returncode)
+        if args.check_scope != "full":
+            scopes = manifest.get("check_scopes") or []
+            ok = manifest.get("check_scope") == args.check_scope and len(scopes) == len(THEMES) and \
+                all(r.get("scope") == "changed" for r in scopes)
+            if args.check_scope == "both":
+                ok = ok and all(r.get("agreed") is True for r in scopes)
+            gate("check-scope", ok, scopes=[{k: r.get(k) for k in ("appearance", "scope", "reason", "pages", "agreed")} for r in scopes])
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
         for theme in THEMES:
             pdf = ws / f"{theme}.pdf"

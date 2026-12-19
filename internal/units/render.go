@@ -50,6 +50,11 @@ type RenderConfig struct {
 	Fallback        string `json:"fallback,omitempty"`
 	MemorySensitive bool   `json:"memory_sensitive,omitempty"`
 	TimeoutSeconds  int    `json:"timeout_seconds,omitempty"`
+	// CheckScope is "full" (the default) or, for draft builds, "changed":
+	// check only what can differ from the previous passing build (see
+	// checkscope.go; units verify refuses such a manifest). "both" runs the
+	// full and the scoped checks and records whether they agree.
+	CheckScope string `json:"check_scope,omitempty"`
 	// AssemblyWorkers bounds how many appearances assemble and are checked
 	// at once (default the CPU count, at most 4; between 1 and 16). With
 	// memory_sensitive, a second or later concurrent assembly starts only
@@ -88,6 +93,9 @@ func (r *RenderConfig) defaults(appearances bool) error {
 	if r.AssemblyWorkers == 0 {
 		r.AssemblyWorkers = min(runtime.NumCPU(), 4)
 	}
+	if r.CheckScope == "" {
+		r.CheckScope = "full"
+	}
 	switch {
 	case r.Workers < 1 || r.Workers > 8:
 		return fmt.Errorf("render.workers must be between 1 and 8")
@@ -101,6 +109,8 @@ func (r *RenderConfig) defaults(appearances bool) error {
 		return fmt.Errorf("render.assembly_workers must be between 1 and 16")
 	case r.MemoryAdmitAt != "" && r.MemoryAdmitAt != "normal" && r.MemoryAdmitAt != "warning":
 		return fmt.Errorf("render.memory_admit_at must be normal or warning")
+	case r.CheckScope != "full" && r.CheckScope != "changed" && r.CheckScope != "both":
+		return fmt.Errorf("render.check_scope must be full, changed or both")
 	}
 	return nil
 }
@@ -148,6 +158,10 @@ type Manifest struct {
 	OutputSHA256  string            `json:"output_sha256,omitempty"`
 	Pages         int               `json:"pages"`
 	Toolchain     map[string]string `json:"toolchain"`
+	// CheckScope is the configured check scope when it is not "full", and
+	// CheckScopes what each output's checks covered.
+	CheckScope  string             `json:"check_scope,omitempty"`
+	CheckScopes []CheckScopeRecord `json:"check_scopes,omitempty"`
 	// UnitFacts counts unit PDF inspections answered from the facts record
 	// beside the render ("reused") and read from the PDF ("derived").
 	UnitFacts  map[string]int    `json:"unit_facts,omitempty"`
@@ -1294,8 +1308,34 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	// others), then reports them in a fixed order: the PDF check (an error),
 	// the folio positions, the structure tree and, with appearances, the
 	// sentinel scan; the first failure is the appearance's.
+	unitAllowed := make([]int, count)
+	for i := range unitAllowed {
+		unitAllowed[i] = strings.Count(html.UnescapeString(anyTag.ReplaceAllString(docs[i].HTML, "")), "??")
+	}
+	if rc.CheckScope != "full" {
+		m.CheckScope = rc.CheckScope
+	}
+	var scopeMu sync.Mutex
 	checkOne := func(ai int, a *assembled) error {
 		name := names[ai]
+		var prevManifest *Manifest
+		if prior != nil {
+			prevManifest = prior.Manifest
+		}
+		rec := CheckScopeRecord{Appearance: name, Scope: "full"}
+		var sel *checkSelection
+		if rc.CheckScope != "full" {
+			var reason string
+			if sel, reason = changedSelection(m, prevManifest, a.sheet, name, total, unitAllowed); sel == nil {
+				rec.Reason = reason
+			} else {
+				rec.Scope, rec.Pages, rec.TextPages = "changed", ranges(sel.pages, total), ranges(sel.text, total)
+			}
+		}
+		scoped, full := sel != nil, sel == nil || rc.CheckScope == "both"
+		var sUnresolved string
+		var sUnresolvedErr, sFolioErr, sTagErr error
+		var sTags *TagReport
 		var wg sync.WaitGroup
 		var pdfErr, folioErr, tagErr, leakErr error
 		var tags *TagReport
@@ -1311,9 +1351,18 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		run("check", func() { pdfErr = checkPDF(a.partial) })
 		var unresolved string
 		var unresolvedErr error
-		run("placeholders", func() { unresolved, unresolvedErr = unresolvedReferences(a.partial, allowedUnresolved) })
-		run("folios", func() { folioErr = checkPrintedFolios(a.partial, a.sheetPDF, total, stamped) })
-		run("structure", func() { tags, tagErr = CheckTags(a.partial) })
+		if full {
+			run("placeholders", func() { unresolved, unresolvedErr = unresolvedReferences(a.partial, allowedUnresolved) })
+			run("folios", func() { folioErr = checkPrintedFolios(a.partial, a.sheetPDF, total, stamped) })
+			run("structure", func() { tags, tagErr = CheckTags(a.partial) })
+		}
+		if scoped {
+			run("placeholders_changed", func() {
+				sUnresolved, sUnresolvedErr = unresolvedReferencesIn(a.partial, ranges(sel.text, total), sel.allowed)
+			})
+			run("folios_changed", func() { sFolioErr = checkPrintedFoliosIn(a.partial, a.sheetPDF, total, stamped, sel.pages) })
+			run("structure_changed", func() { sTags, sTagErr = checkTags(a.partial, zeroBased(sel.pages)) })
+		}
 		if aset != nil {
 			run("sentinel_scan", func() { leak, leakErr = sentinelLeak(a.partial, aset.roles.SentinelColors()) })
 		}
@@ -1321,6 +1370,29 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		if pdfErr != nil {
 			return fmt.Errorf("assembly %s: %w", name, pdfErr)
 		}
+		if sTagErr != nil {
+			return sTagErr
+		}
+		if sUnresolvedErr != nil {
+			return sUnresolvedErr
+		}
+		if scoped && full {
+			// Both ran: the scoped outcome must equal the full one.
+			agreed := tagErr == nil && (unresolved == "") == (sUnresolved == "") && (folioErr == nil) == (sFolioErr == nil) &&
+				tags != nil && sTags != nil && tags.Passed == sTags.Passed
+			rec.Agreed = &agreed
+			if !agreed {
+				a.fail("check_scope", fmt.Errorf("check_scope: %s: scoped checks disagree with the full checks", name))
+			} else {
+				a.gates["check_scope"] = "passed"
+			}
+		}
+		if !full {
+			unresolved, folioErr, tags = sUnresolved, sFolioErr, sTags
+		}
+		scopeMu.Lock()
+		m.CheckScopes = append(m.CheckScopes, rec)
+		scopeMu.Unlock()
 		if tagErr != nil {
 			return tagErr
 		}
@@ -1418,6 +1490,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			used[filepath.Base(graphPath(pick(finals[i], name).pdf))] = true
 		}
 	}
+	sort.Slice(m.CheckScopes, func(i, j int) bool { return m.CheckScopes[i].Appearance < m.CheckScopes[j].Appearance })
 	for ai, a := range built {
 		used[filepath.Base(a.sheet.PDF)] = true
 		used[filepath.Base(artifactsPath(a.sheet.PDF))] = true
@@ -1552,45 +1625,58 @@ func fallback(ctx context.Context, session *renderSession, rc RenderConfig, entr
 // in that region, equal to the page number and at the sheet's position; on
 // every page whose folio the edition suppresses, the region must be empty.
 func checkPrintedFolios(pdf, sheet string, pages int, stamped []int) error {
-	want, err := bboxWords(sheet, pages)
-	if err != nil {
-		return err
-	}
-	got, err := bboxWords(pdf, pages)
-	if err != nil {
-		return err
-	}
-	if len(want) < pages || len(got) < pages {
-		return fmt.Errorf("extracted %d sheet and %d output pages, expected %d", len(want), len(got), pages)
+	return checkPrintedFoliosIn(pdf, sheet, pages, stamped, nil)
+}
+
+// checkPrintedFoliosIn is checkPrintedFolios on the selected pages (1-based;
+// nil: every page).
+func checkPrintedFoliosIn(pdf, sheet string, pages int, stamped []int, only map[int]bool) error {
+	rs := []PageRange{{First: 1, Last: pages}}
+	if only != nil {
+		rs = ranges(only, pages)
 	}
 	isStamped := map[int]bool{}
 	for _, p := range stamped {
 		isStamped[p] = true
 	}
-	for page := 1; page <= pages; page++ {
-		folio := want[page-1]
-		if len(folio) != 1 || folio[0].text != strconv.Itoa(page) {
-			return fmt.Errorf("folio sheet page %d does not hold exactly its number", page)
+	for _, r := range rs {
+		n := r.Last - r.First + 1
+		want, err := bboxWordsIn(sheet, r.First, r.Last)
+		if err != nil {
+			return err
 		}
-		region := folio[0]
-		var inside []bboxWord
-		for _, w := range got[page-1] {
-			if w.overlaps(region) {
-				inside = append(inside, w)
-			}
+		got, err := bboxWordsIn(pdf, r.First, r.Last)
+		if err != nil {
+			return err
 		}
-		if !isStamped[page] {
-			if len(inside) > 0 {
-				return fmt.Errorf("page %d suppresses its folio but shows %q in the folio region", page, inside[0].text)
-			}
-			continue
+		if len(want) < n || len(got) < n {
+			return fmt.Errorf("extracted %d sheet and %d output pages of pages %d to %d", len(want), len(got), r.First, r.Last)
 		}
-		if len(inside) != 1 || inside[0].text != region.text || !inside[0].near(region, 0.5) {
-			var words []string
-			for _, w := range inside {
-				words = append(words, w.text)
+		for page := r.First; page <= r.Last; page++ {
+			folio := want[page-r.First]
+			if len(folio) != 1 || folio[0].text != strconv.Itoa(page) {
+				return fmt.Errorf("folio sheet page %d does not hold exactly its number", page)
 			}
-			return fmt.Errorf("page %d shows %q in its folio region, expected exactly %q at the folio position", page, words, region.text)
+			region := folio[0]
+			var inside []bboxWord
+			for _, w := range got[page-r.First] {
+				if w.overlaps(region) {
+					inside = append(inside, w)
+				}
+			}
+			if !isStamped[page] {
+				if len(inside) > 0 {
+					return fmt.Errorf("page %d suppresses its folio but shows %q in the folio region", page, inside[0].text)
+				}
+				continue
+			}
+			if len(inside) != 1 || inside[0].text != region.text || !inside[0].near(region, 0.5) {
+				var words []string
+				for _, w := range inside {
+					words = append(words, w.text)
+				}
+				return fmt.Errorf("page %d shows %q in its folio region, expected exactly %q at the folio position", page, words, region.text)
+			}
 		}
 	}
 	return nil
@@ -1617,8 +1703,12 @@ var (
 )
 
 // bboxWords returns the words of the first pages of a PDF with their boxes.
-func bboxWords(pdf string, pages int) ([][]bboxWord, error) {
-	out, err := exec.Command("pdftotext", "-bbox", "-l", strconv.Itoa(pages), pdf, "-").Output()
+func bboxWords(pdf string, pages int) ([][]bboxWord, error) { return bboxWordsIn(pdf, 1, pages) }
+
+// bboxWordsIn returns the words of pages first to last of a PDF with their
+// boxes, one slice per page.
+func bboxWordsIn(pdf string, first, last int) ([][]bboxWord, error) {
+	out, err := exec.Command("pdftotext", "-bbox", "-f", strconv.Itoa(first), "-l", strconv.Itoa(last), pdf, "-").Output()
 	if err != nil {
 		return nil, fmt.Errorf("pdftotext -bbox %s: %w", pdf, err)
 	}
@@ -1687,6 +1777,10 @@ func Verify(c *Config, manifestPath string) (*VerifyReport, error) {
 	if !m.Passed {
 		add("the render did not pass")
 	}
+	if m.CheckScope == "changed" {
+		add("the render's checks were scoped to the pages changed since the previous build (render.check_scope changed, a draft); verify a full build")
+	}
+
 	digest := func(what, path, want string) {
 		got, err := fileSHA(path)
 		switch {

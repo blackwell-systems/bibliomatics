@@ -903,9 +903,14 @@ jobs:
             --chapters "$CHAPTERS" --workers "$WORKERS" "$@"; }
           status=0
           accept --out build/ua/cold || status=1
+          cp -a build/ua/ws build/ua/ws-draft
+          cp -a build/ua/ws build/ua/ws-draft-both
           # Unchanged rebuild: every appearance targets no page.
           accept --out build/ua/noop --previous-manifest build/ua/cold/manifest.json --expect-targeted 0 || status=1
           accept --out build/ua/grow --edit grow --previous-manifest build/ua/cold/manifest.json || status=1
+          # Draft check scope on the same edit from copies of the cold workspace.
+          accept --out build/ua/grow-draft --workspace build/ua/ws-draft --edit grow --check-scope changed || status=1
+          accept --out build/ua/grow-draft-both --workspace build/ua/ws-draft-both --edit grow --check-scope both || status=1
           # A contents entry for the isolated index heading (a page the front prints).
           accept --out build/ua/d-index-link --workspace build/ua/ws-index-link --units-design index-link || status=1
           accept --out build/ua/d-index-link-grow --workspace build/ua/ws-index-link --units-design index-link --edit grow \
@@ -926,7 +931,7 @@ jobs:
         if: always()
         run: |
           cd build/ua
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested noop d-heading-view d-anchor-break d-trim-trade d-trim-trade-grow; do
+          for out in cold grow grow-draft grow-draft-both d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested noop d-heading-view d-anchor-break d-trim-trade d-trim-trade-grow; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons,
               controls, browser: .manifest.browser, seconds: .manifest.seconds, folio_pages: .manifest.folio_pages,
               assembly: [.manifest.appearances[]? | "\(.name): \(.assembly)"],
@@ -935,7 +940,7 @@ jobs:
               failed: [.gates | to_entries[] | select(.value.passed | not) | .key]}' "$out/result.json"
           done
           failed=0
-          for out in cold grow d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested noop d-heading-view d-anchor-break d-trim-trade d-trim-trade-grow; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
+          for out in cold grow grow-draft grow-draft-both d-index-link d-index-link-grow d-lookup-index d-href-rule d-href-nested noop d-heading-view d-anchor-break d-trim-trade d-trim-trade-grow; do jq -e '.passed' "$out/result.json" > /dev/null || { echo "::error::$out failed"; failed=1; }; done
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -1007,11 +1012,19 @@ jobs:
           status=0
           bench --out build/units/control
           accept --control build/units/control/run0 --out build/units/cold || status=1
+          # Draft check scope: the same grow edit from copies of the cold workspace, with scoped
+          # checks alone (units verify must refuse the manifest) and with both scopes compared.
+          cp -a build/units/ws build/units/ws-draft
+          cp -a build/units/ws build/units/ws-draft-both
           accept --control build/units/control/run0 --out build/units/noop \
             --previous-manifest build/units/cold/manifest.json --expect-targeted 0 || status=1
           bench --out build/units/grow-control --edit grow
           accept --control build/units/grow-control/run0 --out build/units/grow --edit grow \
             --previous-manifest build/units/cold/manifest.json || status=1
+          accept --control build/units/grow-control/run0 --workspace build/units/ws-draft --out build/units/grow-draft \
+            --edit grow --check-scope changed || status=1
+          accept --control build/units/grow-control/run0 --workspace build/units/ws-draft-both --out build/units/grow-draft-both \
+            --edit grow --check-scope both || status=1
           if [ "$PROFILE" = 1 ]; then exit "$status"; fi
           # Page-number cross-references: reconciliation rounds that change units, and a forced fallback.
           bench --out build/units/x-control --xrefs pages
@@ -1097,7 +1110,7 @@ jobs:
         if: always()
         run: |
           cd build/units
-          cases="cold noop grow x-cold xref-move digits x-bounded impact"
+          cases="cold noop grow grow-draft grow-draft-both x-cold xref-move digits x-bounded impact"
           for f in d-*/result.json; do test -f "$f" && cases="$cases ${f%/result.json}"; done
           for out in $cases; do
             test -f "$out/result.json" && jq -c --arg out "$out" '{out: $out, passed, render_seconds, rendered, reasons, browser: .manifest.browser, reused: .manifest.reused, folio_pages: .manifest.folio_pages,

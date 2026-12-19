@@ -336,7 +336,7 @@ error.
 **Research preview: `units render` and `units verify`.** With a `render`
 section (`viewer_lib`, `browser`, `output`, `cache`, `port`, optional
 `workers`, `browsers`, `max_iterations`, `fallback` `monolithic` or `none`,
-`memory_sensitive`, `memory_admit_at`, `timeout_seconds`, `assembly_workers`), `render` builds the edition on the
+`memory_sensitive`, `memory_admit_at`, `timeout_seconds`, `assembly_workers`, `check_scope`), `render` builds the edition on the
 renderer driver: units are rendered without folios through the render cache
 (one server and `browsers` browsers, default 1, launched only when a unit
 must render, with up to `workers` concurrent tabs as a `tabs` class under
@@ -409,7 +409,19 @@ both). Assembly likewise keeps each unit render's qpdf object graph beside
 it (`.graph.json`, keyed by the PDF's SHA-256, the qpdf version, its schema
 and the `bibliomatics` executable's SHA-256) and reads an unchanged unit
 from it; the assembly report's `unit_graphs` counts reused and read
-graphs, and a passing build prunes records of renders it no longer uses. When nothing the
+graphs, and a passing build prunes records of renders it no longer uses.
+**Draft check scope.** `render.check_scope` `changed` (default `full`) is
+for draft builds: against the previous passing build, the folio-position
+and marked-content checks run only on the pages whose raster can differ
+(the pages `units pages` targets) and the placeholder check only on the
+pages of units whose print changed, while the PDF check, the whole
+structure and parent trees, every page's annotations and, with
+appearances, the sentinel scan still run in full. With no previous passing
+build every page is checked. The manifest records `check_scope` and, per
+output, `check_scopes` (the pages checked); `units verify`, and so review
+and release, refuse a manifest whose checks were scoped. `both` runs the
+full and the scoped checks and records whether they agree (`agreed`), for
+acceptance. When nothing the
 output depends on changed since the last passing build (the unit render
 identity and shared inputs, the configuration, the converted edition, the
 output path, the `bibliomatics` executable and qpdf) and the output and every
