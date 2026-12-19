@@ -20,7 +20,7 @@ It can:
 - check rendered PDFs: pages, fonts, links, bookmarks and printed index page numbers, comparing page ranges in parallel and reusing verified results when the inputs are unchanged;
 - bind verified claims and reviews to the exact section content, examples and figures they covered, so an edit makes only what it touched stale;
 - seal the results in a receipt tied to the exact inputs, so you can see when they go stale;
-- (experimental) render and verify a large book faster, with every shortcut proven against an ordinary whole-book render; see [fast, and provably exact](#fast-and-provably-exact).
+- render and verify a large book faster, with every shortcut proven against an ordinary whole-book render; see [fast, and provably exact](#fast-and-provably-exact).
 
 Authors, CI pipelines and AI agents read the same results through the command line, a local browser workbench (Studio) or an optional read-only MCP adapter. Bibliomatics is a single Go binary with no third-party dependencies, and it runs on your own machine. It works with the editor, Git repository and renderer you already use; nothing moves into a special service. AsciiDoc is the supported manuscript format.
 
@@ -30,7 +30,7 @@ Bibliomatics grew out of writing technical books and is used to produce a Go sta
 
 ## Fast, and provably exact
 
-A long book in several reading themes takes a long time to render, and longer to check. Bibliomatics cuts both with three techniques (experimental):
+A long book in several reading themes takes a long time to render, and longer to check. Bibliomatics cuts both with three techniques:
 
 - **Incremental units.** The book is laid out in parts. After an edit, only the parts it changed are laid out again, page numbers are reconciled across the whole book, and the parts are assembled into one tagged PDF.
 - **Several themes from one layout.** Themes that differ only in color are laid out once and printed once per theme.
@@ -56,7 +56,7 @@ The units run predates the exact structure and link-destination gates, which now
 - the browser's page offset, which grows in powers of two along a long document, moving some link destinations by one pixel when a part is printed on its own (assembly applies the browser's rule, checks it on every part, and a separate gate checks it on every reference render);
 - a contents entry that links into an isolated index part, which stopped the build because that page number was unknown (the last part is now measured whenever another part links into it, and a test book covers it).
 
-These rendering features are experimental and verified only on synthetic test books; the licensing review of the renderer integration is pending before any release that includes them.
+These rendering features are verified on synthetic test books in CI; the licensing review of the renderer integration is pending before any release that includes them.
 
 ## What it answers
 
@@ -70,7 +70,7 @@ These rendering features are experimental and verified only on synthetic test bo
 | | Which APIs have I covered, and which are missing or excluded? | `inventory`, `coverage` |
 | Claims and reviews | Which claims still need verification, and which verified claims and recorded reviews still match the content they covered? | `check --release`, `claims status`, `reviews status` |
 | | Which sections are ready, and what blocks each one? | `inspect --operation section-readiness` |
-| Rendering (experimental) | Can I print several reading themes from one layout, or re-render only what an edit changed, and still get the PDFs a separate render would produce? | `appearances`, `units` |
+| Rendering | Can I print several reading themes from one layout, or re-render only what an edit changed, and still get the PDFs a separate render would produce? | `appearances`, `units` |
 | | Can I run my renders as one batch that reuses unchanged outputs and starts heavy renders only when memory allows? | `render-cache --plan` |
 | Rendered output | Are PDF pages, fonts, links and printed index page numbers correct? | `pdf-verify` |
 | | Do reading themes, editions or rebuilds differ? | `pdf-review`, `pdf-compare`, `visual` |
@@ -112,7 +112,7 @@ Studio, the local read-only workbench, on the author's Go standard library refer
 These are real captures, not mockups; [provenance.json](assets/screenshots/book/provenance.json) records the capture, toolkit commits and image hashes. Counts differ between captures because they come from separate sealed runs of a manuscript in progress; provenance.json records each run's receipt. CI also captures Studio on the public synthetic [publishing example](examples/acceptance/README.md); see [demonstrations](docs/guides/demonstrations.md).
 
 <a href="assets/screenshots/rendering/themes.png"><img src="assets/screenshots/rendering/themes.png" alt="The top of one page of a synthetic acceptance fixture in five reading themes, light, dark, sepia, ember and frost, each showing the same heading, links, step diagram, code listing, table and note in the same positions with different colors"></a>
-<sub>A synthetic acceptance fixture, not a real book: the top of the same page in five reading themes (light, dark, sepia, ember, frost), all printed from one layout by the experimental `appearances` command. The sepia and frost test themes tint only the text area, not the whole page. In that acceptance run each theme had no raster difference from a separate render of the theme. [provenance.json](assets/screenshots/rendering/provenance.json) records the run, artifact and hashes.</sub>
+<sub>A synthetic acceptance fixture, not a real book: the top of the same page in five reading themes (light, dark, sepia, ember, frost), all printed from one layout by the `appearances` command. The sepia and frost test themes tint only the text area, not the whole page. In that acceptance run each theme had no raster difference from a separate render of the theme. [provenance.json](assets/screenshots/rendering/provenance.json) records the run, artifact and hashes.</sub>
 
 ## Requirements
 
