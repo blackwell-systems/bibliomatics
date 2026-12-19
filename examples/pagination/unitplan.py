@@ -424,12 +424,11 @@ def printed(pages, labels):
     return out
 
 
-def renderer(path, args, cli, cache, browser, names, base, targets, content, events):
+def renderer(path, args, cli, cache, names, base, targets, content, events):
     """Return (inspect, render) for unit PDFs of one build.
 
     ``render(i, kind, text, style, state, port)`` renders unit ``i`` directly,
     or through ``cache`` when given (on ``port``, which is part of the key).
-    ``browser`` is a shared ``incremental.SharedBrowser`` or None.
     """
     last = len(names) - 1
     ports, lock, attempts = itertools.count(args.port + 1), threading.Lock(), {}
@@ -469,18 +468,7 @@ def renderer(path, args, cli, cache, browser, names, base, targets, content, eve
             pdf = unit / "unit.pdf"
         else:
             job = cache.begin(names[i], kind, files, port, incremental.digest(base[names[i]]), state)
-            try:
-                if browser is not None:
-                    browser.ensure()
-                measured(unit, stages, "unit-render", job["argv"], progress=True, timeout=timeout)
-            except RuntimeError:
-                if browser is None or browser.alive():
-                    raise
-                # The shared browser exited: relaunch it and render this unit once more.
-                browser.ensure()
-                stages = dict(stages=[])
-                (unit / "unit-render.log").rename(unit / "unit-render.failed.log")
-                measured(unit, stages, "unit-render", job["argv"], progress=True, timeout=timeout)
+            measured(unit, stages, "unit-render", job["argv"], progress=True, timeout=timeout)
             status = incremental.outcome(unit / "unit-render.log")
             reasons, unexplained, pdf = cache.finish(job, status, content[i])
             extra = dict(status=status, entry=job["entry"], reasons=reasons)
@@ -511,7 +499,7 @@ def incremental_record(cache, names, events, seed=()):
         unexplained=[e for e in events if e["unexplained"]], events=events, fallback=None)
 
 
-def build(path, record, args, cli, cache=None, browser=None):
+def build(path, record, args, cli, cache=None):
     """Render every unit independently and assemble ``book.pdf``.
 
     With ``cache`` (an ``incremental.UnitCache``) every unit render goes
@@ -539,7 +527,7 @@ def build(path, record, args, cli, cache=None, browser=None):
         styles = [incremental.digest(css), incremental.digest(literal)]
         content = [incremental.content_id(n, incremental.digest(base[n]), styles, incremental.digest(svg),
                                           cache.toolchain) for n in names]
-    inspect, direct = renderer(path, args, cli, cache, browser, names, base, targets, content, events)
+    inspect, direct = renderer(path, args, cli, cache, names, base, targets, content, events)
 
     def render(i, kind, text, style, state=None):
         # A fixed port per unit and kind: the port is part of the cache key.
@@ -651,7 +639,7 @@ def refuse_overlay(args):
     return None
 
 
-def build_overlay(path, record, args, cli, cache, browser=None):
+def build_overlay(path, record, args, cli, cache):
     """Assemble ``book.pdf`` from start-independent units and one folio overlay.
 
     Every body unit is rendered once, all at the same time, with no folio
@@ -687,7 +675,7 @@ def build_overlay(path, record, args, cli, cache, browser=None):
     content = [incremental.content_id(n, incremental.digest(base[n]), styles, incremental.digest(svg),
                                       cache.toolchain) for n in names]
     events = []
-    inspect, direct = renderer(path, args, cli, cache, browser, names, base, targets, content, events)
+    inspect, direct = renderer(path, args, cli, cache, names, base, targets, content, events)
 
     def render(i, text, style, state=None):
         return direct(i, "final", text, style, state, args.port + 1 + i)
@@ -712,8 +700,6 @@ def build_overlay(path, record, args, cli, cache, browser=None):
                               title="Field instruments", entry=["folios.html"], workspaceDir="."))},
                           args.port + 1 + count, incremental.digest(sheet_html), dict(pages=size))
         stages = dict(stages=[])
-        if browser is not None:
-            browser.ensure()
         measured(sheet_dir, stages, "unit-render", job["argv"], progress=True, timeout=getattr(args, "unit_timeout", None))
         status = incremental.outcome(sheet_dir / "unit-render.log")
         reasons, unexplained, pdf = cache.finish(job, status, incremental.digest(sheet_html))

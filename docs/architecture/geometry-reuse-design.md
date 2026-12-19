@@ -3,9 +3,10 @@
 **Status:** implemented as `bibliomatics appearances check|render|verify`
 (preview; see [rendering](../guides/rendering.md)). Not accepted for release;
 the in-memory CLI hook needs a licensing review. The
-research prototype is `examples/pagination/appearance.py`, `geometry.py`,
-`geometry_units.py`, `geometry_hook.mjs` and `geometry_loader.mjs` (PL4 in the
-[research roadmap](parallel-pagination-roadmap.md)).
+research prototype (PL4 in the [research roadmap](parallel-pagination-roadmap.md))
+used `examples/pagination/appearance.py` and `geometry.py` with a research
+hook and loader that have since been removed; the shipped hook path is
+`internal/appearance/assets`.
 
 ## Goal
 

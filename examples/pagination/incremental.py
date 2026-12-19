@@ -31,7 +31,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 
 SCHEMA = 2  # Unit identity and boundary contract version.
 WRAPPER = """#!/usr/bin/env bash
@@ -55,7 +54,7 @@ mv "$tmp/unit.pdf" "$output"
 """
 # Toolchain identity keys that affect unit output (not the harness revision).
 TOOLCHAIN = ("renderer", "viewer_sha256", "lock_sha256", "renderer_lock_sha256", "browser", "browser_sha256",
-             "fonts", "node", "launcher_sha256")
+             "fonts", "node")
 
 
 def digest(data):
@@ -282,60 +281,9 @@ def outcome(log):
     raise RuntimeError(f"unrecognized render-cache result in {log}")
 
 
-class SharedBrowser:
-    """One long-lived Chromium that unit builds attach to (``--browser-url``).
-
-    Launched with the pinned CLI's own headless build arguments by
-    ``browser_server.mjs``. Each build opens and closes its own browser
-    context, so units share the process but not pages, storage or cookies.
-    If the browser exits, ``ensure`` launches a new one on the same port.
-    """
-
-    def __init__(self, renderer_dir, executable, port, log):
-        self.args = ["node", str(Path(__file__).with_name("browser_server.mjs")), str(renderer_dir),
-                     str(executable), str(port)]
-        self.log, self.proc, self.url, self.launches = Path(log), None, None, 0
-
-    def start(self):
-        out = self.log.open("a")
-        self.proc = subprocess.Popen(self.args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=out,
-                                     text=True, start_new_session=True)
-        line = self.proc.stdout.readline().strip()
-        if not line.startswith("READY "):
-            self.stop()
-            raise RuntimeError(f"shared browser did not start, see {self.log}")
-        self.url, self.launches = line.split(" ", 1)[1], self.launches + 1
-        return self.url
-
-    def alive(self):
-        return self.proc is not None and self.proc.poll() is None
-
-    def ensure(self):
-        if not self.alive():
-            self.stop()
-            self.start()
-        return self.url
-
-    def stop(self):
-        if self.proc is None:
-            return
-        try:
-            self.proc.stdin.close()
-            self.proc.wait(timeout=30)
-        except (OSError, subprocess.TimeoutExpired):
-            os.killpg(self.proc.pid, 9)
-            self.proc.wait()
-        self.proc = None
-
-
-def toolchain(identity, renderer_dir, launcher=None):
-    """Toolchain identity of the selected renderer installation.
-
-    ``launcher`` is the shared-browser launcher script, or None when every
-    build launches its own browser.
-    """
+def toolchain(identity, renderer_dir):
+    """Toolchain identity of the selected renderer installation."""
     out = {k: identity.get(k) for k in TOOLCHAIN}
-    out["launcher_sha256"] = file_digest(launcher) if launcher else None
     lock = Path(renderer_dir) / "package-lock.json"
     out["renderer_lock_sha256"] = file_digest(lock) if lock.is_file() else None
     return out

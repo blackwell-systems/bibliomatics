@@ -117,16 +117,14 @@ PL4 profiling may run alongside PL1–PL3 once PL0 establishes the baseline. PL5
 
 **Upstream fix.** Vivliostyle fixed the same search in Core and Viewer 2.46.0 ([vivliostyle.js #2217](https://github.com/vivliostyle/vivliostyle.js/pull/2217), 2026-11-03), included in CLI 11.5.0 and later. On the same runner at 2,021 pages, CLI 11.6.1 (Core 2.47.2) renders the monolithic fixture in 116 s against 814 s for 11.3.3, and the spliced spine and assembled units remain equivalent on it ([results](../../examples/pagination/results/partition/README.md#renderer-upgrade-cli-1161)). Its output is not identical to 11.3.3 (sub-point crop box and small raster differences), so a consumer upgrade needs a fresh proof. Lesson: check upstream release notes before profiling a pinned dependency.
 
-**The patch.** The research patch `offset-walk` (`examples/pagination/renderer_patch.py`) rejects whole subtrees that end before the target offset. It made a 2,021-page monolithic render 5.9x faster (layout 7.8x), with output equivalent under every edition rule. See the [results](../../examples/pagination/results/partition/README.md).
+**The patch.** The research patch `offset-walk` (since removed from the repository) rejected whole subtrees that end before the target offset. It made a 2,021-page monolithic render 5.9x faster (layout 7.8x), with output equivalent under every edition rule. See the [results](../../examples/pagination/results/partition/README.md).
 
 Patch ledger:
 
-- **License.** Vivliostyle CLI 11.3.3, Core 2.45.1 and Viewer 2.45.1 declare AGPL-3.0 in their package metadata. The patch is applied only to the isolated research installation under `examples/pagination/node_modules`. It is not distributed or used by the Bibliomatics core, and its full text is recorded in the repository.
-- **Identity.** It applies only when the viewer bundle digest equals the pinned release (`fcc36dd4…`). The patched digest (`50d1e726…`) is recorded in every report.
-- **Rollback.** Reinstall the locked packages (`npm ci`), or omit `renderer_patch.py`. Nothing else depends on the patch.
-- **Compatibility.** It is verified only for Core and Viewer 2.45.1. Any renderer upgrade refuses to patch until the patch is re-derived from the new source and re-verified with `test_offset_walk.mjs` and the `patch` experiment.
-- **Upstream.** Already fixed upstream (Core 2.46.0); no submission is needed. The patch remains only as a research control for 11.3.3.
-- **Security updates.** A renderer security release takes precedence. The patch is then dropped or re-derived; it is never applied to an unverified bundle.
+- **License.** Vivliostyle CLI 11.3.3, Core 2.45.1 and Viewer 2.45.1 declare AGPL-3.0 in their package metadata. The patch was applied only to the isolated research installation under `examples/pagination/node_modules`. It was never distributed or used by the Bibliomatics core, and it has been removed from the repository.
+- **Identity.** It applied only when the viewer bundle digest equals the pinned release (`fcc36dd4…`). The patched digest (`50d1e726…`) is recorded in every report.
+- **Compatibility.** It was verified only for Core and Viewer 2.45.1.
+- **Upstream.** Already fixed upstream (Core 2.46.0); no submission was needed. The patch served only as a research control for 11.3.3 and has been removed.
 - **Production use.** Not recommended: upgrade to CLI 11.5.0 or later instead.
 
 ## Next steps

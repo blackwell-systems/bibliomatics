@@ -336,7 +336,7 @@ def image_map(html_a, html_b):
 def contract(primary, derived):
     """Check that two prepared theme directories share geometry; derive the transform.
 
-    Returns the transform for geometry_hook.mjs; raises Refused with the reason.
+    Returns the transform for the appearances hook; raises Refused with the reason.
     """
     a = substitute(parse((primary / "layout.css").read_text()))
     b = substitute(parse((derived / "layout.css").read_text()))

@@ -206,52 +206,6 @@ class Images(unittest.TestCase):
             appearance.image_size("p.gif", b"GIF89a")
 
 
-class Units(unittest.TestCase):
-    def test_wrapper_skips_measuring_renders(self):
-        import os
-        import subprocess
-        import geometry_units
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            script = geometry_units.wrapper(root, dict(report="pl4-run.json", derived=[]))
-            self.assertTrue(os.access(script, os.X_OK))
-            text = script.read_text()
-            self.assertIn('*-measure*) exec', text)
-            self.assertIn("PL4_SPEC=", text)
-            self.assertEqual(subprocess.run(["sh", "-n", str(script)]).returncode, 0)
-
-
-class ReusedAssembly(unittest.TestCase):
-    def graph(self, **changes):
-        from types import SimpleNamespace
-        objects = {
-            "trailer": {"value": {"/Root": "1 0 R", "/ID": ["b:00", "b:00"]}},
-            "obj:1 0 R": {"value": {"/Type": "/Catalog", "/Pages": "2 0 R"}},
-            "obj:3 0 R": {"stream": {"dict": {"/Length": 10, "/Filter": "/FlateDecode"}}},
-            "obj:4 0 R": {"value": {"/S": "/P", "/K": [0, 1], "/ID": "u:u3-node00000012"}},
-            "obj:5 0 R": {"value": {"/CreationDate": "u:D:20261218000000+00'00'"}},
-        }
-        for key, value in changes.items():
-            objects[key.replace("_", " ").replace("obj ", "obj:")] = value
-        return SimpleNamespace(header={"maxobjectid": 5}, objects=objects)
-
-    def test_only_streams_and_volatile_values_may_differ(self):
-        import geometry_units as gu
-        a = self.graph()
-        b = self.graph(**{"obj_3_0_R": {"stream": {"dict": {"/Length": 99, "/Filter": "/FlateDecode"}}},
-                          "obj_4_0_R": {"value": {"/S": "/P", "/K": [0, 1], "/ID": "u:u3-node00000099"}},
-                          "obj_5_0_R": {"value": {"/CreationDate": "u:D:20261219000000+00'00'"}}})
-        b.objects["trailer"] = {"value": {"/Root": "1 0 R", "/ID": ["b:11", "b:11"]}}
-        self.assertEqual(gu.stage_differences(a, b), [])
-        c = self.graph(**{"obj_4_0_R": {"value": {"/S": "/P", "/K": [0, 2], "/ID": "u:u3-node00000012"}}})
-        self.assertTrue(gu.stage_differences(a, c))  # A marked-content ID moved.
-        d = self.graph(**{"obj_3_0_R": {"stream": {"dict": {"/Length": 10, "/Filter": "/DCTDecode"}}}})
-        self.assertTrue(gu.stage_differences(a, d))
-        e = self.graph()
-        e.header = {"maxobjectid": 6}
-        self.assertTrue(gu.stage_differences(a, e))
-
-
 class Raster(unittest.TestCase):
     def test_ppm(self):
         with tempfile.TemporaryDirectory() as tmp:

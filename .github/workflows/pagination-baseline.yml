@@ -19,7 +19,7 @@ on:
       experiment:
         description: baseline (two themes) or partition (light layouts on one runner)
         type: choice
-        options: ['baseline', 'partition', 'profile', 'patch', 'batch', 'upgrade', 'incremental', 'stress', 'units-driver', 'units-appearances']
+        options: ['baseline', 'partition', 'profile', 'batch', 'upgrade', 'incremental', 'stress', 'units-driver', 'units-appearances']
         default: 'baseline'
       chapters:
         description: Partition fixture chapters (48 groups four per sector; scales above 16)
@@ -41,13 +41,8 @@ on:
         type: choice
         options: ['numbered', 'none']
         default: 'numbered'
-      renderer_patch:
-        description: Research renderer patch applied to the partition control and every candidate alike
-        type: choice
-        options: ['none', 'offset-walk']
-        default: 'none'
       fixture_design:
-        description: Opt-in fixture design for partition and patch (front-roman labels, paged footnotes or both)
+        description: Opt-in fixture design for partition (front-roman labels, paged footnotes or both)
         type: choice
         options: ['default', 'front-roman', 'paged-footnotes', 'both']
         default: 'default'
@@ -77,9 +72,9 @@ on:
         options: ['1', '2', '3', '4']
         default: '1'
       incremental_mode:
-        description: Incremental units (baseline; shared = one browser; overlay = shared plus start-independent units with a folio overlay; overlay-stable = overlay plus section-local index anchors)
+        description: Incremental units (baseline; overlay = start-independent units with a folio overlay; overlay-stable = overlay plus section-local index anchors)
         type: choice
-        options: ['baseline', 'shared', 'overlay', 'overlay-stable']
+        options: ['baseline', 'overlay', 'overlay-stable']
         default: 'baseline'
 
 permissions:
@@ -198,7 +193,6 @@ jobs:
       VARIANTS: ${{ inputs.variants }}
       PTHEME: ${{ inputs.partition_theme }}
       BLANKS: ${{ inputs.blank_folios }}
-      RPATCH: ${{ inputs.renderer_patch }}
       DESIGN: ${{ inputs.fixture_design }}
       TZ: UTC
       LC_ALL: C.UTF-8
@@ -239,10 +233,6 @@ jobs:
         run: |
           read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
           python3 -m unittest discover -s examples/pagination
-          if [ "$RPATCH" != "none" ]; then
-            node examples/pagination/test_offset_walk.mjs
-            python3 examples/pagination/renderer_patch.py "$RPATCH"
-          fi
           mkdir build/partition
           python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/partition/monolithic \
             --scale "$SCALE" --chapters "$CHAPTERS" --theme "$PTHEME" --blank-folios "$BLANKS" --repetitions 1 --layout monolithic "${design[@]}"
@@ -330,7 +320,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}-${{ env.RPATCH }}-${{ env.DESIGN }}
+          name: pl1-partition-${{ env.SCALE }}-${{ env.PTHEME }}-${{ env.BLANKS }}-${{ env.DESIGN }}
           if-no-files-found: error
           retention-days: 7
           path: build/partition/
@@ -402,92 +392,6 @@ jobs:
           retention-days: 7
           path: build/profile/
 
-  # Research-only renderer patch (examples/pagination/renderer_patch.py): the
-  # patched renderer must reproduce the unpatched monolithic PDF exactly.
-  patch:
-    if: github.event_name == 'workflow_dispatch' && inputs.experiment == 'patch'
-    runs-on: ubuntu-24.04
-    env:
-      SCALE: ${{ inputs.scale }}
-      CHAPTERS: ${{ inputs.chapters }}
-      DESIGN: ${{ inputs.fixture_design }}
-      TZ: UTC
-      LC_ALL: C.UTF-8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.4'
-          cache: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.23.5'
-      - name: Install public publishing tools and isolated PL0 renderer
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y poppler-utils qpdf fonts-dejavu-core fontconfig
-          gem install asciidoctor -v 2.0.23 --no-document --user-install
-          echo "$(ruby -r rubygems -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
-          npm --prefix examples/pagination ci --ignore-scripts --no-audit --no-fund
-          examples/pagination/node_modules/.bin/browsers install chrome@152.0.7977.75 --path "$RUNNER_TEMP/pl0"
-          chrome="$RUNNER_TEMP/pl0/chrome/linux-152.0.7977.75/chrome-linux64/chrome"
-          "$chrome" --version | grep -F '152.0.7977.75'
-          echo "CHROME=$chrome" >> "$GITHUB_ENV"
-          mkdir build
-          CGO_ENABLED=0 go build -trimpath -buildvcs=true -o build/bibliomatics ./cmd/bibliomatics
-      - name: Select the fixture design
-        run: |
-          case "$DESIGN" in
-            front-roman) flags="--page-labels front-roman" ;;
-            paged-footnotes) flags="--footnotes paged" ;;
-            both) flags="--page-labels front-roman --footnotes paged" ;;
-            *) flags="" ;;
-          esac
-          echo "DESIGN_FLAGS=$flags" >> "$GITHUB_ENV"
-      - name: Render the unpatched monolithic reference
-        run: |
-          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
-          python3 -m unittest discover -s examples/pagination
-          node examples/pagination/test_offset_walk.mjs
-          mkdir build/patch
-          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/patch/unpatched \
-            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic "${design[@]}"
-      - name: Apply the offset-walk patch and render against the reference
-        run: |
-          read -r -a design <<< "$DESIGN_FLAGS"  # Zero or more fixture design options.
-          python3 examples/pagination/renderer_patch.py offset-walk
-          status=0
-          variants="monolithic:part spine-spliced:chapter"
-          case "$DESIGN" in front-roman|both) variants="monolithic:part" ;; esac
-          for variant in $variants; do
-            layout=${variant%%:*}; split=${variant##*:}
-            python3 examples/pagination/benchmark.py --browser "$CHROME" --out "build/patch/patched-$layout-$split" \
-              --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout "$layout" --split "$split" "${design[@]}" \
-              --reference build/patch/unpatched/run0/book.pdf || status=1
-          done
-          exit "$status"
-      - name: Require exact equivalence with the unpatched renderer
-        if: always()
-        run: |
-          for out in build/patch/*/report.json; do
-            jq -c '{out: input_filename, layout, viewer: .identity.viewer_sha256[0:12], equivalent, pages: .runs[0].pages,
-              render: [.runs[0].stages[] | select(.stage | startswith("render")) | {stage, seconds,
-                layout: .phase_seconds.layout}], findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
-          done
-          required="build/patch/patched-monolithic-part/report.json build/patch/patched-spine-spliced-chapter/report.json"
-          case "$DESIGN" in front-roman|both) required="build/patch/patched-monolithic-part/report.json" ;; esac
-          # shellcheck disable=SC2086
-          jq -e '.equivalent' $required
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pl-patch-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.DESIGN }}
-          if-no-files-found: error
-          retention-days: 7
-          path: build/patch/
-
   # Upgrade measurement: CLI 11.6.1 (Core and Viewer 2.47.2) includes the
   # upstream page-start fix. Each 11.6.1 candidate must match the 11.6.1
   # monolithic reference; the cross-version comparison is diagnostic only.
@@ -549,14 +453,6 @@ jobs:
             --layout units-assembled --split part --schedule pipelined --workers 2 \
             --reference build/upgrade/v11.6.1-monolithic/run0/book.pdf || status=1
           exit "$status"
-      - name: Render 11.3.3 with the offset-walk patch against the unpatched reference
-        if: success() || failure()
-        run: |
-          node examples/pagination/test_offset_walk.mjs
-          python3 examples/pagination/renderer_patch.py offset-walk
-          python3 examples/pagination/benchmark.py --browser "$CHROME" --out build/upgrade/v11.3.3-patched \
-            --scale "$SCALE" --chapters "$CHAPTERS" --theme light --repetitions 1 --layout monolithic \
-            --reference build/upgrade/v11.3.3-unpatched/run0/book.pdf
       - name: Summarize and require same-version equivalence
         if: always()
         run: |
@@ -566,7 +462,7 @@ jobs:
                 layout: .phase_seconds.layout}], findings: [.runs[0].control.findings[]? | {rule, page, pages, count}]}' "$out"
           done
           jq -e '.equivalent' build/upgrade/v11.6.1-spine-spliced-chapter/report.json \
-            build/upgrade/v11.6.1-assembled-pipelined-w2/report.json build/upgrade/v11.3.3-patched/report.json
+            build/upgrade/v11.6.1-assembled-pipelined-w2/report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -583,7 +479,6 @@ jobs:
     env:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
-      RPATCH: ${{ inputs.renderer_patch }}
       TZ: UTC
       LC_ALL: C.UTF-8
     steps:
@@ -613,10 +508,6 @@ jobs:
       - name: Run the multi-theme batch scenarios
         run: |
           python3 -m unittest discover -s examples/pagination
-          if [ "$RPATCH" != "none" ]; then
-            node examples/pagination/test_offset_walk.mjs
-            python3 examples/pagination/renderer_patch.py "$RPATCH"
-          fi
           python3 examples/render-batch/pagination-batch.py --tool build/bibliomatics \
             --cli examples/pagination/node_modules/.bin/vivliostyle --browser "$CHROME" \
             --out build/batch --scale "$SCALE" --chapters "$CHAPTERS" --themes light,dark,wide --workers 2,3
@@ -630,7 +521,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: batch-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RPATCH }}
+          name: batch-${{ env.SCALE }}-${{ env.CHAPTERS }}
           if-no-files-found: error
           retention-days: 7
           path: |
@@ -647,7 +538,6 @@ jobs:
     env:
       SCALE: ${{ inputs.scale }}
       CHAPTERS: ${{ inputs.chapters }}
-      RPATCH: ${{ inputs.renderer_patch }}
       RENDERER: ${{ inputs.renderer }}
       MODE: ${{ inputs.incremental_mode }}
       USPLIT: ${{ inputs.unit_split }}
@@ -667,18 +557,14 @@ jobs:
           node-version: '22.23.5'
       - name: Install public publishing tools and the pinned renderer
         run: |
-          if [ "$RPATCH" != "none" ] && [ "$RENDERER" != "11.3.3" ]; then
-            echo "::error::the offset-walk patch applies only to renderer 11.3.3"; exit 1
-          fi
           # Fixture flags apply to the control and every candidate; unit flags to unit runs only.
           case "$MODE" in
-            shared) unit="--unit-browser shared"; fixture="" ;;
-            overlay) unit="--unit-browser shared --unit-folios overlay"; fixture="" ;;
-            overlay-stable) unit="--unit-browser shared --unit-folios overlay"; fixture="--stable-index-ids" ;;
+            overlay) unit="--unit-folios overlay"; fixture="" ;;
+            overlay-stable) unit="--unit-folios overlay"; fixture="--stable-index-ids" ;;
             *) unit=""; fixture="" ;;
           esac
           if [ -n "$unit" ] && [ "$RENDERER" != "11.6.1" ]; then
-            echo "::error::a shared browser needs renderer 11.6.1 (--browser-url)"; exit 1
+            echo "::error::the overlay modes need renderer 11.6.1"; exit 1
           fi
           { echo "UNIT_FLAGS=$unit"; echo "FIXTURE_FLAGS=$fixture"; } >> "$GITHUB_ENV"
           sudo apt-get update
@@ -698,10 +584,6 @@ jobs:
       - name: Render the unedited monolithic control and cold units into a new cache
         run: |
           python3 -m unittest discover -s examples/pagination
-          if [ "$RPATCH" != "none" ]; then
-            node examples/pagination/test_offset_walk.mjs
-            python3 examples/pagination/renderer_patch.py "$RPATCH"
-          fi
           mkdir build/incremental
           read -r -a fixture <<< "$FIXTURE_FLAGS"
           read -r -a unit <<< "$UNIT_FLAGS"
@@ -763,7 +645,7 @@ jobs:
           kill -TERM "$pid" 2>/dev/null || true
           wait "$pid" || true
           # Verification only: nothing it started may still run.
-          if pgrep -af -- "$CHROME" || pgrep -af -- "render-cache --root $root" || pgrep -af -- browser_server.mjs; then
+          if pgrep -af -- "$CHROME" || pgrep -af -- "render-cache --root $root" ; then
             echo "::error::processes survived the interrupt"; exit 1
           fi
           find "$root/units" -name final.pdf -newer build/incremental/resume.marker | sort | tee build/incremental/interrupted.txt
@@ -784,7 +666,7 @@ jobs:
             --unit-cache build/incremental/cache-timeout --unit-timeout 1 || status=$?
           test "$status" != 0
           jq -e '.passed == false and .processes.remaining == []' build/incremental/timeout/report.json
-          if pgrep -af -- "$CHROME" || pgrep -af -- browser_server.mjs; then
+          if pgrep -af -- "$CHROME" ; then
             echo "::error::processes survived the timeout"; exit 1
           fi
       - name: Summarize and require equivalence and dependency-correct reuse
@@ -834,7 +716,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pl3-incremental-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RENDERER }}-${{ env.RPATCH }}-${{ env.MODE }}-${{ env.USPLIT }}
+          name: pl3-incremental-${{ env.SCALE }}-${{ env.CHAPTERS }}-${{ env.RENDERER }}-${{ env.MODE }}-${{ env.USPLIT }}
           if-no-files-found: error
           retention-days: 7
           path: |
@@ -895,7 +777,7 @@ jobs:
           mkdir build/stress
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer 11.6.1 --xrefs pages --stable-index-ids "$@"; }
-          units=(--layout units-assembled --split part --workers "$WORKERS" --unit-browser shared --unit-folios overlay)
+          units=(--layout units-assembled --split part --workers "$WORKERS" --unit-folios overlay)
           bench --out build/stress/base-monolithic --layout monolithic
           bench --out build/stress/cold "${units[@]}" --unit-cache build/stress/cache-cold \
             --reference build/stress/base-monolithic/run0/book.pdf
@@ -906,7 +788,7 @@ jobs:
         run: |
           bench() { python3 examples/pagination/benchmark.py --browser "$CHROME" --scale "$SCALE" --chapters "$CHAPTERS" \
             --theme light --repetitions 1 --renderer 11.6.1 --xrefs pages --stable-index-ids "$@"; }
-          units=(--layout units-assembled --split part --workers "$WORKERS" --unit-browser shared --unit-folios overlay)
+          units=(--layout units-assembled --split part --workers "$WORKERS" --unit-folios overlay)
           # The digits edit pushes the probes' target across the next power of ten from its actual page.
           target=$(cd examples/pagination && python3 -c "import xrefs; from fixture import SHAPES; print(xrefs.shape($CHAPTERS, SHAPES[$CHAPTERS])[1])")
           page=$(pdfinfo -dests build/stress/base-monolithic/run0/book.pdf | awk -v a=":0023unit-$target\"" 'index($0, a) {print $1; exit}')

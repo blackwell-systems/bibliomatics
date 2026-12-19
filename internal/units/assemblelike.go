@@ -10,8 +10,8 @@ import (
 	"sync"
 )
 
-// The PL4 assembly reuse (ported from examples/pagination/geometry_units.py
-// assemble_like): appearances printed from one layout per unit have the same
+// The PL4 assembly reuse (first prototyped in the PL4 research units runner,
+// since removed): appearances printed from one layout per unit have the same
 // object graph after concatenation, differing only in what the content
 // streams draw, so the primary assembly's recorded rewrite (destinations,
 // links, outline, merged structure tree, parent-tree keys) applies to a

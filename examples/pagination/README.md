@@ -287,12 +287,8 @@ The overlay supports continuous decimal folios on every page only
 (`--page-labels decimal`, `--blank-folios numbered`). The contents and index
 still render again whenever a page number they print changes.
 
-`--unit-browser shared` (renderer 11.6.1) starts one long-lived Chromium with
-the CLI's own headless build arguments (`browser_server.mjs`; a test checks
-them against the installed CLI source) and passes `--browser-url` to every
-unit build. Each build opens and closes its own browser context. If the
-browser exits it is launched again on the same DevTools port and the unit is
-rendered once more. The launcher's digest is part of every unit identity.
+Every unit build launches its own browser. (An earlier shared-browser
+launcher measured no gain and has been removed; see the results.)
 
 `--stable-index-ids` (control and candidate alike, `stableids.py`) renames each
 index occurrence anchor after its owning section and its ordinal within that
@@ -343,11 +339,10 @@ of the edited fixture, the damaged-entry recovery, and the style edit
 interrupted after its first unit is published and then resumed. Every run must
 be equivalent; `length` must render only the edited unit, `style` must reuse
 nothing, recovery must render exactly the damaged finals and the resumed run
-must reuse at least one unit. The `renderer` input selects 11.3.3 or 11.6.1;
-`renderer_patch` applies to 11.3.3 only. `incremental_mode` selects `baseline`,
-`shared` (one browser), `overlay` (shared plus folio overlay) or
+must reuse at least one unit. The `renderer` input selects 11.3.3 or 11.6.1.
+`incremental_mode` selects `baseline`, `overlay` (folio overlay) or
 `overlay-stable` (overlay plus stable index anchors; 11.6.1 only for the last
-three), and `unit_split` selects part or chapter units. The overlay modes also
+two), and `unit_split` selects part or chapter units. The overlay modes also
 require every body unit after the edit to be reused for `grow`, `parity` and
 `anchor` (and `index` with stable anchors). The interrupt signals only the
 benchmark; a further run with a one-second unit timeout must fail; and in
@@ -424,20 +419,12 @@ renderer time to `getElementOffset`, `getFirstInFlowElementAtOrAfter` and the
 style checks they call (Core 2.45.1 `xml-doc.ts:80`, `ops.ts:1280`). The search
 for the first block at or after a page's start offset uses a TreeWalker whose
 filter descends into every earlier element, so each page visits everything
-before it. `renderer_patch.py offset-walk` rejects a whole subtree when the
+before it. A research patch, `offset-walk`, rejected a whole subtree when the
 element after it starts at or before the target offset, which cannot change
-the element found because offsets increase in document order.
-`test_offset_walk.mjs` checks the exact patched filter against the original
-on random documents with the renderer's own DOM implementation, and fails on a
-deliberately wrong variant. The workflow's `patch` experiment renders an
-unpatched monolithic reference, applies the patch, and requires the patched
-monolithic and spliced spine renders to be exactly equivalent to it.
-
-Vivliostyle is AGPL-3.0. The patch applies only to the isolated research
-installation under `node_modules`, only when the bundle digest matches the
-pinned 2.45.1 viewer, is recorded here in full, and is not distributed or used
-by the Bibliomatics core. Any production use needs an upstream change or an
-explicit decision about a maintained patch.
+the element found because offsets increase in document order, and the
+patched renders were exactly equivalent to unpatched ones (see the results).
+Vivliostyle fixed the same search upstream in Core 2.46.0 (CLI 11.5.0 and
+later), and the patch has been removed from the repository.
 
 ## Local smoke measurement
 

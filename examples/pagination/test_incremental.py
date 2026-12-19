@@ -405,23 +405,6 @@ class FolioOverlay(unittest.TestCase):
             self.assertEqual(pages.strip(), "3")
 
 
-class SharedBrowserLaunch(unittest.TestCase):
-    CLI = HERE / "renderers/11.6.1/node_modules/@vivliostyle/cli/dist"
-
-    @unittest.skipUnless(CLI.is_dir(), "renderer 11.6.1 is not installed")
-    def test_arguments_match_the_cli(self):
-        source = "".join(p.read_text() for p in self.CLI.glob("server-*.js"))
-        launcher = (HERE / "browser_server.mjs").read_text()
-        block = launcher[launcher.index("CLI_ARGS = [") + len("CLI_ARGS = ["):launcher.index("];")]
-        for arg in json.loads("[" + block.strip().rstrip(",") + "]"):
-            self.assertIn(json.dumps(arg), source)
-        for arg in ("--no-sandbox", "--hide-scrollbars", "--mute-audio", "--disable-web-security",
-                    "--force-device-scale-factor=1", "--lang=en", "--no-startup-window",
-                    "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"):
-            self.assertIn(json.dumps(arg), source)
-            self.assertIn(json.dumps(arg), launcher)
-
-
 @unittest.skipUnless(Path("/proc").is_dir(), "Linux process ancestry is required")
 class ProcessOwnership(unittest.TestCase):
     def test_detached_orphans_are_found_and_stopped(self):

@@ -7,7 +7,7 @@ This is a pre-release development checkpoint, not release approval. For earlier 
 For [parallel pagination #51](https://github.com/blackwell-systems/bibliomatics/issues/51), start with the [agent handoff](docs/architecture/parallel-pagination-handoff.md) and the [measurements](examples/pagination/results/partition/README.md).
 
 - **Root cause found.** Profiling showed that renderer layout is quadratic in document length because of one offset search in Vivliostyle Core.
-- **Research patch.** The `offset-walk` patch (research only, digest-checked, AGPL ledger in the [roadmap](docs/architecture/parallel-pagination-roadmap.md#findings-to-date-and-patch-ledger)) cut a 2,021-page monolithic render from 816 s to 139 s, with output equivalent under every edition rule ([run 50061441994](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061441994)).
+- **Research patch.** The `offset-walk` patch (research only, digest-checked, since removed from the repository, AGPL ledger in the [roadmap](docs/architecture/parallel-pagination-roadmap.md#findings-to-date-and-patch-ledger)) cut a 2,021-page monolithic render from 816 s to 139 s, with output equivalent under every edition rule ([run 50061441994](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061441994)).
 - **Partitioning.** Spine partitioning with reconciliation or splicing is equivalent through 2,021 pages.
 - **Assembled units.** Equivalent at 2,013 pages: 223 s against 872 s unpatched, and 59 s against 96 s with the patch.
 - **PL0 controls.** Front-matter roman labels and paged footnotes pass in light and dark. Spine layouts refuse uncounted front matter.

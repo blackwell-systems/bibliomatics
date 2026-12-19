@@ -18,6 +18,8 @@ for seven days; the linked runs hold the reports.
 
 ## Renderer patch (offset-walk)
 
+The research patch, the shared-browser launcher and the PL4 research units runner measured here have since been removed from the repository; the measurements stand as recorded.
+
 | Pages | Run | Unpatched monolithic (s) | Patched monolithic (s) | Layout (s) | Equivalent |
 | ---: | --- | ---: | ---: | ---: | --- |
 | 515 (48 ch.) | [50061415316](https://github.com/blackwell-systems/bibliomatics/actions/runs/50061415316) | 41.2 | 15.0 | 36.9 to 10.9 | yes, every edition rule |

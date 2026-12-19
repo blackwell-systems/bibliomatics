@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Research tooling removed: the `offset-walk` renderer patch and its test, the PL4 research hook, loader and units runner (and the `pagination-geometry` workflow), and the PL3 shared-browser launcher (`--unit-browser shared`; the overlay and stress experiments now launch a browser per unit). The origin and snap probes use the appearances hook path's loader (`internal/appearance/assets/loader.mjs`).
 - A top-level `NOTICE` (shipped as `NOTICE.txt` in release archives, packages and the CLI image) attributes the renderer driver's default Chrome switches to puppeteer-core (Apache-2.0); the driver's remaining switches are documented as the reference renderer's observed command line.
 - #51 renderer driver: the page measurement and table of contents scripts and the PDF post-processing (page boundaries, document information, catalog entries and outline) are a new implementation expressed in terms of the viewer's public API and ISO 32000-1. Output is unchanged. The driver's result reports page sizes in points as `width`, `height`, `bleed_inset`, `bleed` and `rotation`.
 - CLI container image: the Debian base image is pinned by digest and Poppler, qpdf and ca-certificates by exact version from a dated `snapshot.debian.org` archive; the image carries `THIRD-PARTY-NOTICES.txt` and a build-generated `THIRD-PARTY-PACKAGES.txt` (every Debian package with its version, source package and license) under `/usr/share/doc/bibliomatics`, and its `org.opencontainers.image.licenses` label now covers the Debian packages it ships.
@@ -43,7 +44,7 @@
   - a 48-chapter fixture shape;
   - an unnumbered-blank design option;
   - DevTools CPU profiling;
-  - a research-only, digest-checked `offset-walk` renderer patch, with a property test and an exact-equivalence experiment.
+  - an exact-equivalence experiment with a research-only, digest-checked `offset-walk` renderer patch (since removed; CLI 11.5.0 and later include the upstream fix).
 
   [Measurements](examples/pagination/results/partition/README.md) are recorded. Production rendering, pins and the core are unchanged.
 
