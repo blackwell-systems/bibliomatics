@@ -265,6 +265,8 @@ See the [roadmap](ROADMAP.md) for exact scope and outstanding gates, the [releas
 
 Contributors: [CONTRIBUTING](CONTRIBUTING.md), [architecture](docs/architecture/README.md), [handoff](HANDOFF.md), [changelog](CHANGELOG.md).
 
+How rendering shortcuts are checked: the [rendering and verification pipeline](docs/architecture/architecture.md#rendering-and-verification-pipeline) diagrams show where each one fails closed and where it is compared with an independent render.
+
 ## License
 
 [Apache License, Version 2.0](LICENSE). Public examples and tests use self-contained synthetic manuscripts.
