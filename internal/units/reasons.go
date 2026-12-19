@@ -107,8 +107,10 @@ func textSHA(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// inputsSHA digests the shared inputs every unit depends on, by path and content.
-func inputsSHA(root string, paths []string) (string, error) {
+// inputsSHA digests the shared inputs every unit depends on, by path and
+// content, and the optional ones (style sheet resources) by path and content
+// or as absent; with no optional input the digest is the required one's.
+func inputsSHA(root string, paths []string, optional ...string) (string, error) {
 	sorted := append([]string{}, paths...)
 	sort.Strings(sorted)
 	h := sha256.New()
@@ -118,6 +120,19 @@ func inputsSHA(root string, paths []string) (string, error) {
 			return "", err
 		}
 		fmt.Fprintf(h, "%s\x00%s\n", p, sum)
+	}
+	opt := append([]string{}, optional...)
+	sort.Strings(opt)
+	for _, p := range opt {
+		sum := "absent"
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); err == nil {
+			if sum, err = fileSHA(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+				return "", err
+			}
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		fmt.Fprintf(h, "optional %s\x00%s\n", p, sum)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

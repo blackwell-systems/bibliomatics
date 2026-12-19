@@ -44,6 +44,7 @@ func loadEditionSource(c *Config) (*editionSource, error) {
 // render identity.
 type keyInputs struct {
 	common                []string // book-relative shared inputs, sorted
+	sheetRes              *sheetResources
 	viewerSHA, browserSHA string
 	aset                  *appearanceSet
 	identity              string
@@ -83,8 +84,15 @@ func readKeyInputs(c *Config, rc *RenderConfig, src *editionSource) (*keyInputs,
 		common = append(common, a)
 	}
 	sort.Strings(common)
-	k := &keyInputs{common: common}
-	var err error
+	var sheetPaths []string
+	for _, s := range doc.Sheets {
+		sheetPaths = append(sheetPaths, s.Path)
+	}
+	res, err := readSheetResources(root, sheetPaths, common)
+	if err != nil {
+		return nil, fmt.Errorf("style sheet resources: %w", err)
+	}
+	k := &keyInputs{common: common, sheetRes: res}
 	if k.viewerSHA, err = fileSHA(filepath.Join(rc.ViewerLib, "js", "vivliostyle-viewer.js")); err != nil {
 		return nil, fmt.Errorf("viewer: %w", err)
 	}
@@ -92,6 +100,10 @@ func readKeyInputs(c *Config, rc *RenderConfig, src *editionSource) (*keyInputs,
 		return nil, fmt.Errorf("browser: %w", err)
 	}
 	k.identity = fmt.Sprintf("units/2 driver=D0 viewer=%s browser=%s", k.viewerSHA, k.browserSHA)
+	if len(res.unresolved) > 0 {
+		// References no input follows still key every render.
+		k.identity += fmt.Sprintf(" unresolved=%q", res.unresolved)
+	}
 	// With appearances, the role contract runs once on the whole editions,
 	// and its appearance set is part of every render's identity.
 	if c.Appearances != nil {
@@ -109,7 +121,7 @@ type editionKeyFor struct {
 }
 
 func computeEditionKey(c *Config, rc *RenderConfig, src *editionSource, k *keyInputs) (*editionKeyFor, error) {
-	inputs, err := inputsSHA(string(src.root), k.common)
+	inputs, err := inputsSHA(string(src.root), k.common, k.sheetRes.optional...)
 	if err != nil {
 		return nil, err
 	}

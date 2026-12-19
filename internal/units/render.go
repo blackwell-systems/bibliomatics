@@ -162,6 +162,11 @@ type Manifest struct {
 	// CheckScopes what each output's checks covered.
 	CheckScope  string             `json:"check_scope,omitempty"`
 	CheckScopes []CheckScopeRecord `json:"check_scopes,omitempty"`
+	// UnresolvedResources lists the style sheet references ("sheet:
+	// reference") that are not followed as inputs (another scheme, a
+	// root-relative path or one outside the book root); they are part of
+	// every unit render's identity.
+	UnresolvedResources []string `json:"unresolved_resources,omitempty"`
 	// UnitFacts counts unit PDF inspections answered from the facts record
 	// beside the render ("reused") and read from the PDF ("derived").
 	UnitFacts  map[string]int    `json:"unit_facts,omitempty"`
@@ -574,6 +579,13 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		}
 	}
 	common, identity, aset := kin.common, kin.identity, kin.aset
+	var optional []string // style sheet resources, present or absent
+	if len(kin.sheetRes.optional) > 0 {
+		optional = kin.sheetRes.optional
+	}
+	if len(kin.sheetRes.unresolved) > 0 {
+		m.UnresolvedResources = kin.sheetRes.unresolved
+	}
 	m.Toolchain["viewer_sha256"], m.Toolchain["browser_sha256"], m.Toolchain["driver"] = kin.viewerSHA, kin.browserSHA, "D0"
 	if aset != nil {
 		m.Gates["roles"] = "passed"
@@ -763,7 +775,7 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				return nil, err
 			}
 			plan.Stages = append(plan.Stages, cache.BatchStage{ID: j.id, Class: "tabs",
-				Inputs: append(append([]string{rel}, common...), j.extra...), Output: filepath.ToSlash(filepath.Join(cacheRel, names[k])),
+				Inputs: append(append([]string{rel}, common...), j.extra...), OptionalInputs: optional, Output: filepath.ToSlash(filepath.Join(cacheRel, names[k])),
 				Command: []string{"bibliomatics-units-driver", "port=" + strconv.Itoa(session.port), "{output}"}, Identity: identity,
 				Produce: func(ctx context.Context, output string) error {
 					b, srv, done, err := session.acquire()
