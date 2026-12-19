@@ -396,8 +396,9 @@ and fails closed on a destination without a measured target (see
 into the printed document (an A5 edition's first 2,639 pages, about 2,360
 pages of 9.25 in); `units render` refuses an edition with a named
 destination on a later page ("beyond the ... px the destination offset law
-was measured to") instead of writing a view that may differ, and such an
-edition is rendered monolithically.
+was measured to") instead of writing a view that may differ; the build
+fails (no automatic monolithic fallback), so render such an edition as one
+document.
 The manifest's assembly report records the destinations checked and
 adjusted. Beside each unit
 render, a facts record (`.facts.json`: page count and named-destination

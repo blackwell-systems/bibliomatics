@@ -683,8 +683,9 @@ adjusted.
 does not hold from 2^21 px: in a 2,684-page A5 edition (the `digits` edit
 at 2,000 pages), Chrome added no offset on pages past 2^21 px where the
 law gives 1 px. Assembly therefore refuses a destination on a page whose
-origin k * P is at or beyond 2^21 px; such an edition is rendered
-monolithically until the offset is measured there.
+origin k * P is at or beyond 2^21 px; the build fails (there is no
+automatic monolithic fallback for it), and such an edition is rendered as
+one document until the offset is measured there.
 
 **Fidelity gate.** The units acceptance applies an independent copy of the
 law (`examples/pagination/viewlaw.py`) to every destination of each
