@@ -41,6 +41,9 @@ type AssemblyReport struct {
 	Tagged       bool           `json:"tagged"`
 	Structure    *MergeReport   `json:"structure,omitempty"`
 	Views        *ViewReport    `json:"views,omitempty"`
+	// UnitGraphs counts unit graphs read from the graph cache ("reused")
+	// and with qpdf ("read").
+	UnitGraphs map[string]int `json:"unit_graphs,omitempty"`
 	// Seconds records when each step ended, since the assembly started:
 	// unit graphs read, pages concatenated, stage read, structure merged,
 	// rewrite prepared, rewrite applied (with any overlay) and checked.
@@ -138,18 +141,27 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 	step := func(k string) { seconds[k] = time.Since(began).Seconds() }
 	graphs := make([]*graph, len(units))
 	errs := make([]error, len(units))
+	hits := make([]bool, len(units))
 	var wg sync.WaitGroup
 	for i, u := range units {
 		wg.Add(1)
 		go func(i int, pdf string) {
 			defer wg.Done()
-			graphs[i], errs[i] = loadGraph(pdf)
+			graphs[i], hits[i], errs[i] = unitGraph(pdf)
 		}(i, u.PDF)
 	}
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
 			return nil, err
+		}
+	}
+	unitGraphs := map[string]int{"reused": 0, "read": 0}
+	for _, h := range hits {
+		if h {
+			unitGraphs["reused"]++
+		} else {
+			unitGraphs["read"]++
 		}
 	}
 	step("read_units")
@@ -298,7 +310,7 @@ func assemble(units []AssemblyUnit, out, documentURL, work string, check bool, p
 	if len(merged.pages) != total {
 		return nil, fmt.Errorf("concatenated page count differs from the kept pages")
 	}
-	report := &AssemblyReport{Pages: total, Starts: first, Destinations: len(names), Views: views,
+	report := &AssemblyReport{Pages: total, Starts: first, Destinations: len(names), Views: views, UnitGraphs: unitGraphs,
 		Links: map[string]int{"renamed": 0, "cross_unit": 0, "external": 0}, Tagged: tagged > 0, Seconds: seconds}
 	changed := map[string]any{}
 	next := merged.maxObject() + 1

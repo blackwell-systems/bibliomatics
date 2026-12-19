@@ -180,7 +180,7 @@ func renderReasons(prior *buildState, current *buildState, name string) []string
 
 // cacheEntry matches the render cache entries a units build writes, with
 // their cache metadata and lock files.
-var cacheEntry = regexp.MustCompile(`^(unit|probe|folios)-[0-9a-z-]+(\.set\.json|(\.[A-Za-z][A-Za-z0-9_-]*)*\.pdf)(\.cache\.json|\.cache\.lock|\.pages\.json|\.sha256)?$`)
+var cacheEntry = regexp.MustCompile(`^(unit|probe|folios)-[0-9a-z-]+(\.set\.json|(\.[A-Za-z][A-Za-z0-9_-]*)*\.pdf)(\.cache\.json|\.cache\.lock|\.pages\.json|\.facts\.json|\.graph\.json|\.sha256)?$`)
 
 // pruneCache removes the unit, probe and folio renders in dir (with their
 // cache metadata and lock files) that the build did not use, so the cache

@@ -1413,6 +1413,11 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		_ = publishOutputs(partials, outs, err)
 		return nil, err
 	}
+	for _, name := range names {
+		for i := 0; i < count; i++ {
+			used[filepath.Base(graphPath(pick(finals[i], name).pdf))] = true
+		}
+	}
 	for ai, a := range built {
 		used[filepath.Base(a.sheet.PDF)] = true
 		used[filepath.Base(artifactsPath(a.sheet.PDF))] = true

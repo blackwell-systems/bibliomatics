@@ -405,7 +405,11 @@ render, a facts record (`.facts.json`: page count and named-destination
 pages) is keyed by the PDF's SHA-256, the qpdf version and its schema;
 reconciliation reads an unchanged unit from it instead of from the PDF, and
 derives it again on any mismatch (`unit_facts` in the manifest counts
-both). When nothing the
+both). Assembly likewise keeps each unit render's qpdf object graph beside
+it (`.graph.json`, keyed by the PDF's SHA-256, the qpdf version, its schema
+and the `bibliomatics` executable's SHA-256) and reads an unchanged unit
+from it; the assembly report's `unit_graphs` counts reused and read
+graphs, and a passing build prunes records of renders it no longer uses. When nothing the
 output depends on changed since the last passing build (the unit render
 identity and shared inputs, the configuration, the converted edition, the
 output path, the `bibliomatics` executable and qpdf) and the output and every
