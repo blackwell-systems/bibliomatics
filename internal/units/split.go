@@ -264,6 +264,18 @@ func carry(c *Config, idx cascadeIndex, source string, texts []string, cuts []in
 // elements and the text around them are untouched, so every destination
 // keeps the position and page it has in the edition.
 func exposureLinks(text string, anchors map[string]bool) (string, error) {
+	if len(anchors) == 0 {
+		return "", nil
+	}
+	// One pass over the start tags collects every id attribute, instead of
+	// one regular expression per anchor (which dominated the split of a
+	// large edition).
+	ids := map[string]bool{}
+	for _, tag := range startTag.FindAllString(text, -1) {
+		for _, m := range idAttr.FindAllStringSubmatch(tag, -1) {
+			ids[m[1]] = true
+		}
+	}
 	var names []string
 	for a := range anchors {
 		names = append(names, a)
@@ -271,14 +283,19 @@ func exposureLinks(text string, anchors map[string]bool) (string, error) {
 	sort.Strings(names)
 	var b strings.Builder
 	for _, anchor := range names {
-		re := regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9]*\b[^>]*\sid="` + regexp.QuoteMeta(anchor) + `"[^>]*>`)
-		if !re.MatchString(text) {
+		if !ids[anchor] {
 			return "", fmt.Errorf("anchor %s not found", anchor)
 		}
 		b.WriteString(`<a class="tbk-unit-target" href="#` + html.EscapeString(anchor) + `" aria-hidden="true" tabindex="-1"></a>`)
 	}
 	return b.String(), nil
 }
+
+var (
+	// An element start tag, and an id attribute inside one (exposureLinks).
+	startTag = regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9]*\b[^>]*>`)
+	idAttr   = regexp.MustCompile(`\sid="([^"]*)"`)
+)
 
 // pages looks up a target's page in a map or the placeholder.
 func pageOf(pages map[string]int, anchor string) (int, bool) {
