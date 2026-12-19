@@ -426,7 +426,10 @@ output depends on changed since the last passing build (the unit render
 identity and shared inputs, the configuration, the converted edition, the
 output path, the `bibliomatics` executable and qpdf) and the output and every
 recorded unit and folio render are unchanged, the build reuses that output
-and manifest without rendering or assembling (`reused`). With an
+and manifest without rendering or assembling (`reused`). This decision is
+taken first, before the unit contract check and the split, from the inputs
+alone; the manifest then records `seconds.reuse_early`. When any input cannot
+be read or anything differs, the full path runs and decides again. With an
 `appearances` section (`derive: "roles"`, `primary`, and `appearances` of
 `name`, `entry`, `output`; the primary's entry is the configuration's entry
 and `render.output` is not used), the PL4 role contract runs once on the

@@ -465,6 +465,14 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		Gates: map[string]string{}, Seconds: map[string]float64{}}
 	begin := time.Now()
 	lap := func(name string) { m.Seconds[name] = time.Since(begin).Seconds() }
+	// An unchanged edition is reused before the contract check and the split.
+	reused, early := earlyReuse(c, &rc)
+	if reused != nil {
+		m = reused
+		lap("reuse_early")
+		lap("total")
+		return m, writeManifest(manifestPath, m, nil)
+	}
 	report, err := Check(c)
 	if err != nil {
 		return nil, err
@@ -474,15 +482,13 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		return m, writeManifest(manifestPath, m, fmt.Errorf("unit contract refused: %s", report.Refusals[0].Detail))
 	}
 	m.Gates["contract"] = "passed"
-	root, err := workspace.Open(c.base)
-	if err != nil {
-		return nil, err
+	src := early.src
+	if src == nil {
+		if src, err = loadEditionSource(c); err != nil {
+			return nil, err
+		}
 	}
-	entry := c.Path(c.Entry)
-	doc, err := appearance.Load(entry)
-	if err != nil {
-		return nil, err
-	}
+	root, entry, doc := src.root, src.entry, src.doc
 	var sheets []sheetRules
 	for _, s := range doc.Sheets {
 		rules, err := appearance.ParseCSS(s.Text)
@@ -557,51 +563,21 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	withSheet := func(text, sheet string) string {
 		return strings.Replace(text, "</head>", `<link rel="stylesheet" href="./`+sheet+`">`+"\n</head>", 1)
 	}
-	// Inputs every unit depends on besides its own HTML.
-	common := []string{}
-	for _, s := range doc.Sheets {
-		rel, err := root.Relative(s.Path)
-		if err != nil {
+	kin := early.key
+	if kin == nil {
+		if kin, err = readKeyInputs(c, &rc, src); err != nil {
+			if roles, ok := err.(rolesError); ok {
+				m.Gates["roles"] = "refused: " + roles.err.Error()
+				return m, writeManifest(manifestPath, m, roles.err)
+			}
 			return nil, err
 		}
-		common = append(common, rel)
 	}
-	// Local sources of real start tags, read with the appearances contract's
-	// HTML scanner (escaped markup in listings and raw text load nothing).
-	assets := map[string]bool{}
-	for _, src := range appearance.SrcValues(doc.HTML) {
-		if src == "" || strings.ContainsAny(src, "#?:") {
-			continue
-		}
-		if p, err := root.Relative(filepath.Join(dir, filepath.FromSlash(path.Clean(src)))); err == nil {
-			assets[p] = true
-		}
-	}
-	for a := range assets {
-		common = append(common, a)
-	}
-	sort.Strings(common)
-	viewerSHA, err := fileSHA(filepath.Join(rc.ViewerLib, "js", "vivliostyle-viewer.js"))
-	if err != nil {
-		return nil, fmt.Errorf("viewer: %w", err)
-	}
-	browserSHA, err := fileSHA(rc.Browser)
-	if err != nil {
-		return nil, fmt.Errorf("browser: %w", err)
-	}
-	m.Toolchain["viewer_sha256"], m.Toolchain["browser_sha256"], m.Toolchain["driver"] = viewerSHA, browserSHA, "D0"
-	identity := fmt.Sprintf("units/2 driver=D0 viewer=%s browser=%s", viewerSHA, browserSHA)
-	// With appearances, the role contract runs once on the whole editions,
-	// and its appearance set is part of every render's identity.
-	var aset *appearanceSet
-	if c.Appearances != nil {
-		if aset, err = loadAppearances(c); err != nil {
-			m.Gates["roles"] = "refused: " + err.Error()
-			return m, writeManifest(manifestPath, m, err)
-		}
+	common, identity, aset := kin.common, kin.identity, kin.aset
+	m.Toolchain["viewer_sha256"], m.Toolchain["browser_sha256"], m.Toolchain["driver"] = kin.viewerSHA, kin.browserSHA, "D0"
+	if aset != nil {
 		m.Gates["roles"] = "passed"
 		m.Toolchain["appearance_set_sha256"] = aset.digest
-		identity += " appearances=" + aset.digest
 	}
 	// What the shared server serves instead of the edition's style sheets to
 	// unit renders: the appearance sentinel sheets, and with href selectors
@@ -661,23 +637,17 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := inputsSHA(string(root), common)
-	if err != nil {
-		return nil, err
+	ek := early.ek
+	if ek == nil {
+		if ek, err = computeEditionKey(c, &rc, src, kin); err != nil {
+			return nil, err
+		}
 	}
+	inputs, output := ek.inputs, ek.output
 	prior := readState(cacheDir)
-	state := &buildState{SchemaVersion: 1, Identity: identity, Inputs: inputs, Units: map[string]unitDigests{}}
-	output := c.Path(rc.Output)
-	if aset != nil {
-		output = aset.outputs[0]
-	}
-	keyOutputs := output
-	if aset != nil {
-		keyOutputs = strings.Join(aset.outputs, "\n")
-	}
-	if state.Edition, err = editionKey(identity, inputs, c.digest, doc.HTML, keyOutputs); err != nil {
-		return nil, err
-	}
+	state := &buildState{SchemaVersion: 1, Identity: identity, Inputs: inputs, Units: map[string]unitDigests{}, Edition: ek.key}
+	// When the early decision could not compute the key, this is the reuse
+	// decision; otherwise it repeats it on the state read now.
 	if r := reuse(prior, state.Edition, output); r != nil {
 		// Nothing the output depends on changed: no unit is rendered or assembled.
 		m = r
