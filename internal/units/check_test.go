@@ -140,6 +140,13 @@ func TestContractRefusals(t *testing.T) {
 			return strings.ReplaceAll(s, "tbk-ix-unit-0-1", "tbk-ix-_calibration_of_the_long_range_pressure_sensor_array-1")
 		}, nil, renderSection},
 		{"style element", "stylesheet", func(s string) string { return strings.Replace(s, "</head>", "<style>p{}</style></head>", 1) }, nil, ""},
+		{"content after the document", "document-end", func(s string) string {
+			return s + `<div class="sect1 extra"><h2 id="late">Late</h2></div>` + "\n"
+		}, nil, ""},
+		{"content between body and html ends", "document-end", func(s string) string {
+			return strings.Replace(s, "</body>\n</html>", "</body>\n<p>stray</p>\n</html>", 1)
+		}, nil, ""},
+		{"no body end", "document-end", func(s string) string { return strings.Replace(s, "</body>", "", 1) }, nil, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			html, css := book, layout
@@ -160,6 +167,13 @@ func TestContractRefusals(t *testing.T) {
 			}
 			t.Fatal(r.Refusals)
 		})
+	}
+}
+
+// Whitespace and comments after the document end are allowed.
+func TestContractDocumentEndAllowsComments(t *testing.T) {
+	if r := run(t, book+"<!-- generated -->\n\n", layout, ""); !r.Passed {
+		t.Fatal(r.Refusals)
 	}
 }
 

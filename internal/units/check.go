@@ -264,6 +264,9 @@ func Check(c *Config) (*Report, error) {
 			refuse("stylesheet", "inline style %q sets generated content, counters, strings or page breaks to the side; not checked", m[1])
 		}
 	}
+	if msg := trailingContent(doc.HTML); msg != "" {
+		refuse("document-end", "%s", msg)
+	}
 	checkStructure(c, doc.HTML, sheets, r, refuse)
 	checkGeneratedContent(c, sheets, refuse)
 	checkFolios(sheets, refuse)
@@ -375,4 +378,30 @@ func sample(set map[string]bool) string {
 		keys = append(keys[:5], fmt.Sprintf("and %d more", len(keys)-5))
 	}
 	return strings.Join(keys, ", ")
+}
+
+var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// trailingContent reports content after the document body: units split the
+// edition inside <body>, so anything after </body> or </html> (for example
+// a block a converter extension appended to the whole output) would be lost
+// or misplaced. Whitespace and comments are allowed.
+func trailingContent(html string) string {
+	lower := strings.ToLower(html)
+	body := strings.LastIndex(lower, "</body>")
+	if body < 0 {
+		return "the edition has no </body> end tag (standalone HTML output is required)"
+	}
+	rest := htmlComment.ReplaceAllString(html[body+len("</body>"):], "")
+	rest = strings.TrimSpace(rest)
+	if strings.HasPrefix(strings.ToLower(rest), "</html>") {
+		rest = strings.TrimSpace(rest[len("</html>"):])
+	}
+	if rest != "" {
+		if len(rest) > 80 {
+			rest = rest[:80] + "..."
+		}
+		return fmt.Sprintf("content after the document body (</body> or </html>): %q; every element must be inside <body>", rest)
+	}
+	return ""
 }

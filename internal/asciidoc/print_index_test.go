@@ -35,6 +35,13 @@ Record ((Sensor)) again and ((Gauge)).
 // requires it (as the CI step after Asciidoctor is installed does).
 func convertIndex(t *testing.T, source string, attrs ...string) (string, error) {
 	t.Helper()
+	return convertIndexWith(t, source, nil, nil, attrs...)
+}
+
+// convertIndexWith is convertIndex with extra Asciidoctor options (for
+// example -s for embedded output) and extra files beside the source.
+func convertIndexWith(t *testing.T, source string, options []string, files map[string]string, attrs ...string) (string, error) {
+	t.Helper()
 	if _, err := exec.LookPath("asciidoctor"); err != nil {
 		if os.Getenv("BOOKTOOL_REQUIRE_ASCIIDOCTOR") == "1" {
 			t.Fatal("asciidoctor is required")
@@ -49,7 +56,13 @@ func convertIndex(t *testing.T, source string, attrs ...string) (string, error) 
 	if err := os.WriteFile(filepath.Join(dir, "book.adoc"), []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	args := []string{"--failure-level", "ERROR", "-r", filepath.Join(assets, "print_index.rb"), "-b", "html5", "-o", "book.html"}
+	args = append(args, options...)
 	for _, a := range attrs {
 		args = append(args, "-a", a)
 	}
@@ -269,5 +282,76 @@ Record ((Gauge)).
 		if unsafeName.MatchString(id) || len(id) > 40 {
 			t.Fatalf("shortened anchor %s", id)
 		}
+	}
+}
+
+// contentClose is the offset of the closing tag of <div id="content">,
+// matching nested div tags; -1 when there is none.
+func contentClose(html string) int {
+	start := strings.Index(html, `<div id="content">`)
+	if start < 0 {
+		return -1
+	}
+	depth := 0
+	for _, m := range regexp.MustCompile(`<div\b|</div>`).FindAllStringIndex(html[start:], -1) {
+		if html[start+m[0]:start+m[1]] == "</div>" {
+			depth--
+		} else {
+			depth++
+		}
+		if depth == 0 {
+			return start + m[0]
+		}
+	}
+	return -1
+}
+
+// The print index goes inside the content container of standalone output,
+// with or without a footer, and at the end of embedded output; nothing ever
+// follows </html>.
+func TestPrintIndexPlacement(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		options []string
+		files   map[string]string
+		attrs   []string
+		footer  bool
+		embed   bool
+	}{
+		{name: "standalone with footer", footer: true},
+		{name: "standalone without footer", attrs: []string{"nofooter"}},
+		{name: "standalone without footer and with a docinfo footer div", attrs: []string{"nofooter", "docinfo=shared-footer"},
+			files: map[string]string{"docinfo-footer.html": "<div class=\"trailer\"><div>after content</div></div>\n"}},
+		{name: "embedded", options: []string{"-s"}, embed: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			html, err := convertIndexWith(t, indexBook, c.options, c.files, c.attrs...)
+			if err != nil {
+				t.Fatal(err, html)
+			}
+			at := strings.Index(html, `<div class="sect1 tbk-print-index">`)
+			if at < 0 || strings.Count(html, `<div class="sect1 tbk-print-index">`) != 1 {
+				t.Fatalf("one print index expected:\n%s", html)
+			}
+			if end := strings.LastIndex(html, "</html>"); end >= 0 && strings.TrimSpace(html[end+len("</html>"):]) != "" {
+				t.Fatalf("content after </html>: %q", html[end:])
+			}
+			if c.embed {
+				if strings.Contains(html, "</html>") || !strings.HasSuffix(strings.TrimSpace(html), "</div></div>") {
+					t.Fatalf("embedded output should end with the index:\n%s", html[max(0, len(html)-300):])
+				}
+				return
+			}
+			open, close := strings.Index(html, `<div id="content">`), contentClose(html)
+			if open < 0 || close < 0 || at < open || at > close {
+				t.Fatalf("index at %d is not inside #content [%d, %d]", at, open, close)
+			}
+			if strings.Contains(html, `<div id="footer">`) != c.footer {
+				t.Fatalf("footer present %v, want %v", !c.footer, c.footer)
+			}
+			if body := strings.Index(html, "</body>"); body < close {
+				t.Fatalf("</body> at %d before the content close at %d", body, close)
+			}
+		})
 	}
 }

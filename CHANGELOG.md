@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.0 candidate
 
+- Print index: in standalone HTML converted with `nofooter`, the index section was appended after `</html>` (the extension tested a legacy option name for standalone output); it now goes inside the content container just before it closes, with or without a footer, and is appended only to embedded output. `units check` refuses an edition with content after `</body>` or `</html>` (rule `document-end`), which units could not split.
 - Research tooling removed: the `offset-walk` renderer patch and its test, the PL4 research hook, loader and units runner (and the `pagination-geometry` workflow), and the PL3 shared-browser launcher (`--unit-browser shared`; the overlay and stress experiments now launch a browser per unit). The origin and snap probes use the appearances hook path's loader (`internal/appearance/assets/loader.mjs`).
 - A top-level `NOTICE` (shipped as `NOTICE.txt` in release archives, packages and the CLI image) attributes the renderer driver's default Chrome switches to puppeteer-core (Apache-2.0); the driver's remaining switches are documented as the reference renderer's observed command line.
 - #51 renderer driver: the page measurement and table of contents scripts and the PDF post-processing (page boundaries, document information, catalog entries and outline) are a new implementation expressed in terms of the viewer's public API and ISO 32000-1. Output is unchanged. The driver's result reports page sizes in points as `width`, `height`, `bleed_inset`, `bleed` and `rotation`.

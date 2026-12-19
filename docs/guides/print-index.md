@@ -1,6 +1,8 @@
 # Paged-media index
 
-The inline print index complements the metadata glossary, subject, package and API indexes. It follows the established Asciidoctor and CSS paged-media method: mark terms in prose, insert unique anchors at the marked positions, group the first occurrence of each case-insensitive term in each section, sort the terms, and append linked index entries.
+The inline print index complements the metadata glossary, subject, package and API indexes. It follows the established Asciidoctor and CSS paged-media method: mark terms in prose, insert unique anchors at the marked positions, group the first occurrence of each case-insensitive term in each section, sort the terms, and append linked index entries. In standalone HTML the index section goes
+inside the content container (`#content`), just before it closes, with or
+without a footer (`nofooter`); in embedded output it is appended.
 
 Use visible `((term))` and hidden `(((term)))` AsciiDoc markers in body prose. As in the original technique, multi-level index terms are currently grouped by their first term. Use explicit metadata indexes for separate API names, glossary definitions, or subject relationships.
 

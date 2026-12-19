@@ -324,6 +324,10 @@ browser, and refuses anything it cannot verify:
 - **Styles.** Style elements are refused (convert with linked stylesheets);
   inline style attributes that set generated content, counters, strings,
   named pages or left/right breaks are refused.
+- **Document end.** The edition must be standalone HTML with every element
+  inside `<body>`: content after `</body>` or `</html>` (only whitespace and
+  comments may follow) is refused, because units split the edition inside
+  its body.
 
 It exits 0 when the edition can be built from units, 1 when it cannot (the
 report lists every refusal and the planned units) and 2 on a usage or input

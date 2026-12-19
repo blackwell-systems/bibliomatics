@@ -93,6 +93,22 @@ module TechnicalBookPrintIndex
     end
   end
 
+  # The offset of the closing tag of the standalone HTML5 document's content
+  # container (<div id="content">), found by matching nested div tags from
+  # its opening tag; nil when there is none. The footer, when present, and
+  # any docinfo follow it, so the index stays inside #content either way.
+  def self.content_close(output)
+    start = output.index('<div id="content">')
+    return nil unless start
+    depth = 0
+    scanner = output[start..].to_enum(:scan, %r{<div\b|</div>}).map { Regexp.last_match }
+    scanner.each do |m|
+      depth += m[0] == '</div>' ? -1 : 1
+      return start + m.begin(0) if depth.zero?
+    end
+    nil
+  end
+
   def self.planned?(key)
     path = ENV["BOOKTOOL_PLANNED_DESTINATIONS"]
     entry = ENV["BOOKTOOL_PLANNED_ENTRY"]
@@ -183,15 +199,13 @@ module TechnicalBookPrintIndex
           end
         end
         index = %(<div class="sect1 tbk-print-index"><h2 id="#{heading}">Index</h2><div class="sectionbody">#{items}</div></div>\n)
-        # Standalone HTML5: insert just before the closing content container,
-        # not after the footer. For embedded output append the generated block.
-        if output.match?(%r{</div>\s*<div id="footer">})
-          output.sub(%r{(</div>\s*<div id="footer">)}) { index + Regexp.last_match(1) }
-        elsif !doc.options[:header_footer]
-          output + "\n" + index
-        else
-          raise 'print index: HTML5 content insertion point not found'
-        end
+        # Embedded output (no header or footer) gets the block appended.
+        # Standalone HTML5 gets it inside the content container, just before
+        # that container closes, whether or not a footer follows (nofooter).
+        next output + "\n" + index if doc.attr?('embedded')
+        close = TechnicalBookPrintIndex.content_close(output)
+        raise 'print index: HTML5 content container not found' unless close
+        output[0...close] + index + output[close..]
       end
     end
   end
