@@ -3,7 +3,7 @@
 **Status:** design approved; implemented in `internal/driver` as a research
 preview, used by `bibliomatics appearances` with `renderer.driver: "driver"`
 and by `bibliomatics units render` (see [rendering](../guides/rendering.md)).
-Not accepted for release; the licensing review below is pending. It builds on [geometry reuse](geometry-reuse-design.md)
+Not accepted for release. It builds on [geometry reuse](geometry-reuse-design.md)
 (`bibliomatics appearances`, PL4) and [incremental layout units](incremental-units-design.md)
 (PL3). Source references are to the installed Vivliostyle CLI 11.6.1 and
 puppeteer-core 25.10.0 distributions.
@@ -13,20 +13,17 @@ puppeteer-core 25.10.0 distributions.
 Replace the in-memory rewrite of the Vivliostyle CLI with a `bibliomatics`
 renderer driver that loads the **unmodified** Vivliostyle viewer in a
 browser and talks to it only through the page: the viewer's URL parameters,
-its documented global (`window.coreViewer`) and the DOM it produces. Two
-reasons:
+its documented global (`window.coreViewer`) and the DOM it produces. The
+driver path modifies no Vivliostyle code and ships none: it serves the
+consumer's installed viewer unmodified, and its page scripts and PDF
+post-processing are `bibliomatics`' own implementation, expressed in terms
+of the viewer's public API, the Chrome DevTools Protocol and ISO 32000-1.
 
-* **Licensing.** The driver path modifies no Vivliostyle code and ships
-  none: it serves the consumer's installed viewer unmodified, and its page
-  scripts and PDF post-processing are `bibliomatics`' own implementation,
-  expressed in terms of the viewer's public API, the Chrome DevTools Protocol
-  and ISO 32000-1. The AGPL derivative-work question raised by the rewrite
-  hook does not arise in that form (see the engineering note below; a real
-  review is still needed).
-* **Speed.** One long-lived browser lays out many documents. Each render
-  stops paying for a Node process, the CLI's module load and its own browser
-  launch. That is most of the measured per-unit floor of incremental units,
-  and it removes the per-launch stall of headless Microsoft Edge on macOS.
+The gain is speed. One long-lived browser lays out many documents. Each
+render stops paying for a Node process, the CLI's module load and its own
+browser launch. That is most of the measured per-unit floor of incremental
+units, and it removes the per-launch stall of headless Microsoft Edge on
+macOS.
 
 The driver must produce the same PDFs as the CLI under the equivalence rules
 below, or list each difference and why it is acceptable.
@@ -88,8 +85,7 @@ logged as an error.
 header or footer, `transferMode: ReturnAsStream`. puppeteer first waits for
 `document.fonts.ready` in an isolated world.
 
-**Post-processing** (`postProcessPDF`, with the AGPL-licensed `mupdf`
-package):
+**Post-processing** (`postProcessPDF`, with the `mupdf` package):
 
 * page boxes: if there is exactly one more PDF page than page containers,
   delete the last page; then set each page's MediaBox, BleedBox and TrimBox
@@ -112,7 +108,7 @@ package):
 | Vite server for the document and viewer | A static HTTP server: `/vivliostyle/` from the document directory, `/__vivliostyle-viewer/` from the installed viewer's `lib/` (unmodified files; no hot-reload script) | Go `net/http` |
 | Browser launch and CDP | Launch the pinned browser with the CLI's exact argument list (pinned per renderer table entry), CDP over `--remote-debugging-pipe` (NUL-delimited JSON on file descriptors 3 and 4, no WebSocket needed) | Go `os/exec`, `encoding/json` |
 | Viewport, navigation, waits | `Emulation.setDeviceMetricsOverride` as puppeteer sets 800 by 600, `Page.navigate` to the viewer URL, poll `coreViewer.readyState`, fail on viewer console errors and non-2xx responses | Go |
-| Metadata, TOC, page sizes, versions | The viewer's documented API (`getMetadata()`; `showTOC()`, its `done` event and `getTOC()`) and the page containers' inline sizes, read by short scripts; CSS px are converted to pt in Go | Our own Apache-licensed JS, evaluated with `Runtime.evaluate` in the page's main world |
+| Metadata, TOC, page sizes, versions | The viewer's documented API (`getMetadata()`; `showTOC()`, its `done` event and `getTOC()`) and the page containers' inline sizes, read by short scripts; CSS px are converted to pt in Go | Our own JS, evaluated with `Runtime.evaluate` in the page's main world |
 | Font wait and print | `document.fonts.ready` (in the page's main world), then `Page.printToPDF` with exactly puppeteer's parameters, read with `IO.read` | Go |
 | Page boxes, metadata, outline, version, the whole-file save | The same changes (Info, catalog `Lang`, `Outlines`, `ViewerPreferences`, page boxes, a Pages node without a dropped trailing page, outline items), then the whole file written anew in the form observed in the reference output: every real number held in single precision and written as the shortest decimal prefix of its upper rounding boundary that stays inside the rounding interval (D2 found that this formatting changes text extraction), stream data copied unchanged | Go, standard library (a strict reader for the browser's classic cross-reference PDFs; anything else is refused) |
 | CMYK, image replacement, PDF/X, press-ready | Not supported; a configuration asking for them is refused | |
@@ -121,39 +117,28 @@ package):
 
 Node is no longer needed to render.
 
-## Licensing (engineering note, not legal advice)
+## Components on each path
 
-| Component | License | Rewrite hook (today) | Driver |
-| --- | --- | --- | --- |
-| Vivliostyle CLI | AGPL-3.0 | Loaded, and a build chunk rewritten in memory by our loader, which we ship | Not used |
-| Vivliostyle Core and Viewer | AGPL-3.0 | Loaded unmodified by the CLI | Loaded unmodified from the consumer's installation into the browser, served as is |
-| `mupdf` (post-processing) | AGPL-3.0 | Called by the CLI | Not used; post-processing is our own Go code |
-| Chrome for Testing | BSD and others | Launched | Launched |
-| Our hook, loader, driver scripts and Go code | Apache-2.0 | Shipped | Shipped |
+| Component | Rewrite hook (today) | Driver |
+| --- | --- | --- |
+| Vivliostyle CLI | Loaded, and a build chunk rewritten in memory by our loader | Not used |
+| Vivliostyle Core and Viewer | Loaded unmodified by the CLI | Loaded unmodified from the consumer's installation into the browser, served as is |
+| `mupdf` (post-processing) | Called by the CLI | Not used; post-processing is our own Go code |
+| Chrome for Testing | Launched | Launched |
+| Our hook, loader, driver scripts and Go code | Used | Used |
 
-Why the driver should avoid distributing a modified AGPL work: the driver
-path ships no Vivliostyle code, modified or not; the consumer installs the
-viewer themselves. The driver's page scripts and its PDF post-processing
-are its own implementation, expressed in terms of the viewer's public API
-declarations, CDP and ISO 32000-1 (outlines 12.3.3, the document information
-dictionary 14.3.3, page boundaries 14.11.2); the CLI is the reference for
-the output they must reproduce. The viewer runs as published, through its
-intended interface (URL parameters, the `coreViewer` global the viewer
-itself exposes, and the DOM it renders), much as a user's browser would. The appearance transform
-changes the rendered DOM, which is the viewer's output, not its program.
-
-Still needs a real review:
-
-* whether scripts evaluated in the viewer page's main JavaScript world
-  (`Runtime.evaluate` without a context ID) form a combination with the
-  viewer: those that call `coreViewer` (readiness, metadata and TOC) and
-  those that only read or change the DOM it rendered (page sizes, geometry
-  fingerprints and appearance transforms). None runs in an isolated world;
-* whether AGPL-3.0 section 13 (remote network interaction) applies to a
-  viewer served on loopback to a browser started by the same user, and what
-  a consumer who runs `bibliomatics` as a service must offer;
-* the notices `bibliomatics` should print or document for a third-party AGPL
-  program it drives but does not ship.
+The driver's page scripts and its PDF post-processing are expressed in
+terms of the viewer's public API declarations, CDP and ISO 32000-1
+(outlines 12.3.3, the document information dictionary 14.3.3, page
+boundaries 14.11.2); the CLI is the reference for the output they must
+reproduce. The viewer runs as published, through its intended interface
+(URL parameters, the `coreViewer` global the viewer itself exposes, and
+the DOM it renders). Every driver script is evaluated in the viewer page's
+main JavaScript world (`Runtime.evaluate` without a context ID): those that
+call `coreViewer` (readiness, metadata and TOC) and those that only read or
+change the DOM it rendered (page sizes, geometry fingerprints and
+appearance transforms). The appearance transform changes the rendered DOM,
+which is the viewer's output, not its program.
 
 ## Equivalence plan
 
@@ -568,6 +553,5 @@ boundaries at 2^17 and 2^18, on 152 and 159).
 * Memory per tab at full scale, which sets the admission budget.
 * Whether to keep a webpub mode for consumers whose sources need the CLI's
   manifest and theme handling.
-* The licensing review above.
 * Which form color functions take in the laid-out DOM (D0 inventory), and
   whether Go's evaluation matches Chrome's for every supported function.

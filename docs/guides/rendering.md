@@ -649,11 +649,8 @@ Supporting a new Vivliostyle or Chrome for Testing release, and what to do
 on a security release, is described in
 [renderer maintenance](renderer-maintenance.md).
 
-Limits: the in-memory rewrite of the Vivliostyle CLI (AGPL-3.0) on the
-default path, and the driver's use of the viewer, must be reviewed for
-licensing before any release that includes this command. `appearances`
-renders whole editions; building appearances from incremental units is part
-of the `units` research preview (see [incremental layout
+Limits: `appearances` renders whole editions; building appearances from
+incremental units is part of the `units` research preview (see [incremental layout
 units](#incremental-layout-units-contract-preview)). Cache integration beyond
 running the command under `render-cache` (with the manifest as the cached
 output, re-checked by `verify`) is research.

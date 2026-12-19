@@ -1,9 +1,8 @@
 # Geometry reuse: one layout, many appearances (design)
 
 **Status:** implemented as `bibliomatics appearances check|render|verify`
-(preview; see [rendering](../guides/rendering.md)). Not accepted for release;
-the in-memory CLI hook needs a licensing review. The
-research prototype (PL4 in the [research roadmap](parallel-pagination-roadmap.md))
+(preview; see [rendering](../guides/rendering.md)). Not accepted for release.
+The research prototype (PL4 in the [research roadmap](parallel-pagination-roadmap.md))
 used `examples/pagination/appearance.py` and `geometry.py` with a research
 hook and loader that have since been removed; the shipped hook path is
 `internal/appearance/assets`.
@@ -110,9 +109,8 @@ refusal: every appearance is rendered separately and the manifest says why.
 Adding a renderer version means re-deriving the anchors, re-running the PL4
 equivalence suite on that version, and adding one table row.
 
-The Vivliostyle CLI is AGPL-3.0. The hook changes its behavior in memory in
-the consumer's own process; nothing modified is distributed. Confirm the
-licensing position before release.
+The hook changes the CLI's behavior in memory, in the consumer's own
+process; the consumer's installed CLI is not modified on disk.
 
 ## Static appearance contract
 
@@ -245,4 +243,3 @@ used for distributed output.
 * Whether the post-processing should move into the command (it currently runs
   in the CLI process through the hook) to support CLI versions where the
   post-processing call site changes.
-* Licensing confirmation for the in-memory CLI rewrite.

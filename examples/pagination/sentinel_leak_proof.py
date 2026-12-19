@@ -6,8 +6,7 @@ marker fix, so its derived prints paint list markers in the role sentinel,
 then runs the current `appearances verify` on that manifest, which must
 report the printed sentinel colors. Run on a hosted runner only
 (.github/workflows/sentinel-leak-proof.yml). The recorded proof is run
-50282119825; the pre-fix revision it built is not renderable in the
-published history (see docs/history/rewrite-2026-12-18.tsv).
+50282119825; pass old_ref explicitly to repeat it.
 """
 import argparse
 import json

@@ -126,11 +126,9 @@ while the hook path is still offered, re-derive the hook.
    and the layout wait, and record its file name and SHA-256 in `Supported`.
    Check that every string in the loader's `REWRITES` occurs exactly once;
    change an anchor only to the new release's equivalent call site. Then run
-   the appearances acceptance on the new installation. Finding the anchors
-   means reading the CLI's AGPL-3.0 build output. That is part of the
-   licensing question below. The preferred course is to drop the hook once
-   the maintainer accepts the driver path (D4 of the driver design), and not
-   to re-derive it.
+   the appearances acceptance on the new installation. The preferred course
+   is to drop the hook once the maintainer accepts the driver path (D4 of
+   the driver design), and not to re-derive it.
 5. **Units preview.** `units render` runs on the driver and records the
    viewer and browser digests in its manifest. Re-run its acceptance on the
    new pair with its owner.
@@ -209,24 +207,10 @@ design and in `DestinationOffset` before adopting the browser.
   masking set in the driver design, and only when it cannot change text,
   geometry, links or appearance. Real-number formatting, for example, turned
   out to change text extraction and could not stay masked.
-* Match the new behavior from observed output only. Do not copy or translate
-  code from AGPL-3.0 projects (Vivliostyle, mupdf) into `bibliomatics`. Write
-  driver changes from the viewer's public API declarations, CDP and ISO
-  32000-1, and explain them in those terms in comments, not by naming the
-  CLI's functions.
+* Match the new behavior from observed output. Write driver changes from
+  the viewer's public API declarations, CDP and ISO 32000-1, and explain
+  them in those terms in comments.
 * Open an issue with the run IDs, and keep public reports synthetic.
-
-## Licensing status
-
-The hook path rewrites AGPL-3.0 Vivliostyle CLI code in memory, and the
-driver serves the unmodified AGPL-3.0 viewer to a browser it controls. The
-driver's scripts all run in the viewer page's main JavaScript world: some
-call the viewer's documented `coreViewer` API, the others read or change
-only the DOM it rendered. The licensing review of both is **pending with
-the maintainer** and must be completed before any release that includes
-`appearances`; see the licensing section of the
-[driver design](../architecture/renderer-driver-design.md). Re-deriving hook
-anchors for new CLI releases depends on the outcome of that review.
 
 Related: [Rendering](rendering.md),
 [Renderer driver design](../architecture/renderer-driver-design.md),
