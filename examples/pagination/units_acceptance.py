@@ -130,7 +130,7 @@ def main():
             ok = manifest.get("check_scope") == args.check_scope and len(changed) == len(scopes) > 0
             if args.check_scope == "both":
                 ok = ok and all(r.get("agreed") is True for r in scopes)
-            gate("check-scope", ok, scopes=[{k: r.get(k) for k in ("appearance", "scope", "reason", "pages", "agreed")} for r in scopes])
+            gate("check-scope", ok, scopes=[{k: r.get(k) for k in ("appearance", "scope", "reason", "pages", "agreed", "full_checks")} for r in scopes])
         pdf, control = ws / "units.pdf", run / "book.pdf"
         (out / "units.pdf").write_bytes(pdf.read_bytes())
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")

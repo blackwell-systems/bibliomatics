@@ -32,6 +32,43 @@ type CheckScopeRecord struct {
 	// Agreed reports, with render.check_scope "both", whether the scoped
 	// checks gave the full checks' outcome.
 	Agreed *bool `json:"agreed,omitempty"`
+	// FullChecks are the checks a "changed" build ran on every page because
+	// their selection was too large for a scoped check to be faster.
+	FullChecks []FullCheck `json:"full_checks,omitempty"`
+}
+
+// FullCheck is one check run on every page instead of its selection.
+type FullCheck struct {
+	Check  string `json:"check"`
+	Reason string `json:"reason"`
+}
+
+// scopedLimit is, per check, the largest fraction of the output's pages a
+// "changed" build checks scoped; above it the full check runs. The scoped
+// structure check reads the file twice (a stream-less graph, then the
+// selected content streams), so it pays only for small selections; the
+// folio and placeholder checks read only the selected pages.
+var scopedLimit = map[string]float64{"placeholders": 0.25, "folios": 0.25, "structure": 0.25}
+
+// scopedChecks says, per check, whether it runs (scoped or full, as used).
+type scopedChecks struct{ placeholders, folios, structure bool }
+
+// cap turns off each scoped check whose selection (text pages for
+// placeholders, pages for folios and structure) exceeds its limit, and
+// returns the checks that run full instead, with the reason.
+func (c *scopedChecks) cap(textPages, pages, total int) []FullCheck {
+	var out []FullCheck
+	for _, x := range []struct {
+		name     string
+		on       *bool
+		selected int
+	}{{"placeholders", &c.placeholders, textPages}, {"folios", &c.folios, pages}, {"structure", &c.structure, pages}} {
+		if total > 0 && float64(x.selected) > scopedLimit[x.name]*float64(total) {
+			*x.on = false
+			out = append(out, FullCheck{Check: x.name, Reason: fmt.Sprintf("selection of %d of %d pages is above %.0f%%", x.selected, total, 100*scopedLimit[x.name])})
+		}
+	}
+	return out
 }
 
 // checkSelection is what a scoped build checks: pages (1-based) for folios

@@ -135,3 +135,30 @@ func TestScopedFolioCheck(t *testing.T) {
 		t.Fatal("a selected page without its folio passed")
 	}
 }
+
+func TestScopedChecksCap(t *testing.T) {
+	for _, tc := range []struct {
+		text, pages, total int
+		want               scopedChecks
+		full               []string
+	}{
+		{181, 1031, 2023, scopedChecks{placeholders: true}, []string{"folios", "structure"}},
+		{4, 4, 2023, scopedChecks{true, true, true}, nil},
+		{500, 500, 2000, scopedChecks{true, true, true}, nil}, // exactly at the limit stays scoped
+		{501, 501, 2000, scopedChecks{}, []string{"placeholders", "folios", "structure"}},
+		{0, 0, 0, scopedChecks{true, true, true}, nil},
+	} {
+		sc := scopedChecks{true, true, true}
+		got := sc.cap(tc.text, tc.pages, tc.total)
+		var names []string
+		for _, f := range got {
+			names = append(names, f.Check)
+			if !strings.Contains(f.Reason, "pages is above 25%") {
+				t.Errorf("reason %q", f.Reason)
+			}
+		}
+		if sc != tc.want || strings.Join(names, ",") != strings.Join(tc.full, ",") {
+			t.Errorf("%+v: got %+v %v", tc, sc, names)
+		}
+	}
+}

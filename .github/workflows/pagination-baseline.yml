@@ -62,7 +62,7 @@ on:
         options: ['1', '2', '3', '4']
         default: '2'
       units_profile:
-        description: units-driver only - run just the cold, unchanged and grow builds (a timing profile, not the acceptance)
+        description: units-driver only - run just the cold, unchanged, grow and same-length builds, each edit with full, changed and both check scopes (a timing profile, not the acceptance)
         type: choice
         options: ['0', '1']
         default: '0'
@@ -1016,6 +1016,8 @@ jobs:
           # checks alone (units verify must refuse the manifest) and with both scopes compared.
           cp -a build/units/ws build/units/ws-draft
           cp -a build/units/ws build/units/ws-draft-both
+          # The common real edit keeps page counts: a same-length change in the middle unit.
+          for v in length length-draft length-draft-both; do cp -a build/units/ws "build/units/ws-$v"; done
           accept --control build/units/control/run0 --out build/units/noop \
             --previous-manifest build/units/cold/manifest.json --expect-targeted 0 || status=1
           bench --out build/units/grow-control --edit grow
@@ -1025,6 +1027,13 @@ jobs:
             --edit grow --check-scope changed || status=1
           accept --control build/units/grow-control/run0 --workspace build/units/ws-draft-both --out build/units/grow-draft-both \
             --edit grow --check-scope both || status=1
+          bench --out build/units/length-control --edit length
+          accept --control build/units/length-control/run0 --workspace build/units/ws-length --out build/units/length --edit length \
+            --previous-manifest build/units/cold/manifest.json || status=1
+          accept --control build/units/length-control/run0 --workspace build/units/ws-length-draft --out build/units/length-draft \
+            --edit length --check-scope changed || status=1
+          accept --control build/units/length-control/run0 --workspace build/units/ws-length-draft-both --out build/units/length-draft-both \
+            --edit length --check-scope both || status=1
           if [ "$PROFILE" = 1 ]; then exit "$status"; fi
           # Page-number cross-references: reconciliation rounds that change units, and a forced fallback.
           bench --out build/units/x-control --xrefs pages
@@ -1123,7 +1132,7 @@ jobs:
               gates: (.gates | map_values(.passed)), failed: [.gates | to_entries[] | select(.value.passed | not) | .value],
               impact: [.units[]? | select(.impact_links != null) | {(.name): [.impact_links, (.impact_ms // 0 | round)]}]}' "$out/result.json"
           done
-          for c in control grow-control x-control xref-move-control digits-control d-*-control; do
+          for c in control grow-control length-control x-control xref-move-control digits-control d-*-control; do
             test -f "$c/report.json" && jq -c --arg c "$c" '{control: $c, pages: .runs[0].pages, render: [.runs[0].stages[] | select(.stage == "render") | .seconds]}' "$c/report.json"
           done
           failed=0

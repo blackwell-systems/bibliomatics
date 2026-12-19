@@ -151,7 +151,7 @@ def main():
                 all(r.get("scope") == "changed" for r in scopes)
             if args.check_scope == "both":
                 ok = ok and all(r.get("agreed") is True for r in scopes)
-            gate("check-scope", ok, scopes=[{k: r.get(k) for k in ("appearance", "scope", "reason", "pages", "agreed")} for r in scopes])
+            gate("check-scope", ok, scopes=[{k: r.get(k) for k in ("appearance", "scope", "reason", "pages", "agreed", "full_checks")} for r in scopes])
         folios = 0 if manifest.get("fallback") else manifest.get("folio_pages")
         for theme in THEMES:
             pdf = ws / f"{theme}.pdf"

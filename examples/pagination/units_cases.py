@@ -17,11 +17,11 @@ import glob
 import os
 
 # Every case of a full units-driver run except the per-design d-* cases.
-FULL = ("cold", "noop", "grow", "grow-draft", "grow-draft-both",
+FULL = ("cold", "noop", "grow", "grow-draft", "grow-draft-both", "length", "length-draft", "length-draft-both",
         "x-cold", "xref-move", "digits", "x-bounded", "impact")
 
 # The cases a profile runs before it stops.
-PROFILE = ("cold", "noop", "grow", "grow-draft", "grow-draft-both")
+PROFILE = ("cold", "noop", "grow", "grow-draft", "grow-draft-both", "length", "length-draft", "length-draft-both")
 
 
 def is_profile(value):

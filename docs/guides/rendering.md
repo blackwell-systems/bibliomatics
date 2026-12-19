@@ -417,7 +417,11 @@ and marked-content checks run only on the pages whose raster can differ
 pages of units whose print changed, while the PDF check, the whole
 structure and parent trees, every page's annotations and, with
 appearances, the sentinel scan still run in full. With no previous passing
-build every page is checked. The manifest records `check_scope` and, per
+build every page is checked. A check whose selection is more than 25% of
+the output's pages runs on every page instead, because the scoped check
+would not be faster (the scoped structure check reads the file twice); the
+output's `check_scopes` entry lists it in `full_checks` with the reason.
+The manifest records `check_scope` and, per
 output, `check_scopes` (the pages checked); `units verify`, and so review
 and release, refuse a manifest whose checks were scoped. `both` runs the
 full and the scoped checks and records whether they agree (`agreed`), for

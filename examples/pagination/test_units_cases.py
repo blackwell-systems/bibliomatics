@@ -52,7 +52,8 @@ class RequiredCasesTest(unittest.TestCase):
             os.makedirs(os.path.join(root, "d-folios"))
             open(os.path.join(root, "d-folios", "result.json"), "w").close()
             self.assertEqual(units_cases.required_cases(units_cases.is_profile("1"), root),
-                             ["cold", "noop", "grow", "grow-draft", "grow-draft-both"])
+                             ["cold", "noop", "grow", "grow-draft", "grow-draft-both",
+                              "length", "length-draft", "length-draft-both"])
 
     def test_lists_match_the_workflow_cases(self):
         script = run_step(units_driver_job(), "Build the edition from units")

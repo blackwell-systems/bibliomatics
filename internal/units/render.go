@@ -1315,6 +1315,16 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 			}
 		}
 		scoped, full := sel != nil, sel == nil || rc.CheckScope == "both"
+		// Each check runs scoped, full or (with "both") both. With "changed",
+		// a check whose selection is too large for scoping to pay runs full.
+		var sc scopedChecks
+		if scoped {
+			sc = scopedChecks{placeholders: true, folios: true, structure: true}
+			if rc.CheckScope == "changed" {
+				rec.FullChecks = sc.cap(len(sel.text), len(sel.pages), total)
+			}
+		}
+		fc := scopedChecks{placeholders: full || !sc.placeholders, folios: full || !sc.folios, structure: full || !sc.structure}
 		var sUnresolved string
 		var sUnresolvedErr, sFolioErr, sTagErr error
 		var sTags *TagReport
@@ -1333,16 +1343,24 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 		run("check", func() { pdfErr = checkPDF(a.partial) })
 		var unresolved string
 		var unresolvedErr error
-		if full {
+		if fc.placeholders {
 			run("placeholders", func() { unresolved, unresolvedErr = unresolvedReferences(a.partial, allowedUnresolved) })
+		}
+		if fc.folios {
 			run("folios", func() { folioErr = checkPrintedFolios(a.partial, a.sheetPDF, total, stamped) })
+		}
+		if fc.structure {
 			run("structure", func() { tags, tagErr = CheckTags(a.partial) })
 		}
-		if scoped {
+		if sc.placeholders {
 			run("placeholders_changed", func() {
 				sUnresolved, sUnresolvedErr = unresolvedReferencesIn(a.partial, ranges(sel.text, total), sel.allowed)
 			})
+		}
+		if sc.folios {
 			run("folios_changed", func() { sFolioErr = checkPrintedFoliosIn(a.partial, a.sheetPDF, total, stamped, sel.pages) })
+		}
+		if sc.structure {
 			run("structure_changed", func() { sTags, sTagErr = checkTags(a.partial, zeroBased(sel.pages)) })
 		}
 		if aset != nil {
@@ -1369,8 +1387,15 @@ func Render(ctx context.Context, c *Config, manifestPath string, logs io.Writer)
 				a.gates["check_scope"] = "passed"
 			}
 		}
-		if !full {
-			unresolved, folioErr, tags = sUnresolved, sFolioErr, sTags
+		// Without "both", a check that ran scoped only gives the outcome.
+		if sc.placeholders && !fc.placeholders {
+			unresolved = sUnresolved
+		}
+		if sc.folios && !fc.folios {
+			folioErr = sFolioErr
+		}
+		if sc.structure && !fc.structure {
+			tags = sTags
 		}
 		scopeMu.Lock()
 		m.CheckScopes = append(m.CheckScopes, rec)
