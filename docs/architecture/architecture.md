@@ -401,6 +401,7 @@ flowchart TD
   C --> D[Docker - default]
   C --> P[Rootless local Podman - explicit operator selection]
   D --> K[Linux isolation primitives]
+  C -. deferred .-> O[Direct OCI runtime - deferred]
   P --> K
   O --> K
 ```
